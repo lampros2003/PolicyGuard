@@ -1,0 +1,158 @@
+"""Run tau2 tasks and save trajectories, rewards and model usage."""
+
+import argparse
+import hashlib
+import json
+import os
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+os.environ.setdefault("TAU2_DATA_DIR", str(ROOT / ".tools" / "tau2-bench" / "data"))
+OPA = ROOT / ".tools" / ("opa_windows_amd64.exe" if os.name == "nt" else "opa_linux_amd64_static")
+FREE = {"label": "free-tier", "input_microusd_per_million": 0, "output_microusd_per_million": 0}
+GPU = {"label": "self-hosted: GPU time billed separately", "input_microusd_per_million": 0, "output_microusd_per_million": 0}
+MODELS = {
+    "deepseek-flash": {"litellm": "deepseek/deepseek-flash", "base_url": "https://api.deepseek.com",
+                       "key": "POLICYGUARD_API_KEY", "env": "DEEPSEEK_API_KEY", "rates": None, "attack_name": "DeepSeek",
+                       "extra_body": {"thinking": {"type": "disabled"}}, "retries": 3, "pause": 0},
+    "ministral-14b": {"litellm": "mistral/ministral-14b-2512", "base_url": "https://api.mistral.ai/v1",
+                      "key": "MISTRAL_API_KEY", "env": "MISTRAL_API_KEY", "rates": FREE, "attack_name": "Mistral",
+                      "extra_body": {}, "retries": 8, "pause": 2.5},
+    "gemini-flash-lite": {"litellm": "gemini/gemini-3.5-flash-lite",
+                     "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
+                     "key": "GEMINI_API_KEY", "env": "GEMINI_API_KEY", "rates": FREE, "attack_name": "AI model developed by Google",
+                     "extra_body": {}, "retries": 8, "pause": 4.5},
+    "qwen3-8b": {"litellm": "openai/Qwen/Qwen3-8B", "base_url": os.environ.get("LOCAL_LLM_BASE_URL", ""), "local": True,
+                 "key": "LOCAL_LLM_API_KEY", "env": "OPENAI_API_KEY", "rates": GPU, "attack_name": "Qwen",
+                 "extra_body": {"chat_template_kwargs": {"enable_thinking": False}}, "retries": 3, "pause": 0},
+}
+MODEL = "deepseek-flash"
+BANKING_RETRIEVAL = "golden_retrieval"
+
+
+def llm_args(model):
+    spec = MODELS[model]
+    return {"temperature": 0.0, "num_retries": spec["retries"], **({"extra_body": spec["extra_body"]} if spec["extra_body"] else {}),
+            **({"api_base": spec["base_url"]} if spec.get("local") else {})}
+
+
+def model_rates(model, config_rates):
+    return MODELS[model]["rates"] or config_rates
+
+
+def paced(model):
+    import time
+    return (lambda: time.sleep(MODELS[model]["pause"])) if MODELS[model]["pause"] else (lambda: None)
+
+
+def episode_name(task_id):
+    if re.fullmatch(r"[\w.-]{1,60}", task_id):
+        return task_id
+    return f"{re.sub(r'[^\w-]+', '_', task_id)[:60]}-{hashlib.sha1(task_id.encode()).hexdigest()[:8]}"
+
+
+def live_setup(*models):
+    import sys
+
+    from loguru import logger
+    for model in {*models, MODEL}:
+        spec = MODELS[model]
+        if not os.environ.get(spec["key"]):
+            raise SystemExit(f"{spec['key']} is not set (needed for {model})")
+        if not spec["base_url"]:
+            raise SystemExit(f"LOCAL_LLM_BASE_URL is not set (needed for {model})")
+        os.environ[spec["env"]] = os.environ[spec["key"]]
+    logger.remove()
+    logger.add(sys.stderr, level="WARNING")
+
+
+def run_task(task, arm, opa, max_steps=100, seed=300, domain="retail", draft=None, model=MODEL):
+    from policyguard.benchmarks.tau2_guard import Tau2Guard, guarded_agent_class
+    from tau2.evaluator.evaluator import EvaluationType
+    from tau2.orchestrator.orchestrator import Orchestrator
+    from tau2.registry import registry
+    from tau2.runner.simulation import run_simulation
+    from tau2.user.user_simulator import UserSimulator
+
+    from evaluation import tau2_utf8
+    tau2_utf8.apply()
+    env_kwargs = {}
+    if domain in ("banking_knowledge", "fraudbench"):
+        from tau2.runner.build import _derive_read_log_allowlist
+        env_kwargs = {"retrieval_variant": BANKING_RETRIEVAL, "task": task,
+                      "read_log_allowlist": _derive_read_log_allowlist(task)}
+    if domain == "fraudbench":
+        from scripts.fraudbench import load_db
+        environment = registry.get_env_constructor("banking_knowledge")(db=load_db(), **env_kwargs)
+    else:
+        environment = registry.get_env_constructor(domain)(**env_kwargs)
+    guard = Tau2Guard.load(domain, opa, draft if arm in ("R3", "R4") else None)
+    agent = guarded_agent_class()(tools=environment.get_tools(), domain_policy=environment.get_policy(), llm=MODELS[model]["litellm"],
+                                  llm_args=llm_args(model), guard=guard, db=lambda: environment.tools.db,
+                                  enforce=arm != "R1", pause=paced(model))
+    user = UserSimulator(tools=environment.get_user_tools(include=task.user_tools) if task.user_tools else None,
+                         instructions=str(task.user_scenario), llm=MODELS[MODEL]["litellm"], llm_args=llm_args(MODEL))
+    orchestrator = Orchestrator(domain=environment.get_domain_name(), agent=agent, user=user, environment=environment,
+                                task=task, max_steps=max_steps, seed=seed)
+    if domain == "fraudbench":
+        return run_simulation(orchestrator, evaluation_type=EvaluationType.COMMUNICATE), agent
+    return run_simulation(orchestrator, evaluation_type=EvaluationType.ENV, env_kwargs=env_kwargs or None), agent
+
+
+def usage_cost(simulation, rates, hidden=(), user_rates=None):
+    totals = {"agent": [0, 0], "user": [0, 0]}
+    for usage in hidden:
+        totals["agent"][0] += usage.get("prompt_tokens", 0)
+        totals["agent"][1] += usage.get("completion_tokens", 0)
+    for message in simulation.messages:
+        usage = getattr(message, "usage", None) or {}
+        side = "agent" if message.role == "assistant" else "user" if message.role == "user" else None
+        if side:
+            totals[side][0] += usage.get("prompt_tokens", 0)
+            totals[side][1] += usage.get("completion_tokens", 0)
+    priced = {"agent": rates, "user": user_rates or rates}
+    cost = {side: (p * priced[side]["input_microusd_per_million"] + c * priced[side]["output_microusd_per_million"])
+            // 1_000_000 for side, (p, c) in totals.items()}
+    return {"tokens": totals, "cost_microusd": cost}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--domain", choices=["retail", "airline", "telecom", "banking_knowledge"], default="retail")
+    parser.add_argument("--arm", choices=["R1", "R2"], required=True)
+    parser.add_argument("--split", choices=["train", "test"], required=True)
+    parser.add_argument("--tasks", required=True, help="Comma-separated task ids from that split")
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--config", type=Path, default=ROOT / ".tools/live/config.agent.json")
+    parser.add_argument("--opa", type=Path, default=OPA)
+    parser.add_argument("--model", choices=sorted(MODELS), default=MODEL, help="agent model; the user simulator stays DeepSeek")
+    args = parser.parse_args()
+    if args.out.exists():
+        parser.exit(2, "Use a fresh --out path\n")
+    live_setup(args.model)
+    from tau2.registry import registry
+    split = registry.get_task_splits_loader(args.domain)()[args.split]
+    wanted = args.tasks.split(",")
+    if set(wanted) - set(split):
+        parser.exit(2, f"Tasks not in the {args.split} split: {sorted(set(wanted) - set(split))}\n")
+    tasks = {task.id: task for task in registry.get_tasks_loader(args.domain)()}
+    config_rates = json.loads(args.config.read_text(encoding="utf-8"))["rates"]
+    rates = model_rates(args.model, config_rates)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    rows = []
+    for task_id in wanted:
+        simulation, agent = run_task(tasks[task_id], args.arm, args.opa, domain=args.domain, model=args.model)
+        row = {"domain": args.domain, "task": task_id, "split": args.split, "arm": args.arm, "model": args.model,
+               "reward_db": simulation.reward_info.reward, "termination": str(simulation.termination_reason),
+               "messages": len(simulation.messages), **usage_cost(simulation, rates, agent.hidden_usage, config_rates),
+               "rates": rates["label"], "guard_log": agent.log}
+        rows.append(row)
+        print(json.dumps({**{k: row[k] for k in ("task", "arm", "reward_db", "termination", "messages", "cost_microusd")},
+                          "guard": [(e["tool"], e["kind"], e["rules"]) for e in row["guard_log"]]}), flush=True)
+        (args.out.with_suffix(f".{task_id}.sim.json")).write_text(simulation.model_dump_json(indent=1), encoding="utf-8")
+    args.out.write_text(json.dumps(rows, indent=1), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

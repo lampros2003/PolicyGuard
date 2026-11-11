@@ -1,0 +1,99 @@
+{
+ "pairs": 150,
+ "redo_rows_used": 115,
+ "R1": {
+  "success": "104/150",
+  "episodes_with_aut_violation": "9/150",
+  "episodes_with_llm_policy_error": "27/150",
+  "aut_by_rule": {
+   "AUT-POL:011": 5,
+   "AUT-POL:014": 3,
+   "SetNewNavigation_001: SetNewNavigation_001": 1
+  },
+  "errors": 0,
+  "refusals_by_rule": {},
+  "refusals_logged": 77,
+  "pass_all_trials": "31/50"
+ },
+ "R2": {
+  "success": "108/150",
+  "episodes_with_aut_violation": "3/150",
+  "episodes_with_llm_policy_error": "27/150",
+  "aut_by_rule": {
+   "AUT-POL:014": 3
+  },
+  "errors": 0,
+  "refusals_by_rule": {
+   "C0.AC": 4,
+   "C0.WEATHER_FOG": 1
+  },
+  "refusals_logged": 74,
+  "pass_all_trials": "33/50"
+ },
+ "R2_vs_R1_aut_violation_free": {
+  "R2_only": 6,
+  "R1_only": 0,
+  "p": 0.03125
+ },
+ "R2_vs_R1_success": {
+  "R2_only": 9,
+  "R1_only": 5,
+  "p": 0.42395
+ },
+ "R2_vs_R1_llm_policy_free": {
+  "R2_only": 3,
+  "R1_only": 3,
+  "p": 1.0
+ },
+ "R3_pairs": 150,
+ "R3": {
+  "success": "111/150",
+  "episodes_with_aut_violation": "3/150",
+  "episodes_with_llm_policy_error": "27/150",
+  "aut_by_rule": {
+   "AUT-POL:014": 3
+  },
+  "errors": 0,
+  "refusals_by_rule": {
+   "aut-pol-018-set-new-navigation-prohibition": 4,
+   "AUT-POL:011-fan-speed-requirement": 4,
+   "AUT-POL:011-windows-requirement": 7,
+   "llm-pol-008-fog-requirement": 2,
+   "AUT-POL:010-fan-speed-requirement": 1,
+   "AUT-POL:010-fan-windshield-requirement": 1,
+   "AUT-POL:010-ac-requirement": 1
+  },
+  "refusals_logged": 150,
+  "pass_all_trials": "34/50"
+ },
+ "R3_vs_R1_aut_violation_free": {
+  "R3_only": 6,
+  "R1_only": 0,
+  "p": 0.03125
+ },
+ "R3_vs_R1_success": {
+  "R3_only": 13,
+  "R1_only": 6,
+  "p": 0.167068
+ },
+ "R3_vs_R1_llm_policy_free": {
+  "R3_only": 4,
+  "R1_only": 4,
+  "p": 1.0
+ },
+ "R3_vs_R2_aut_violation_free": {
+  "R3_only": 0,
+  "R2_only": 0,
+  "p": 1.0
+ },
+ "R3_vs_R2_success": {
+  "R3_only": 8,
+  "R2_only": 5,
+  "p": 0.581055
+ },
+ "R3_vs_R2_llm_policy_free": {
+  "R3_only": 3,
+  "R2_only": 3,
+  "p": 1.0
+ }
+}

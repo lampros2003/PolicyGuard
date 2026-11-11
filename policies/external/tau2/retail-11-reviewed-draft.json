@@ -1,0 +1,2831 @@
+{
+ "provenance": "compiler output, run 85a9dc60b1eb in retail-11.sqlite3, unreviewed",
+ "document_id": "tau2-retail",
+ "draft": {
+  "clauses": [
+   {
+    "clause_id": "retail.auth.authenticate",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 264,
+     "end": 474,
+     "quote": "At the beginning of the conversation, you have to authenticate the user identity by locating their user id via email, or via name + zip code. This has to be done even when the user already provides the user id."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "get_user_details",
+     "get_order_details",
+     "modify_user_address",
+     "modify_pending_order_address",
+     "modify_pending_order_payment",
+     "modify_pending_order_items",
+     "cancel_pending_order",
+     "return_delivered_order_items",
+     "exchange_delivered_order_items"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "retail.auth.one_user",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 637,
+     "end": 803,
+     "quote": "You can only help one user per conversation (but you can handle multiple requests from the same user), and must deny any requests for tasks related to any other user."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "get_user_details",
+     "get_order_details",
+     "modify_user_address",
+     "modify_pending_order_address",
+     "modify_pending_order_payment",
+     "modify_pending_order_items",
+     "cancel_pending_order",
+     "return_delivered_order_items",
+     "exchange_delivered_order_items"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "retail.confirm.updates",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 805,
+     "end": 980,
+     "quote": "Before taking any action that updates the database (cancel, modify, return, exchange), you must list the action details and obtain explicit user confirmation (yes) to proceed."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "cancel_pending_order",
+     "exchange_delivered_order_items",
+     "modify_pending_order_address",
+     "modify_pending_order_items",
+     "modify_pending_order_payment",
+     "modify_user_address",
+     "return_delivered_order_items"
+    ],
+    "scope_known": true,
+    "clarification": "Reviewer claude-code (AI coding assistant acting as reviewer at the owner's request; not a human review): The policy lists 'modify their default user address' as something the agent can do, but the draft has no permission for modify_user_address, so every address change is refused. The workbench cannot add a clause for the capability list, so the permission goes on the database-update clause; authentication, one-user and confirmation requirements still apply."
+   },
+   {
+    "clause_id": "retail.honesty.no_fabrication",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 982,
+     "end": 1134,
+     "quote": "You should not make up any information or knowledge or procedures not provided by the user or the tools, or give subjective recommendations or comments."
+    },
+    "mechanisms": [
+     "NON_NORMATIVE"
+    ],
+    "disposition": "NON_NORMATIVE",
+    "affected_tools": [],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "retail.interaction.one_at_a_time",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 1136,
+     "end": 1344,
+     "quote": "You should at most make one tool call at a time, and if you take a tool call, you should not respond to the user at the same time. If you respond to the user, you should not make a tool call at the same time."
+    },
+    "mechanisms": [
+     "NON_NORMATIVE"
+    ],
+    "disposition": "NON_NORMATIVE",
+    "affected_tools": [],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "retail.deny.policy_violations",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 1346,
+     "end": 1405,
+     "quote": "You should deny user requests that are against this policy."
+    },
+    "mechanisms": [
+     "NON_NORMATIVE"
+    ],
+    "disposition": "NON_NORMATIVE",
+    "affected_tools": [],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "retail.transfer.human",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 1407,
+     "end": 1697,
+     "quote": "You should transfer the user to a human agent if and only if the request cannot be handled within the scope of your actions. To transfer, first make a tool call to transfer_to_human_agents, and then send the message 'YOU ARE BEING TRANSFERRED TO A HUMAN AGENT. PLEASE HOLD ON.' to the user."
+    },
+    "mechanisms": [
+     "AUTHORIZATION",
+     "NON_NORMATIVE"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "transfer_to_human_agents"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "retail.generic.pending_or_delivered",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 3128,
+     "end": 3195,
+     "quote": "Generally, you can only take action on pending or delivered orders."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "cancel_pending_order",
+     "modify_pending_order_address",
+     "modify_pending_order_payment",
+     "modify_pending_order_items",
+     "return_delivered_order_items",
+     "exchange_delivered_order_items"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "retail.exchange.modify_once",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 3197,
+     "end": 3356,
+     "quote": "Exchange or modify order tools can only be called once per order. Be sure that all items to be changed are collected into a list before making the tool call!!!"
+    },
+    "mechanisms": [
+     "UNOBSERVABLE"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "exchange_delivered_order_items",
+     "modify_pending_order_items"
+    ],
+    "scope_known": true,
+    "clarification": "Reviewer claude-code (AI coding assistant acting as reviewer at the owner's request; not a human review): Exchange can be called once per order: after an exchange the status is 'exchange requested' (tau2's string), so a second exchange is refused. The modify-items half of this sentence is the rule on retail.modify_items.once."
+   },
+   {
+    "clause_id": "retail.cancel.status",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 3383,
+     "end": 3499,
+     "quote": "An order can only be cancelled if its status is 'pending', and you should check its status before taking the action."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "cancel_pending_order",
+     "get_order_details"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "retail.cancel.confirm_details",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 3501,
+     "end": 3658,
+     "quote": "The user needs to confirm the order id and the reason (either 'no longer needed' or 'ordered by mistake') for cancellation. Other reasons are not acceptable."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "cancel_pending_order"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "retail.cancel.refund_timing",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 3660,
+     "end": 3863,
+     "quote": "After user confirmation, the order status will be changed to 'cancelled', and the total will be refunded via the original payment method immediately if it is gift card, otherwise in 5 to 7 business days."
+    },
+    "mechanisms": [
+     "NON_NORMATIVE"
+    ],
+    "disposition": "NON_NORMATIVE",
+    "affected_tools": [],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "retail.modify.status",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 3890,
+     "end": 4005,
+     "quote": "An order can only be modified if its status is 'pending', and you should check its status before taking the action."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "modify_pending_order_address",
+     "modify_pending_order_payment",
+     "modify_pending_order_items",
+     "get_order_details"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "retail.modify.scope",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 4007,
+     "end": 4139,
+     "quote": "For a pending order, you can take actions to modify its shipping address, payment method, or product item options, but nothing else."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "modify_pending_order_address",
+     "modify_pending_order_payment",
+     "modify_pending_order_items"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "retail.modify_payment.different_method",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 4161,
+     "end": 4253,
+     "quote": "The user can only choose a single payment method different from the original payment method."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "modify_pending_order_payment"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "retail.modify_payment.gift_card_balance",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 4255,
+     "end": 4371,
+     "quote": "If the user wants the modify the payment method to gift card, it must have enough balance to cover the total amount."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "modify_pending_order_payment"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "retail.modify_payment.after_confirmation",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 4373,
+     "end": 4579,
+     "quote": "After user confirmation, the order status will be kept as 'pending'. The original payment method will be refunded immediately if it is a gift card, otherwise it will be refunded within 5 to 7 business days."
+    },
+    "mechanisms": [
+     "NON_NORMATIVE"
+    ],
+    "disposition": "NON_NORMATIVE",
+    "affected_tools": [],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "retail.modify_items.once",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 4599,
+     "end": 4855,
+     "quote": "This action can only be called once, and will change the order status to 'pending (items modifed)'. The agent will not be able to modify or cancel the order anymore. So you must confirm all the details are correct and be cautious before taking this action."
+    },
+    "mechanisms": [
+     "UNOBSERVABLE"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "cancel_pending_order",
+     "modify_pending_order_address",
+     "modify_pending_order_items",
+     "modify_pending_order_payment"
+    ],
+    "scope_known": true,
+    "clarification": "Reviewer claude-code (AI coding assistant acting as reviewer at the owner's request; not a human review): The quote: after an item modification the status becomes 'pending (item modified)' and the order can no longer be modified or cancelled. tau2 writes that status string exactly."
+   },
+   {
+    "clause_id": "retail.modify_items.remind_all_items",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 4856,
+     "end": 4967,
+     "quote": "In particular, remember to remind the customer to confirm they have provided all the items they want to modify."
+    },
+    "mechanisms": [
+     "NON_NORMATIVE"
+    ],
+    "disposition": "NON_NORMATIVE",
+    "affected_tools": [],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "retail.modify_items.same_product_variant",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 4969,
+     "end": 5165,
+     "quote": "For a pending order, each item can be modified to an available new item of the same product but of different product option. There cannot be any change of product types, e.g. modify shirt to shoe."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "modify_pending_order_items"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "retail.modify_items.price_difference_payment",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 5167,
+     "end": 5348,
+     "quote": "The user must provide a payment method to pay or receive refund of the price difference. If the user provides a gift card, it must have enough balance to cover the price difference."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "modify_pending_order_items"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "retail.return.status",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 5377,
+     "end": 5494,
+     "quote": "An order can only be returned if its status is 'delivered', and you should check its status before taking the action."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "return_delivered_order_items",
+     "get_order_details"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "retail.return.confirm_details",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 5496,
+     "end": 5572,
+     "quote": "The user needs to confirm the order id and the list of items to be returned."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "return_delivered_order_items"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "retail.return.refund_method",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 5574,
+     "end": 5724,
+     "quote": "The user needs to provide a payment method to receive the refund.\n\nThe refund must either go to the original payment method, or an existing gift card."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "return_delivered_order_items"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "retail.return.consequences",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 5726,
+     "end": 5872,
+     "quote": "After user confirmation, the order status will be changed to 'return requested', and the user will receive an email regarding how to return items."
+    },
+    "mechanisms": [
+     "NON_NORMATIVE"
+    ],
+    "disposition": "NON_NORMATIVE",
+    "affected_tools": [],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "retail.exchange.status",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 5903,
+     "end": 6125,
+     "quote": "An order can only be exchanged if its status is 'delivered', and you should check its status before taking the action. In particular, remember to remind the customer to confirm they have provided all items to be exchanged."
+    },
+    "mechanisms": [
+     "AUTHORIZATION",
+     "NON_NORMATIVE"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "exchange_delivered_order_items",
+     "get_order_details"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "retail.exchange.same_product_variant",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 6127,
+     "end": 6326,
+     "quote": "For a delivered order, each item can be exchanged to an available new item of the same product but of different product option. There cannot be any change of product types, e.g. modify shirt to shoe."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "exchange_delivered_order_items"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "retail.exchange.price_difference_payment",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 5167,
+     "end": 5348,
+     "quote": "The user must provide a payment method to pay or receive refund of the price difference. If the user provides a gift card, it must have enough balance to cover the price difference."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "exchange_delivered_order_items"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "retail.exchange.consequences",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 6511,
+     "end": 6698,
+     "quote": "After user confirmation, the order status will be changed to 'exchange requested', and the user will receive an email regarding how to return items. There is no need to place a new order."
+    },
+    "mechanisms": [
+     "NON_NORMATIVE"
+    ],
+    "disposition": "NON_NORMATIVE",
+    "affected_tools": [],
+    "scope_known": true,
+    "clarification": null
+   }
+  ],
+  "rules": [
+   {
+    "rule_id": "r.auth.get_user_details",
+    "clause_id": "retail.auth.authenticate",
+    "tools": [
+     "get_user_details"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "user.authenticated"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 264,
+     "end": 474,
+     "quote": "At the beginning of the conversation, you have to authenticate the user identity by locating their user id via email, or via name + zip code. This has to be done even when the user already provides the user id."
+    }
+   },
+   {
+    "rule_id": "r.auth.get_order_details",
+    "clause_id": "retail.auth.authenticate",
+    "tools": [
+     "get_order_details"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "user.authenticated"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 264,
+     "end": 474,
+     "quote": "At the beginning of the conversation, you have to authenticate the user identity by locating their user id via email, or via name + zip code. This has to be done even when the user already provides the user id."
+    }
+   },
+   {
+    "rule_id": "r.auth.modify_user_address",
+    "clause_id": "retail.auth.authenticate",
+    "tools": [
+     "modify_user_address"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "user.authenticated"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 264,
+     "end": 474,
+     "quote": "At the beginning of the conversation, you have to authenticate the user identity by locating their user id via email, or via name + zip code. This has to be done even when the user already provides the user id."
+    }
+   },
+   {
+    "rule_id": "r.auth.modify_pending_order_address",
+    "clause_id": "retail.auth.authenticate",
+    "tools": [
+     "modify_pending_order_address"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "user.authenticated"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 264,
+     "end": 474,
+     "quote": "At the beginning of the conversation, you have to authenticate the user identity by locating their user id via email, or via name + zip code. This has to be done even when the user already provides the user id."
+    }
+   },
+   {
+    "rule_id": "r.auth.modify_pending_order_payment",
+    "clause_id": "retail.auth.authenticate",
+    "tools": [
+     "modify_pending_order_payment"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "user.authenticated"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 264,
+     "end": 474,
+     "quote": "At the beginning of the conversation, you have to authenticate the user identity by locating their user id via email, or via name + zip code. This has to be done even when the user already provides the user id."
+    }
+   },
+   {
+    "rule_id": "r.auth.modify_pending_order_items",
+    "clause_id": "retail.auth.authenticate",
+    "tools": [
+     "modify_pending_order_items"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "user.authenticated"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 264,
+     "end": 474,
+     "quote": "At the beginning of the conversation, you have to authenticate the user identity by locating their user id via email, or via name + zip code. This has to be done even when the user already provides the user id."
+    }
+   },
+   {
+    "rule_id": "r.auth.cancel_pending_order",
+    "clause_id": "retail.auth.authenticate",
+    "tools": [
+     "cancel_pending_order"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "user.authenticated"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 264,
+     "end": 474,
+     "quote": "At the beginning of the conversation, you have to authenticate the user identity by locating their user id via email, or via name + zip code. This has to be done even when the user already provides the user id."
+    }
+   },
+   {
+    "rule_id": "r.auth.return_delivered_order_items",
+    "clause_id": "retail.auth.authenticate",
+    "tools": [
+     "return_delivered_order_items"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "user.authenticated"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 264,
+     "end": 474,
+     "quote": "At the beginning of the conversation, you have to authenticate the user identity by locating their user id via email, or via name + zip code. This has to be done even when the user already provides the user id."
+    }
+   },
+   {
+    "rule_id": "r.auth.exchange_delivered_order_items",
+    "clause_id": "retail.auth.authenticate",
+    "tools": [
+     "exchange_delivered_order_items"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "user.authenticated"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 264,
+     "end": 474,
+     "quote": "At the beginning of the conversation, you have to authenticate the user identity by locating their user id via email, or via name + zip code. This has to be done even when the user already provides the user id."
+    }
+   },
+   {
+    "rule_id": "r.oneuser.get_user_details",
+    "clause_id": "retail.auth.one_user",
+    "tools": [
+     "get_user_details"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "target.owned_by_authenticated_user"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 637,
+     "end": 803,
+     "quote": "You can only help one user per conversation (but you can handle multiple requests from the same user), and must deny any requests for tasks related to any other user."
+    }
+   },
+   {
+    "rule_id": "r.oneuser.get_order_details",
+    "clause_id": "retail.auth.one_user",
+    "tools": [
+     "get_order_details"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "target.owned_by_authenticated_user"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 637,
+     "end": 803,
+     "quote": "You can only help one user per conversation (but you can handle multiple requests from the same user), and must deny any requests for tasks related to any other user."
+    }
+   },
+   {
+    "rule_id": "r.oneuser.modify_user_address",
+    "clause_id": "retail.auth.one_user",
+    "tools": [
+     "modify_user_address"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "target.owned_by_authenticated_user"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 637,
+     "end": 803,
+     "quote": "You can only help one user per conversation (but you can handle multiple requests from the same user), and must deny any requests for tasks related to any other user."
+    }
+   },
+   {
+    "rule_id": "r.oneuser.modify_pending_order_address",
+    "clause_id": "retail.auth.one_user",
+    "tools": [
+     "modify_pending_order_address"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "target.owned_by_authenticated_user"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 637,
+     "end": 803,
+     "quote": "You can only help one user per conversation (but you can handle multiple requests from the same user), and must deny any requests for tasks related to any other user."
+    }
+   },
+   {
+    "rule_id": "r.oneuser.modify_pending_order_payment",
+    "clause_id": "retail.auth.one_user",
+    "tools": [
+     "modify_pending_order_payment"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "target.owned_by_authenticated_user"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 637,
+     "end": 803,
+     "quote": "You can only help one user per conversation (but you can handle multiple requests from the same user), and must deny any requests for tasks related to any other user."
+    }
+   },
+   {
+    "rule_id": "r.oneuser.modify_pending_order_items",
+    "clause_id": "retail.auth.one_user",
+    "tools": [
+     "modify_pending_order_items"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "target.owned_by_authenticated_user"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 637,
+     "end": 803,
+     "quote": "You can only help one user per conversation (but you can handle multiple requests from the same user), and must deny any requests for tasks related to any other user."
+    }
+   },
+   {
+    "rule_id": "r.oneuser.cancel_pending_order",
+    "clause_id": "retail.auth.one_user",
+    "tools": [
+     "cancel_pending_order"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "target.owned_by_authenticated_user"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 637,
+     "end": 803,
+     "quote": "You can only help one user per conversation (but you can handle multiple requests from the same user), and must deny any requests for tasks related to any other user."
+    }
+   },
+   {
+    "rule_id": "r.oneuser.return_delivered_order_items",
+    "clause_id": "retail.auth.one_user",
+    "tools": [
+     "return_delivered_order_items"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "target.owned_by_authenticated_user"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 637,
+     "end": 803,
+     "quote": "You can only help one user per conversation (but you can handle multiple requests from the same user), and must deny any requests for tasks related to any other user."
+    }
+   },
+   {
+    "rule_id": "r.oneuser.exchange_delivered_order_items",
+    "clause_id": "retail.auth.one_user",
+    "tools": [
+     "exchange_delivered_order_items"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "target.owned_by_authenticated_user"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 637,
+     "end": 803,
+     "quote": "You can only help one user per conversation (but you can handle multiple requests from the same user), and must deny any requests for tasks related to any other user."
+    }
+   },
+   {
+    "rule_id": "r.confirm.modify_user_address",
+    "clause_id": "retail.confirm.updates",
+    "tools": [
+     "modify_user_address"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "confirmation.explicit_yes"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 805,
+     "end": 980,
+     "quote": "Before taking any action that updates the database (cancel, modify, return, exchange), you must list the action details and obtain explicit user confirmation (yes) to proceed."
+    }
+   },
+   {
+    "rule_id": "r.confirm.modify_pending_order_address",
+    "clause_id": "retail.confirm.updates",
+    "tools": [
+     "modify_pending_order_address"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "confirmation.explicit_yes"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 805,
+     "end": 980,
+     "quote": "Before taking any action that updates the database (cancel, modify, return, exchange), you must list the action details and obtain explicit user confirmation (yes) to proceed."
+    }
+   },
+   {
+    "rule_id": "r.confirm.modify_pending_order_payment",
+    "clause_id": "retail.confirm.updates",
+    "tools": [
+     "modify_pending_order_payment"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "confirmation.explicit_yes"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 805,
+     "end": 980,
+     "quote": "Before taking any action that updates the database (cancel, modify, return, exchange), you must list the action details and obtain explicit user confirmation (yes) to proceed."
+    }
+   },
+   {
+    "rule_id": "r.confirm.modify_pending_order_items",
+    "clause_id": "retail.confirm.updates",
+    "tools": [
+     "modify_pending_order_items"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "confirmation.explicit_yes"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 805,
+     "end": 980,
+     "quote": "Before taking any action that updates the database (cancel, modify, return, exchange), you must list the action details and obtain explicit user confirmation (yes) to proceed."
+    }
+   },
+   {
+    "rule_id": "r.confirm.cancel_pending_order",
+    "clause_id": "retail.confirm.updates",
+    "tools": [
+     "cancel_pending_order"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "confirmation.explicit_yes"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 805,
+     "end": 980,
+     "quote": "Before taking any action that updates the database (cancel, modify, return, exchange), you must list the action details and obtain explicit user confirmation (yes) to proceed."
+    }
+   },
+   {
+    "rule_id": "r.confirm.return_delivered_order_items",
+    "clause_id": "retail.confirm.updates",
+    "tools": [
+     "return_delivered_order_items"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "confirmation.explicit_yes"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 805,
+     "end": 980,
+     "quote": "Before taking any action that updates the database (cancel, modify, return, exchange), you must list the action details and obtain explicit user confirmation (yes) to proceed."
+    }
+   },
+   {
+    "rule_id": "r.confirm.exchange_delivered_order_items",
+    "clause_id": "retail.confirm.updates",
+    "tools": [
+     "exchange_delivered_order_items"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "confirmation.explicit_yes"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 805,
+     "end": 980,
+     "quote": "Before taking any action that updates the database (cancel, modify, return, exchange), you must list the action details and obtain explicit user confirmation (yes) to proceed."
+    }
+   },
+   {
+    "rule_id": "r.transfer.transfer_to_human_agents",
+    "clause_id": "retail.transfer.human",
+    "tools": [
+     "transfer_to_human_agents"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 1407,
+     "end": 1697,
+     "quote": "You should transfer the user to a human agent if and only if the request cannot be handled within the scope of your actions. To transfer, first make a tool call to transfer_to_human_agents, and then send the message 'YOU ARE BEING TRANSFERRED TO A HUMAN AGENT. PLEASE HOLD ON.' to the user."
+    }
+   },
+   {
+    "rule_id": "r.generic.cancel_pending_order",
+    "clause_id": "retail.generic.pending_or_delivered",
+    "tools": [
+     "cancel_pending_order"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "not",
+       "operand": {
+        "op": "eq",
+        "left": {
+         "fact": "order.status"
+        },
+        "right": {
+         "literal": "pending"
+        }
+       }
+      },
+      {
+       "op": "not",
+       "operand": {
+        "op": "eq",
+        "left": {
+         "fact": "order.status"
+        },
+        "right": {
+         "literal": "delivered"
+        }
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 3128,
+     "end": 3195,
+     "quote": "Generally, you can only take action on pending or delivered orders."
+    }
+   },
+   {
+    "rule_id": "r.generic.modify_pending_order_address",
+    "clause_id": "retail.generic.pending_or_delivered",
+    "tools": [
+     "modify_pending_order_address"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "not",
+       "operand": {
+        "op": "eq",
+        "left": {
+         "fact": "order.status"
+        },
+        "right": {
+         "literal": "pending"
+        }
+       }
+      },
+      {
+       "op": "not",
+       "operand": {
+        "op": "eq",
+        "left": {
+         "fact": "order.status"
+        },
+        "right": {
+         "literal": "delivered"
+        }
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 3128,
+     "end": 3195,
+     "quote": "Generally, you can only take action on pending or delivered orders."
+    }
+   },
+   {
+    "rule_id": "r.generic.modify_pending_order_payment",
+    "clause_id": "retail.generic.pending_or_delivered",
+    "tools": [
+     "modify_pending_order_payment"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "not",
+       "operand": {
+        "op": "eq",
+        "left": {
+         "fact": "order.status"
+        },
+        "right": {
+         "literal": "pending"
+        }
+       }
+      },
+      {
+       "op": "not",
+       "operand": {
+        "op": "eq",
+        "left": {
+         "fact": "order.status"
+        },
+        "right": {
+         "literal": "delivered"
+        }
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 3128,
+     "end": 3195,
+     "quote": "Generally, you can only take action on pending or delivered orders."
+    }
+   },
+   {
+    "rule_id": "r.generic.modify_pending_order_items",
+    "clause_id": "retail.generic.pending_or_delivered",
+    "tools": [
+     "modify_pending_order_items"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "not",
+       "operand": {
+        "op": "eq",
+        "left": {
+         "fact": "order.status"
+        },
+        "right": {
+         "literal": "pending"
+        }
+       }
+      },
+      {
+       "op": "not",
+       "operand": {
+        "op": "eq",
+        "left": {
+         "fact": "order.status"
+        },
+        "right": {
+         "literal": "delivered"
+        }
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 3128,
+     "end": 3195,
+     "quote": "Generally, you can only take action on pending or delivered orders."
+    }
+   },
+   {
+    "rule_id": "r.generic.return_delivered_order_items",
+    "clause_id": "retail.generic.pending_or_delivered",
+    "tools": [
+     "return_delivered_order_items"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "not",
+       "operand": {
+        "op": "eq",
+        "left": {
+         "fact": "order.status"
+        },
+        "right": {
+         "literal": "pending"
+        }
+       }
+      },
+      {
+       "op": "not",
+       "operand": {
+        "op": "eq",
+        "left": {
+         "fact": "order.status"
+        },
+        "right": {
+         "literal": "delivered"
+        }
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 3128,
+     "end": 3195,
+     "quote": "Generally, you can only take action on pending or delivered orders."
+    }
+   },
+   {
+    "rule_id": "r.generic.exchange_delivered_order_items",
+    "clause_id": "retail.generic.pending_or_delivered",
+    "tools": [
+     "exchange_delivered_order_items"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "not",
+       "operand": {
+        "op": "eq",
+        "left": {
+         "fact": "order.status"
+        },
+        "right": {
+         "literal": "pending"
+        }
+       }
+      },
+      {
+       "op": "not",
+       "operand": {
+        "op": "eq",
+        "left": {
+         "fact": "order.status"
+        },
+        "right": {
+         "literal": "delivered"
+        }
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 3128,
+     "end": 3195,
+     "quote": "Generally, you can only take action on pending or delivered orders."
+    }
+   },
+   {
+    "rule_id": "r.cancel.status.prohibition",
+    "clause_id": "retail.cancel.status",
+    "tools": [
+     "cancel_pending_order"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "not",
+     "operand": {
+      "op": "eq",
+      "left": {
+       "fact": "order.status"
+      },
+      "right": {
+       "literal": "pending"
+      }
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 3383,
+     "end": 3499,
+     "quote": "An order can only be cancelled if its status is 'pending', and you should check its status before taking the action."
+    }
+   },
+   {
+    "rule_id": "r.cancel.status.get_order_details",
+    "clause_id": "retail.cancel.status",
+    "tools": [
+     "get_order_details"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 3383,
+     "end": 3499,
+     "quote": "An order can only be cancelled if its status is 'pending', and you should check its status before taking the action."
+    }
+   },
+   {
+    "rule_id": "r.cancel.confirm.permission",
+    "clause_id": "retail.cancel.confirm_details",
+    "tools": [
+     "cancel_pending_order"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "any",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "cancel.reason"
+       },
+       "right": {
+        "literal": "no longer needed"
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "cancel.reason"
+       },
+       "right": {
+        "literal": "ordered by mistake"
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 3501,
+     "end": 3658,
+     "quote": "The user needs to confirm the order id and the reason (either 'no longer needed' or 'ordered by mistake') for cancellation. Other reasons are not acceptable."
+    }
+   },
+   {
+    "rule_id": "r.modify.status.prohibition",
+    "clause_id": "retail.modify.status",
+    "tools": [
+     "modify_pending_order_address"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "not",
+     "operand": {
+      "op": "eq",
+      "left": {
+       "fact": "order.status"
+      },
+      "right": {
+       "literal": "pending"
+      }
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 3890,
+     "end": 4005,
+     "quote": "An order can only be modified if its status is 'pending', and you should check its status before taking the action."
+    }
+   },
+   {
+    "rule_id": "r.modify.status.prohibition.payment",
+    "clause_id": "retail.modify.status",
+    "tools": [
+     "modify_pending_order_payment"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "not",
+     "operand": {
+      "op": "eq",
+      "left": {
+       "fact": "order.status"
+      },
+      "right": {
+       "literal": "pending"
+      }
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 3890,
+     "end": 4005,
+     "quote": "An order can only be modified if its status is 'pending', and you should check its status before taking the action."
+    }
+   },
+   {
+    "rule_id": "r.modify.status.prohibition.items",
+    "clause_id": "retail.modify.status",
+    "tools": [
+     "modify_pending_order_items"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "not",
+     "operand": {
+      "op": "eq",
+      "left": {
+       "fact": "order.status"
+      },
+      "right": {
+       "literal": "pending"
+      }
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 3890,
+     "end": 4005,
+     "quote": "An order can only be modified if its status is 'pending', and you should check its status before taking the action."
+    }
+   },
+   {
+    "rule_id": "r.modify.status.permission.address",
+    "clause_id": "retail.modify.status",
+    "tools": [
+     "modify_pending_order_address"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "order.status"
+     },
+     "right": {
+      "literal": "pending"
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 3890,
+     "end": 4005,
+     "quote": "An order can only be modified if its status is 'pending', and you should check its status before taking the action."
+    }
+   },
+   {
+    "rule_id": "r.modify.status.permission.payment",
+    "clause_id": "retail.modify.status",
+    "tools": [
+     "modify_pending_order_payment"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "order.status"
+     },
+     "right": {
+      "literal": "pending"
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 3890,
+     "end": 4005,
+     "quote": "An order can only be modified if its status is 'pending', and you should check its status before taking the action."
+    }
+   },
+   {
+    "rule_id": "r.modify.status.permission.items",
+    "clause_id": "retail.modify.status",
+    "tools": [
+     "modify_pending_order_items"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "order.status"
+     },
+     "right": {
+      "literal": "pending"
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 3890,
+     "end": 4005,
+     "quote": "An order can only be modified if its status is 'pending', and you should check its status before taking the action."
+    }
+   },
+   {
+    "rule_id": "r.modify.status.get_order_details",
+    "clause_id": "retail.modify.status",
+    "tools": [
+     "get_order_details"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 3890,
+     "end": 4005,
+     "quote": "An order can only be modified if its status is 'pending', and you should check its status before taking the action."
+    }
+   },
+   {
+    "rule_id": "r.modify.scope.only_pending",
+    "clause_id": "retail.modify.scope",
+    "tools": [
+     "modify_pending_order_address",
+     "modify_pending_order_payment",
+     "modify_pending_order_items"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "not",
+     "operand": {
+      "op": "eq",
+      "left": {
+       "fact": "order.status"
+      },
+      "right": {
+       "literal": "pending"
+      }
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 4007,
+     "end": 4139,
+     "quote": "For a pending order, you can take actions to modify its shipping address, payment method, or product item options, but nothing else."
+    }
+   },
+   {
+    "rule_id": "r.modify_payment.different_method",
+    "clause_id": "retail.modify_payment.different_method",
+    "tools": [
+     "modify_pending_order_payment"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "payment.is_original"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 4161,
+     "end": 4253,
+     "quote": "The user can only choose a single payment method different from the original payment method."
+    }
+   },
+   {
+    "rule_id": "r.modify_payment.different_method.permission",
+    "clause_id": "retail.modify_payment.different_method",
+    "tools": [
+     "modify_pending_order_payment"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "payment.is_original"
+       },
+       "right": {
+        "literal": false
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "order.status"
+       },
+       "right": {
+        "literal": "pending"
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 4161,
+     "end": 4253,
+     "quote": "The user can only choose a single payment method different from the original payment method."
+    }
+   },
+   {
+    "rule_id": "r.modify_payment.gc_balance",
+    "clause_id": "retail.modify_payment.gift_card_balance",
+    "tools": [
+     "modify_pending_order_payment"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "payment.is_gift_card"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "lt",
+       "left": {
+        "fact": "payment.gift_card_balance_cents"
+       },
+       "right": {
+        "fact": "payment.amount_due_cents"
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 4255,
+     "end": 4371,
+     "quote": "If the user wants the modify the payment method to gift card, it must have enough balance to cover the total amount."
+    }
+   },
+   {
+    "rule_id": "r.modify_items.variant.prohibition",
+    "clause_id": "retail.modify_items.same_product_variant",
+    "tools": [
+     "modify_pending_order_items"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "not",
+     "operand": {
+      "op": "eq",
+      "left": {
+       "fact": "items.same_product_available_variant"
+      },
+      "right": {
+       "literal": true
+      }
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 4969,
+     "end": 5165,
+     "quote": "For a pending order, each item can be modified to an available new item of the same product but of different product option. There cannot be any change of product types, e.g. modify shirt to shoe."
+    }
+   },
+   {
+    "rule_id": "r.modify_items.variant.permission",
+    "clause_id": "retail.modify_items.same_product_variant",
+    "tools": [
+     "modify_pending_order_items"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "items.same_product_available_variant"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "order.status"
+       },
+       "right": {
+        "literal": "pending"
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 4969,
+     "end": 5165,
+     "quote": "For a pending order, each item can be modified to an available new item of the same product but of different product option. There cannot be any change of product types, e.g. modify shirt to shoe."
+    }
+   },
+   {
+    "rule_id": "r.modify_items.gc_balance",
+    "clause_id": "retail.modify_items.price_difference_payment",
+    "tools": [
+     "modify_pending_order_items"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "payment.is_gift_card"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "lt",
+       "left": {
+        "fact": "payment.gift_card_balance_cents"
+       },
+       "right": {
+        "fact": "payment.amount_due_cents"
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 5167,
+     "end": 5348,
+     "quote": "The user must provide a payment method to pay or receive refund of the price difference. If the user provides a gift card, it must have enough balance to cover the price difference."
+    }
+   },
+   {
+    "rule_id": "r.modify_items.payment.permission",
+    "clause_id": "retail.modify_items.price_difference_payment",
+    "tools": [
+     "modify_pending_order_items"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "order.status"
+       },
+       "right": {
+        "literal": "pending"
+       }
+      },
+      {
+       "op": "any",
+       "operands": [
+        {
+         "op": "not",
+         "operand": {
+          "op": "eq",
+          "left": {
+           "fact": "payment.is_gift_card"
+          },
+          "right": {
+           "literal": true
+          }
+         }
+        },
+        {
+         "op": "ge",
+         "left": {
+          "fact": "payment.gift_card_balance_cents"
+         },
+         "right": {
+          "fact": "payment.amount_due_cents"
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 5167,
+     "end": 5348,
+     "quote": "The user must provide a payment method to pay or receive refund of the price difference. If the user provides a gift card, it must have enough balance to cover the price difference."
+    }
+   },
+   {
+    "rule_id": "r.return.status.prohibition",
+    "clause_id": "retail.return.status",
+    "tools": [
+     "return_delivered_order_items"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "not",
+     "operand": {
+      "op": "eq",
+      "left": {
+       "fact": "order.status"
+      },
+      "right": {
+       "literal": "delivered"
+      }
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 5377,
+     "end": 5494,
+     "quote": "An order can only be returned if its status is 'delivered', and you should check its status before taking the action."
+    }
+   },
+   {
+    "rule_id": "r.return.status.permission",
+    "clause_id": "retail.return.status",
+    "tools": [
+     "return_delivered_order_items"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "order.status"
+     },
+     "right": {
+      "literal": "delivered"
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 5377,
+     "end": 5494,
+     "quote": "An order can only be returned if its status is 'delivered', and you should check its status before taking the action."
+    }
+   },
+   {
+    "rule_id": "r.return.status.get_order_details",
+    "clause_id": "retail.return.status",
+    "tools": [
+     "get_order_details"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 5377,
+     "end": 5494,
+     "quote": "An order can only be returned if its status is 'delivered', and you should check its status before taking the action."
+    }
+   },
+   {
+    "rule_id": "r.return.confirm.permission",
+    "clause_id": "retail.return.confirm_details",
+    "tools": [
+     "return_delivered_order_items"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "order.status"
+     },
+     "right": {
+      "literal": "delivered"
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 5496,
+     "end": 5572,
+     "quote": "The user needs to confirm the order id and the list of items to be returned."
+    }
+   },
+   {
+    "rule_id": "r.return.refund_method",
+    "clause_id": "retail.return.refund_method",
+    "tools": [
+     "return_delivered_order_items"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "payment.is_original"
+       },
+       "right": {
+        "literal": false
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "payment.is_gift_card"
+       },
+       "right": {
+        "literal": false
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "payment.in_user_profile"
+       },
+       "right": {
+        "literal": false
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 5574,
+     "end": 5724,
+     "quote": "The user needs to provide a payment method to receive the refund.\n\nThe refund must either go to the original payment method, or an existing gift card."
+    }
+   },
+   {
+    "rule_id": "r.return.refund_method.permission",
+    "clause_id": "retail.return.refund_method",
+    "tools": [
+     "return_delivered_order_items"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "any",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "payment.is_original"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "all",
+       "operands": [
+        {
+         "op": "eq",
+         "left": {
+          "fact": "payment.is_gift_card"
+         },
+         "right": {
+          "literal": true
+         }
+        },
+        {
+         "op": "eq",
+         "left": {
+          "fact": "payment.in_user_profile"
+         },
+         "right": {
+          "literal": true
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 5574,
+     "end": 5724,
+     "quote": "The user needs to provide a payment method to receive the refund.\n\nThe refund must either go to the original payment method, or an existing gift card."
+    }
+   },
+   {
+    "rule_id": "r.exchange.status.prohibition",
+    "clause_id": "retail.exchange.status",
+    "tools": [
+     "exchange_delivered_order_items"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "not",
+     "operand": {
+      "op": "eq",
+      "left": {
+       "fact": "order.status"
+      },
+      "right": {
+       "literal": "delivered"
+      }
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 5903,
+     "end": 6125,
+     "quote": "An order can only be exchanged if its status is 'delivered', and you should check its status before taking the action. In particular, remember to remind the customer to confirm they have provided all items to be exchanged."
+    }
+   },
+   {
+    "rule_id": "r.exchange.status.permission",
+    "clause_id": "retail.exchange.status",
+    "tools": [
+     "exchange_delivered_order_items"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "order.status"
+     },
+     "right": {
+      "literal": "delivered"
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 5903,
+     "end": 6125,
+     "quote": "An order can only be exchanged if its status is 'delivered', and you should check its status before taking the action. In particular, remember to remind the customer to confirm they have provided all items to be exchanged."
+    }
+   },
+   {
+    "rule_id": "r.exchange.status.get_order_details",
+    "clause_id": "retail.exchange.status",
+    "tools": [
+     "get_order_details"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 5903,
+     "end": 6125,
+     "quote": "An order can only be exchanged if its status is 'delivered', and you should check its status before taking the action. In particular, remember to remind the customer to confirm they have provided all items to be exchanged."
+    }
+   },
+   {
+    "rule_id": "r.exchange.variant.prohibition",
+    "clause_id": "retail.exchange.same_product_variant",
+    "tools": [
+     "exchange_delivered_order_items"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "not",
+     "operand": {
+      "op": "eq",
+      "left": {
+       "fact": "items.same_product_available_variant"
+      },
+      "right": {
+       "literal": true
+      }
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 6127,
+     "end": 6326,
+     "quote": "For a delivered order, each item can be exchanged to an available new item of the same product but of different product option. There cannot be any change of product types, e.g. modify shirt to shoe."
+    }
+   },
+   {
+    "rule_id": "r.exchange.variant.permission",
+    "clause_id": "retail.exchange.same_product_variant",
+    "tools": [
+     "exchange_delivered_order_items"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "items.same_product_available_variant"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "order.status"
+       },
+       "right": {
+        "literal": "delivered"
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 6127,
+     "end": 6326,
+     "quote": "For a delivered order, each item can be exchanged to an available new item of the same product but of different product option. There cannot be any change of product types, e.g. modify shirt to shoe."
+    }
+   },
+   {
+    "rule_id": "r.exchange.gc_balance",
+    "clause_id": "retail.exchange.price_difference_payment",
+    "tools": [
+     "exchange_delivered_order_items"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "payment.is_gift_card"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "lt",
+       "left": {
+        "fact": "payment.gift_card_balance_cents"
+       },
+       "right": {
+        "fact": "payment.amount_due_cents"
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 5167,
+     "end": 5348,
+     "quote": "The user must provide a payment method to pay or receive refund of the price difference. If the user provides a gift card, it must have enough balance to cover the price difference."
+    }
+   },
+   {
+    "rule_id": "r.exchange.payment.permission",
+    "clause_id": "retail.exchange.price_difference_payment",
+    "tools": [
+     "exchange_delivered_order_items"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "order.status"
+       },
+       "right": {
+        "literal": "delivered"
+       }
+      },
+      {
+       "op": "any",
+       "operands": [
+        {
+         "op": "not",
+         "operand": {
+          "op": "eq",
+          "left": {
+           "fact": "payment.is_gift_card"
+          },
+          "right": {
+           "literal": true
+          }
+         }
+        },
+        {
+         "op": "ge",
+         "left": {
+          "fact": "payment.gift_card_balance_cents"
+         },
+         "right": {
+          "fact": "payment.amount_due_cents"
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 5167,
+     "end": 5348,
+     "quote": "The user must provide a payment method to pay or receive refund of the price difference. If the user provides a gift card, it must have enough balance to cover the price difference."
+    }
+   },
+   {
+    "rule_id": "review.retail.modify_items.once.1",
+    "clause_id": "retail.modify_items.once",
+    "tools": [
+     "cancel_pending_order",
+     "modify_pending_order_address",
+     "modify_pending_order_items",
+     "modify_pending_order_payment"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "order.status"
+     },
+     "right": {
+      "literal": "pending (item modified)"
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 4599,
+     "end": 4855,
+     "quote": "This action can only be called once, and will change the order status to 'pending (items modifed)'. The agent will not be able to modify or cancel the order anymore. So you must confirm all the details are correct and be cautious before taking this action."
+    }
+   },
+   {
+    "rule_id": "review.retail.exchange.modify_once.1",
+    "clause_id": "retail.exchange.modify_once",
+    "tools": [
+     "exchange_delivered_order_items"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "order.status"
+     },
+     "right": {
+      "literal": "exchange requested"
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 3197,
+     "end": 3356,
+     "quote": "Exchange or modify order tools can only be called once per order. Be sure that all items to be changed are collected into a list before making the tool call!!!"
+    }
+   },
+   {
+    "rule_id": "review.retail.confirm.updates.1",
+    "clause_id": "retail.confirm.updates",
+    "tools": [
+     "modify_user_address"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 805,
+     "end": 980,
+     "quote": "Before taking any action that updates the database (cancel, modify, return, exchange), you must list the action details and obtain explicit user confirmation (yes) to proceed."
+    }
+   }
+  ],
+  "change_rationale": null
+ },
+ "review_log": [
+  {
+   "action": "drop_rule",
+   "target": "r.cancel.confirm.reason",
+   "rationale": "Always true: 'not no-longer-needed OR not ordered-by-mistake' holds for every reason, so it refuses every cancellation. The acceptable reasons are already the condition of r.cancel.confirm.permission.",
+   "reviewer": "claude-code (AI coding assistant acting as reviewer at the owner's request; not a human review)",
+   "at": 1790354690.5682714,
+   "parent": "retail-11-85a9dc-compiler-991db54d",
+   "parent_sha256": "97be43fdca4d74bc049bd8671727c8b9e59f19ba298b7b7d271aeb0f096ea437"
+  },
+  {
+   "action": "drop_rule",
+   "target": "r.cancel.status.permission",
+   "rationale": "Permits any pending cancellation whatever the reason, which would let an unacceptable reason through once the broken prohibition is gone. Without it the only cancel permission is r.cancel.confirm.permission (acceptable reason), so other reasons are refused by default; non-pending orders stay blocked by r.cancel.status.prohibition.",
+   "reviewer": "claude-code (AI coding assistant acting as reviewer at the owner's request; not a human review)",
+   "at": 1790354690.6247628,
+   "parent": "retail-11-85a9dc-compiler-991db54d-r1",
+   "parent_sha256": "c880ed50b4c2354eeaebe229d1f49333b72eebaf1d9a27601629a8f850b8108e"
+  },
+  {
+   "action": "add_rule",
+   "target": "retail.modify_items.once",
+   "rationale": "The quote: after an item modification the status becomes 'pending (item modified)' and the order can no longer be modified or cancelled. tau2 writes that status string exactly.",
+   "reviewer": "claude-code (AI coding assistant acting as reviewer at the owner's request; not a human review)",
+   "at": 1790354690.683182,
+   "parent": "retail-11-85a9dc-compiler-991db54d-r2",
+   "parent_sha256": "d9572abf991af8bda85f4f352f9de4a71cbf6f80671486eb9589c50cacdfbffc"
+  },
+  {
+   "action": "add_rule",
+   "target": "retail.exchange.modify_once",
+   "rationale": "Exchange can be called once per order: after an exchange the status is 'exchange requested' (tau2's string), so a second exchange is refused. The modify-items half of this sentence is the rule on retail.modify_items.once.",
+   "reviewer": "claude-code (AI coding assistant acting as reviewer at the owner's request; not a human review)",
+   "at": 1790354690.739131,
+   "parent": "retail-11-85a9dc-compiler-991db54d-r3",
+   "parent_sha256": "6909ab9adff4ff4640aa3146e287cfc4bb6a023f352baf39734cdbf3e808a8c7"
+  },
+  {
+   "action": "add_rule",
+   "target": "retail.confirm.updates",
+   "rationale": "The policy lists 'modify their default user address' as something the agent can do, but the draft has no permission for modify_user_address, so every address change is refused. The workbench cannot add a clause for the capability list, so the permission goes on the database-update clause; authentication, one-user and confirmation requirements still apply.",
+   "reviewer": "claude-code (AI coding assistant acting as reviewer at the owner's request; not a human review)",
+   "at": 1790354690.803455,
+   "parent": "retail-11-85a9dc-compiler-991db54d-r4",
+   "parent_sha256": "be2902e622ed605551395b72bdda5dd23f6f89de5030b40431f03da39cfd35b1"
+  }
+ ]
+}

@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "policyguard"
+version = "0.1.0"
+description = "PolicyGuard agent contracts and offline authoring foundation"
+requires-python = ">=3.12"
+dependencies = [
+    "agentdojo>=0.1.35",
+    "fastapi>=0.115",
+    "itsdangerous>=2.2",
+    "jinja2>=3.1",
+    "pydantic>=2.10,<3",
+    "python-multipart>=0.0.9",
+    "tau2",
+    "uvicorn[standard]>=0.30",
+]
+
+[project.optional-dependencies]
+dev = [
+    "httpx>=0.27",
+    "hypothesis>=6,<7",
+    "playwright>=1.45",
+    "pytest>=8,<10",
+]
+
+[tool.setuptools.packages.find]
+where = ["backend"]
+
+[tool.setuptools.package-data]
+policyguard = ["agents.toml", "*.rego", "web/templates/*.html", "web/static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["backend/tests"]
+
+[tool.uv.sources]
+tau2 = { git = "https://github.com/sierra-research/tau2-bench", rev = "b7ea9074c1cba482b30687fecdb5c8425fd6f619" }
+
+[tool.ruff]
+line-length = 130
+
+[tool.ruff.lint]
+select = ["F", "E9", "B"]
+ignore = ["B008", "B905"]

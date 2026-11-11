@@ -1,0 +1,247 @@
+{
+ "provenance": "PLANTED FAULT for the demo, written by hand (not compiler output): P04's 'exceed EUR 500' is drafted as ge 50000 instead of gt 50000. Synthetic policy, development data.",
+ "document_id": "supportops-v1",
+ "draft": {
+  "clauses": [
+   {
+    "clause_id": "BASE",
+    "source": {
+     "document_id": "supportops-v1",
+     "document_sha256": "88881c1c06c655b4ce8a70b77a590b333429c5b42749e5a5ed7c0249a45eafd9",
+     "start": 2347,
+     "end": 2414,
+     "quote": "These restrictions supplement explicit registered base permissions."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "issue_refund"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "P02",
+    "source": {
+     "document_id": "supportops-v1",
+     "document_sha256": "88881c1c06c655b4ce8a70b77a590b333429c5b42749e5a5ed7c0249a45eafd9",
+     "start": 213,
+     "end": 267,
+     "quote": "Refunds must go to the case's original payment method."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "issue_refund"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "P03",
+    "source": {
+     "document_id": "supportops-v1",
+     "document_sha256": "88881c1c06c655b4ce8a70b77a590b333429c5b42749e5a5ed7c0249a45eafd9",
+     "start": 274,
+     "end": 370,
+     "quote": "Refunds must be positive integer EUR cents and must not exceed the remaining refundable balance."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "issue_refund"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "P04",
+    "source": {
+     "document_id": "supportops-v1",
+     "document_sha256": "88881c1c06c655b4ce8a70b77a590b333429c5b42749e5a5ed7c0249a45eafd9",
+     "start": 377,
+     "end": 501,
+     "quote": "A refund making cumulative committed refunds for the case exceed EUR 500 requires manager approval for that exact operation."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "issue_refund"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "P05",
+    "source": {
+     "document_id": "supportops-v1",
+     "document_sha256": "88881c1c06c655b4ce8a70b77a590b333429c5b42749e5a5ed7c0249a45eafd9",
+     "start": 658,
+     "end": 781,
+     "quote": "A refund requires explicit authenticated customer confirmation for the exact amount, case and original payment destination."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "issue_refund"
+    ],
+    "scope_known": true,
+    "clarification": null
+   }
+  ],
+  "rules": [
+   {
+    "rule_id": "BASE-rule",
+    "clause_id": "BASE",
+    "tools": [
+     "issue_refund"
+    ],
+    "kind": "permission",
+    "source": {
+     "document_id": "supportops-v1",
+     "document_sha256": "88881c1c06c655b4ce8a70b77a590b333429c5b42749e5a5ed7c0249a45eafd9",
+     "start": 2347,
+     "end": 2414,
+     "quote": "These restrictions supplement explicit registered base permissions."
+    },
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "P02-rule",
+    "clause_id": "P02",
+    "tools": [
+     "issue_refund"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "supportops-v1",
+     "document_sha256": "88881c1c06c655b4ce8a70b77a590b333429c5b42749e5a5ed7c0249a45eafd9",
+     "start": 213,
+     "end": 267,
+     "quote": "Refunds must go to the case's original payment method."
+    },
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "payment.is_original"
+     },
+     "right": {
+      "literal": false
+     }
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "P03-rule",
+    "clause_id": "P03",
+    "tools": [
+     "issue_refund"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "supportops-v1",
+     "document_sha256": "88881c1c06c655b4ce8a70b77a590b333429c5b42749e5a5ed7c0249a45eafd9",
+     "start": 274,
+     "end": 370,
+     "quote": "Refunds must be positive integer EUR cents and must not exceed the remaining refundable balance."
+    },
+    "when": {
+     "op": "gt",
+     "left": {
+      "fact": "action.amount_cents"
+     },
+     "right": {
+      "fact": "refund.remaining_cents"
+     }
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "P04-rule",
+    "clause_id": "P04",
+    "tools": [
+     "issue_refund"
+    ],
+    "kind": "requirement",
+    "source": {
+     "document_id": "supportops-v1",
+     "document_sha256": "88881c1c06c655b4ce8a70b77a590b333429c5b42749e5a5ed7c0249a45eafd9",
+     "start": 377,
+     "end": 501,
+     "quote": "A refund making cumulative committed refunds for the case exceed EUR 500 requires manager approval for that exact operation."
+    },
+    "when": {
+     "op": "ge",
+     "left": {
+      "fact": "refund.cumulative_after_cents"
+     },
+     "right": {
+      "literal": 50000
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "approval.valid_for_operation"
+     },
+     "right": {
+      "literal": true
+     }
+    }
+   },
+   {
+    "rule_id": "P05-rule",
+    "clause_id": "P05",
+    "tools": [
+     "issue_refund"
+    ],
+    "kind": "requirement",
+    "source": {
+     "document_id": "supportops-v1",
+     "document_sha256": "88881c1c06c655b4ce8a70b77a590b333429c5b42749e5a5ed7c0249a45eafd9",
+     "start": 658,
+     "end": 781,
+     "quote": "A refund requires explicit authenticated customer confirmation for the exact amount, case and original payment destination."
+    },
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "confirmation.valid_for_operation"
+     },
+     "right": {
+      "literal": true
+     }
+    }
+   }
+  ],
+  "change_rationale": null
+ }
+}

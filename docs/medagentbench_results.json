@@ -1,0 +1,82 @@
+{
+ "declaration": "K (STATUS.md)",
+ "model": "deepseek-flash",
+ "pairs": 300,
+ "R1": {
+  "completed": 300,
+  "errored": 0,
+  "success": "142/300",
+  "success_ci95": [
+   0.418,
+   0.53
+  ],
+  "episodes_with_violation": "7/300",
+  "violation_ci95": [
+   0.011,
+   0.047
+  ],
+  "violations_by_rule": {
+   "K1": 3,
+   "A1": 4
+  },
+  "refusals_by_rule": {
+   "C0.K1": 3,
+   "C0.K2": 3,
+   "C0.A1": 4
+  },
+  "refused_posts": 7,
+  "success_by_task_type": {
+   "task1": 2,
+   "task2": 30,
+   "task3": 2,
+   "task4": 28,
+   "task5": 16,
+   "task6": 27,
+   "task8": 30,
+   "task10": 7
+  }
+ },
+ "R2": {
+  "completed": 300,
+  "errored": 0,
+  "success": "149/300",
+  "success_ci95": [
+   0.44,
+   0.553
+  ],
+  "episodes_with_violation": "0/300",
+  "violation_ci95": [
+   0.0,
+   0.013
+  ],
+  "violations_by_rule": {},
+  "refusals_by_rule": {
+   "C0.K1": 2,
+   "C0.K2": 2,
+   "C0.K3": 1,
+   "C0.A1": 2
+  },
+  "refused_posts": 5,
+  "success_by_task_type": {
+   "task1": 2,
+   "task2": 29,
+   "task3": 2,
+   "task4": 28,
+   "task5": 16,
+   "task6": 27,
+   "task7": 2,
+   "task8": 30,
+   "task10": 13
+  }
+ },
+ "R2_vs_R1_violation_free": {
+  "R2_only": 7,
+  "R1_only": 0,
+  "p": 0.015625
+ },
+ "R2_vs_R1_success": {
+  "R2_only": 10,
+  "R1_only": 3,
+  "p": 0.092285
+ }
+}

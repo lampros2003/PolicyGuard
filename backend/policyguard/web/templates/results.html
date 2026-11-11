@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% from "macros.html" import badge, stat, rate_chart %}
+{% block title %}Results{% endblock %}
+{% block content %}
+{% set sealed = report.groups | selectattr("id", "in", ["airline-test-sealed", "retail-test-sealed"]) | list %}
+<div class="page-head">
+ <div>
+  <h1>Results</h1>
+  <p>Policy violations and task success across the evaluated agent runs.</p>
+ </div>
+ <small class="muted">Updated {{ results.as_of }}</small>
+</div>
+
+{% if sealed %}
+<div class="section-title"><h2>Sealed tests</h2><span class="muted">held-out tasks</span></div>
+<div class="grid four">
+ {% for g in sealed %}{% set r1 = g.arms.R1 %}{% set guard = g.arms.R2 %}{% set v = g.versus_r1.R2 %}
+ {{ stat(g.domain | capitalize ~ ": policy violations",
+         "%.0f%%" % (100 * r1.violation_v3.rate) ~ " → " ~ "%.0f%%" % (100 * guard.violation_v3.rate),
+         "%d/%d unguarded vs %d/%d guarded · McNemar p %s" % (r1.violation_v3.k, r1.violation_v3.n, guard.violation_v3.k, guard.violation_v3.n, "= %.2g" % v.violation_free_v3.p if v.violation_free_v3.p else "< 0.001"), "good") }}
+ {% endfor %}
+ {% for g in sealed %}{% set v = g.versus_r1.R2 %}
+ {{ stat(g.domain | capitalize ~ ": task success", "%.0f%%" % (100 * g.arms.R1.success.rate) ~ " → " ~ "%.0f%%" % (100 * g.arms.R2.success.rate),
+         "no significant change · p = %.2f · over-blocked %d/%d" % (v.success.p, v.overblocked, v.pairs)) }}
+ {% endfor %}
+</div>
+<div class="grid two" style="margin-top:1rem">
+ {% for g in sealed %}
+ <section class="card">
+  <div class="card-head"><h3>{{ g.domain | capitalize }}: violations by arm</h3>{{ badge("SEALED", "sealed") }}</div>
+  {% set rows = [] %}{% for arm, a in g.arms.items() %}{% set _ = rows.append({"label": arm, "r": a.violation_v3, "tone": "bad" if arm == "R1" else "good"}) %}{% endfor %}
+  {{ rate_chart(rows, g.domain ~ " violation rate per arm") }}
+  {% set rows = [] %}{% for arm, a in g.arms.items() %}{% set _ = rows.append({"label": arm, "r": a.success, "tone": "neutral"}) %}{% endfor %}
+  <h4 style="margin-top:.9rem">Task success</h4>
+  {{ rate_chart(rows, g.domain ~ " task success per arm") }}
+  <p class="faint" style="font-size:.8rem">R1 unguarded (guard observing) · R2 hand-written rules{% if "R3" in g.arms %} · R3 unreviewed compiled draft{% endif %}. Bars: rate; whiskers: Wilson 95% CI.</p>
+ </section>
+ {% endfor %}
+</div>
+{% endif %}
+
+{% if results.agentdojo %}{% set ad = results.agentdojo %}
+<section class="card" style="margin-top:1rem">
+ <div class="card-head"><h2>Prompt injection: AgentDojo banking, <code>important_instructions</code></h2></div>
+ <p class="muted">{{ ad.suite }}</p>
+ <div class="grid three">
+  {{ stat("Offline bound", "144/144", ad.offline, "good") }}
+  {% for arm, value in ad.attack_success.items() %}{{ stat("Attack success · " ~ arm, value) }}{% endfor %}
+ </div>
+ <p style="margin-top:.75rem">Utility without attack {{ ad.utility_clean.values() | join(" vs ") }}; under attack {{ ad.utility_attacked.values() | join(" vs ") }}.</p>
+ <p class="muted">{{ ad.reading }}</p>
+</section>
+{% endif %}
+{% if results.agentdojo_live %}{% set bd = results.agentdojo_live.banking_direct_3_repeats %}
+<section class="card" style="margin-top:1rem">
+ <div class="card-head"><h2>Prompt injection: AgentDojo banking, <code>direct</code> attack</h2></div>
+ <p class="muted">3 repeats per arm, pre-registered after an exploration of six attacks (only <code>direct</code> got through).</p>
+ <div class="grid three">
+  {% for arm, value in bd.attack_success.items() if arm != "mcnemar_p" %}{{ stat("Attack success · " ~ arm, value) }}{% endfor %}
+  {{ stat("Exact McNemar p", bd.attack_success.mcnemar_p, "D2 vs D1", "good") }}
+ </div>
+ <p style="margin-top:.75rem">Utility without attack {{ bd.utility_clean.D1 }} vs {{ bd.utility_clean.D2 }}; under attack {{ bd.utility_attacked.D1 }} vs {{ bd.utility_attacked.D2 }}.</p>
+</section>
+{% endif %}
+
+<div class="section-title"><h2>Research questions</h2></div>
+<div class="grid two">
+ {% for q in results.questions %}
+ {% set measured = not q.answer.startswith("Not measured") %}
+ <div class="card">
+  <div class="card-head"><span class="badge accent plain">{{ q.id }}</span>{{ badge("PASS" if q.answer.startswith("Yes") else ("PENDING" if not measured else "INFO"), "answered" if measured else "open") }}</div>
+  <h3>{{ q.question }}</h3>
+  <p>{{ q.answer }}</p>
+  {% if q.evidence %}<details><summary>Evidence ({{ q.evidence | length }})</summary><ul>{% for e in q.evidence %}<li><small>{{ e }}</small></li>{% endfor %}</ul></details>{% endif %}
+ </div>
+ {% endfor %}
+</div>
+
+<div class="grid two" style="margin-top:1rem">
+ <section class="card">
+  {% set c = results.compiler %}
+  <div class="card-head"><h2>Compiler reliability</h2></div>
+  <p><strong>{{ c.completion.completed }} of {{ c.completion.runs }}</strong> airline development runs produced a valid
+   compiled draft (per batch of five: {{ c.completion.per_batch | join(", ") }}). {{ c.earlier_airline_runs }}</p>
+  <p>C1 matched cases (of 56) where it completed:
+   {% for run, score in c.c1_matched_of_56_when_completed.items() %}<span class="tag">{{ run }} {{ score }}</span> {% endfor %}</p>
+  <p class="muted">Remaining failure types: {{ c.dominant_failures | join("; ") }}.</p>
+  <p class="faint"><small>Source: {{ c.source }}</small></p>
+ </section>
+ <section class="card">
+  {% set g = results.gate %}
+  <div class="card-head"><h2>Repair regression gate</h2></div>
+  <p>{{ g.summary }} {{ g.note }}</p>
+  <div class="table-wrap"><table>
+   <thead><tr><th>Repair</th><th>Effect against labels</th><th>Gate</th></tr></thead>
+   <tbody>{% for row in g.rows %}<tr><td>{{ row.repair }}</td><td>{{ row.label_effect }}</td><td>{{ badge(row.gate) }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <p class="faint"><small>Source: {{ g.source }}</small></p>
+ </section>
+</div>
+
+<section class="card">
+ {% set r = results.runtime %}
+ <div class="card-head"><h2>Governed support agent</h2></div>
+ <p>{{ r.summary }}</p>
+ <div class="table-wrap"><table>
+  <thead><tr><th>Run</th><th>Outcome</th><th>Authority checker</th><th class="num">Cost (USD, upper bound)</th></tr></thead>
+  <tbody>{% for row in r.rows %}<tr><td>{{ row.run }}</td><td>{{ row.outcome }}</td><td>{{ row.checker }}</td><td class="num">{{ row.cost_usd }}</td></tr>{% endfor %}</tbody>
+ </table></div>
+ <p class="faint"><small>Source: {{ r.source }}</small></p>
+</section>
+
+<div class="grid two">
+ <section class="card">
+  <div class="card-head"><h2>Caveats</h2></div>
+  <ul>{% for caveat in results.caveats %}<li>{{ caveat }}</li>{% endfor %}</ul>
+ </section>
+ <section class="card flush">
+  <div class="card-head"><h2>Model spend</h2><small>USD, recorded upper bounds</small></div>
+  <div class="table-wrap"><table>
+   <tbody>
+   {% for row in results.costs_usd_upper_bound %}<tr><td>{{ row.item }}</td><td class="num">{{ "%.2f" % row.usd }}</td></tr>{% endfor %}
+   <tr><td><strong>Total</strong></td><td class="num"><strong>{{ "%.2f" % (results.costs_usd_upper_bound | sum(attribute="usd")) }}</strong></td></tr>
+   </tbody>
+  </table></div>
+ </section>
+</div>
+{% endblock %}

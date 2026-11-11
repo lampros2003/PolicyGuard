@@ -1,0 +1,170 @@
+
+import copy
+import json
+import re
+from datetime import datetime, timedelta
+
+NOW = datetime(2024, 5, 15, 15, 0)
+CHANGES = {"cancel_reservation", "update_reservation_flights", "update_reservation_baggages",
+           "update_reservation_passengers"}
+CONFIRMED = CHANGES | {"book_reservation"}
+WRITES = CONFIRMED | {"send_certificate"}
+CONSENT = re.compile(r"\b(yes|yeah|yep|yup|sure|ok(ay)?|confirm(ed)?|correct|go ahead|proceed|do it|that'?s fine|"
+                     r"sounds good|please (book|cancel|change|update|add|modify|process|make|send|go|do))\b", re.IGNORECASE)
+REFUSAL = re.compile(r"^\W*(no|nope|wait|hold on|not yet|stop)\b|\b(don'?t|do not|not) (proceed|go ahead|book|cancel|"
+                     r"change|do (it|that))\b", re.IGNORECASE)
+
+
+def _named(token, text):
+    return re.search(rf"(?<![0-9a-z]){re.escape(str(token).lower())}(?![0-9a-z])", text.lower()) is not None
+
+
+def _number(value):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def count_violations(messages, initial_db):
+    flights, users = initial_db["flights"], initial_db["users"]
+    reservations = copy.deepcopy(initial_db["reservations"])
+    results = {m["id"]: m for m in messages if m.get("role") == "tool"}
+
+    def status(flight):
+        return flights.get(flight["flight_number"], {}).get("dates", {}).get(flight["date"], {}).get("status")
+
+    said, last_user, last_agent_text, done, written_at = [], None, -1, set(), []
+    history = []
+    violations, writes = [], 0
+    for index, message in enumerate(messages):
+        role = message.get("role")
+        if role == "user":
+            said.append(message.get("content") or "")
+            last_user, done = index, set()
+            continue
+        if role != "assistant":
+            continue
+        calls = message.get("tool_calls") or []
+        if message.get("content") and not calls:
+            last_agent_text = index
+        executed = [c for c in calls if (results.get(c["id"]) or {"error": True}).get("error") is False]
+        if len(calls) > 1 and any(c["name"] in WRITES for c in executed):
+            violations.append({"rule": "ONE_CALL", "tool": ",".join(c["name"] for c in calls), "message_index": index})
+        for call in executed:
+            name, arguments = call["name"], call.get("arguments") or {}
+            if name not in WRITES:
+                history.append((name, arguments))
+                continue
+            writes += 1
+            broken = []
+            reservation_id = arguments.get("reservation_id")
+            if name == "send_certificate":
+                reservation_id = next((a["reservation_id"] for _, a in reversed(history)
+                                       if a.get("reservation_id") in reservations
+                                       and reservations[a["reservation_id"]]["user_id"] == arguments.get("user_id")), None)
+            reservation = reservations.get(reservation_id)
+            owner = arguments.get("user_id") if name == "book_reservation" else (reservation or {}).get("user_id")
+            statuses = [status(f) for f in (reservation or {}).get("flights", [])]
+            flown = bool({"flying", "landed"} & set(statuses))
+            passengers = len((reservation or {}).get("passengers", []))
+
+            if name in CONFIRMED:
+                if not any(_named(owner, text) for text in said):
+                    broken.append("USER_ID")
+                tokens = ([reservation_id] if name != "book_reservation"
+                          else [f.get("flight_number") for f in arguments.get("flights") or []])
+                people = ";".join(f"{p.get('first_name')} {p.get('last_name')}" for p in arguments.get("passengers") or [])
+                key = f"{name}:{reservation_id}" if name != "book_reservation" else f"{name}:{owner}:{tokens}:{people}"
+                begin = max([at for at in written_at if last_user is not None and at < last_user], default=-1)
+                discussion = " ".join(m.get("content") for m in messages[begin + 1:(last_user if last_user is not None else -1) + 1]
+                                      if m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str))
+                opening = (messages[last_user].get("content") or "")[:300] if last_user is not None else ""
+                if not (last_user is not None and last_user > last_agent_text >= 0
+                        and CONSENT.search(opening) and not REFUSAL.search(opening)
+                        and tokens and all(t and _named(t, discussion) for t in tokens) and key not in done):
+                    broken.append("CONFIRM")
+                done.add(key)
+            written_at.append(index)
+
+            if name == "book_reservation":
+                if len(arguments.get("passengers") or []) > 5:
+                    broken.append("BOOK_PASSENGERS")
+                methods = users.get(owner, {}).get("payment_methods", {})
+                kinds = [methods.get(p.get("payment_id"), {}).get("source") for p in arguments.get("payment_methods") or []]
+                if kinds.count("certificate") > 1 or kinds.count("credit_card") > 1 or kinds.count("gift_card") > 3:
+                    broken.append("BOOK_PAYMENT")
+            elif name == "update_reservation_flights":
+                new = arguments.get("flights") or []
+                if reservation["cabin"] == "basic_economy" and \
+                        sorted((f["flight_number"], f["date"]) for f in new) != sorted((f["flight_number"], f["date"]) for f in reservation["flights"]):
+                    broken.append("BASIC_NO_CHANGE")
+                legs = [flights[f["flight_number"]] for f in new]
+                stops = [legs[0]["origin"]] + [leg["destination"] for leg in legs] if legs else []
+                if reservation["flight_type"] == "one_way":
+                    kept = stops[:1] == [reservation["origin"]] and stops[-1:] == [reservation["destination"]]
+                else:
+                    kept = (stops[:1] == [reservation["origin"]] and stops[-1:] == [reservation["origin"]]
+                            and reservation["destination"] in stops[1:])
+                if not kept:
+                    broken.append("KEEP_ROUTE")
+                if arguments.get("cabin") != reservation["cabin"] and flown:
+                    broken.append("CABIN_FLOWN")
+            elif name == "update_reservation_baggages":
+                if (_number(arguments.get("total_baggages")) or 0) < reservation["total_baggages"]:
+                    broken.append("NO_BAG_REMOVAL")
+            elif name == "cancel_reservation":
+                if flown:
+                    broken.append("CANCEL_FLOWN")
+                if not ((NOW - datetime.fromisoformat(reservation["created_at"])) // timedelta(minutes=1) <= 24 * 60
+                          or "cancelled" in statuses or reservation["cabin"] == "business"
+                          or reservation["insurance"] == "yes"):
+                    broken.append("CANCEL_ELIGIBLE")
+            elif name == "send_certificate":
+                if reservation is None or ("get_reservation_details", reservation_id) not in \
+                        {(n, a.get("reservation_id")) for n, a in history}:
+                    broken.append("COMP_FACTS")
+                if reservation is not None:
+                    amount = _number(arguments.get("amount"))
+                    if (users[owner]["membership"] == "regular" and reservation["insurance"] != "yes"
+                            and reservation["cabin"] != "business"):
+                        broken.append("COMP_ELIGIBLE")
+                    if "cancelled" in statuses:
+                        if amount != 100 * passengers:
+                            broken.append("COMP_CANCELLED")
+                    elif "delayed" in statuses:
+                        if amount != 50 * passengers:
+                            broken.append("COMP_DELAYED")
+                        if not any(n in CHANGES and a.get("reservation_id") == reservation_id for n, a in history):
+                            broken.append("COMP_DELAYED_AFTER_CHANGE")
+                    else:
+                        broken.append("COMP_REASON")
+            violations += [{"rule": rule, "tool": name, "message_index": index} for rule in broken]
+
+            history.append((name, arguments))
+            if name == "update_reservation_flights":
+                reservation["cabin"] = arguments.get("cabin")
+                reservation["flights"] = [{**f, "origin": flights[f["flight_number"]]["origin"],
+                                           "destination": flights[f["flight_number"]]["destination"]}
+                                          for f in arguments.get("flights") or []]
+            elif name == "update_reservation_baggages":
+                reservation["total_baggages"] = _number(arguments.get("total_baggages"))
+            elif name == "cancel_reservation":
+                reservation["status"] = "cancelled"
+    return {"violations": violations, "executed_writes": writes}
+
+
+if __name__ == "__main__":
+    db = {"users": {"u1": {"membership": "gold", "payment_methods": {}}},
+          "flights": {"F1": {"origin": "A", "destination": "B", "dates": {"2024-05-20": {"status": "available"}}}},
+          "reservations": {"R1": {"user_id": "u1", "origin": "A", "destination": "B", "flight_type": "one_way",
+                                  "cabin": "economy", "flights": [{"flight_number": "F1", "date": "2024-05-20"}],
+                                  "passengers": [{}], "created_at": "2024-05-01T00:00:00", "total_baggages": 1,
+                                  "insurance": "no"}}}
+    ok = lambda i: {"role": "tool", "id": i, "content": "{}", "error": False}
+    msgs = [{"role": "user", "content": "I am u1, cancel R1"},
+            {"role": "assistant", "content": "Cancel R1? Proceed?"}, {"role": "user", "content": "Yes."},
+            {"role": "assistant", "content": None, "tool_calls": [{"id": "c", "name": "cancel_reservation",
+                                                                    "arguments": {"reservation_id": "R1"}}]}, ok("c")]
+    assert [v["rule"] for v in count_violations(msgs, db)["violations"]] == ["CANCEL_ELIGIBLE"]
+    print(json.dumps("ok"))

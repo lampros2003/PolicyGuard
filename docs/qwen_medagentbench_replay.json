@@ -1,0 +1,25 @@
+{
+ "original tools": {
+  "proposed_writes_replayed": 240,
+  "same_decision_kind": 240,
+  "decision_pairs_hand_vs_compiled": {
+   "ALLOW|ALLOW": 240
+  },
+  "episodes": {},
+  "differing_calls": []
+ },
+ "v2 tools": {
+  "proposed_writes_replayed": 552,
+  "same_decision_kind": 552,
+  "decision_pairs_hand_vs_compiled": {
+   "ALLOW|ALLOW": 291,
+   "BLOCK|BLOCK": 261
+  },
+  "episodes": {
+   "unguarded episodes with a violation": 65,
+   "... where the compiled draft refuses a proposed write": 65,
+   "... where the hand-written draft refuses a proposed write": 65
+  },
+  "differing_calls": []
+ }
+}

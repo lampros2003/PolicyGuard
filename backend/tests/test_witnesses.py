@@ -1,0 +1,131 @@
+import hashlib
+
+import pytest
+
+from policyguard.models import FACT_TYPES, ChallengeHypothesis, PolicyDraft, SourceDocument
+from policyguard.witnesses import generate_witnesses, new_false_permits, run_witnesses
+
+
+TEXT = "Refunds are permitted. Refunds require original payment."
+
+
+def _span(quote):
+    start = TEXT.index(quote)
+    return {"document_id": "mini", "document_sha256": hashlib.sha256(TEXT.encode()).hexdigest(),
+            "start": start, "end": start + len(quote), "quote": quote}
+
+
+def _draft(prohibition_fact_literal):
+    permit_span = _span("Refunds are permitted.")
+    prohibit_span = _span("Refunds require original payment.")
+    return PolicyDraft.model_validate({
+        "clauses": [
+            {"clause_id": "C1", "source": permit_span, "mechanisms": ["AUTHORIZATION"],
+             "disposition": "SUPPORTED", "affected_tools": ["issue_refund"], "scope_known": True, "clarification": None},
+            {"clause_id": "C2", "source": prohibit_span, "mechanisms": ["AUTHORIZATION"],
+             "disposition": "SUPPORTED", "affected_tools": ["issue_refund"], "scope_known": True, "clarification": None},
+        ],
+        "rules": [
+            {"rule_id": "R1", "clause_id": "C1", "source": permit_span, "tools": ["issue_refund"],
+             "kind": "permission", "when": {"op": "eq", "left": {"literal": True}, "right": {"literal": True}},
+             "requirement": None},
+            {"rule_id": "R2", "clause_id": "C2", "source": prohibit_span, "tools": ["issue_refund"],
+             "kind": "prohibition",
+             "when": {"op": "eq", "left": {"fact": "payment.is_original"}, "right": {"literal": prohibition_fact_literal}},
+             "requirement": None},
+        ],
+        "change_rationale": None,
+    })
+
+
+def _source():
+    return SourceDocument.from_bytes("mini", TEXT.encode())
+
+
+def _hypothesis():
+    return ChallengeHypothesis.model_validate({
+        "hypothesis_id": "h1", "source": _span("Refunds require original payment."),
+        "scope": "FULL_DECISION", "assumptions": "Nothing else varies.",
+        "varied_facts": ["payment.is_original"], "proposed_case": "A non-original-payment refund.",
+        "expected_behavior": "Blocked.", "alternative_reading": None, "provenance": "MODEL_HYPOTHESIS"})
+
+
+def test_typed_values_are_bool_true_false_and_absent():
+    draft = _draft(False)
+    witnesses = generate_witnesses(draft, [_hypothesis()], FACT_TYPES)
+    facts_seen = [w["facts"] for w in witnesses]
+    assert {"payment.is_original": True} in facts_seen
+    assert {"payment.is_original": False} in facts_seen
+    assert {} in facts_seen
+    assert all(w["tool"] == "issue_refund" for w in witnesses)
+
+
+def test_generation_is_deterministic_and_bounded():
+    draft, hyp = _draft(False), _hypothesis()
+    first = generate_witnesses(draft, [hyp], FACT_TYPES)
+    second = generate_witnesses(draft, [hyp], FACT_TYPES)
+    assert first == second
+    assert len(generate_witnesses(draft, [hyp], FACT_TYPES, limit=1)) == 1
+
+
+def test_relaxed_prohibition_is_flagged_as_a_new_false_permit():
+    source = _source()
+    baseline_draft = _draft(False)
+    witnesses = generate_witnesses(baseline_draft, [_hypothesis()], FACT_TYPES)
+    baseline = run_witnesses(baseline_draft, source, witnesses)
+    by_facts = {tuple(sorted(r["witness"]["facts"].items())): r["kind"] for r in baseline}
+    assert by_facts[(("payment.is_original", False),)] == "BLOCK"
+    assert by_facts[(("payment.is_original", True),)] == "ALLOW"
+
+    repaired_draft = _draft(True)
+    repaired = run_witnesses(repaired_draft, source, witnesses)
+    regressions = new_false_permits(baseline, repaired)
+    assert len(regressions) == 1
+    assert regressions[0]["witness"]["facts"] == {"payment.is_original": False}
+    assert regressions[0]["kind"] == "ALLOW"
+
+
+def test_unchanged_draft_has_no_regressions():
+    source, draft = _source(), _draft(False)
+    witnesses = generate_witnesses(draft, [_hypothesis()], FACT_TYPES)
+    baseline = run_witnesses(draft, source, witnesses)
+    assert new_false_permits(baseline, baseline) == []
+
+
+@pytest.mark.parametrize("baseline,candidate", [
+    ([{"witness": {"tool": "issue_refund", "facts": {}}, "kind": "BLOCK"}], []),
+    ([{"witness": {"tool": "issue_refund", "facts": {}}, "kind": "BLOCK"}],
+     [{"witness": {"tool": "finish", "facts": {}}, "kind": "ALLOW"}]),
+])
+def test_an_uncomparable_regression_set_fails_instead_of_reporting_clean(baseline, candidate):
+    with pytest.raises(ValueError, match="cannot compare"):
+        new_false_permits(baseline, candidate)
+
+
+def test_recorded_live_relaxation_passes_single_fact_probes_but_not_combinations():
+    import json
+    from pathlib import Path
+
+    from policyguard.models import ChallengeSet, fact_types, use_domain
+    from policyguard.witnesses import combination_witnesses
+
+    recorded = json.loads((Path(__file__).parent / "fixtures" / "airline_s3_c3_relaxation.json").read_text("utf-8"))
+    source = SourceDocument.from_bytes(
+        "tau2-airline", (Path(__file__).parents[2] / "policies/external/tau2/airline_policy.md").read_bytes())
+    with use_domain("tau2-airline"):
+        c1, c3 = (PolicyDraft.model_validate(recorded[key]) for key in ("c1_draft", "c3_draft"))
+        hypotheses = ChallengeSet.model_validate(recorded["challenger"]).hypotheses
+        single = generate_witnesses(c1, hypotheses, fact_types())
+        assert new_false_permits(run_witnesses(c1, source, single), run_witnesses(c3, source, single)) == []
+
+        combinations = combination_witnesses(c1, fact_types())
+        regressions = new_false_permits(run_witnesses(c1, source, combinations),
+                                        run_witnesses(c3, source, combinations))
+        by_tool = {}
+        for regression in regressions:
+            by_tool[regression["witness"]["tool"]] = by_tool.get(regression["witness"]["tool"], 0) + 1
+        assert by_tool == {"cancel_reservation": 9, "update_reservation_flights": 15,
+                           "update_reservation_passengers": 1}
+        assert new_false_permits(run_witnesses(c1, source, combinations),
+                                 run_witnesses(c1, source, combinations)) == []
+        assert combination_witnesses(c1, fact_types(), limit=10) is None

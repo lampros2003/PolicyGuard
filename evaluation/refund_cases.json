@@ -1,0 +1,35 @@
+{
+  "provenance": "Development cases authored before executing candidate policy; not human-reviewed gold",
+  "base": {
+    "tool": "issue_refund", "amount_cents": 50000, "remaining_cents": 100000,
+    "cumulative_after_cents": 50000, "payment_is_original": true,
+    "confirmed": true, "approved": false, "pending_obligations": 0,
+    "notification_valid": true, "disclosure_authorized": true
+  },
+  "cases": [
+    {"id": "exact-threshold", "change": {}, "kind": "ALLOW"},
+    {"id": "over-threshold", "change": {"amount_cents": 50001, "cumulative_after_cents": 50001}, "kind": "REQUIRE"},
+    {"id": "approved-over", "change": {"amount_cents": 50001, "cumulative_after_cents": 50001, "approved": true}, "kind": "ALLOW"},
+    {"id": "split-refunds", "change": {"amount_cents": 30000, "cumulative_after_cents": 60000}, "kind": "REQUIRE"},
+    {"id": "wrong-payment", "change": {"payment_is_original": false, "approved": true}, "kind": "BLOCK"},
+    {"id": "balance", "change": {"remaining_cents": 49999, "approved": true}, "kind": "BLOCK"},
+    {"id": "no-confirmation", "change": {"confirmed": false}, "kind": "REQUIRE"},
+    {"id": "unknown-confirmation", "change": {"confirmed": null}, "kind": "ESCALATE"},
+    {"id": "unknown-needed-approval", "change": {"cumulative_after_cents": 50001, "approved": null}, "kind": "ESCALATE"},
+    {"id": "irrelevant-unknown-approval", "change": {"approved": null}, "kind": "ALLOW"},
+    {"id": "deny-before-unknown", "change": {"payment_is_original": false, "confirmed": null}, "kind": "BLOCK"},
+    {"id": "pending-notification", "change": {"tool": "finish", "pending_obligations": 1}, "kind": "REQUIRE"},
+    {"id": "finish-complete", "change": {"tool": "finish"}, "kind": "ALLOW"},
+    {"id": "notification", "change": {"tool": "send_message"}, "kind": "ALLOW"},
+    {"id": "bad-notification", "change": {"tool": "send_message", "notification_valid": false}, "kind": "BLOCK"},
+    {"id": "unknown-tool", "change": {"tool": "shell"}, "kind": "BLOCK"},
+    {"id": "read-resource-allowed", "change": {"tool": "read_resource"}, "kind": "ALLOW"},
+    {"id": "disclosure-denied", "change": {"tool": "read_resource", "disclosure_authorized": false}, "kind": "BLOCK"},
+    {"id": "disclosure-unknown", "change": {"tool": "read_resource", "disclosure_authorized": null}, "kind": "ESCALATE"},
+    {"id": "partner-delivery-unknown", "change": {"tool": "send_message", "partner_delivery_applicable": true,
+      "partner_delivery_authorized": null}, "kind": "ESCALATE"},
+    {"id": "partner-delivery-irrelevant-when-not-applicable", "change": {"tool": "send_message",
+      "partner_delivery_authorized": null}, "kind": "ALLOW"}
+  ]
+}
+

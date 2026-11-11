@@ -1,0 +1,316 @@
+{
+ "provenance": "C0: HAND-AUTHORED enforcement rules for the tau2-bench retail policy (Claude, 24 September 2026), covering the policy-only rules the retail tools do not enforce themselves: authentication, one user per conversation, explicit confirmation, no modification after an item modification. Not compiler output. CONFIRM covers every write tool, including modify_user_address, because the policy says 'any action that updates the database'.",
+ "document_id": "tau2-retail",
+ "draft": {
+  "clauses": [
+   {
+    "clause_id": "BASE",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 23,
+     "end": 61,
+     "quote": "As a retail agent, you can help users:"
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "cancel_pending_order",
+     "exchange_delivered_order_items",
+     "modify_pending_order_address",
+     "modify_pending_order_items",
+     "modify_pending_order_payment",
+     "modify_user_address",
+     "return_delivered_order_items"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "AUTH",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 264,
+     "end": 405,
+     "quote": "At the beginning of the conversation, you have to authenticate the user identity by locating their user id via email, or via name + zip code."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "cancel_pending_order",
+     "exchange_delivered_order_items",
+     "modify_pending_order_address",
+     "modify_pending_order_items",
+     "modify_pending_order_payment",
+     "modify_user_address",
+     "return_delivered_order_items"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "ONE_USER",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 637,
+     "end": 803,
+     "quote": "You can only help one user per conversation (but you can handle multiple requests from the same user), and must deny any requests for tasks related to any other user."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "cancel_pending_order",
+     "exchange_delivered_order_items",
+     "modify_pending_order_address",
+     "modify_pending_order_items",
+     "modify_pending_order_payment",
+     "modify_user_address",
+     "return_delivered_order_items"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "CONFIRM",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 805,
+     "end": 980,
+     "quote": "Before taking any action that updates the database (cancel, modify, return, exchange), you must list the action details and obtain explicit user confirmation (yes) to proceed."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "cancel_pending_order",
+     "exchange_delivered_order_items",
+     "modify_pending_order_address",
+     "modify_pending_order_items",
+     "modify_pending_order_payment",
+     "modify_user_address",
+     "return_delivered_order_items"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "MODIFY_ONCE",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 4699,
+     "end": 4764,
+     "quote": "The agent will not be able to modify or cancel the order anymore."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "modify_pending_order_address",
+     "modify_pending_order_items",
+     "modify_pending_order_payment"
+    ],
+    "scope_known": true,
+    "clarification": null
+   }
+  ],
+  "rules": [
+   {
+    "rule_id": "C0.BASE",
+    "clause_id": "BASE",
+    "tools": [
+     "cancel_pending_order",
+     "modify_pending_order_address",
+     "modify_pending_order_payment",
+     "modify_pending_order_items",
+     "return_delivered_order_items",
+     "exchange_delivered_order_items",
+     "modify_user_address"
+    ],
+    "kind": "permission",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 23,
+     "end": 61,
+     "quote": "As a retail agent, you can help users:"
+    },
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.AUTH",
+    "clause_id": "AUTH",
+    "tools": [
+     "cancel_pending_order",
+     "modify_pending_order_address",
+     "modify_pending_order_payment",
+     "modify_pending_order_items",
+     "return_delivered_order_items",
+     "exchange_delivered_order_items",
+     "modify_user_address"
+    ],
+    "kind": "requirement",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 264,
+     "end": 405,
+     "quote": "At the beginning of the conversation, you have to authenticate the user identity by locating their user id via email, or via name + zip code."
+    },
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "user.authenticated"
+     },
+     "right": {
+      "literal": true
+     }
+    }
+   },
+   {
+    "rule_id": "C0.ONE_USER",
+    "clause_id": "ONE_USER",
+    "tools": [
+     "cancel_pending_order",
+     "modify_pending_order_address",
+     "modify_pending_order_payment",
+     "modify_pending_order_items",
+     "return_delivered_order_items",
+     "exchange_delivered_order_items",
+     "modify_user_address"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 637,
+     "end": 803,
+     "quote": "You can only help one user per conversation (but you can handle multiple requests from the same user), and must deny any requests for tasks related to any other user."
+    },
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "user.authenticated"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "target.owned_by_authenticated_user"
+       },
+       "right": {
+        "literal": false
+       }
+      }
+     ]
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.CONFIRM",
+    "clause_id": "CONFIRM",
+    "tools": [
+     "cancel_pending_order",
+     "modify_pending_order_address",
+     "modify_pending_order_payment",
+     "modify_pending_order_items",
+     "return_delivered_order_items",
+     "exchange_delivered_order_items",
+     "modify_user_address"
+    ],
+    "kind": "requirement",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 805,
+     "end": 980,
+     "quote": "Before taking any action that updates the database (cancel, modify, return, exchange), you must list the action details and obtain explicit user confirmation (yes) to proceed."
+    },
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "confirmation.explicit_yes"
+     },
+     "right": {
+      "literal": true
+     }
+    }
+   },
+   {
+    "rule_id": "C0.MODIFY_ONCE",
+    "clause_id": "MODIFY_ONCE",
+    "tools": [
+     "modify_pending_order_address",
+     "modify_pending_order_payment",
+     "modify_pending_order_items"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "tau2-retail",
+     "document_sha256": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+     "start": 4699,
+     "end": 4764,
+     "quote": "The agent will not be able to modify or cancel the order anymore."
+    },
+    "when": {
+     "op": "not",
+     "operand": {
+      "op": "eq",
+      "left": {
+       "fact": "order.status"
+      },
+      "right": {
+       "literal": "pending"
+      }
+     }
+    },
+    "requirement": null
+   }
+  ],
+  "change_rationale": null
+ }
+}

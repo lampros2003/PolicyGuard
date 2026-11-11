@@ -1,0 +1,331 @@
+{% extends "base.html" %}
+{% from "macros.html" import badge %}
+{% block title %}{{ analysis.name if analysis else "Compiled drafts" }}{% endblock %}
+{% set domain_names = {"airline": "τ²-bench airline", "retail": "τ²-bench retail", "carbench": "CAR-bench",
+                       "medagentbench": "MedAgentBench", "agentdojo-banking": "AgentDojo banking",
+                       "agentdojo-slack": "AgentDojo slack"} %}
+{% macro kind_badge(kind) -%}
+<span class="badge kind-{{ kind }}">{{ kind }}</span>
+{%- endmacro %}
+{% macro fact_options(facts) %}{% for f, kind in facts.items() %}<option value="{{ f }}" data-kind="{{ kind }}">{{ f }} ({{ kind }})</option>{% endfor %}{% endmacro %}
+{% macro op_select(name, ops, label="Operator") %}<select name="{{ name }}" aria-label="{{ label }}">{% for o in ops %}<option>{{ o }}</option>{% endfor %}</select>{% endmacro %}
+{% block content %}
+
+{% if drafts is not none %}
+{# ------------------------------------------------------------------ list ------------------------------------------------------------------ #}
+{% set labels = {"committed": "Committed τ²-bench drafts", "committed-carbench": "Committed CAR-bench drafts", "committed-medagentbench": "Committed MedAgentBench drafts",
+                 "committed-agentdojo": "Committed AgentDojo drafts",
+                 "compiled": "Compiler output · airline development runs", "compiled-retail": "Compiler output · retail",
+                 "compiled-carbench": "Compiler output · CAR-bench", "compiled-medagentbench": "Compiler output · MedAgentBench",
+                 "compiled-agentdojo": "Compiler output · AgentDojo", "reviewed": "Reviewed drafts",
+                 "pilot": "Review-pilot task drafts (planted faults)"} %}
+<header class="pg-header">
+ <div>
+  <h1>Compiled drafts</h1>
+  <p class="lede">Benchmark rule drafts. Review each rule beside its policy clause; changes save as a new file.</p>
+ </div>
+</header>
+<div class="toolbar" role="search">
+ <label class="search"><span class="sr-only">Search drafts</span>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+  <input type="search" placeholder="Search drafts" data-filter-input="draft" autocomplete="off"></label>
+ <div class="segmented" role="group" aria-label="Domain">
+  <button type="button" class="on" data-filter-domain="">All</button>
+  {% for d in drafts | map(attribute="domain") | unique | sort %}<button type="button" data-filter-domain="{{ d }}">{{ domain_names.get(d, d) }}</button>{% endfor %}
+ </div>
+ <span class="spacer"></span><span class="muted count" data-count="draft">{{ drafts | length }} drafts</span>
+</div>
+{% for group, rows in groups %}
+<section class="list-card" data-group="{{ group }}" {% if not group.startswith("committed") %}data-collapsible{% endif %}>
+ <details {% if group.startswith("committed") %}open{% endif %}>
+  <summary><span class="list-title">{{ labels.get(group, group) }}</span><span class="pill">{{ rows | length }}</span>
+   {% if group.startswith("committed") %}<span class="badge ok plain">used in reported results</span>{% endif %}</summary>
+  <ul class="list-rows">
+  {% for d in rows %}
+   <li data-draft-row data-domain="{{ d.domain }}" data-search="{{ d.name | lower }} {{ domain_names.get(d.domain, d.domain) | lower }}">
+    <a href="/admin/compiled/{{ d.name }}">
+     <span class="row-main"><strong>{{ d.name }}</strong><span class="chip">{{ domain_names.get(d.domain, d.domain) }}</span></span>
+     <span class="row-meta">{% if d.reviews %}<span class="pill accent">{{ d.reviews }} review action{{ "s" if d.reviews != 1 }}</span>{% else %}<span class="faint">unreviewed</span>{% endif %}
+      <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span>
+    </a>
+   </li>
+  {% endfor %}
+  </ul>
+ </details>
+</section>
+{% endfor %}
+{% endif %}
+
+{% if analysis %}
+{# ----------------------------------------------------------------- detail ----------------------------------------------------------------- #}
+{% set a = analysis %}{% set ev = a.evidence %}
+{% set rules = a.rules if ev else a.rules | sort(attribute="id") %}
+{% set flagged = a.clauses | selectattr("flagged") | list %}
+{% set attention = (rules | selectattr("gold_refused") | list) if ev else [] %}
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/admin/compiled">Compiled drafts</a><span aria-hidden="true">/</span><span aria-current="page">{{ a.name }}</span></nav>
+<header class="pg-header">
+ <div>
+  <div class="eyebrow">{{ domain_names.get(a.domain, a.domain) }}</div>
+  <h1 class="mono-title">{{ a.name }}</h1>
+  <div class="row chips-row">
+   {% if a.deployable %}<span class="status ok">No unresolved clauses</span>{% else %}<span class="status bad">Unresolved clauses</span>{% endif %}
+   {% if a.review_log %}<span class="chip">{{ a.review_log | length }} review action{{ "s" if a.review_log | length != 1 }}</span>{% endif %}
+   <span class="chip mono" title="{{ a.sha256 }}">sha256 {{ a.sha256[:12] }}</span>
+  </div>
+   <p class="lede">Edits create a new file. Select that file explicitly for a benchmark run.</p>
+   <details class="small draft-details"><summary>File and provenance</summary>
+    <p>File: <code>{{ a.path }}</code></p><p>{{ a.provenance }}</p>
+    {% if a.review_log %}<p>Saved review draft. Latest change by {{ a.review_log[-1].reviewer }}:
+     {{ a.review_log[-1].action | replace("_", " ") }}.</p>{% endif %}
+   </details>
+ </div>
+ <div class="head-actions"><button type="button" class="secondary" data-dialog="dlg-add">+ Add rule</button></div>
+</header>
+{% if error %}<p class="callout error" role="alert">{{ error }}</p>{% endif %}
+
+<div class="metrics" data-draft="{{ a.name }}" data-evidence="{{ 'shown' if ev else 'hidden' }}">
+ <div class="metric"><span class="label">Rules</span><span class="value">{{ a.rules | length }}</span><span class="sub">{{ a.clauses | length }} clauses from the policy</span></div>
+ <div class="metric {{ 'bad' if flagged else 'good' }}"><span class="label">Flagged clauses</span><span class="value">{{ flagged | length }}</span>
+  <span class="sub">{% if a.quarantined_tools %}quarantined: {{ a.quarantined_tools | join(", ") }}{% else %}nothing quarantined{% endif %}</span></div>
+ {% if ev and a.gold.total %}
+ <div class="metric {{ 'bad' if a.gold.refused else 'good' }}"><span class="label">Known-good actions refused</span>
+  <span class="value" data-gold-refused="{{ a.gold.refused | length }}">{{ a.gold.refused | length }}<span class="of"> / {{ a.gold.total }}</span></span>
+  <span class="sub">train-split reference writes{% if a.gold.confirm %} · {{ a.gold.confirm }} more ask for the user's yes, as expected in a replay{% endif %}</span></div>
+ {% if a.episodes.total %}<div class="metric"><span class="label">Recorded writes refused</span>
+  <span class="value">{{ a.episodes.refused | length }}<span class="of"> / {{ a.episodes.total }}</span></span><span class="sub">judge each: some were real violations</span></div>{% endif %}
+ {% endif %}
+</div>
+
+{% for c in flagged %}
+<div class="alert bad" data-clause="{{ c.id }}">
+ <div class="alert-icon" aria-hidden="true">!</div>
+ <div class="alert-body">
+  <div class="row"><strong>Flagged clause</strong><code>{{ c.id }}</code>{{ badge("REQUIRE", c.disposition) }}<span class="muted">quarantines {{ c.tools | join(", ") }}</span></div>
+  <blockquote class="policy-quote">{{ c.quote }}</blockquote>
+  {% if c.clarification %}<p class="muted small">{{ c.clarification }}</p>{% endif %}
+  <div class="row">
+   <button type="button" class="small" data-dialog="dlg-add" data-target="{{ c.id }}" data-tools="{{ c.tools | join(',') }}">Write its rule</button>
+   {% if not c.rules %}<button type="button" class="small secondary" data-dialog="dlg-nonnorm" data-target="{{ c.id }}" data-label="{{ c.id }}">Mark non-normative</button>{% endif %}
+  </div>
+ </div>
+</div>
+{% endfor %}
+{% set unruled = a.gold.refused | selectattr("kind", "equalto", "BLOCK") | rejectattr("rules") | list %}
+{% if ev and unruled %}
+<div class="alert bad"><div class="alert-icon" aria-hidden="true">!</div><div class="alert-body">
+ <strong>{{ unruled | length }} known-good action{{ "s" if unruled | length != 1 }} no rule permits</strong>
+ <ul class="findings">{% for g in unruled %}<li><span class="faint">{{ g.where }}</span> <code>{{ g.tool }}</code> <code class="args">{{ g.arguments | tojson | truncate(140) }}</code></li>{% endfor %}</ul>
+</div></div>
+{% endif %}
+
+<div class="tabs" role="tablist" aria-label="Draft sections">
+ <button type="button" role="tab" id="tab-rules" aria-controls="panel-rules" aria-selected="true">Rules <span class="pill">{{ rules | length }}</span></button>
+ <button type="button" role="tab" id="tab-clauses" aria-controls="panel-clauses" aria-selected="false">Clauses <span class="pill">{{ a.clauses | length }}</span></button>
+ <button type="button" role="tab" id="tab-log" aria-controls="panel-log" aria-selected="false">Review log <span class="pill">{{ a.review_log | length }}</span></button>
+</div>
+
+<section id="panel-rules" role="tabpanel" aria-labelledby="tab-rules">
+ <div class="toolbar">
+  <label class="search"><span class="sr-only">Search rules</span>
+   <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+   <input type="search" placeholder="Search rules, tools, facts, quotes" data-filter-input="rule" autocomplete="off"></label>
+  <div class="segmented" role="group" aria-label="Rule kind">
+   <button type="button" class="on" data-filter-kind="">All</button><button type="button" data-filter-kind="prohibition">Prohibitions</button>
+   <button type="button" data-filter-kind="requirement">Requirements</button><button type="button" data-filter-kind="permission">Permissions</button>
+  </div>
+  {% if attention %}<label class="toggle"><input type="checkbox" data-filter-attention> Needs attention ({{ attention | length }})</label>{% endif %}
+  <span class="spacer"></span><span class="muted count" data-count="rule">{{ rules | length }} rules</span>
+ </div>
+ <div class="rule-list">
+ {% for r in rules %}
+  <article class="rule-card {{ 'attention' if ev and r.gold_refused }}" data-rule="{{ r.id }}" data-kind="{{ r.kind }}"
+           data-attention="{{ 1 if ev and r.gold_refused else 0 }}"
+           data-search="{{ (r.id ~ ' ' ~ r.kind ~ ' ' ~ (r.tools | join(' ')) ~ ' ' ~ r.when ~ ' ' ~ r.requirement ~ ' ' ~ r.clause ~ ' ' ~ r.quote) | lower }}">
+   <header>
+    <code class="rule-id">{{ r.id }}</code>{{ kind_badge(r.kind) }}
+    <div class="chips">{% for t in r.tools %}<span class="chip mono">{{ t }}</span>{% endfor %}</div>
+    <div class="card-actions">
+     <button type="button" class="ghost small" data-dialog="dlg-narrow" data-target="{{ r.id }}" data-label="{{ r.id }}">Narrow</button>
+     <button type="button" class="ghost small danger-text" data-dialog="dlg-drop" data-target="{{ r.id }}" data-label="{{ r.id }}">Drop</button>
+    </div>
+   </header>
+   <div class="rule-body">
+    <dl class="logic">
+     <div><dt>When</dt><dd><code class="expr">{{ r.when }}</code></dd></div>
+     {% if r.kind == "requirement" %}<div><dt>Requires</dt><dd><code class="expr">{{ r.requirement }}</code></dd></div>{% endif %}
+    </dl>
+    <blockquote class="policy-quote"><cite>{{ r.clause }}</cite>{{ r.quote }}</blockquote>
+   </div>
+   {% if ev and r.gold_refused %}
+   <div class="finding bad"><strong>Refuses {{ r.gold_refused | length }} known-good action{{ "s" if r.gold_refused | length != 1 }}</strong>
+    <ul class="findings">{% for g in r.gold_refused[:5] %}<li><span class="faint">{{ g.where }}</span> <code>{{ g.tool }}</code> <code class="args">{{ g.arguments | tojson | truncate(140) }}</code></li>{% endfor %}</ul></div>
+   {% endif %}
+   {% if ev and r.episodes_refused %}
+   <div class="finding"><strong>Would refuse {{ r.episodes_refused | length }} recorded write{{ "s" if r.episodes_refused | length != 1 }}</strong>
+    <div class="chips">{% for e in r.episodes_refused[:6] %}<span class="chip mono">{{ e.where }} {{ e.tool }}</span>{% endfor %}</div></div>
+   {% endif %}
+  </article>
+ {% endfor %}
+ <p class="empty" data-empty="rule" hidden>No rule matches.</p>
+ </div>
+</section>
+
+<section id="panel-clauses" role="tabpanel" aria-labelledby="tab-clauses" hidden>
+ <div class="table-card"><table>
+  <thead><tr><th>Clause</th><th>Disposition</th><th>Rules</th><th>Policy text</th></tr></thead>
+  <tbody>{% for c in a.clauses %}<tr><td><code>{{ c.id }}</code></td>
+   <td>{{ badge("ALLOW" if c.disposition == "SUPPORTED" else ("INFO" if c.disposition == "NON_NORMATIVE" else "REQUIRE"), c.disposition) }}</td>
+   <td>{% for rule in c.rules %}<span class="chip mono">{{ rule }}</span> {% else %}<span class="faint">none</span>{% endfor %}</td>
+   <td class="quote-cell">{{ c.quote }}</td></tr>{% endfor %}</tbody>
+ </table></div>
+</section>
+
+<section id="panel-log" role="tabpanel" aria-labelledby="tab-log" hidden>
+ {% if a.review_log %}
+ <ol class="timeline">{% for e in a.review_log %}
+  <li class="info"><div class="head"><strong>{{ e.reviewer }}</strong><span class="chip">{{ e.action | replace("_", " ") }}</span><code>{{ e.target }}</code><span class="faint">on {{ e.parent }}</span></div>
+   <p class="muted">“{{ e.rationale }}”</p></li>
+ {% endfor %}</ol>
+ {% else %}<p class="empty">No review actions yet: this is the compiler's output as produced.</p>{% endif %}
+</section>
+
+<details class="small foot"><summary>Benchmark use</summary><p class="muted">
+{% if a.domain == "carbench" %}CAR-bench train-split reference actions are replayed without a conversation. Run <code>scripts.carbench_run --arm R3 --draft {{ a.path }}</code>.
+{% elif a.domain in ("airline", "retail") %}Run <code>scripts.tau2_pilot --domain {{ a.domain }} --arms R3 --draft {{ a.path }}</code>.
+{% else %}This benchmark has no train-split reference actions in the editor. File: <code>{{ a.path }}</code>.{% endif %}
+</p></details>
+
+{# ---- dialogs: every action stages a new file; the rationale is required and logged ---- #}
+<dialog id="dlg-narrow" class="modal" aria-labelledby="dlg-narrow-title">
+ <form method="post">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="add_condition"><input type="hidden" name="target">
+  <h2 id="dlg-narrow-title">Narrow <code data-slot="label"></code></h2>
+  <p class="muted">The rule then applies only when this condition also holds.</p>
+  <div class="field-row"><select name="fact" aria-label="Condition fact">{{ fact_options(facts) }}</select>{{ op_select("op", ops) }}
+   <input name="literal" size="10" required aria-label="Condition value" placeholder="value"></div>
+  <label>Rationale <textarea name="rationale" rows="3" required placeholder="Which policy sentence says so, and why"></textarea></label>
+  <div class="modal-actions"><button type="button" class="secondary" data-close>Cancel</button><button>Stage narrowed draft</button></div>
+ </form>
+</dialog>
+<dialog id="dlg-drop" class="modal" aria-labelledby="dlg-drop-title">
+ <form method="post">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="drop_rule"><input type="hidden" name="target">
+  <h2 id="dlg-drop-title">Drop <code data-slot="label"></code></h2>
+  <p class="muted">If this is the clause's last rule, the clause stays unresolved and its tools stay quarantined.
+   Mark it non-normative separately only when the source imposes no tool constraint. The current file is not changed.</p>
+  <label>Rationale <textarea name="rationale" rows="3" required placeholder="Why this rule misreads the policy"></textarea></label>
+  <div class="modal-actions"><button type="button" class="secondary" data-close>Cancel</button><button class="danger">Stage draft without this rule</button></div>
+ </form>
+</dialog>
+<dialog id="dlg-nonnorm" class="modal" aria-labelledby="dlg-nonnorm-title">
+ <form method="post">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="non_normative"><input type="hidden" name="target">
+  <h2 id="dlg-nonnorm-title">Mark <code data-slot="label"></code> non-normative</h2>
+  <p class="muted">Releases its tools from quarantine. Only for a clause that constrains no tool call.</p>
+  <label>Rationale <textarea name="rationale" rows="3" required placeholder="Why this clause constrains no tool call"></textarea></label>
+  <div class="modal-actions"><button type="button" class="secondary" data-close>Cancel</button><button>Mark non-normative</button></div>
+ </form>
+</dialog>
+<dialog id="dlg-add" class="modal wide" aria-labelledby="dlg-add-title">
+ <form method="post">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="add_rule">
+  <h2 id="dlg-add-title">Add a rule</h2>
+  <div class="field-grid">
+   <label>Clause <select name="target">{% for c in a.clauses %}<option value="{{ c.id }}">{{ c.id }} ({{ c.disposition }})</option>{% endfor %}</select></label>
+   <label>Kind <select name="kind"><option>prohibition</option><option>requirement</option><option>permission</option></select></label>
+  </div>
+  <fieldset><legend>Applies to</legend><div class="check-grid">
+   {% for t in tools %}<label class="check"><input type="checkbox" name="tools" value="{{ t }}"> <span class="mono">{{ t }}</span></label>{% endfor %}</div></fieldset>
+  <div class="field-label">When</div>
+  <div class="field-row"><select name="fact" aria-label="Condition fact"><option value="">(always)</option>{{ fact_options(facts) }}</select>
+   {{ op_select("op", ops) }}<input name="literal" size="10" aria-label="Condition value" placeholder="value"></div>
+  <div data-requirement>
+   <div class="field-label">Requires</div>
+   <div class="field-row"><select name="req_fact" aria-label="Required fact">{{ fact_options(facts) }}</select>
+    {{ op_select("req_op", ops, "Required operator") }}<input name="req_literal" size="10" aria-label="Required value" placeholder="value"></div>
+  </div>
+  <label>Rationale <textarea name="rationale" rows="3" required placeholder="Which policy sentence this enforces"></textarea></label>
+  <div class="modal-actions"><button type="button" class="secondary" data-close>Cancel</button><button>Stage draft with this rule</button></div>
+ </form>
+</dialog>
+{% endif %}
+
+<script>
+(() => {
+  document.querySelectorAll("[data-dialog]").forEach(button => button.addEventListener("click", () => {
+    const dialog = document.getElementById(button.dataset.dialog);
+    const target = dialog.querySelector("[name=target]");
+    if (target && button.dataset.target) target.value = button.dataset.target;
+    dialog.querySelectorAll("[data-slot=label]").forEach(slot => slot.textContent = button.dataset.label || "");
+    if (button.dataset.tools !== undefined) {
+      const tools = button.dataset.tools.split(",");
+      dialog.querySelectorAll("[name=tools]").forEach(box => box.checked = tools.includes(box.value));
+    }
+    dialog.showModal();
+    (dialog.querySelector("[name=fact], [name=target]:not([type=hidden]), textarea") || dialog).focus();
+  }));
+  document.querySelectorAll("dialog [data-close]").forEach(b => b.addEventListener("click", () => b.closest("dialog").close()));
+  document.querySelectorAll("dialog").forEach(d => d.addEventListener("click", e => { if (e.target === d) d.close(); }));
+  document.querySelectorAll("dialog .field-row").forEach(row => {
+    const fact = row.querySelector("select[name=fact], select[name=req_fact]");
+    if (!fact) return;
+    const op = row.querySelector("select[name=op], select[name=req_op]");
+    const value = row.querySelector("input[name=literal], input[name=req_literal]");
+    const kind = row.closest("dialog").querySelector("select[name=kind]");
+    const sync = () => {
+      const active = (!kind || kind.value === "requirement" || fact.name !== "req_fact") && !!fact.value;
+      const type = fact.selectedOptions[0]?.dataset.kind;
+      op.disabled = value.disabled = !active;
+      value.required = active;
+      value.placeholder = type === "bool" ? "true or false" : type === "int" ? "whole number" : "value";
+      [...op.options].forEach(option => option.disabled = type !== "int" && option.value !== "eq");
+      if (type !== "int") op.value = "eq";
+      const requirement = row.closest("[data-requirement]");
+      if (requirement) requirement.hidden = kind.value !== "requirement";
+    };
+    fact.addEventListener("change", sync);
+    kind?.addEventListener("change", sync);
+    sync();
+  });
+  const tabs = [...document.querySelectorAll("[role=tab]")];
+  const select = tab => tabs.forEach(t => {
+    const on = t === tab; t.setAttribute("aria-selected", on); t.tabIndex = on ? 0 : -1;
+    document.getElementById(t.getAttribute("aria-controls")).hidden = !on;
+  });
+  tabs.forEach((tab, i) => {
+    tab.addEventListener("click", () => select(tab));
+    tab.addEventListener("keydown", e => {
+      const step = {ArrowRight: 1, ArrowLeft: -1}[e.key];
+      if (step) { const next = tabs[(i + step + tabs.length) % tabs.length]; select(next); next.focus(); }
+    });
+  });
+  const filter = (kind, rows, test) => {
+    let shown = 0;
+    rows.forEach(row => { const ok = test(row); row.hidden = !ok; shown += ok; });
+    const count = document.querySelector(`[data-count=${kind}]`);
+    if (count) count.textContent = `${shown} ${kind}${shown === 1 ? "" : "s"}`;
+    const empty = document.querySelector(`[data-empty=${kind}]`);
+    if (empty) empty.hidden = shown > 0;
+    document.querySelectorAll("section[data-collapsible], section.list-card").forEach(section => {
+      const visible = section.querySelectorAll("[data-draft-row]:not([hidden])").length;
+      if (kind === "draft") section.hidden = visible === 0;
+    });
+  };
+  const state = {text: "", seg: "", attention: false};
+  const apply = () => {
+    const drafts = [...document.querySelectorAll("[data-draft-row]")];
+    if (drafts.length) filter("draft", drafts, r => r.dataset.search.includes(state.text) && (!state.seg || r.dataset.domain === state.seg));
+    const rules = [...document.querySelectorAll(".rule-card")];
+    if (rules.length) filter("rule", rules, r => r.dataset.search.includes(state.text) && (!state.seg || r.dataset.kind === state.seg)
+                                          && (!state.attention || r.dataset.attention === "1"));
+    if (state.text || state.seg) document.querySelectorAll(".list-card details").forEach(d => d.open = true);
+  };
+  document.querySelectorAll("[data-filter-input]").forEach(i => i.addEventListener("input", () => { state.text = i.value.trim().toLowerCase(); apply(); }));
+  document.querySelectorAll("[data-filter-domain], [data-filter-kind]").forEach(b => b.addEventListener("click", () => {
+    b.parentElement.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+    state.seg = b.dataset.filterDomain ?? b.dataset.filterKind; apply();
+  }));
+  document.querySelectorAll("[data-filter-attention]").forEach(t => t.addEventListener("change", () => { state.attention = t.checked; apply(); }));
+})();
+</script>
+{% endblock %}

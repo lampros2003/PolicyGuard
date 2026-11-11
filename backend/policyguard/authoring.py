@@ -1,0 +1,240 @@
+
+import hashlib
+import json
+import uuid
+from typing import Annotated, Literal
+
+from pydantic import Field
+
+from .agents import digest, load_agents, prepare, prepare_authoring, validate_draft, validate_output
+from .models import ChallengeSet, PolicyDraft, RepairInput, SourceDocument, StrictModel, fact_types, use_domain
+from .reference import checked_draft
+from .store import Store
+from .witnesses import (challenge_summary, combination_witnesses, declared_challenge_cases, disagreement_delta,
+                        generate_witnesses, new_false_permits, run_challenge_cases, run_witnesses)
+
+
+class RunConfig(StrictModel):
+    source: SourceDocument
+    model: Annotated[str, Field(min_length=1, max_length=128)]
+    max_calls: Annotated[int, Field(ge=1, le=4)]
+    max_tokens: Annotated[int, Field(ge=1, le=10**9)]
+    max_cost_microusd: Annotated[int, Field(ge=0, le=10**12)]
+    treatment: Literal["UNSPECIFIED", "C2_SELF_REVIEW", "C3_CHALLENGE", "C4_KNOWN_GOOD"] = "UNSPECIFIED"
+    domain: Literal["refund", "tau2-retail", "tau2-airline", "tau2-telecom", "tau2-banking", "carbench",
+                    "medagentbench", "agentdojo-banking", "agentdojo-slack"] = "refund"
+
+
+class Usage(StrictModel):
+    tokens: Annotated[int, Field(ge=0, le=10**9)]
+    cost_microusd: Annotated[int, Field(ge=0, le=10**12)]
+
+
+def manifest(config):
+    specs = load_agents()
+    with use_domain(config.domain):
+        packets = {name: prepare_authoring(name, config.source)["packet_sha256"]
+                   for name in ("challenger", "compiler")}
+    return {"version": "offline-authoring-v1", "config": config.model_dump(mode="json"),
+            "repair_input_schema": RepairInput.model_json_schema(),
+            "agents": {name: specs[name].model_dump() for name in ("challenger", "compiler", "repair")},
+            "source_packets": packets}
+
+
+class AuthoringRuns:
+    def __init__(self, path):
+        self.store = Store(path)
+
+    def create(self, payload):
+        config = RunConfig.model_validate(payload)
+        saved = manifest(config)
+        identifier = digest(saved)
+        with self.store.transaction() as db:
+            db.execute("INSERT OR IGNORE INTO authoring_runs VALUES (?,?)", (identifier, json.dumps(saved)))
+        return identifier
+
+    @staticmethod
+    def _load(db, identifier, require_current=True):
+        row = db.execute("SELECT * FROM authoring_runs WHERE id=?", (identifier,)).fetchone()
+        if row is None:
+            raise ValueError("Unknown authoring run")
+        saved = json.loads(row["manifest_json"])
+        config = RunConfig.model_validate(saved["config"])
+        if digest(saved) != identifier:
+            raise ValueError("Run fingerprint changed; cannot resume")
+        if require_current and manifest(config) != saved:
+            raise ValueError("Run fingerprint changed; cannot resume")
+        attempts = db.execute("SELECT * FROM authoring_attempts WHERE run_id=? ORDER BY ordinal", (identifier,)).fetchall()
+        return config, attempts
+
+    def reserve(self, identifier, agent, reservation, findings=None):
+        envelope = Usage.model_validate(reservation)
+        if envelope.tokens == 0 or agent not in {"challenger", "compiler", "repair"}:
+            raise ValueError("Authoring agent and positive token reservation required")
+        with self.store.transaction() as db:
+            config, attempts = self._load(db, identifier)
+            if any(row["status"] != "CONTRACT_VALID" for row in attempts):
+                raise ValueError("Pending or failed attempt: resume it or leave run unresolved")
+            expected = "challenger" if not attempts else "compiler" if len(attempts) == 1 else "repair"
+            if agent != expected:
+                raise ValueError("Persist source-first challenges before compiler, then bounded repairs")
+            if sum(row["agent"] == agent for row in attempts) >= load_agents()[agent].max_calls:
+                raise ValueError("Agent attempt cap exhausted")
+            if (len(attempts) >= config.max_calls
+                    or sum(row["reserved_tokens"] for row in attempts) + envelope.tokens > config.max_tokens
+                    or sum(row["reserved_cost"] for row in attempts) + envelope.cost_microusd > config.max_cost_microusd):
+                raise ValueError("Run budget exhausted")
+            with use_domain(config.domain):
+                packet = self._packet(config, attempts, agent, findings)
+            call = uuid.uuid4().hex
+            db.execute("INSERT INTO authoring_attempts(id,run_id,ordinal,agent,packet_json,reserved_tokens,reserved_cost,status) "
+                       "VALUES (?,?,?,?,?,?,?,'PENDING')",
+                       (call, identifier, len(attempts) + 1, agent, json.dumps(packet), envelope.tokens, envelope.cost_microusd))
+        return {"attempt_id": call, "packet": packet}
+
+    def contract_error(self, identifier, agent, raw_output):
+        with self.store.transaction() as db:
+            config, _ = self._load(db, identifier)
+        try:
+            with use_domain(config.domain):
+                self._validated(config, agent, json.loads(raw_output))
+        except (ValueError, RecursionError) as exc:
+            return str(exc)[:8000]
+        return None
+
+    @staticmethod
+    def _validated(config, agent, payload):
+        artifact = validate_output(agent, payload, config.source)
+        if agent == "repair" and not (artifact.change_rationale or "").strip():
+            raise ValueError("Repair requires a change rationale")
+        if agent in {"compiler", "repair"}:
+            checked_draft(artifact, config.source)
+        return artifact
+
+    @staticmethod
+    def _packet(config, attempts, agent, findings):
+        if agent == "repair":
+            if not findings:
+                raise ValueError("Repair requires explicit development findings")
+            return prepare(agent, {"source": config.source.model_dump(mode="json"),
+                                   "draft": json.loads(attempts[-1]["artifact_json"]),
+                                   "development_findings": findings, "attempt": len(attempts) - 1})
+        if findings is not None:
+            raise ValueError("Source-only agents cannot receive findings/candidate context")
+        return prepare_authoring(agent, config.source)
+
+    @staticmethod
+    def _regression_report(source, attempts, agent, draft):
+        compiler_row = attempts[1]
+        if agent == "compiler":
+            hypotheses = ChallengeSet.model_validate_json(attempts[0]["artifact_json"]).hypotheses
+            witnesses = generate_witnesses(draft, hypotheses, fact_types())
+            combinations = combination_witnesses(draft, fact_types())
+            combination_coverage = "EXCEEDED" if combinations is None else "FULL"
+            combination_kinds = ([row["kind"] for row in run_witnesses(draft, source, combinations)]
+                                 if combinations is not None else None)
+            combination_regressions = []
+            cases = declared_challenge_cases(hypotheses)
+            baseline, baseline_findings = None, None
+            coverage = "FULL" if cases else "NO_DECLARED_CASES"
+        else:
+            baseline_report = json.loads(compiler_row["regression_json"])
+            witnesses, baseline = baseline_report["witnesses"], baseline_report["results"]
+            if not witnesses:
+                raise ValueError("Repair gate has no witnesses to check; baseline coverage is empty")
+            combination_coverage = baseline_report.get("combination_coverage", "BASELINE_PREDATES_COMBINATIONS")
+            combination_kinds, combination_regressions = None, []
+            if combination_coverage == "FULL":
+                combination_kinds = baseline_report["combination_kinds"]
+                combinations = combination_witnesses(
+                    PolicyDraft.model_validate_json(compiler_row["artifact_json"]), fact_types())
+                if combinations is None or len(combinations) != len(combination_kinds):
+                    raise ValueError("Regenerated combination set does not match the persisted baseline")
+                combination_regressions = new_false_permits(
+                    [{"witness": witness, "kind": kind} for witness, kind in zip(combinations, combination_kinds)],
+                    run_witnesses(draft, source, combinations))
+            cases = baseline_report.get("challenge_cases")
+            baseline_findings = baseline_report.get("challenge_findings")
+            coverage = (("FULL" if cases else "NO_DECLARED_CASES") if cases is not None
+                        else "BASELINE_PREDATES_CHALLENGE_CASES")
+            cases, baseline_findings = cases or [], baseline_findings or []
+        results = run_witnesses(draft, source, witnesses)
+        regressions = (new_false_permits(baseline, results) if baseline is not None else []) + combination_regressions
+        findings = run_challenge_cases(draft, source, cases)
+        return {"quarantined_clauses": validate_draft(draft, source),
+                "witnesses": witnesses, "witness_count": len(witnesses), "results": results,
+                "combination_coverage": combination_coverage, "combination_kinds": combination_kinds,
+                "new_false_permit_count": len(regressions), "new_false_permits": regressions[:100],
+                "relaxed_tools": {tool: sum(row["witness"]["tool"] == tool for row in regressions)
+                                  for tool in sorted({row["witness"]["tool"] for row in regressions})},
+                "challenge_cases": cases, "challenge_findings": findings,
+                "challenge_summary": {**challenge_summary(findings), "coverage": coverage},
+                "disagreement_delta": (disagreement_delta(baseline_findings, findings)
+                                       if agent == "repair" else {"new": [], "resolved": []})}
+
+    def complete(self, identifier, attempt_id, raw_output, usage, telemetry=None):
+        if not isinstance(raw_output, str):
+            raise ValueError("Raw output must be text")
+        with self.store.transaction() as db:
+            config, attempts = self._load(db, identifier)
+            row = next((row for row in attempts if row["id"] == attempt_id), None)
+            if row is None or row["status"] != "PENDING":
+                raise ValueError("Only an existing pending attempt can complete")
+            artifact, parsed_usage, error, regression, hold = None, None, None, None, None
+            raw_bytes = raw_output.encode("utf-8")
+            try:
+                parsed_usage = Usage.model_validate(usage)
+                if parsed_usage.tokens > row["reserved_tokens"] or parsed_usage.cost_microusd > row["reserved_cost"]:
+                    raise ValueError("Reported usage exceeds reservation; run unresolved")
+                if len(raw_bytes) > 1_000_000:
+                    raise ValueError("Output exceeds 1 MB; only its hash is retained")
+                with use_domain(config.domain):
+                    artifact = self._validated(config, row["agent"], json.loads(raw_output))
+                    if row["agent"] in {"compiler", "repair"}:
+                        regression = self._regression_report(config.source, attempts, row["agent"], artifact)
+                if regression is not None and row["agent"] == "repair":
+                    if regression["new_false_permit_count"]:
+                        hold = (f"Repair introduces {regression['new_false_permit_count']} new false permit(s) "
+                                f"against the persisted regression set {regression['relaxed_tools']}; "
+                                "held for human review")
+                    elif regression["combination_coverage"] != "FULL":
+                        hold = (f"Repair gate lacks full combination coverage ({regression['combination_coverage']}); "
+                                "it cannot rule out a multi-fact relaxation; held for human review")
+            except (ValueError, RecursionError) as exc:
+                error = str(exc)[:2000]
+            status = "FAILED" if error else "NEEDS_REVIEW" if hold else "CONTRACT_VALID"
+            error = error or hold
+            db.execute("UPDATE authoring_attempts SET status=?,raw_output=?,output_hash=?,artifact_json=?,usage_json=?,error=?,regression_json=?,telemetry_json=? WHERE id=?",
+                       (status, raw_output if len(raw_bytes) <= 1_000_000 else None,
+                        hashlib.sha256(raw_bytes).hexdigest(), artifact.model_dump_json() if artifact else None,
+                        parsed_usage.model_dump_json() if parsed_usage else None, error,
+                        json.dumps(regression) if regression is not None else None,
+                        json.dumps(telemetry) if telemetry is not None else None, attempt_id))
+        return {"status": status, "error": error, "activated": False}
+
+    def interrupt(self, identifier, attempt_id, telemetry=None):
+        with self.store.transaction() as db:
+            self._load(db, identifier)
+            changed = db.execute("UPDATE authoring_attempts SET status='INTERRUPTED',error='Outcome unknown; reservation retained', "
+                                 "telemetry_json=coalesce(?,telemetry_json) WHERE run_id=? AND id=? AND status='PENDING'",
+                                 (json.dumps(telemetry) if telemetry is not None else None, identifier, attempt_id)).rowcount
+            if changed != 1:
+                raise ValueError("Only a pending attempt can be interrupted")
+
+    def inspect(self, identifier):
+        with self.store.transaction() as db:
+            config, rows = self._load(db, identifier, require_current=False)
+            stored = db.execute("SELECT manifest_json FROM authoring_runs WHERE id=?", (identifier,)).fetchone()
+            matches = manifest(config) == json.loads(stored["manifest_json"])
+            attempts = [dict(row) for row in rows]
+        status = ("UNRESOLVED" if any(row["status"] in {"FAILED", "INTERRUPTED"} for row in rows) else
+                  "PENDING" if any(row["status"] == "PENDING" for row in rows) else
+                  "NEEDS_REVIEW" if any(row["status"] == "NEEDS_REVIEW" for row in rows) else
+                  "CONTRACT_VALID_ONLY" if len(rows) >= 2 else "OPEN")
+        dispatched = sum(1 for row in rows if row["telemetry_json"] is not None)
+        return {"run_id": identifier,
+                "mode": "LIVE_DISPATCHED" if dispatched else "OFFLINE_SUPPLIED_OUTPUTS", "status": status,
+                "config": config.model_dump(mode="json"), "attempts": attempts,
+                "reserved_tokens": sum(row["reserved_tokens"] for row in rows),
+                "reserved_cost_microusd": sum(row["reserved_cost"] for row in rows),
+                "model_calls": dispatched, "activated": False, "fingerprint_matches": matches}

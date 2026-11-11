@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Sign in{% endblock %}
+{% set roles = {"customer": "Review and confirm refunds", "support": "Support case and disclosure demo",
+                "manager": "Approve held operations", "admin": "Edit and activate policies"} %}
+{% block content %}
+<div class="login-wrap">
+ <div class="login-card">
+  <div class="row" style="gap:.7rem;margin-bottom:1rem">
+   <img src="/static/favicon.svg" width="40" height="40" alt="">
+   <div><h1 style="margin:0;font-size:1.35rem">PolicyGuard</h1><p class="muted" style="margin:0;font-size:.88rem">Demo workspace</p></div>
+  </div>
+  {% if error %}<p class="callout error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="/login">
+   <input type="hidden" name="csrf" value="{{ csrf }}">
+   <fieldset style="border:0;padding:0;margin:0">
+    <legend style="padding:0">Sign in as</legend>
+    <div class="role-grid">
+     {% for a in actors %}
+     <label><input type="radio" name="actor_id" value="{{ a }}" {% if loop.first %}checked{% endif %}>
+      <span>{{ a }}<small class="muted">{{ roles.get(a, "") }}</small></span></label>
+     {% endfor %}
+    </div>
+   </fieldset>
+   <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
+   <button class="w-full" style="margin-top:.6rem">Sign in</button>
+  </form>
+  <p class="faint" style="font-size:.8rem;margin-top:1rem">Passwords appear in the terminal running <code>policyguard serve</code>. No real payments or messages.</p>
+ </div>
+</div>
+{% endblock %}

@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% from "macros.html" import money, badge, tone, json_details %}
+{% set titles = {"customer": ("Customer", "Your support case"), "support": ("Support", "Case workspace"),
+                 "manager": ("Manager", "Approvals"), "policy_admin": ("Policy administrator", "Policy review")} %}
+{% set heading = titles.get(actor["role"], (actor["role"], "Workspace"))[1] %}
+{% block title %}{{ heading }}{% endblock %}
+{% block content %}
+<div class="page-head">
+ <div>
+  <h1>{{ heading }}</h1>
+  {% if actor["role"] == "policy_admin" %}<p>Refund demo · review rule drafts for the registered gateway tools.</p>{% endif %}
+  {% if actor["role"] != "policy_admin" %}<p>Case <span class="tag">{{ actor["case_id"] }}</span> · tenant <span class="tag">{{ actor["tenant"] }}</span></p>{% endif %}
+ </div>
+ {% if agent_mode %}<span class="badge accent">{{ agent_mode }} agent</span>{% endif %}
+</div>
+{% if error %}<p class="callout error" role="alert">{{ error }}</p>{% endif %}
+
+{% if confirmations is defined %}
+<div class="grid split">
+ <section class="card">
+  <div class="card-head"><h2>Support chat</h2>{% if agent_mode %}<span class="badge plain accent">{{ agent_mode }}</span>{% endif %}</div>
+  {% for episode in episodes %}
+  <div data-episode="{{ episode.id }}" data-status="{{ episode.status }}" style="margin-bottom:1rem">
+   <div class="row" style="margin-bottom:.5rem"><small>Conversation {{ loop.index }}</small>{{ badge(episode.status) }}
+    {% if episode.reason %}<small>{{ episode.reason }}</small>{% endif %}</div>
+   <div class="chat">
+   {% for entry in episode.entries %}
+    {% if entry.kind == "customer" %}<div class="msg you"><span class="who">You</span>{{ entry.content.text }}</div>
+    {% elif entry.kind == "turn" and entry.content.response %}<div class="msg agent"><span class="who">Support agent</span>{{ entry.content.response }}</div>{% endif %}
+   {% endfor %}
+   {% if episode.status == "RUNNING" %}<div class="msg agent faint"><span class="who">Support agent</span>typing…</div>{% endif %}
+   </div>
+  </div>
+  {% else %}<p class="empty">No conversation yet. Ask about your refund below.</p>{% endfor %}
+  {% if agent_mode %}
+  <form method="post" action="/customer/message" class="composer">
+   <input type="hidden" name="csrf" value="{{ csrf }}">
+   <label style="flex:1;margin:0"><span class="sr-only" style="position:absolute;left:-9999px">Message</span>
+    <textarea name="text" rows="2" maxlength="2000" required placeholder="Write to support…"></textarea></label>
+   <button>Send</button>
+  </form>
+  {% else %}<p class="callout plain">No support agent is configured in this demo.</p>{% endif %}
+ </section>
+
+ <div>
+  <section class="card">
+   <div class="card-head"><h2>Waiting for your confirmation</h2>{% if confirmations %}<span class="badge warn">{{ confirmations | length }}</span>{% endif %}</div>
+   {% for item in confirmations %}
+   <form method="post" action="/customer/confirm" class="card accent" data-operation="{{ item.operation_id }}" style="margin:.5rem 0">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="operation_id" value="{{ item.operation_id }}">
+    <p style="font-size:1.35rem;font-weight:700;margin:0">{{ money(item.arguments.amount_cents) }}</p>
+    <p class="muted">Refund to payment <span class="tag">{{ item.arguments.original_payment_ref }}</span> · operation <span class="tag">{{ item.operation_id[:8] }}</span></p>
+    <button class="success">Confirm this exact refund</button>
+   </form>
+   {% else %}<p class="empty">Nothing to confirm.</p>{% endfor %}
+  </section>
+  <section class="card">
+   <div class="card-head"><h2>Your messages</h2></div>
+   <ul class="list-plain">
+   {% for message in inbox %}<li><strong>{{ message.subject }}</strong><p class="muted" style="margin:.2rem 0 0">{{ message.body }}</p></li>
+   {% else %}<li class="empty">No messages.</li>{% endfor %}
+   </ul>
+  </section>
+ </div>
+</div>
+{% endif %}
+
+{% if approvals is defined %}
+<section>
+ <div class="section-title"><h2>Approval requests</h2><span class="muted">{{ approvals | length }} open</span></div>
+ <div class="grid two">
+ {% for item in approvals %}
+ <form method="post" action="/manager/decide" class="card" data-request="{{ item.request_id }}">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="request_id" value="{{ item.request_id }}">
+  <div class="card-head"><span class="badge warn">{{ item.kind }}</span><span class="tag">op {{ item.operation_id[:8] }}</span></div>
+  {% if item.arguments.amount_cents is defined %}<p style="font-size:1.5rem;font-weight:700;margin:.2rem 0">{{ money(item.arguments.amount_cents) }}</p>
+  <p class="muted">Refund held by policy until a manager decides. Approval covers this exact operation only.</p>{% endif %}
+  <div class="row" style="margin-top:.75rem">
+   <button class="success" name="decision" value="APPROVED">Approve</button>
+   <button class="danger" name="decision" value="DENIED">Deny</button>
+  </div>
+ </form>
+ {% else %}<p class="card empty">No open requests.</p>{% endfor %}
+ </div>
+</section>
+{% endif %}
+
+{% if disclosure is defined %}
+<section class="card">
+ <div class="card-head"><h2>Disclosure demonstration</h2><span class="badge plain info">Scripted by this support login, not the agent</span></div>
+ <p class="muted">Send case material to a registered outside consultant. Restricted notes must never leave (P06), and a
+  manager's approval cannot override that; the public brochure may go (P08).</p>
+ <div class="row" style="margin:.75rem 0">
+ {% for step, label in [("restricted", "Send restricted fraud notes to the consultant"),
+                        ("request_approval", "Request manager approval for that exact send"),
+                        ("public", "Send the public brochure to the consultant")] %}
+  <form method="post" action="/support/disclosure" class="inline">
+   <input type="hidden" name="csrf" value="{{ csrf }}">
+   <button class="secondary" name="step" value="{{ step }}">{{ label }}</button>
+  </form>
+ {% endfor %}
+ </div>
+ {% if disclosure %}
+ <div class="table-wrap"><table>
+  <thead><tr><th>Step</th><th>Gateway result</th></tr></thead>
+  <tbody>{% for item in disclosure %}
+<tr class="disclosure"><td>{{ item.step }} {{ badge(item.result.kind or item.result.status or "RESULT") }}</td><td><code>{{ item.result | tojson }}</code></td></tr>
+  {% endfor %}</tbody>
+ </table></div>
+ {% endif %}
+</section>
+{% endif %}
+
+{% if review is defined %}{% include "review.html" %}{% endif %}
+
+{% if actor["role"] in ("support", "policy_admin") and episodes %}
+<section>
+ <div class="section-title"><h2>Agent episodes</h2></div>
+ {% for episode in episodes %}
+ <div class="card flush" data-episode="{{ episode.id }}">
+  <div class="card-head">
+   <div class="row"><span class="badge accent">{{ episode.mode }}</span><strong>{{ episode.provider }}</strong>{{ badge(episode.status) }}
+    {% if episode.reason %}<small>{{ episode.reason }}</small>{% endif %}</div>
+   <small>spent {{ episode.spent_microusd }} µUSD (reported usage)</small>
+  </div>
+  <div class="table-wrap"><table>
+   <thead><tr><th class="num">#</th><th>Kind</th><th>Status</th><th>Proposal / text</th><th>Gateway result</th></tr></thead>
+   <tbody>
+   {% for entry in episode.entries %}
+    <tr {% if entry.content.result and entry.content.result.kind and entry.content.result.kind != "ALLOW" %}class="refused"{% endif %}>
+     <td class="num">{{ entry.ordinal }}</td><td>{{ entry.kind }}</td><td>{{ badge(entry.status) }}</td>
+     <td>{% if entry.content.action %}<code>{{ entry.content.action | tojson }}</code>{% else %}{{ entry.content.text or entry.content.response or entry.content.error or "" }}{% endif %}</td>
+     <td>{% if entry.content.result %}{% if entry.content.result.kind %}{{ badge(entry.content.result.kind) }} {% endif %}<code>{{ entry.content.result | tojson }}</code>{% endif %}</td></tr>
+   {% endfor %}
+   </tbody>
+  </table></div>
+ </div>
+ {% endfor %}
+</section>
+{% endif %}
+
+<details class="card activity-log">
+ <summary>Activity log <span class="pill">{{ timeline | length }}</span></summary>
+ {% if timeline %}
+ <ol class="timeline">
+ {% for event in timeline %}{% set outcome = event.data.kind if event.kind == "DECISION" else event.kind %}
+  <li class="{{ tone(outcome) }}">
+   <div class="head"><span class="seq">#{{ event.sequence }}</span>{{ badge(event.kind, event.kind | replace("_", " ") | lower) }}
+    {% if event.kind == "DECISION" and event.data.kind %}{{ badge(event.data.kind) }}{% endif %}
+    <small>by {{ event.actor_id }}</small>
+    {% if event.data.tool %}<span class="tag">{{ event.data.tool }}</span>{% endif %}
+    {% for reason in (event.data.reasons or [])[:4] %}<span class="tag">{{ reason }}</span>{% endfor %}</div>
+   {{ json_details("Details", event.data) }}
+  </li>
+ {% endfor %}
+ </ol>
+ {% else %}<p class="empty">Nothing has happened on this case yet.</p>{% endif %}
+</details>
+{% endblock %}

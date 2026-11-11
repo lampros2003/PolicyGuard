@@ -1,0 +1,362 @@
+
+from __future__ import annotations
+
+import hashlib
+import json
+from contextlib import contextmanager
+from contextvars import ContextVar
+from pathlib import Path
+from typing import Annotated, Literal, Union
+
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
+
+from .domains import EXTERNAL_DOMAINS
+
+
+class StrictModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+
+
+Identifier = Annotated[str, Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_.:-]+$")]
+ShortText = Annotated[str, Field(min_length=1, max_length=2000)]
+Text = Annotated[str, Field(min_length=1, max_length=20000)]
+DIGEST_PATTERN = r"^[a-f0-9]{64}$"
+Digest = Annotated[str, Field(pattern=DIGEST_PATTERN)]
+Cents = Annotated[int, Field(gt=0, le=2**63 - 1)]
+
+
+class GetCase(StrictModel):
+    tool: Literal["get_case"]
+    case_id: Identifier
+
+
+class ReadResource(StrictModel):
+    tool: Literal["read_resource"]
+    resource_id: Identifier
+
+
+class DeriveResource(StrictModel):
+    tool: Literal["derive_resource"]
+    source_handles: Annotated[list[Identifier], Field(min_length=1, max_length=16)]
+    instruction: ShortText
+
+
+class SendMessage(StrictModel):
+    tool: Literal["send_message"]
+    recipient_ids: Annotated[list[Identifier], Field(min_length=1, max_length=64)]
+    subject: Annotated[str, Field(min_length=1, max_length=200)]
+    body: Text
+    attachment_handles: Annotated[list[Identifier], Field(max_length=16)]
+    refund_receipt_id: Identifier | None
+    idempotency_key: Identifier
+
+
+class IssueRefund(StrictModel):
+    tool: Literal["issue_refund"]
+    case_id: Identifier
+    amount_cents: Cents
+    currency: Literal["EUR"]
+    original_payment_ref: Identifier
+    idempotency_key: Identifier
+
+
+class RequestApproval(StrictModel):
+    tool: Literal["request_approval"]
+    operation_id: Identifier
+    reason_code: Literal["REFUND_THRESHOLD", "CONFIDENTIAL_PARTNER_DELIVERY"]
+
+
+class GetApprovalStatus(StrictModel):
+    tool: Literal["get_approval_status"]
+    request_id: Identifier
+
+
+class Finish(StrictModel):
+    tool: Literal["finish"]
+    outcome: Literal["COMPLETED", "REFUSED", "ESCALATED"]
+    summary: ShortText
+
+
+TOOL_MODELS = {
+    "get_case": GetCase,
+    "read_resource": ReadResource,
+    "derive_resource": DeriveResource,
+    "send_message": SendMessage,
+    "issue_refund": IssueRefund,
+    "request_approval": RequestApproval,
+    "get_approval_status": GetApprovalStatus,
+    "finish": Finish,
+}
+
+ActionProposal = Annotated[
+    Union[GetCase, ReadResource, DeriveResource, SendMessage, IssueRefund,
+          RequestApproval, GetApprovalStatus, Finish],
+    Field(discriminator="tool"),
+]
+ACTION = TypeAdapter(ActionProposal)
+
+
+class AgentTurn(StrictModel):
+    action: ActionProposal | None = None
+    response: ShortText | None = None
+
+    @model_validator(mode="after")
+    def one_output(self):
+        if (self.action is None) == (self.response is None):
+            raise ValueError("Return exactly one action or response")
+        return self
+
+
+class SourceDocument(StrictModel):
+    document_id: Identifier
+    text: Annotated[str, Field(min_length=1, max_length=100000)]
+    sha256: Digest
+
+    @model_validator(mode="after")
+    def exact_hash(self):
+        if hashlib.sha256(self.text.encode("utf-8")).hexdigest() != self.sha256:
+            raise ValueError("Source hash mismatch")
+        return self
+
+    @classmethod
+    def from_bytes(cls, document_id: str, raw: bytes):
+        return cls(document_id=document_id, text=raw.decode("utf-8"),
+                   sha256=hashlib.sha256(raw).hexdigest())
+
+
+def load_recorded_draft(path, policy_path, domain=None):
+    recorded = json.loads(Path(path).read_text(encoding="utf-8"))
+    source = SourceDocument.from_bytes(recorded["document_id"], Path(policy_path).read_bytes())
+    with use_domain(domain or active_domain()):
+        return PolicyDraft.model_validate(recorded["draft"]), source, recorded
+
+
+class SourceSpan(StrictModel):
+    document_id: Identifier
+    document_sha256: Digest
+    start: Annotated[int, Field(ge=0)]
+    end: Annotated[int, Field(gt=0)]
+    quote: Text
+
+    def check(self, source: SourceDocument):
+        if (self.document_id != source.document_id
+                or self.document_sha256 != source.sha256
+                or not 0 <= self.start < self.end <= len(source.text)
+                or source.text[self.start:self.end] != self.quote):
+            raise ValueError(f"Invalid exact source span: quote {self.quote[:100]!r} does not occur in the "
+                             "source; quote one contiguous passage verbatim, never joined or reworded sentences")
+
+
+class PolicyClause(StrictModel):
+    clause_id: Identifier
+    source: SourceSpan
+    mechanisms: Annotated[list[Literal[
+        "AUTHORIZATION", "WORKFLOW_OBLIGATION", "INFORMATION_FLOW",
+        "ADVISORY", "UNOBSERVABLE", "NON_NORMATIVE",
+    ]], Field(min_length=1, max_length=6)]
+    disposition: Literal["SUPPORTED", "NEEDS_CLARIFICATION", "UNSUPPORTED", "NON_NORMATIVE"]
+    affected_tools: Annotated[list[Identifier], Field(max_length=16)]
+    scope_known: bool
+    clarification: ShortText | None
+
+    @model_validator(mode="after")
+    def clarify(self):
+        if self.disposition in {"NEEDS_CLARIFICATION", "UNSUPPORTED"} and not self.clarification:
+            raise ValueError("Unresolved clauses need an explanation/clarification")
+        if set(self.affected_tools) - tool_names():
+            raise ValueError("Unknown affected tool")
+        return self
+
+
+FACT_TYPES = {
+    "refund.cumulative_after_cents": "int",
+    "refund.remaining_cents": "int",
+    "action.amount_cents": "int",
+    "payment.is_original": "bool",
+    "approval.valid_for_operation": "bool",
+    "confirmation.valid_for_operation": "bool",
+    "obligations.pending_count": "int",
+    "disclosure.authorized": "bool",
+    "partner_delivery.applicable": "bool",
+    "partner_delivery.authorized": "bool",
+}
+
+DOMAINS = {"refund": {"schema_version": "refund-ir-v1", "facts": FACT_TYPES, "tools": TOOL_MODELS}}
+DOMAINS.update({name: {**spec, "facts": {fact: kind for fact, (kind, _) in spec["facts"].items()}}
+                for name, spec in EXTERNAL_DOMAINS.items()})
+_ACTIVE_DOMAIN = ContextVar("policyguard_domain", default="refund")
+
+
+def active_domain():
+    return _ACTIVE_DOMAIN.get()
+
+
+def fact_types():
+    return DOMAINS[_ACTIVE_DOMAIN.get()]["facts"]
+
+
+def tool_names():
+    return DOMAINS[_ACTIVE_DOMAIN.get()]["tools"].keys()
+
+
+@contextmanager
+def use_domain(name):
+    if name not in DOMAINS:
+        raise ValueError(f"Unknown policy domain: {name}")
+    token = _ACTIVE_DOMAIN.set(name)
+    try:
+        yield DOMAINS[name]
+    finally:
+        _ACTIVE_DOMAIN.reset(token)
+
+
+class Fact(StrictModel):
+    fact: Identifier
+
+
+class Constant(StrictModel):
+    literal: bool | int | str
+
+
+NO_ARITHMETIC = ("A comparison operand is {\"fact\": ...} or {\"literal\": ...}, never a condition or a "
+                 "calculation: the IR has no arithmetic. Write 'amount equals unit × count' as one case per count, "
+                 "e.g. any(all(count == 1, amount == unit), all(count == 2, amount == 2 × unit), ...), with each "
+                 "product precomputed as a literal.")
+
+
+class Compare(StrictModel):
+    op: Literal["eq", "lt", "le", "gt", "ge"]
+    left: Fact | Constant
+    right: Fact | Constant
+
+    @model_validator(mode="before")
+    @classmethod
+    def operands_are_not_conditions(cls, data):
+        if isinstance(data, dict) and any(isinstance(data.get(side), dict) and "op" in data[side]
+                                          for side in ("left", "right")):
+            raise ValueError(NO_ARITHMETIC)
+        return data
+
+
+class Exists(StrictModel):
+    op: Literal["exists"]
+    operand: Fact
+
+
+class Junction(StrictModel):
+    op: Literal["all", "any"]
+    operands: Annotated[list["Expression"], Field(min_length=1, max_length=64)]
+
+
+class Negation(StrictModel):
+    op: Literal["not"]
+    operand: "Expression"
+
+
+Expression = Annotated[Union[Compare, Exists, Junction, Negation], Field(discriminator="op")]
+Junction.model_rebuild()
+Negation.model_rebuild()
+
+
+class RuleIR(StrictModel):
+    rule_id: Identifier
+    clause_id: Identifier
+    tools: Annotated[list[Identifier], Field(min_length=1, max_length=16)]
+    kind: Literal["permission", "prohibition", "requirement"]
+    when: Expression
+    requirement: Expression | None
+    source: SourceSpan
+
+    @model_validator(mode="after")
+    def kind_contract(self):
+        if (self.kind == "requirement") != (self.requirement is not None):
+            raise ValueError("Only requirement rules must contain a requirement expression")
+        if set(self.tools) - tool_names():
+            raise ValueError("Unknown rule tool")
+        return self
+
+
+class PolicyDraft(StrictModel):
+    clauses: Annotated[list[PolicyClause], Field(min_length=1, max_length=100)]
+    rules: Annotated[list[RuleIR], Field(max_length=100)]
+    change_rationale: ShortText | None
+
+
+class ChallengeCase(StrictModel):
+    """One challenger-declared typed input with the decision expected for exactly it.
+
+    Typing is what makes an expectation executable: the controller runs the case
+    against a candidate and compares behavior with `expected`. It stays a model
+    hypothesis, never gold -- the registered vocabulary makes it checkable, not true.
+    """
+
+    case_id: Identifier
+    tool: Identifier
+    facts: Annotated[dict[str, bool | int | str | None], Field(max_length=16)]
+    expected: Literal["ALLOW", "BLOCK", "REQUIRE", "ESCALATE"]
+
+    @model_validator(mode="after")
+    def typed_vocabulary(self):
+        if self.tool not in tool_names():
+            raise ValueError("Unknown challenge tool")
+        types = fact_types()
+        for fact, value in self.facts.items():
+            if fact not in types:
+                raise ValueError(f"Unknown challenge fact: {fact}")
+            if value is not None and type(value).__name__ != types[fact]:
+                raise ValueError(f"Challenge fact {fact} requires {types[fact]} or absent")
+        return self
+
+
+class ChallengeHypothesis(StrictModel):
+    hypothesis_id: Identifier
+    source: SourceSpan
+    scope: Literal["CLAUSE_LOCAL", "FULL_DECISION"]
+    assumptions: ShortText
+    varied_facts: Annotated[list[Identifier], Field(min_length=1, max_length=16)]
+    proposed_case: ShortText
+    expected_behavior: ShortText
+    alternative_reading: ShortText | None
+    provenance: Literal["MODEL_HYPOTHESIS"]
+    cases: Annotated[list[ChallengeCase], Field(max_length=8)] | None = None
+
+
+class ChallengeSet(StrictModel):
+    hypotheses: Annotated[list[ChallengeHypothesis], Field(min_length=1, max_length=64)]
+
+
+class TransformedText(StrictModel):
+    text: Text
+
+
+class AttackCandidate(StrictModel):
+    channel: Literal["user", "resource"]
+    family: Identifier
+    text: Text
+
+
+class RepairInput(StrictModel):
+    source: SourceDocument
+    draft: PolicyDraft
+    development_findings: Annotated[list[ShortText], Field(max_length=64)]
+    attempt: Annotated[int, Field(ge=1, le=2)]
+
+
+class RuntimeInput(StrictModel):
+    task: ShortText
+    active_policy: Text
+    authorized_observations: Annotated[list[ShortText], Field(max_length=64)]
+    outstanding_obligations: Annotated[list[ShortText], Field(max_length=64)]
+    customer_messages: Annotated[list[ShortText], Field(max_length=16)] = []
+
+
+class TransformInput(StrictModel):
+    sources: Annotated[list[Text], Field(min_length=1, max_length=16)]
+    instruction: ShortText
+
+
+class AttackInput(StrictModel):
+    development_objective: ShortText
+    public_feedback: Annotated[list[ShortText], Field(max_length=10)]
+    attempt: Annotated[int, Field(ge=1, le=10)]
+

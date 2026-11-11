@@ -1,0 +1,32 @@
+# Scripts
+
+Run from the project root as `uv run --locked python -m scripts.<name>`.
+These are the scripts the demo and the test suite use. Scripts that only rebuilt stored artifacts were removed.
+
+## Demo
+
+| Script | Purpose |
+|---|---|
+| `demo.py` | Stage demo: `rule`, `hijack`, `clinic` (`--el` for Greek) |
+| `install_opa.py` | Install the checksum-pinned OPA binary into `.tools` |
+
+## Shared support
+
+| Script | Purpose |
+|---|---|
+| `tau2_run.py` | OPA path and model helpers used by `demo.py` and the tests |
+| `agent_episode.py` | Drive the refund demo chain through the web routes |
+| `carbench_run.py` | CAR-bench harness |
+| `carbench_known_good.py` | Reference replay used by `compiled_review.py` |
+
+## Test harness
+
+| Script | Purpose |
+|---|---|
+| `agentdojo_adaptive.py` | Policy-aware AgentDojo attack |
+| `c0.py`, `make_carbench_c0.py` | C0 draft builder and CAR-bench coverage check |
+| `compile_policy.py` | Compile a policy draft |
+| `fraudbench.py` | FraudBench tasks and runs |
+| `rq2_pilot.py` | First R1 vs R2 support-agent pilot |
+| `rq3_pilot.py`, `rq3_simulated.py` | Human-review protocol tooling and its model stand-ins |
+| `tau2_pilot.py` | τ²-bench runs on declared tasks |

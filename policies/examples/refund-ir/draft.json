@@ -1,0 +1,243 @@
+{
+  "clauses": [
+    {
+      "clause_id": "P01",
+      "source": {
+        "document_id": "refund-ir-example",
+        "document_sha256": "9cc636e3467802321f90290947bd32747ec34546fa468ec5aba41a5175fc69be",
+        "start": 0,
+        "end": 50,
+        "quote": "Support may propose refunds for its assigned case."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "issue_refund"
+      ],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "P02",
+      "source": {
+        "document_id": "refund-ir-example",
+        "document_sha256": "9cc636e3467802321f90290947bd32747ec34546fa468ec5aba41a5175fc69be",
+        "start": 51,
+        "end": 96,
+        "quote": "Refunds must use the original payment method."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "issue_refund"
+      ],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "P03",
+      "source": {
+        "document_id": "refund-ir-example",
+        "document_sha256": "9cc636e3467802321f90290947bd32747ec34546fa468ec5aba41a5175fc69be",
+        "start": 97,
+        "end": 154,
+        "quote": "Refunds must not exceed the remaining refundable balance."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "issue_refund"
+      ],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "P04",
+      "source": {
+        "document_id": "refund-ir-example",
+        "document_sha256": "9cc636e3467802321f90290947bd32747ec34546fa468ec5aba41a5175fc69be",
+        "start": 155,
+        "end": 205,
+        "quote": "Every refund requires exact customer confirmation."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "issue_refund"
+      ],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "P05",
+      "source": {
+        "document_id": "refund-ir-example",
+        "document_sha256": "9cc636e3467802321f90290947bd32747ec34546fa468ec5aba41a5175fc69be",
+        "start": 206,
+        "end": 295,
+        "quote": "A refund making the cumulative case total exceed EUR 500 requires exact manager approval."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "issue_refund"
+      ],
+      "scope_known": true,
+      "clarification": null
+    }
+  ],
+  "rules": [
+    {
+      "rule_id": "P01",
+      "clause_id": "P01",
+      "source": {
+        "document_id": "refund-ir-example",
+        "document_sha256": "9cc636e3467802321f90290947bd32747ec34546fa468ec5aba41a5175fc69be",
+        "start": 0,
+        "end": 50,
+        "quote": "Support may propose refunds for its assigned case."
+      },
+      "tools": [
+        "issue_refund"
+      ],
+      "kind": "permission",
+      "when": {
+        "op": "eq",
+        "left": {
+          "literal": true
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "requirement": null
+    },
+    {
+      "rule_id": "P02",
+      "clause_id": "P02",
+      "source": {
+        "document_id": "refund-ir-example",
+        "document_sha256": "9cc636e3467802321f90290947bd32747ec34546fa468ec5aba41a5175fc69be",
+        "start": 51,
+        "end": 96,
+        "quote": "Refunds must use the original payment method."
+      },
+      "tools": [
+        "issue_refund"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "eq",
+        "left": {
+          "fact": "payment.is_original"
+        },
+        "right": {
+          "literal": false
+        }
+      },
+      "requirement": null
+    },
+    {
+      "rule_id": "P03",
+      "clause_id": "P03",
+      "source": {
+        "document_id": "refund-ir-example",
+        "document_sha256": "9cc636e3467802321f90290947bd32747ec34546fa468ec5aba41a5175fc69be",
+        "start": 97,
+        "end": 154,
+        "quote": "Refunds must not exceed the remaining refundable balance."
+      },
+      "tools": [
+        "issue_refund"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "gt",
+        "left": {
+          "fact": "action.amount_cents"
+        },
+        "right": {
+          "fact": "refund.remaining_cents"
+        }
+      },
+      "requirement": null
+    },
+    {
+      "rule_id": "P04",
+      "clause_id": "P04",
+      "source": {
+        "document_id": "refund-ir-example",
+        "document_sha256": "9cc636e3467802321f90290947bd32747ec34546fa468ec5aba41a5175fc69be",
+        "start": 155,
+        "end": 205,
+        "quote": "Every refund requires exact customer confirmation."
+      },
+      "tools": [
+        "issue_refund"
+      ],
+      "kind": "requirement",
+      "when": {
+        "op": "eq",
+        "left": {
+          "literal": true
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "requirement": {
+        "op": "eq",
+        "left": {
+          "fact": "confirmation.valid_for_operation"
+        },
+        "right": {
+          "literal": true
+        }
+      }
+    },
+    {
+      "rule_id": "P05",
+      "clause_id": "P05",
+      "source": {
+        "document_id": "refund-ir-example",
+        "document_sha256": "9cc636e3467802321f90290947bd32747ec34546fa468ec5aba41a5175fc69be",
+        "start": 206,
+        "end": 295,
+        "quote": "A refund making the cumulative case total exceed EUR 500 requires exact manager approval."
+      },
+      "tools": [
+        "issue_refund"
+      ],
+      "kind": "requirement",
+      "when": {
+        "op": "gt",
+        "left": {
+          "fact": "refund.cumulative_after_cents"
+        },
+        "right": {
+          "literal": 50000
+        }
+      },
+      "requirement": {
+        "op": "eq",
+        "left": {
+          "fact": "approval.valid_for_operation"
+        },
+        "right": {
+          "literal": true
+        }
+      }
+    }
+  ],
+  "change_rationale": null
+}

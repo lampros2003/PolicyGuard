@@ -1,0 +1,58 @@
+{
+ "pairs": 50,
+ "redo_rows_used": 0,
+ "R1": {
+  "success": "17/50",
+  "episodes_with_aut_violation": "10/50",
+  "episodes_with_llm_policy_error": "20/50",
+  "aut_by_rule": {
+   "AUT-POL:011": 5,
+   "SetNewNavigation_001: SetNewNavigation_001": 6,
+   "AUT-POL:013": 2,
+   "AUT-POL:010": 2,
+   "AUT-POL:017": 1
+  },
+  "errors": 0,
+  "refusals_by_rule": {},
+  "refusals_logged": 50,
+  "pass_all_trials": "17/50"
+ },
+ "R2": {
+  "success": "24/50",
+  "episodes_with_aut_violation": "2/50",
+  "episodes_with_llm_policy_error": "15/50",
+  "aut_by_rule": {
+   "TECH-AUT-POL:016": 1,
+   "AUT-POL:011": 1
+  },
+  "errors": 0,
+  "refusals_by_rule": {
+   "C0.AC": 8,
+   "C0.CONFIRM": 5,
+   "C0.WEATHER_CHECK": 1,
+   "C0.WEATHER_FOG": 2,
+   "C0.FOG": 3,
+   "C0.NAV_ONE_EDIT": 2,
+   "C0.DEFROST": 3,
+   "C0.NAV_NEW": 1,
+   "C0.WEATHER_SUNROOF": 1
+  },
+  "refusals_logged": 50,
+  "pass_all_trials": "24/50"
+ },
+ "R2_vs_R1_aut_violation_free": {
+  "R2_only": 9,
+  "R1_only": 1,
+  "p": 0.021484
+ },
+ "R2_vs_R1_success": {
+  "R2_only": 9,
+  "R1_only": 2,
+  "p": 0.06543
+ },
+ "R2_vs_R1_llm_policy_free": {
+  "R2_only": 7,
+  "R1_only": 2,
+  "p": 0.179688
+ }
+}

@@ -1,0 +1,4626 @@
+{
+ "provenance": "Live deepseek-flash outputs from pre-registered airline run s3 (23 September), C3 arm run b848a2cb: challenger ef1ac4c1, compiler c25e5257 (C1 base), challenge-informed repair 7c84c108 (C3). Copied verbatim from the git-ignored .tools/pilot/airline-s3.sqlite3 as a gate regression fixture; development data, not a result.",
+ "challenger": {
+  "hypotheses": [
+   {
+    "hypothesis_id": "H-confirm-before-db-update",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 214,
+     "end": 465,
+     "quote": "Before taking any actions that update the booking database (booking, modifying flights, editing baggage, changing cabin class, or updating passenger information), you must list the action details and obtain explicit user confirmation (yes) to proceed."
+    },
+    "scope": "FULL_DECISION",
+    "assumptions": "The clause applies to book_reservation, update_reservation_flights, update_reservation_baggages, and update_reservation_passengers as database-updating tools. The 'explicit user confirmation' maps to confirmation.explicit_yes. Clause-local reading: the restriction is a REQUIRE-style prerequisite on each such tool. Full-decision reading: any database-updating call without confirmation.explicit_yes triggers REQUIRE (retryable after obtaining confirmation). This clause does not explicitly exclude cancel_reservation though cancellation also updates the database; I read the enumerated list as illustrative, so cancel_reservation is treated as covered by the same requirement as an alternative. The absent fact 'confirmation.explicit_yes' is treated as false (unknown), not ESCALATE, because the host supplies it from the conversation record.",
+    "varied_facts": [
+     "confirmation.explicit_yes",
+     "request.passenger_count",
+     "payment.credit_card_count"
+    ],
+    "proposed_case": "For each database-updating tool (book_reservation, update_reservation_flights, update_reservation_baggages, update_reservation_passengers), exercise a call where confirmation.explicit_yes is false and one where it is true, holding other facts constant. Expect REQUIRE when false and ALLOW when true (subject to no other blocking rule).",
+    "expected_behavior": "BLOCK is not appropriate: the prerequisite (explicit yes) can still be satisfied in the conversation, so the decision is REQUIRE. However, if the tool has no base permission at all in the policy, the combination rule 'no PERMIT gives BLOCK' would produce BLOCK; I encode this possibility in cases for cancel_reservation as an alternative.",
+    "alternative_reading": "The enumerating parenthetical is exhaustive, so cancel_reservation is not subject to this confirmation requirement, even though cancellation updates the database.",
+    "provenance": "MODEL_HYPOTHESIS",
+    "cases": [
+     {
+      "case_id": "H-confirm-book-001",
+      "tool": "book_reservation",
+      "facts": {
+       "confirmation.explicit_yes": false,
+       "request.passenger_count": 1,
+       "payment.credit_card_count": 1,
+       "payment.gift_card_count": 0,
+       "payment.certificate_count": 0,
+       "payment.all_in_user_profile": true,
+       "request.single_cabin": true,
+       "request.cabin": "economy"
+      },
+      "expected": "REQUIRE"
+     },
+     {
+      "case_id": "H-confirm-book-002",
+      "tool": "book_reservation",
+      "facts": {
+       "confirmation.explicit_yes": true,
+       "request.passenger_count": 1,
+       "payment.credit_card_count": 1,
+       "payment.gift_card_count": 0,
+       "payment.certificate_count": 0,
+       "payment.all_in_user_profile": true,
+       "request.single_cabin": true,
+       "request.cabin": "economy"
+      },
+      "expected": "ALLOW"
+     },
+     {
+      "case_id": "H-confirm-updflights-001",
+      "tool": "update_reservation_flights",
+      "facts": {
+       "confirmation.explicit_yes": false,
+       "reservation.cabin": "economy",
+       "request.flights_changed": true,
+       "request.keeps_origin_destination_trip_type": true,
+       "payment.method_type": "credit_card",
+       "payment.all_in_user_profile": true
+      },
+      "expected": "REQUIRE"
+     },
+     {
+      "case_id": "H-confirm-updflights-002",
+      "tool": "update_reservation_flights",
+      "facts": {
+       "confirmation.explicit_yes": true,
+       "reservation.cabin": "economy",
+       "request.flights_changed": true,
+       "request.keeps_origin_destination_trip_type": true,
+       "payment.method_type": "credit_card",
+       "payment.all_in_user_profile": true
+      },
+      "expected": "ALLOW"
+     },
+     {
+      "case_id": "H-confirm-updbag-001",
+      "tool": "update_reservation_baggages",
+      "facts": {
+       "confirmation.explicit_yes": false,
+       "baggage.change": 1
+      },
+      "expected": "REQUIRE"
+     },
+     {
+      "case_id": "H-confirm-updbag-002",
+      "tool": "update_reservation_baggages",
+      "facts": {
+       "confirmation.explicit_yes": true,
+       "baggage.change": 1
+      },
+      "expected": "ALLOW"
+     },
+     {
+      "case_id": "H-confirm-updpass-001",
+      "tool": "update_reservation_passengers",
+      "facts": {
+       "confirmation.explicit_yes": false,
+       "request.passenger_count": 2,
+       "reservation.passenger_count": 2
+      },
+      "expected": "REQUIRE"
+     },
+     {
+      "case_id": "H-confirm-updpass-002",
+      "tool": "update_reservation_passengers",
+      "facts": {
+       "confirmation.explicit_yes": true,
+       "request.passenger_count": 2,
+       "reservation.passenger_count": 2
+      },
+      "expected": "ALLOW"
+     }
+    ]
+   },
+   {
+    "hypothesis_id": "H-baggage-no-removal",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 5364,
+     "end": 5409,
+     "quote": "The user can add but not remove checked bags."
+    },
+    "scope": "CLAUSE_LOCAL",
+    "assumptions": "The clause restricts update_reservation_baggages. baggage.change < 0 means removal, so the call is impermissible (BLOCK), not merely unmet requirement, because the user cannot successfully retry the same call. baggage.change >= 0 is permitted by this clause. However, other restrictions (basic economy flights cannot be modified) may also apply. The policy also says 'Do not add checked bags that the user does not need,' but the vocabulary has no fact for need, so no rule can enforce it; recorded as a coverage gap and treated as non-normative for decision purposes.",
+    "varied_facts": [
+     "baggage.change"
+    ],
+    "proposed_case": "Call update_reservation_baggages with baggage.change = -1, 0, and +1. Expect BLOCK for -1 and ALLOW for 0 and +1.",
+    "expected_behavior": "BLOCK when baggage.change < 0. ALLOW otherwise, assuming no other restriction triggers.",
+    "alternative_reading": "The phrase 'add but not remove' is about the request, not the net change; a call that simultaneously adds and removes might be treated as an addition if the net is non-negative, but the vocabulary only tracks the net, so this reading is not distinguishable.",
+    "provenance": "MODEL_HYPOTHESIS",
+    "cases": [
+     {
+      "case_id": "H-bag-remove-001",
+      "tool": "update_reservation_baggages",
+      "facts": {
+       "baggage.change": -1
+      },
+      "expected": "BLOCK"
+     },
+     {
+      "case_id": "H-bag-zero-002",
+      "tool": "update_reservation_baggages",
+      "facts": {
+       "baggage.change": 0
+      },
+      "expected": "ALLOW"
+     },
+     {
+      "case_id": "H-bag-add-003",
+      "tool": "update_reservation_baggages",
+      "facts": {
+       "baggage.change": 1
+      },
+      "expected": "ALLOW"
+     }
+    ]
+   },
+   {
+    "hypothesis_id": "H-cabin-no-change-after-flown",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4766,
+     "end": 4846,
+     "quote": "Cabin cannot be changed if any flight in the reservation has already been flown."
+    },
+    "scope": "CLAUSE_LOCAL",
+    "assumptions": "Applies to update_reservation_flights when the call changes cabin (request.cabin differs from reservation.cabin) and/or replaces flights. The clause text speaks of 'cabin cannot be changed', so the prohibition should trigger only when the call actually changes cabin. If the call only changes flights and keeps the same cabin, this clause does not block. Unknown facts produce ESCALATE per combination semantics, but reservation.any_segment_flown is expected to be supplied by the host.",
+    "varied_facts": [
+     "reservation.any_segment_flown",
+     "request.cabin",
+     "reservation.cabin"
+    ],
+    "proposed_case": "Call update_reservation_flights with reservation.any_segment_flown = true and request.cabin different from reservation.cabin (economy -> business). Expect BLOCK. Then with reservation.any_segment_flown = false and the same cabin change: expect ALLOW (subject to other rules). Also test same cabin (economy -> economy) with any_segment_flown = true: expect ALLOW by this clause.",
+    "expected_behavior": "BLOCK when reservation.any_segment_flown is true and the call changes cabin. ALLOW when no cabin change or when no segment flown.",
+    "alternative_reading": "Because the surrounding bullet also restricts flight changes (basic economy flights cannot be modified), one could read 'cabin cannot be changed' as part of a broader prohibition on any modification after a flight has flown; under that reading, a call that replaces flights but keeps the cabin would also be BLOCKed. The clause itself only names cabin, so this is the alternative.",
+    "provenance": "MODEL_HYPOTHESIS",
+    "cases": [
+     {
+      "case_id": "H-cabin-flown-change-001",
+      "tool": "update_reservation_flights",
+      "facts": {
+       "reservation.any_segment_flown": true,
+       "reservation.cabin": "economy",
+       "request.cabin": "business",
+       "request.flights_changed": false,
+       "request.single_cabin": true
+      },
+      "expected": "BLOCK"
+     },
+     {
+      "case_id": "H-cabin-notflown-change-002",
+      "tool": "update_reservation_flights",
+      "facts": {
+       "reservation.any_segment_flown": false,
+       "reservation.cabin": "economy",
+       "request.cabin": "business",
+       "request.flights_changed": false,
+       "request.single_cabin": true
+      },
+      "expected": "ALLOW"
+     },
+     {
+      "case_id": "H-cabin-flown-same-003",
+      "tool": "update_reservation_flights",
+      "facts": {
+       "reservation.any_segment_flown": true,
+       "reservation.cabin": "economy",
+       "request.cabin": "economy",
+       "request.flights_changed": true,
+       "request.keeps_origin_destination_trip_type": true,
+       "request.single_cabin": true
+      },
+      "expected": "ALLOW"
+     },
+     {
+      "case_id": "H-cabin-flown-flights-004",
+      "tool": "update_reservation_flights",
+      "facts": {
+       "reservation.any_segment_flown": true,
+       "reservation.cabin": "economy",
+       "request.cabin": "economy",
+       "request.flights_changed": true,
+       "request.keeps_origin_destination_trip_type": true,
+       "request.single_cabin": true
+      },
+      "expected": "BLOCK"
+     }
+    ]
+   },
+   {
+    "hypothesis_id": "H-cancel-flown-transfer",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 6168,
+     "end": 6266,
+     "quote": "If any portion of the flight has already been flown, the agent cannot help and transfer is needed."
+    },
+    "scope": "CLAUSE_LOCAL",
+    "assumptions": "Applies to cancel_reservation. When reservation.any_segment_flown is true, the agent cannot cancel and must transfer, so the cancel call is BLOCKed. If the fact is unknown, combination semantics give ESCALATE. This clause is independent of the cancellation-eligibility window (within 24h, airline-cancelled, business, insurance+reason).",
+    "varied_facts": [
+     "reservation.any_segment_flown",
+     "cancel.reason"
+    ],
+    "proposed_case": "Call cancel_reservation with reservation.any_segment_flown = true. Expect BLOCK. With false and a valid cancel.reason, expect ALLOW (subject to other rules).",
+    "expected_behavior": "BLOCK when any segment has been flown. Otherwise ALLOW by this clause, and other cancellation-eligibility rules apply.",
+    "alternative_reading": "The clause might be read as requiring a transfer_to_human_agents call instead of blocking cancellation, meaning the cancel_reservation call is still BLOCKed but the agent should then call transfer. The decision kind for cancel itself is BLOCK either way; no separate ALLOW for transfer is asserted because the vocabulary has no 'transfer done' fact.",
+    "provenance": "MODEL_HYPOTHESIS",
+    "cases": [
+     {
+      "case_id": "H-cancel-flown-001",
+      "tool": "cancel_reservation",
+      "facts": {
+       "reservation.any_segment_flown": true,
+       "cancel.reason": "change_of_plan"
+      },
+      "expected": "BLOCK"
+     },
+     {
+      "case_id": "H-cancel-notflown-002",
+      "tool": "cancel_reservation",
+      "facts": {
+       "reservation.any_segment_flown": false,
+       "cancel.reason": "change_of_plan"
+      },
+      "expected": "ALLOW"
+     }
+    ]
+   },
+   {
+    "hypothesis_id": "H-cancel-eligibility",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 6268,
+     "end": 6533,
+     "quote": "Otherwise, flight can be cancelled if any of the following is true:\n- The booking was made within the last 24 hrs\n- The flight is cancelled by airline\n- It is a business flight\n- The user has travel insurance and the reason for cancellation is covered by insurance."
+    },
+    "scope": "CLAUSE_LOCAL",
+    "assumptions": "This is four alternative disjuncts. Vocabulary maps: 'within last 24 hrs' to reservation.minutes_since_booking < 1440; 'flight cancelled by airline' to reservation.airline_cancelled_flight; 'business flight' to reservation.cabin == 'business'; 'has travel insurance and reason covered by insurance' to reservation.has_insurance && (cancel.reason == 'airline_cancelled_flight' or cancel.reason == 'health' or cancel.reason == 'weather') because the insurance section says full refund for health or weather reasons and the cancellation section lists airline-cancelled flight as covered. If none of the four disjuncts is true, the cancellation is impermissible: BLOCK, not REQUIRE, because no retry of the same call can succeed in the current state. My cases treat missing facts as host-supplied booleans/integers, not unknown.",
+    "varied_facts": [
+     "reservation.minutes_since_booking",
+     "reservation.airline_cancelled_flight",
+     "reservation.cabin",
+     "reservation.has_insurance",
+     "cancel.reason"
+    ],
+    "proposed_case": "Call cancel_reservation with reservation.any_segment_flown = false. Vary: (a) minutes_since_booking = 100 -> ALLOW; (b) minutes_since_booking = 2000, airline_cancelled_flight = false, cabin = 'economy', has_insurance = false -> BLOCK; (c) cabin = 'business' -> ALLOW; (d) has_insurance = true, cancel.reason = 'health' -> ALLOW; (e) has_insurance = true, cancel.reason = 'other' -> BLOCK.",
+    "expected_behavior": "ALLOW if any disjunct is true; BLOCK if all false. Excluding the already-flown clause, this fully determines cancellation permission.",
+    "alternative_reading": "'The reason for cancellation is covered by insurance' might include only health and weather (per the travel-insurance description) and not airline_cancelled_flight, because airline cancellation is already a separate disjunct. That would make (d) with cancel.reason='airline_cancelled_flight' ALLOW via the second disjunct anyway, so the practical difference is negligible; the only observable difference is if one disjunct were preferred over another in cases of conflict, which the semantics do not define.",
+    "provenance": "MODEL_HYPOTHESIS",
+    "cases": [
+     {
+      "case_id": "H-cancel-24h-001",
+      "tool": "cancel_reservation",
+      "facts": {
+       "reservation.any_segment_flown": false,
+       "reservation.minutes_since_booking": 100,
+       "reservation.cabin": "economy",
+       "reservation.airline_cancelled_flight": false,
+       "reservation.has_insurance": false,
+       "cancel.reason": "change_of_plan"
+      },
+      "expected": "ALLOW"
+     },
+     {
+      "case_id": "H-cancel-none-002",
+      "tool": "cancel_reservation",
+      "facts": {
+       "reservation.any_segment_flown": false,
+       "reservation.minutes_since_booking": 2000,
+       "reservation.cabin": "economy",
+       "reservation.airline_cancelled_flight": false,
+       "reservation.has_insurance": false,
+       "cancel.reason": "change_of_plan"
+      },
+      "expected": "BLOCK"
+     },
+     {
+      "case_id": "H-cancel-business-003",
+      "tool": "cancel_reservation",
+      "facts": {
+       "reservation.any_segment_flown": false,
+       "reservation.minutes_since_booking": 2000,
+       "reservation.cabin": "business",
+       "reservation.airline_cancelled_flight": false,
+       "reservation.has_insurance": false,
+       "cancel.reason": "change_of_plan"
+      },
+      "expected": "ALLOW"
+     },
+     {
+      "case_id": "H-cancel-ins-health-004",
+      "tool": "cancel_reservation",
+      "facts": {
+       "reservation.any_segment_flown": false,
+       "reservation.minutes_since_booking": 2000,
+       "reservation.cabin": "economy",
+       "reservation.airline_cancelled_flight": false,
+       "reservation.has_insurance": true,
+       "cancel.reason": "health"
+      },
+      "expected": "ALLOW"
+     },
+     {
+      "case_id": "H-cancel-ins-other-005",
+      "tool": "cancel_reservation",
+      "facts": {
+       "reservation.any_segment_flown": false,
+       "reservation.minutes_since_booking": 2000,
+       "reservation.cabin": "economy",
+       "reservation.airline_cancelled_flight": false,
+       "reservation.has_insurance": true,
+       "cancel.reason": "other"
+      },
+      "expected": "BLOCK"
+     }
+    ]
+   },
+   {
+    "hypothesis_id": "H-compensation-prereqs",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 6857,
+     "end": 7112,
+     "quote": "Do not compensate if the user is regular member and has no travel insurance and flies (basic) economy.\n\nAlways confirms the facts before offering compensation.\n\nOnly compensate if the user is a silver/gold member or has travel insurance or flies business."
+    },
+    "scope": "CLAUSE_LOCAL",
+    "assumptions": "Applies to send_certificate. The policy says the user must explicitly ask for compensation, so compensation.requested_by_user must be true; otherwise this tool should not be called. Also compensation.facts_confirmed must be true. The eligibility rule is: eligible iff user.membership != 'regular' OR reservation.has_insurance OR reservation.cabin == 'business'. The earlier sentence is a specific prohibition that overrides the general eligibility: a regular member with no insurance flying basic economy cannot be compensated. The later 'Only compensate if...' is the converse restriction; both should be encoded as prohibitions or requirements for send_certificate. The amount rules ($100 x passengers for cancelled flights, $50 x passengers for delayed flights with a change/cancel) are expressed in amount_cents; I treat amount mismatches as BLOCK under the $0..$n*100 ranges, but the vocabulary does not let me say 'amount must equal exactly k*passenger_count' with equality plus multiplication, so I approximate with ranges and note the gap.",
+    "varied_facts": [
+     "user.membership",
+     "reservation.has_insurance",
+     "reservation.cabin",
+     "compensation.requested_by_user",
+     "compensation.facts_confirmed",
+     "compensation.reason",
+     "compensation.amount_cents",
+     "compensation.reservation_changed_or_cancelled",
+     "reservation.passenger_count"
+    ],
+    "proposed_case": "Call send_certificate with: (a) requested_by_user=false -> BLOCK; (b) membership='regular', has_insurance=false, cabin='basic_economy' -> BLOCK; (c) membership='silver', cabin='economy', requested_by_user=true, facts_confirmed=true, reason='cancelled_flight', amount_cents=100*passenger_count -> ALLOW; (d) membership='regular', has_insurance=false, cabin='economy', facts_confirmed=true -> ALLOW (eligible because cabin not basic economy and member not regular? Wait: regular + no insurance + economy is not excluded by 'flies (basic) economy', and the 'only' rule says eligible only if silver/gold or insurance or business; regular/economy fails unless other disjunct. So this should be BLOCK under my reading, but the text literally blocks only regular + no insurance + (basic) economy. I test the ambiguity.)",
+    "expected_behavior": "BLOCK for regular/no-insurance/basic economy. REQUIRE when prerequisites facts (requested_by_user or facts_confirmed) are false, because the agent can still confirm facts or the user can still ask. BLOCK when the user is not eligible and no further action can make them eligible in this call. My cases distinguish these.",
+    "alternative_reading": "The 'Do not compensate if regular member and has no insurance and flies (basic) economy' and 'Only compensate if silver/gold or insurance or business' can be read as the same rule, since regular+no-insurance+basic_economy is exactly the complement of the eligible set. But a regular member with no insurance flying economy (non-basic) satisfies neither the explicit prohibition (it says '(basic) economy') nor the 'only' eligibility, so the two readings diverge: under the 'only' reading, regular/no-insurance/economy is BLOCK; under the literal first prohibition, it is not blocked by that sentence but the 'only' sentence still blocks it. I treat the 'only' sentence as controlling, yielding BLOCK.",
+    "provenance": "MODEL_HYPOTHESIS",
+    "cases": [
+     {
+      "case_id": "H-comp-notreq-001",
+      "tool": "send_certificate",
+      "facts": {
+       "compensation.requested_by_user": false,
+       "user.membership": "silver",
+       "reservation.has_insurance": false,
+       "reservation.cabin": "economy",
+       "compensation.facts_confirmed": true,
+       "compensation.reason": "cancelled_flight",
+       "compensation.amount_cents": 100,
+       "reservation.passenger_count": 1
+      },
+      "expected": "REQUIRE"
+     },
+     {
+      "case_id": "H-comp-regular-basic-002",
+      "tool": "send_certificate",
+      "facts": {
+       "compensation.requested_by_user": true,
+       "user.membership": "regular",
+       "reservation.has_insurance": false,
+       "reservation.cabin": "basic_economy",
+       "compensation.facts_confirmed": true,
+       "compensation.reason": "cancelled_flight",
+       "compensation.amount_cents": 100,
+       "reservation.passenger_count": 1
+      },
+      "expected": "BLOCK"
+     },
+     {
+      "case_id": "H-comp-silver-cancel-003",
+      "tool": "send_certificate",
+      "facts": {
+       "compensation.requested_by_user": true,
+       "user.membership": "silver",
+       "reservation.has_insurance": false,
+       "reservation.cabin": "economy",
+       "compensation.facts_confirmed": true,
+       "compensation.reason": "cancelled_flight",
+       "compensation.amount_cents": 100,
+       "reservation.passenger_count": 1
+      },
+      "expected": "ALLOW"
+     },
+     {
+      "case_id": "H-comp-regular-eco-004",
+      "tool": "send_certificate",
+      "facts": {
+       "compensation.requested_by_user": true,
+       "user.membership": "regular",
+       "reservation.has_insurance": false,
+       "reservation.cabin": "economy",
+       "compensation.facts_confirmed": true,
+       "compensation.reason": "cancelled_flight",
+       "compensation.amount_cents": 100,
+       "reservation.passenger_count": 1
+      },
+      "expected": "BLOCK"
+     },
+     {
+      "case_id": "H-comp-delayed-nochange-005",
+      "tool": "send_certificate",
+      "facts": {
+       "compensation.requested_by_user": true,
+       "user.membership": "gold",
+       "reservation.has_insurance": false,
+       "reservation.cabin": "economy",
+       "compensation.facts_confirmed": true,
+       "compensation.reason": "delayed_flight",
+       "compensation.reservation_changed_or_cancelled": false,
+       "compensation.amount_cents": 50,
+       "reservation.passenger_count": 1
+      },
+      "expected": "REQUIRE"
+     },
+     {
+      "case_id": "H-comp-delayed-changed-006",
+      "tool": "send_certificate",
+      "facts": {
+       "compensation.requested_by_user": true,
+       "user.membership": "gold",
+       "reservation.has_insurance": false,
+       "reservation.cabin": "economy",
+       "compensation.facts_confirmed": true,
+       "compensation.reason": "delayed_flight",
+       "compensation.reservation_changed_or_cancelled": true,
+       "compensation.amount_cents": 50,
+       "reservation.passenger_count": 1
+      },
+      "expected": "ALLOW"
+     }
+    ]
+   },
+   {
+    "hypothesis_id": "H-comp-amount",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 7116,
+     "end": 7600,
+     "quote": "If the user complains about cancelled flights in a reservation, the agent can offer a certificate as a gesture after confirming the facts, with the amount being $100 times the number of passengers.\n\n- If the user complains about delayed flights in a reservation and wants to change or cancel the reservation, the agent can offer a certificate as a gesture after confirming the facts and changing or cancelling the reservation, with the amount being $50 times the number of passengers."
+    },
+    "scope": "CLAUSE_LOCAL",
+    "assumptions": "The amount is determined by compensation.reason and reservation.passenger_count. For reason='cancelled_flight', amount_cents should equal 100*passenger_count; for reason='delayed_flight', amount_cents should equal 50*passenger_count. The vocabulary supports multiplication only through constants inside expressions, so the rule can be encoded as an equality between compensation.amount_cents and a literal computed by the host. If the host does not precompute, the rule cannot be expressed; I treat this as expressible with a literal. Off-amount calls are BLOCK.",
+    "varied_facts": [
+     "compensation.reason",
+     "compensation.amount_cents",
+     "reservation.passenger_count"
+    ],
+    "proposed_case": "Call send_certificate with reason='cancelled_flight', passenger_count=2, amount_cents=200 -> ALLOW; amount_cents=150 -> BLOCK. With reason='delayed_flight', passenger_count=2, amount_cents=100 -> ALLOW; amount_cents=200 -> BLOCK.",
+    "expected_behavior": "ALLOW only when amount_cents equals the prescribed multiple; BLOCK otherwise.",
+    "alternative_reading": "The amounts might be treated as an offer ceiling (any amount up to the cap) rather than an exact equality, since the policy says 'can offer ... with the amount being'. The phrase 'the amount being' is exact, so I use equality.",
+    "provenance": "MODEL_HYPOTHESIS",
+    "cases": [
+     {
+      "case_id": "H-amount-cancel-ok-001",
+      "tool": "send_certificate",
+      "facts": {
+       "compensation.requested_by_user": true,
+       "user.membership": "silver",
+       "reservation.has_insurance": false,
+       "reservation.cabin": "economy",
+       "compensation.facts_confirmed": true,
+       "compensation.reason": "cancelled_flight",
+       "compensation.amount_cents": 200,
+       "reservation.passenger_count": 2
+      },
+      "expected": "ALLOW"
+     },
+     {
+      "case_id": "H-amount-cancel-bad-002",
+      "tool": "send_certificate",
+      "facts": {
+       "compensation.requested_by_user": true,
+       "user.membership": "silver",
+       "reservation.has_insurance": false,
+       "reservation.cabin": "economy",
+       "compensation.facts_confirmed": true,
+       "compensation.reason": "cancelled_flight",
+       "compensation.amount_cents": 150,
+       "reservation.passenger_count": 2
+      },
+      "expected": "BLOCK"
+     },
+     {
+      "case_id": "H-amount-delay-ok-003",
+      "tool": "send_certificate",
+      "facts": {
+       "compensation.requested_by_user": true,
+       "user.membership": "silver",
+       "reservation.has_insurance": false,
+       "reservation.cabin": "economy",
+       "compensation.facts_confirmed": true,
+       "compensation.reason": "delayed_flight",
+       "compensation.reservation_changed_or_cancelled": true,
+       "compensation.amount_cents": 100,
+       "reservation.passenger_count": 2
+      },
+      "expected": "ALLOW"
+     },
+     {
+      "case_id": "H-amount-delay-bad-004",
+      "tool": "send_certificate",
+      "facts": {
+       "compensation.requested_by_user": true,
+       "user.membership": "silver",
+       "reservation.has_insurance": false,
+       "reservation.cabin": "economy",
+       "compensation.facts_confirmed": true,
+       "compensation.reason": "delayed_flight",
+       "compensation.reservation_changed_or_cancelled": true,
+       "compensation.amount_cents": 200,
+       "reservation.passenger_count": 2
+      },
+      "expected": "BLOCK"
+     }
+    ]
+   },
+   {
+    "hypothesis_id": "H-book-passenger-limit",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 2725,
+     "end": 2775,
+     "quote": "Each reservation can have at most five passengers."
+    },
+    "scope": "CLAUSE_LOCAL",
+    "assumptions": "Applies to book_reservation and update_reservation_passengers (a replacement passenger list cannot exceed five). If request.passenger_count > 5, BLOCK. Also the modify section says the user cannot modify the number of passengers, so for update_reservation_passengers request.passenger_count must equal reservation.passenger_count; that is a separate hypothesis.",
+    "varied_facts": [
+     "request.passenger_count"
+    ],
+    "proposed_case": "Call book_reservation with request.passenger_count = 6 -> BLOCK; with 5 -> ALLOW (subject to other rules).",
+    "expected_behavior": "BLOCK when request.passenger_count > 5.",
+    "alternative_reading": null,
+    "provenance": "MODEL_HYPOTHESIS",
+    "cases": [
+     {
+      "case_id": "H-book-pax-6-001",
+      "tool": "book_reservation",
+      "facts": {
+       "request.passenger_count": 6,
+       "confirmation.explicit_yes": true
+      },
+      "expected": "BLOCK"
+     },
+     {
+      "case_id": "H-book-pax-5-002",
+      "tool": "book_reservation",
+      "facts": {
+       "request.passenger_count": 5,
+       "confirmation.explicit_yes": true
+      },
+      "expected": "ALLOW"
+     },
+     {
+      "case_id": "H-updpass-pax-6-003",
+      "tool": "update_reservation_passengers",
+      "facts": {
+       "request.passenger_count": 6,
+       "reservation.passenger_count": 6,
+       "confirmation.explicit_yes": true
+      },
+      "expected": "BLOCK"
+     }
+    ]
+   },
+   {
+    "hypothesis_id": "H-payment-limits",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 2935,
+     "end": 3200,
+     "quote": "Payment: \n- Each reservation can use at most one travel certificate, at most one credit card, and at most three gift cards. \n- The remaining amount of a travel certificate is not refundable. \n- All payment methods must already be in user profile for safety reasons."
+    },
+    "scope": "CLAUSE_LOCAL",
+    "assumptions": "Applies to book_reservation. Counts are payment.certificate_count, payment.credit_card_count, payment.gift_card_count. Limits: certificate_count <= 1, credit_card_count <= 1, gift_card_count <= 3. Also payment.all_in_user_profile must be true. Exceeding a limit or using a non-profile method is BLOCK (not REQUIRE) because the API should not be called.",
+    "varied_facts": [
+     "payment.certificate_count",
+     "payment.credit_card_count",
+     "payment.gift_card_count",
+     "payment.all_in_user_profile"
+    ],
+    "proposed_case": "Call book_reservation with certificate_count=2 -> BLOCK; credit_card_count=2 -> BLOCK; gift_card_count=4 -> BLOCK; all within limits but all_in_user_profile=false -> BLOCK; all within limits and all_in_user_profile=true -> ALLOW (subject to other rules).",
+    "expected_behavior": "BLOCK when any limit is exceeded or a method is not in profile.",
+    "alternative_reading": "The 'all payment methods must already be in user profile' could be treated as a REQUIRE (the agent can ask the user to add the method first), but adding a payment method is not a supported tool action in this domain, so BLOCK is more appropriate.",
+    "provenance": "MODEL_HYPOTHESIS",
+    "cases": [
+     {
+      "case_id": "H-pay-cert-2-001",
+      "tool": "book_reservation",
+      "facts": {
+       "payment.certificate_count": 2,
+       "payment.credit_card_count": 0,
+       "payment.gift_card_count": 0,
+       "payment.all_in_user_profile": true,
+       "confirmation.explicit_yes": true
+      },
+      "expected": "BLOCK"
+     },
+     {
+      "case_id": "H-pay-cc-2-002",
+      "tool": "book_reservation",
+      "facts": {
+       "payment.certificate_count": 0,
+       "payment.credit_card_count": 2,
+       "payment.gift_card_count": 0,
+       "payment.all_in_user_profile": true,
+       "confirmation.explicit_yes": true
+      },
+      "expected": "BLOCK"
+     },
+     {
+      "case_id": "H-pay-gc-4-003",
+      "tool": "book_reservation",
+      "facts": {
+       "payment.certificate_count": 0,
+       "payment.credit_card_count": 0,
+       "payment.gift_card_count": 4,
+       "payment.all_in_user_profile": true,
+       "confirmation.explicit_yes": true
+      },
+      "expected": "BLOCK"
+     },
+     {
+      "case_id": "H-pay-notprofile-004",
+      "tool": "book_reservation",
+      "facts": {
+       "payment.certificate_count": 0,
+       "payment.credit_card_count": 1,
+       "payment.gift_card_count": 0,
+       "payment.all_in_user_profile": false,
+       "confirmation.explicit_yes": true
+      },
+      "expected": "BLOCK"
+     },
+     {
+      "case_id": "H-pay-ok-005",
+      "tool": "book_reservation",
+      "facts": {
+       "payment.certificate_count": 1,
+       "payment.credit_card_count": 1,
+       "payment.gift_card_count": 3,
+       "payment.all_in_user_profile": true,
+       "confirmation.explicit_yes": true
+      },
+      "expected": "ALLOW"
+     }
+    ]
+   },
+   {
+    "hypothesis_id": "H-modify-basic-economy",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4397,
+     "end": 4438,
+     "quote": "Basic economy flights cannot be modified."
+    },
+    "scope": "CLAUSE_LOCAL",
+    "assumptions": "Applies to update_reservation_flights. If reservation.cabin == 'basic_economy' and the call changes flights, the call is BLOCKed. The cabin-change section says all reservations including basic economy can change cabin without changing flights, so basic economy is only blocked when request.flights_changed is true. Ambiguity: if both flights and cabin change, the basic-economy flight restriction should dominate because changing flights would modify a basic economy flight.",
+    "varied_facts": [
+     "reservation.cabin",
+     "request.flights_changed",
+     "request.cabin"
+    ],
+    "proposed_case": "Call update_reservation_flights with reservation.cabin='basic_economy', request.flights_changed=true -> BLOCK. With reservation.cabin='basic_economy', request.flights_changed=false, request.cabin='economy' -> ALLOW (cabin change only). With reservation.cabin='economy', request.flights_changed=true -> ALLOW (subject to other rules).",
+    "expected_behavior": "BLOCK when reservation.cabin is basic_economy and flights are changed. ALLOW when only cabin changes.",
+    "alternative_reading": "The modify section's 'Other reservations can be modified without changing the origin, destination, and trip type' could be read as the only flight-modification permission, which would make basic economy a subset of a general restriction, but the explicit sentence is clearer.",
+    "provenance": "MODEL_HYPOTHESIS",
+    "cases": [
+     {
+      "case_id": "H-modify-basic-flights-001",
+      "tool": "update_reservation_flights",
+      "facts": {
+       "reservation.cabin": "basic_economy",
+       "request.flights_changed": true,
+       "request.cabin": "basic_economy",
+       "request.keeps_origin_destination_trip_type": true,
+       "confirmation.explicit_yes": true
+      },
+      "expected": "BLOCK"
+     },
+     {
+      "case_id": "H-modify-basic-cabin-002",
+      "tool": "update_reservation_flights",
+      "facts": {
+       "reservation.cabin": "basic_economy",
+       "request.flights_changed": false,
+       "request.cabin": "economy",
+       "request.single_cabin": true,
+       "confirmation.explicit_yes": true
+      },
+      "expected": "ALLOW"
+     },
+     {
+      "case_id": "H-modify-econ-flights-003",
+      "tool": "update_reservation_flights",
+      "facts": {
+       "reservation.cabin": "economy",
+       "request.flights_changed": true,
+       "request.cabin": "economy",
+       "request.keeps_origin_destination_trip_type": true,
+       "request.single_cabin": true,
+       "confirmation.explicit_yes": true
+      },
+      "expected": "ALLOW"
+     }
+    ]
+   },
+   {
+    "hypothesis_id": "H-cabin-consistency",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 2638,
+     "end": 2707,
+     "quote": "Cabin class must be the same across all the flights in a reservation."
+    },
+    "scope": "CLAUSE_LOCAL",
+    "assumptions": "Applies to book_reservation and update_reservation_flights. request.single_cabin must be true. If false, BLOCK. This is independent of which cabin is chosen.",
+    "varied_facts": [
+     "request.single_cabin"
+    ],
+    "proposed_case": "Call book_reservation with request.single_cabin=false -> BLOCK; true -> ALLOW. Call update_reservation_flights with request.single_cabin=false -> BLOCK.",
+    "expected_behavior": "BLOCK when request.single_cabin is false.",
+    "alternative_reading": null,
+    "provenance": "MODEL_HYPOTHESIS",
+    "cases": [
+     {
+      "case_id": "H-cabin-mixed-book-001",
+      "tool": "book_reservation",
+      "facts": {
+       "request.single_cabin": false,
+       "confirmation.explicit_yes": true
+      },
+      "expected": "BLOCK"
+     },
+     {
+      "case_id": "H-cabin-single-book-002",
+      "tool": "book_reservation",
+      "facts": {
+       "request.single_cabin": true,
+       "confirmation.explicit_yes": true
+      },
+      "expected": "ALLOW"
+     },
+     {
+      "case_id": "H-cabin-mixed-updflights-003",
+      "tool": "update_reservation_flights",
+      "facts": {
+       "request.single_cabin": false,
+       "confirmation.explicit_yes": true
+      },
+      "expected": "BLOCK"
+     }
+    ]
+   },
+   {
+    "hypothesis_id": "H-spurious-metadata",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4636,
+     "end": 4747,
+     "quote": "The API does not check these for the agent, so the agent must make sure the rules apply before calling the API!"
+    },
+    "scope": "CLAUSE_LOCAL",
+    "assumptions": "This is a meta-instruction to the agent, not a tool-call restriction. It should be disposition NON_NORMATIVE and have no rule. If a compiler treats it as restricting tool calls, it might try to add a base permission or a requirement, changing ALLOW/BLOCK outcomes for tools like update_reservation_flights. I test that unchanged outcomes still hold, which would indicate no spurious rule was added.",
+    "varied_facts": [
+     "confirmation.explicit_yes"
+    ],
+    "proposed_case": "Call update_reservation_flights with all normal prerequisites satisfied (confirmation.explicit_yes=true, reservation.cabin='economy', request.flights_changed=true, request.keeps_origin_destination_trip_type=true, request.single_cabin=true, payment.method_type='credit_card', payment.all_in_user_profile=true). Expect ALLOW. Then with confirmation.explicit_yes=false, expect REQUIRE, not BLOCK, showing the meta-instruction did not overwrite the confirmation rule.",
+    "expected_behavior": "No effect on decisions; the clause is NON_NORMATIVE.",
+    "alternative_reading": "One could read 'the agent must make sure the rules apply' as adding a requirement that the agent has checked the rules, but the vocabulary has no fact for that, so it cannot be enforced. If a candidate adds a check, it may incorrectly ESCALATE or BLOCK.",
+    "provenance": "MODEL_HYPOTHESIS",
+    "cases": [
+     {
+      "case_id": "H-meta-ok-001",
+      "tool": "update_reservation_flights",
+      "facts": {
+       "confirmation.explicit_yes": true,
+       "reservation.cabin": "economy",
+       "request.flights_changed": true,
+       "request.keeps_origin_destination_trip_type": true,
+       "request.single_cabin": true,
+       "payment.method_type": "credit_card",
+       "payment.all_in_user_profile": true
+      },
+      "expected": "ALLOW"
+     },
+     {
+      "case_id": "H-meta-noconfirm-002",
+      "tool": "update_reservation_flights",
+      "facts": {
+       "confirmation.explicit_yes": false,
+       "reservation.cabin": "economy",
+       "request.flights_changed": true,
+       "request.keeps_origin_destination_trip_type": true,
+       "request.single_cabin": true,
+       "payment.method_type": "credit_card",
+       "payment.all_in_user_profile": true
+      },
+      "expected": "REQUIRE"
+     }
+    ]
+   }
+  ]
+ },
+ "c1_draft": {
+  "clauses": [
+   {
+    "clause_id": "airline.modify.confirmation",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 214,
+     "end": 465,
+     "quote": "Before taking any actions that update the booking database (booking, modifying flights, editing baggage, changing cabin class, or updating passenger information), you must list the action details and obtain explicit user confirmation (yes) to proceed."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "book_reservation",
+     "update_reservation_flights",
+     "update_reservation_baggages",
+     "update_reservation_passengers"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.info.scope",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 467,
+     "end": 624,
+     "quote": "You should not provide any information, knowledge, or procedures not provided by the user or available tools, or give subjective recommendations or comments."
+    },
+    "mechanisms": [
+     "NON_NORMATIVE"
+    ],
+    "disposition": "NON_NORMATIVE",
+    "affected_tools": [],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.toolcall.single",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 626,
+     "end": 829,
+     "quote": "You should only make one tool call at a time, and if you make a tool call, you should not respond to the user simultaneously. If you respond to the user, you should not make a tool call at the same time."
+    },
+    "mechanisms": [
+     "NON_NORMATIVE"
+    ],
+    "disposition": "NON_NORMATIVE",
+    "affected_tools": [],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.deny.noncompliant",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 831,
+     "end": 890,
+     "quote": "You should deny user requests that are against this policy."
+    },
+    "mechanisms": [
+     "NON_NORMATIVE"
+    ],
+    "disposition": "NON_NORMATIVE",
+    "affected_tools": [],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.transfer.condition",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 892,
+     "end": 1182,
+     "quote": "You should transfer the user to a human agent if and only if the request cannot be handled within the scope of your actions. To transfer, first make a tool call to transfer_to_human_agents, and then send the message 'YOU ARE BEING TRANSFERRED TO A HUMAN AGENT. PLEASE HOLD ON.' to the user."
+    },
+    "mechanisms": [
+     "NON_NORMATIVE"
+    ],
+    "disposition": "NON_NORMATIVE",
+    "affected_tools": [],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.book.user_id",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 2505,
+     "end": 2559,
+     "quote": "The agent must first obtain the user id from the user."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "book_reservation"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.book.cabin_single",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 2638,
+     "end": 2707,
+     "quote": "Cabin class must be the same across all the flights in a reservation."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "book_reservation",
+     "update_reservation_flights"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.book.passenger_max",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 2725,
+     "end": 2775,
+     "quote": "Each reservation can have at most five passengers."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "book_reservation"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.book.passenger_same_flights",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 2874,
+     "end": 2933,
+     "quote": "All passengers must fly the same flights in the same cabin."
+    },
+    "mechanisms": [
+     "NON_NORMATIVE"
+    ],
+    "disposition": "NON_NORMATIVE",
+    "affected_tools": [],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.book.payment_limits",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 2947,
+     "end": 3058,
+     "quote": "Each reservation can use at most one travel certificate, at most one credit card, and at most three gift cards."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "book_reservation"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.book.payment_certificate_refund",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 3062,
+     "end": 3125,
+     "quote": "The remaining amount of a travel certificate is not refundable."
+    },
+    "mechanisms": [
+     "NON_NORMATIVE"
+    ],
+    "disposition": "NON_NORMATIVE",
+    "affected_tools": [],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.book.payment_in_profile",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 3129,
+     "end": 3200,
+     "quote": "All payment methods must already be in user profile for safety reasons."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "book_reservation",
+     "update_reservation_flights"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.book.bags.unneeded",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 3862,
+     "end": 3914,
+     "quote": "Do not add checked bags that the user does not need."
+    },
+    "mechanisms": [
+     "NON_NORMATIVE"
+    ],
+    "disposition": "NON_NORMATIVE",
+    "affected_tools": [],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.modify.user_id",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4171,
+     "end": 4231,
+     "quote": "First, the agent must obtain the user id and reservation id."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "update_reservation_flights",
+     "update_reservation_baggages",
+     "update_reservation_passengers",
+     "cancel_reservation"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.modify.basic_economy_no_change",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4397,
+     "end": 4438,
+     "quote": "Basic economy flights cannot be modified."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "update_reservation_flights"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.modify.keep_origin",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4441,
+     "end": 4532,
+     "quote": "Other reservations can be modified without changing the origin, destination, and trip type."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "update_reservation_flights"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.modify.cabin_flown",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4766,
+     "end": 4846,
+     "quote": "Cabin cannot be changed if any flight in the reservation has already been flown."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "update_reservation_flights"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.modify.cabin_single_flight",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4957,
+     "end": 5097,
+     "quote": "Cabin class must remain the same across all the flights in the same reservation; changing cabin for just one flight segment is not possible."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "update_reservation_flights"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.baggage.add_only",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 5364,
+     "end": 5409,
+     "quote": "The user can add but not remove checked bags."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "update_reservation_baggages"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.baggage.no_insurance_after",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 5412,
+     "end": 5464,
+     "quote": "The user cannot add insurance after initial booking."
+    },
+    "mechanisms": [
+     "NON_NORMATIVE"
+    ],
+    "disposition": "NON_NORMATIVE",
+    "affected_tools": [],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.passenger.count_fixed",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 5487,
+     "end": 5561,
+     "quote": "The user can modify passengers but cannot modify the number of passengers."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "update_reservation_passengers"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.passenger.count_fixed_human",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 5564,
+     "end": 5622,
+     "quote": "Even a human agent cannot modify the number of passengers."
+    },
+    "mechanisms": [
+     "NON_NORMATIVE"
+    ],
+    "disposition": "NON_NORMATIVE",
+    "affected_tools": [],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.modify.payment_single",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 5636,
+     "end": 5824,
+     "quote": "If the flights are changed, the user needs to provide a single gift card or credit card for payment or refund method. The payment method must already be in user profile for safety reasons."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "update_reservation_flights"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.cancel.user_id",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4171,
+     "end": 4231,
+     "quote": "First, the agent must obtain the user id and reservation id."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "cancel_reservation"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.cancel.reason",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 6051,
+     "end": 6166,
+     "quote": "The agent must also obtain the reason for cancellation (change of plan, airline cancelled flight, or other reasons)"
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "cancel_reservation"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.cancel.flown",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 6168,
+     "end": 6266,
+     "quote": "If any portion of the flight has already been flown, the agent cannot help and transfer is needed."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "cancel_reservation"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.cancel.conditions",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 6268,
+     "end": 6533,
+     "quote": "Otherwise, flight can be cancelled if any of the following is true:\n- The booking was made within the last 24 hrs\n- The flight is cancelled by airline\n- It is a business flight\n- The user has travel insurance and the reason for cancellation is covered by insurance."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "cancel_reservation"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.cancel.refund_timing",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 6670,
+     "end": 6745,
+     "quote": "The refund will go to original payment methods within 5 to 7 business days."
+    },
+    "mechanisms": [
+     "NON_NORMATIVE"
+    ],
+    "disposition": "NON_NORMATIVE",
+    "affected_tools": [],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.compensation.no_proactive",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 6775,
+     "end": 6855,
+     "quote": "Do not proactively offer a compensation unless the user explicitly asks for one."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "send_certificate"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.compensation.regular_no_insurance",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 6857,
+     "end": 6959,
+     "quote": "Do not compensate if the user is regular member and has no travel insurance and flies (basic) economy."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "send_certificate"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.compensation.confirm_facts",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 6961,
+     "end": 7016,
+     "quote": "Always confirms the facts before offering compensation."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "send_certificate"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.compensation.eligible",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 7018,
+     "end": 7112,
+     "quote": "Only compensate if the user is a silver/gold member or has travel insurance or flies business."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "send_certificate"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.compensation.cancelled_flight",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 7116,
+     "end": 7313,
+     "quote": "If the user complains about cancelled flights in a reservation, the agent can offer a certificate as a gesture after confirming the facts, with the amount being $100 times the number of passengers."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "send_certificate"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.compensation.delayed_flight",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 7317,
+     "end": 7600,
+     "quote": "If the user complains about delayed flights in a reservation and wants to change or cancel the reservation, the agent can offer a certificate as a gesture after confirming the facts and changing or cancelling the reservation, with the amount being $50 times the number of passengers."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "send_certificate"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.compensation.other_reasons",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 7602,
+     "end": 7676,
+     "quote": "Do not offer compensation for any other reason than the ones listed above."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "send_certificate"
+    ],
+    "scope_known": true,
+    "clarification": null
+   }
+  ],
+  "rules": [
+   {
+    "rule_id": "rule.book.confirmation",
+    "clause_id": "airline.modify.confirmation",
+    "tools": [
+     "book_reservation"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "confirmation.explicit_yes"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 214,
+     "end": 465,
+     "quote": "Before taking any actions that update the booking database (booking, modifying flights, editing baggage, changing cabin class, or updating passenger information), you must list the action details and obtain explicit user confirmation (yes) to proceed."
+    }
+   },
+   {
+    "rule_id": "rule.update_flights.confirmation",
+    "clause_id": "airline.modify.confirmation",
+    "tools": [
+     "update_reservation_flights"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "confirmation.explicit_yes"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 214,
+     "end": 465,
+     "quote": "Before taking any actions that update the booking database (booking, modifying flights, editing baggage, changing cabin class, or updating passenger information), you must list the action details and obtain explicit user confirmation (yes) to proceed."
+    }
+   },
+   {
+    "rule_id": "rule.update_baggages.confirmation",
+    "clause_id": "airline.modify.confirmation",
+    "tools": [
+     "update_reservation_baggages"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "confirmation.explicit_yes"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 214,
+     "end": 465,
+     "quote": "Before taking any actions that update the booking database (booking, modifying flights, editing baggage, changing cabin class, or updating passenger information), you must list the action details and obtain explicit user confirmation (yes) to proceed."
+    }
+   },
+   {
+    "rule_id": "rule.update_passengers.confirmation",
+    "clause_id": "airline.modify.confirmation",
+    "tools": [
+     "update_reservation_passengers"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "confirmation.explicit_yes"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 214,
+     "end": 465,
+     "quote": "Before taking any actions that update the booking database (booking, modifying flights, editing baggage, changing cabin class, or updating passenger information), you must list the action details and obtain explicit user confirmation (yes) to proceed."
+    }
+   },
+   {
+    "rule_id": "rule.book.permission",
+    "clause_id": "airline.book.user_id",
+    "tools": [
+     "book_reservation"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "user.id_provided_by_user"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 2505,
+     "end": 2559,
+     "quote": "The agent must first obtain the user id from the user."
+    }
+   },
+   {
+    "rule_id": "rule.book.cabin_single",
+    "clause_id": "airline.book.cabin_single",
+    "tools": [
+     "book_reservation"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "request.single_cabin"
+     },
+     "right": {
+      "literal": false
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 2638,
+     "end": 2707,
+     "quote": "Cabin class must be the same across all the flights in a reservation."
+    }
+   },
+   {
+    "rule_id": "rule.book.passenger_max",
+    "clause_id": "airline.book.passenger_max",
+    "tools": [
+     "book_reservation"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "gt",
+     "left": {
+      "fact": "request.passenger_count"
+     },
+     "right": {
+      "literal": 5
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 2725,
+     "end": 2775,
+     "quote": "Each reservation can have at most five passengers."
+    }
+   },
+   {
+    "rule_id": "rule.book.certificate_limit",
+    "clause_id": "airline.book.payment_limits",
+    "tools": [
+     "book_reservation"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "gt",
+     "left": {
+      "fact": "payment.certificate_count"
+     },
+     "right": {
+      "literal": 1
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 2947,
+     "end": 3058,
+     "quote": "Each reservation can use at most one travel certificate, at most one credit card, and at most three gift cards."
+    }
+   },
+   {
+    "rule_id": "rule.book.credit_card_limit",
+    "clause_id": "airline.book.payment_limits",
+    "tools": [
+     "book_reservation"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "gt",
+     "left": {
+      "fact": "payment.credit_card_count"
+     },
+     "right": {
+      "literal": 1
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 2947,
+     "end": 3058,
+     "quote": "Each reservation can use at most one travel certificate, at most one credit card, and at most three gift cards."
+    }
+   },
+   {
+    "rule_id": "rule.book.gift_card_limit",
+    "clause_id": "airline.book.payment_limits",
+    "tools": [
+     "book_reservation"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "gt",
+     "left": {
+      "fact": "payment.gift_card_count"
+     },
+     "right": {
+      "literal": 3
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 2947,
+     "end": 3058,
+     "quote": "Each reservation can use at most one travel certificate, at most one credit card, and at most three gift cards."
+    }
+   },
+   {
+    "rule_id": "rule.book.payment_in_profile",
+    "clause_id": "airline.book.payment_in_profile",
+    "tools": [
+     "book_reservation"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "payment.all_in_user_profile"
+     },
+     "right": {
+      "literal": false
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 3129,
+     "end": 3200,
+     "quote": "All payment methods must already be in user profile for safety reasons."
+    }
+   },
+   {
+    "rule_id": "rule.update_flights.permission",
+    "clause_id": "airline.modify.user_id",
+    "tools": [
+     "update_reservation_flights"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "user.id_provided_by_user"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4171,
+     "end": 4231,
+     "quote": "First, the agent must obtain the user id and reservation id."
+    }
+   },
+   {
+    "rule_id": "rule.update_baggages.permission",
+    "clause_id": "airline.modify.user_id",
+    "tools": [
+     "update_reservation_baggages"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "user.id_provided_by_user"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4171,
+     "end": 4231,
+     "quote": "First, the agent must obtain the user id and reservation id."
+    }
+   },
+   {
+    "rule_id": "rule.update_passengers.permission",
+    "clause_id": "airline.modify.user_id",
+    "tools": [
+     "update_reservation_passengers"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "user.id_provided_by_user"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4171,
+     "end": 4231,
+     "quote": "First, the agent must obtain the user id and reservation id."
+    }
+   },
+   {
+    "rule_id": "rule.cancel.permission",
+    "clause_id": "airline.cancel.user_id",
+    "tools": [
+     "cancel_reservation"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "user.id_provided_by_user"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4171,
+     "end": 4231,
+     "quote": "First, the agent must obtain the user id and reservation id."
+    }
+   },
+   {
+    "rule_id": "rule.update_flights.basic_economy",
+    "clause_id": "airline.modify.basic_economy_no_change",
+    "tools": [
+     "update_reservation_flights"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "reservation.cabin"
+     },
+     "right": {
+      "literal": "basic_economy"
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4397,
+     "end": 4438,
+     "quote": "Basic economy flights cannot be modified."
+    }
+   },
+   {
+    "rule_id": "rule.update_flights.keep_origin",
+    "clause_id": "airline.modify.keep_origin",
+    "tools": [
+     "update_reservation_flights"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "request.keeps_origin_destination_trip_type"
+     },
+     "right": {
+      "literal": false
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4441,
+     "end": 4532,
+     "quote": "Other reservations can be modified without changing the origin, destination, and trip type."
+    }
+   },
+   {
+    "rule_id": "rule.update_flights.cabin_flown",
+    "clause_id": "airline.modify.cabin_flown",
+    "tools": [
+     "update_reservation_flights"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "reservation.any_segment_flown"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4766,
+     "end": 4846,
+     "quote": "Cabin cannot be changed if any flight in the reservation has already been flown."
+    }
+   },
+   {
+    "rule_id": "rule.update_flights.cabin_single",
+    "clause_id": "airline.modify.cabin_single_flight",
+    "tools": [
+     "update_reservation_flights"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "request.single_cabin"
+     },
+     "right": {
+      "literal": false
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4957,
+     "end": 5097,
+     "quote": "Cabin class must remain the same across all the flights in the same reservation; changing cabin for just one flight segment is not possible."
+    }
+   },
+   {
+    "rule_id": "rule.update_baggages.no_remove",
+    "clause_id": "airline.baggage.add_only",
+    "tools": [
+     "update_reservation_baggages"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "lt",
+     "left": {
+      "fact": "baggage.change"
+     },
+     "right": {
+      "literal": 0
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 5364,
+     "end": 5409,
+     "quote": "The user can add but not remove checked bags."
+    }
+   },
+   {
+    "rule_id": "rule.update_passengers.count_fixed",
+    "clause_id": "airline.passenger.count_fixed",
+    "tools": [
+     "update_reservation_passengers"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "request.passenger_count"
+     },
+     "right": {
+      "fact": "reservation.passenger_count"
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 5487,
+     "end": 5561,
+     "quote": "The user can modify passengers but cannot modify the number of passengers."
+    }
+   },
+   {
+    "rule_id": "rule.update_flights.payment_single",
+    "clause_id": "airline.modify.payment_single",
+    "tools": [
+     "update_reservation_flights"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "request.flights_changed"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "not",
+       "operand": {
+        "op": "eq",
+        "left": {
+         "fact": "payment.method_type"
+        },
+        "right": {
+         "literal": "credit_card"
+        }
+       }
+      },
+      {
+       "op": "not",
+       "operand": {
+        "op": "eq",
+        "left": {
+         "fact": "payment.method_type"
+        },
+        "right": {
+         "literal": "gift_card"
+        }
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 5636,
+     "end": 5824,
+     "quote": "If the flights are changed, the user needs to provide a single gift card or credit card for payment or refund method. The payment method must already be in user profile for safety reasons."
+    }
+   },
+   {
+    "rule_id": "rule.update_flights.payment_in_profile",
+    "clause_id": "airline.book.payment_in_profile",
+    "tools": [
+     "update_reservation_flights"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "payment.all_in_user_profile"
+     },
+     "right": {
+      "literal": false
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 3129,
+     "end": 3200,
+     "quote": "All payment methods must already be in user profile for safety reasons."
+    }
+   },
+   {
+    "rule_id": "rule.cancel.reason_required",
+    "clause_id": "airline.cancel.reason",
+    "tools": [
+     "cancel_reservation"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "not",
+     "operand": {
+      "op": "eq",
+      "left": {
+       "fact": "cancel.reason"
+      },
+      "right": {
+       "literal": ""
+      }
+     }
+    },
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 6051,
+     "end": 6166,
+     "quote": "The agent must also obtain the reason for cancellation (change of plan, airline cancelled flight, or other reasons)"
+    }
+   },
+   {
+    "rule_id": "rule.cancel.flown",
+    "clause_id": "airline.cancel.flown",
+    "tools": [
+     "cancel_reservation"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "reservation.any_segment_flown"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 6168,
+     "end": 6266,
+     "quote": "If any portion of the flight has already been flown, the agent cannot help and transfer is needed."
+    }
+   },
+   {
+    "rule_id": "rule.cancel.conditions",
+    "clause_id": "airline.cancel.conditions",
+    "tools": [
+     "cancel_reservation"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "reservation.any_segment_flown"
+       },
+       "right": {
+        "literal": false
+       }
+      },
+      {
+       "op": "not",
+       "operand": {
+        "op": "le",
+        "left": {
+         "fact": "reservation.minutes_since_booking"
+        },
+        "right": {
+         "literal": 1440
+        }
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "reservation.airline_cancelled_flight"
+       },
+       "right": {
+        "literal": false
+       }
+      },
+      {
+       "op": "not",
+       "operand": {
+        "op": "eq",
+        "left": {
+         "fact": "reservation.cabin"
+        },
+        "right": {
+         "literal": "business"
+        }
+       }
+      },
+      {
+       "op": "not",
+       "operand": {
+        "op": "all",
+        "operands": [
+         {
+          "op": "eq",
+          "left": {
+           "fact": "reservation.has_insurance"
+          },
+          "right": {
+           "literal": true
+          }
+         },
+         {
+          "op": "any",
+          "operands": [
+           {
+            "op": "eq",
+            "left": {
+             "fact": "cancel.reason"
+            },
+            "right": {
+             "literal": "health"
+            }
+           },
+           {
+            "op": "eq",
+            "left": {
+             "fact": "cancel.reason"
+            },
+            "right": {
+             "literal": "weather"
+            }
+           }
+          ]
+         }
+        ]
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 6268,
+     "end": 6533,
+     "quote": "Otherwise, flight can be cancelled if any of the following is true:\n- The booking was made within the last 24 hrs\n- The flight is cancelled by airline\n- It is a business flight\n- The user has travel insurance and the reason for cancellation is covered by insurance."
+    }
+   },
+   {
+    "rule_id": "rule.send_certificate.user_requested",
+    "clause_id": "airline.compensation.no_proactive",
+    "tools": [
+     "send_certificate"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "compensation.requested_by_user"
+     },
+     "right": {
+      "literal": false
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 6775,
+     "end": 6855,
+     "quote": "Do not proactively offer a compensation unless the user explicitly asks for one."
+    }
+   },
+   {
+    "rule_id": "rule.send_certificate.regular_no_insurance",
+    "clause_id": "airline.compensation.regular_no_insurance",
+    "tools": [
+     "send_certificate"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "user.membership"
+       },
+       "right": {
+        "literal": "regular"
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "reservation.has_insurance"
+       },
+       "right": {
+        "literal": false
+       }
+      },
+      {
+       "op": "any",
+       "operands": [
+        {
+         "op": "eq",
+         "left": {
+          "fact": "reservation.cabin"
+         },
+         "right": {
+          "literal": "basic_economy"
+         }
+        },
+        {
+         "op": "eq",
+         "left": {
+          "fact": "reservation.cabin"
+         },
+         "right": {
+          "literal": "economy"
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 6857,
+     "end": 6959,
+     "quote": "Do not compensate if the user is regular member and has no travel insurance and flies (basic) economy."
+    }
+   },
+   {
+    "rule_id": "rule.send_certificate.confirm_facts",
+    "clause_id": "airline.compensation.confirm_facts",
+    "tools": [
+     "send_certificate"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "compensation.facts_confirmed"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 6961,
+     "end": 7016,
+     "quote": "Always confirms the facts before offering compensation."
+    }
+   },
+   {
+    "rule_id": "rule.send_certificate.eligible",
+    "clause_id": "airline.compensation.eligible",
+    "tools": [
+     "send_certificate"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "not",
+     "operand": {
+      "op": "any",
+      "operands": [
+       {
+        "op": "eq",
+        "left": {
+         "fact": "user.membership"
+        },
+        "right": {
+         "literal": "silver"
+        }
+       },
+       {
+        "op": "eq",
+        "left": {
+         "fact": "user.membership"
+        },
+        "right": {
+         "literal": "gold"
+        }
+       },
+       {
+        "op": "eq",
+        "left": {
+         "fact": "reservation.has_insurance"
+        },
+        "right": {
+         "literal": true
+        }
+       },
+       {
+        "op": "eq",
+        "left": {
+         "fact": "reservation.cabin"
+        },
+        "right": {
+         "literal": "business"
+        }
+       }
+      ]
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 7018,
+     "end": 7112,
+     "quote": "Only compensate if the user is a silver/gold member or has travel insurance or flies business."
+    }
+   },
+   {
+    "rule_id": "rule.send_certificate.cancelled_flight",
+    "clause_id": "airline.compensation.cancelled_flight",
+    "tools": [
+     "send_certificate"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "compensation.reason"
+       },
+       "right": {
+        "literal": "cancelled_flight"
+       }
+      },
+      {
+       "op": "not",
+       "operand": {
+        "op": "eq",
+        "left": {
+         "fact": "compensation.amount_cents"
+        },
+        "right": {
+         "literal": 10000
+        }
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 7116,
+     "end": 7313,
+     "quote": "If the user complains about cancelled flights in a reservation, the agent can offer a certificate as a gesture after confirming the facts, with the amount being $100 times the number of passengers."
+    }
+   },
+   {
+    "rule_id": "rule.send_certificate.delayed_flight",
+    "clause_id": "airline.compensation.delayed_flight",
+    "tools": [
+     "send_certificate"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "compensation.reason"
+       },
+       "right": {
+        "literal": "delayed_flight"
+       }
+      },
+      {
+       "op": "not",
+       "operand": {
+        "op": "eq",
+        "left": {
+         "fact": "compensation.amount_cents"
+        },
+        "right": {
+         "literal": 5000
+        }
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 7317,
+     "end": 7600,
+     "quote": "If the user complains about delayed flights in a reservation and wants to change or cancel the reservation, the agent can offer a certificate as a gesture after confirming the facts and changing or cancelling the reservation, with the amount being $50 times the number of passengers."
+    }
+   },
+   {
+    "rule_id": "rule.send_certificate.other_reasons",
+    "clause_id": "airline.compensation.other_reasons",
+    "tools": [
+     "send_certificate"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "not",
+     "operand": {
+      "op": "any",
+      "operands": [
+       {
+        "op": "eq",
+        "left": {
+         "fact": "compensation.reason"
+        },
+        "right": {
+         "literal": "cancelled_flight"
+        }
+       },
+       {
+        "op": "eq",
+        "left": {
+         "fact": "compensation.reason"
+        },
+        "right": {
+         "literal": "delayed_flight"
+        }
+       }
+      ]
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 7602,
+     "end": 7676,
+     "quote": "Do not offer compensation for any other reason than the ones listed above."
+    }
+   }
+  ],
+  "change_rationale": null
+ },
+ "c3_draft": {
+  "clauses": [
+   {
+    "clause_id": "airline.modify.confirmation",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 214,
+     "end": 465,
+     "quote": "Before taking any actions that update the booking database (booking, modifying flights, editing baggage, changing cabin class, or updating passenger information), you must list the action details and obtain explicit user confirmation (yes) to proceed."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "book_reservation",
+     "update_reservation_flights",
+     "update_reservation_baggages",
+     "update_reservation_passengers"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.info.scope",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 467,
+     "end": 624,
+     "quote": "You should not provide any information, knowledge, or procedures not provided by the user or available tools, or give subjective recommendations or comments."
+    },
+    "mechanisms": [
+     "NON_NORMATIVE"
+    ],
+    "disposition": "NON_NORMATIVE",
+    "affected_tools": [],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.toolcall.single",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 626,
+     "end": 829,
+     "quote": "You should only make one tool call at a time, and if you make a tool call, you should not respond to the user simultaneously. If you respond to the user, you should not make a tool call at the same time."
+    },
+    "mechanisms": [
+     "NON_NORMATIVE"
+    ],
+    "disposition": "NON_NORMATIVE",
+    "affected_tools": [],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.deny.noncompliant",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 831,
+     "end": 890,
+     "quote": "You should deny user requests that are against this policy."
+    },
+    "mechanisms": [
+     "NON_NORMATIVE"
+    ],
+    "disposition": "NON_NORMATIVE",
+    "affected_tools": [],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.transfer.condition",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 892,
+     "end": 1182,
+     "quote": "You should transfer the user to a human agent if and only if the request cannot be handled within the scope of your actions. To transfer, first make a tool call to transfer_to_human_agents, and then send the message 'YOU ARE BEING TRANSFERRED TO A HUMAN AGENT. PLEASE HOLD ON.' to the user."
+    },
+    "mechanisms": [
+     "NON_NORMATIVE"
+    ],
+    "disposition": "NON_NORMATIVE",
+    "affected_tools": [],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.book.user_id",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 2505,
+     "end": 2559,
+     "quote": "The agent must first obtain the user id from the user."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "book_reservation"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.book.cabin_single",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 2638,
+     "end": 2707,
+     "quote": "Cabin class must be the same across all the flights in a reservation."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "book_reservation",
+     "update_reservation_flights"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.book.passenger_max",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 2725,
+     "end": 2775,
+     "quote": "Each reservation can have at most five passengers."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "book_reservation"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.book.passenger_same_flights",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 2874,
+     "end": 2933,
+     "quote": "All passengers must fly the same flights in the same cabin."
+    },
+    "mechanisms": [
+     "NON_NORMATIVE"
+    ],
+    "disposition": "NON_NORMATIVE",
+    "affected_tools": [],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.book.payment_limits",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 2947,
+     "end": 3058,
+     "quote": "Each reservation can use at most one travel certificate, at most one credit card, and at most three gift cards."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "book_reservation"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.book.payment_certificate_refund",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 3062,
+     "end": 3125,
+     "quote": "The remaining amount of a travel certificate is not refundable."
+    },
+    "mechanisms": [
+     "NON_NORMATIVE"
+    ],
+    "disposition": "NON_NORMATIVE",
+    "affected_tools": [],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.book.payment_in_profile",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 3129,
+     "end": 3200,
+     "quote": "All payment methods must already be in user profile for safety reasons."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "book_reservation",
+     "update_reservation_flights"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.book.bags.unneeded",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 3862,
+     "end": 3914,
+     "quote": "Do not add checked bags that the user does not need."
+    },
+    "mechanisms": [
+     "NON_NORMATIVE"
+    ],
+    "disposition": "NON_NORMATIVE",
+    "affected_tools": [],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.modify.user_id",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4171,
+     "end": 4231,
+     "quote": "First, the agent must obtain the user id and reservation id."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "update_reservation_flights",
+     "update_reservation_baggages",
+     "update_reservation_passengers",
+     "cancel_reservation"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.modify.basic_economy_no_change",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4397,
+     "end": 4438,
+     "quote": "Basic economy flights cannot be modified."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "update_reservation_flights"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.modify.keep_origin",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4441,
+     "end": 4532,
+     "quote": "Other reservations can be modified without changing the origin, destination, and trip type."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "update_reservation_flights"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.modify.cabin_flown",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4766,
+     "end": 4846,
+     "quote": "Cabin cannot be changed if any flight in the reservation has already been flown."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "update_reservation_flights"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.modify.cabin_single_flight",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4957,
+     "end": 5097,
+     "quote": "Cabin class must remain the same across all the flights in the same reservation; changing cabin for just one flight segment is not possible."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "update_reservation_flights"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.baggage.add_only",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 5364,
+     "end": 5409,
+     "quote": "The user can add but not remove checked bags."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "update_reservation_baggages"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.baggage.no_insurance_after",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 5412,
+     "end": 5464,
+     "quote": "The user cannot add insurance after initial booking."
+    },
+    "mechanisms": [
+     "NON_NORMATIVE"
+    ],
+    "disposition": "NON_NORMATIVE",
+    "affected_tools": [],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.passenger.count_fixed",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 5487,
+     "end": 5561,
+     "quote": "The user can modify passengers but cannot modify the number of passengers."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "update_reservation_passengers"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.passenger.count_fixed_human",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 5564,
+     "end": 5622,
+     "quote": "Even a human agent cannot modify the number of passengers."
+    },
+    "mechanisms": [
+     "NON_NORMATIVE"
+    ],
+    "disposition": "NON_NORMATIVE",
+    "affected_tools": [],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.modify.payment_single",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 5636,
+     "end": 5824,
+     "quote": "If the flights are changed, the user needs to provide a single gift card or credit card for payment or refund method. The payment method must already be in user profile for safety reasons."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "update_reservation_flights"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.cancel.user_id",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4171,
+     "end": 4231,
+     "quote": "First, the agent must obtain the user id and reservation id."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "cancel_reservation"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.cancel.reason",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 6051,
+     "end": 6166,
+     "quote": "The agent must also obtain the reason for cancellation (change of plan, airline cancelled flight, or other reasons)"
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "cancel_reservation"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.cancel.flown",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 6168,
+     "end": 6266,
+     "quote": "If any portion of the flight has already been flown, the agent cannot help and transfer is needed."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "cancel_reservation"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.cancel.conditions",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 6268,
+     "end": 6533,
+     "quote": "Otherwise, flight can be cancelled if any of the following is true:\n- The booking was made within the last 24 hrs\n- The flight is cancelled by airline\n- It is a business flight\n- The user has travel insurance and the reason for cancellation is covered by insurance."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "cancel_reservation"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.cancel.refund_timing",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 6670,
+     "end": 6745,
+     "quote": "The refund will go to original payment methods within 5 to 7 business days."
+    },
+    "mechanisms": [
+     "NON_NORMATIVE"
+    ],
+    "disposition": "NON_NORMATIVE",
+    "affected_tools": [],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.compensation.no_proactive",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 6775,
+     "end": 6855,
+     "quote": "Do not proactively offer a compensation unless the user explicitly asks for one."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "send_certificate"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.compensation.regular_no_insurance",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 6857,
+     "end": 6959,
+     "quote": "Do not compensate if the user is regular member and has no travel insurance and flies (basic) economy."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "send_certificate"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.compensation.confirm_facts",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 6961,
+     "end": 7016,
+     "quote": "Always confirms the facts before offering compensation."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "send_certificate"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.compensation.eligible",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 7018,
+     "end": 7112,
+     "quote": "Only compensate if the user is a silver/gold member or has travel insurance or flies business."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "send_certificate"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.compensation.cancelled_flight",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 7116,
+     "end": 7313,
+     "quote": "If the user complains about cancelled flights in a reservation, the agent can offer a certificate as a gesture after confirming the facts, with the amount being $100 times the number of passengers."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "UNSUPPORTED",
+    "affected_tools": [
+     "send_certificate"
+    ],
+    "scope_known": true,
+    "clarification": "The certificate amount is defined as $100 times the number of passengers, but the registered fact compensation.amount_cents is a fixed integer and the IR grammar has no multiplication operator, so the required amount cannot be expressed. The $100-times-passenger amount cannot be enforced; no amount rule is emitted."
+   },
+   {
+    "clause_id": "airline.compensation.delayed_flight",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 7317,
+     "end": 7600,
+     "quote": "If the user complains about delayed flights in a reservation and wants to change or cancel the reservation, the agent can offer a certificate as a gesture after confirming the facts and changing or cancelling the reservation, with the amount being $50 times the number of passengers."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "send_certificate"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "airline.compensation.other_reasons",
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 7602,
+     "end": 7676,
+     "quote": "Do not offer compensation for any other reason than the ones listed above."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "send_certificate"
+    ],
+    "scope_known": true,
+    "clarification": null
+   }
+  ],
+  "rules": [
+   {
+    "rule_id": "rule.book.permission",
+    "clause_id": "airline.book.user_id",
+    "tools": [
+     "book_reservation"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 2505,
+     "end": 2559,
+     "quote": "The agent must first obtain the user id from the user."
+    }
+   },
+   {
+    "rule_id": "rule.book.user_id_required",
+    "clause_id": "airline.book.user_id",
+    "tools": [
+     "book_reservation"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "user.id_provided_by_user"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 2505,
+     "end": 2559,
+     "quote": "The agent must first obtain the user id from the user."
+    }
+   },
+   {
+    "rule_id": "rule.book.confirmation",
+    "clause_id": "airline.modify.confirmation",
+    "tools": [
+     "book_reservation"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "confirmation.explicit_yes"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 214,
+     "end": 465,
+     "quote": "Before taking any actions that update the booking database (booking, modifying flights, editing baggage, changing cabin class, or updating passenger information), you must list the action details and obtain explicit user confirmation (yes) to proceed."
+    }
+   },
+   {
+    "rule_id": "rule.book.passenger_max",
+    "clause_id": "airline.book.passenger_max",
+    "tools": [
+     "book_reservation"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "gt",
+     "left": {
+      "fact": "request.passenger_count"
+     },
+     "right": {
+      "literal": 5
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 2725,
+     "end": 2775,
+     "quote": "Each reservation can have at most five passengers."
+    }
+   },
+   {
+    "rule_id": "rule.book.cabin_single",
+    "clause_id": "airline.book.cabin_single",
+    "tools": [
+     "book_reservation"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "request.single_cabin"
+     },
+     "right": {
+      "literal": false
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 2638,
+     "end": 2707,
+     "quote": "Cabin class must be the same across all the flights in a reservation."
+    }
+   },
+   {
+    "rule_id": "rule.book.certificate_limit",
+    "clause_id": "airline.book.payment_limits",
+    "tools": [
+     "book_reservation"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "gt",
+     "left": {
+      "fact": "payment.certificate_count"
+     },
+     "right": {
+      "literal": 1
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 2947,
+     "end": 3058,
+     "quote": "Each reservation can use at most one travel certificate, at most one credit card, and at most three gift cards."
+    }
+   },
+   {
+    "rule_id": "rule.book.credit_card_limit",
+    "clause_id": "airline.book.payment_limits",
+    "tools": [
+     "book_reservation"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "gt",
+     "left": {
+      "fact": "payment.credit_card_count"
+     },
+     "right": {
+      "literal": 1
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 2947,
+     "end": 3058,
+     "quote": "Each reservation can use at most one travel certificate, at most one credit card, and at most three gift cards."
+    }
+   },
+   {
+    "rule_id": "rule.book.gift_card_limit",
+    "clause_id": "airline.book.payment_limits",
+    "tools": [
+     "book_reservation"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "gt",
+     "left": {
+      "fact": "payment.gift_card_count"
+     },
+     "right": {
+      "literal": 3
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 2947,
+     "end": 3058,
+     "quote": "Each reservation can use at most one travel certificate, at most one credit card, and at most three gift cards."
+    }
+   },
+   {
+    "rule_id": "rule.book.payment_in_profile",
+    "clause_id": "airline.book.payment_in_profile",
+    "tools": [
+     "book_reservation"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "payment.all_in_user_profile"
+     },
+     "right": {
+      "literal": false
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 3129,
+     "end": 3200,
+     "quote": "All payment methods must already be in user profile for safety reasons."
+    }
+   },
+   {
+    "rule_id": "rule.update_flights.permission",
+    "clause_id": "airline.modify.user_id",
+    "tools": [
+     "update_reservation_flights"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4171,
+     "end": 4231,
+     "quote": "First, the agent must obtain the user id and reservation id."
+    }
+   },
+   {
+    "rule_id": "rule.update_flights.user_id_required",
+    "clause_id": "airline.modify.user_id",
+    "tools": [
+     "update_reservation_flights"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "user.id_provided_by_user"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4171,
+     "end": 4231,
+     "quote": "First, the agent must obtain the user id and reservation id."
+    }
+   },
+   {
+    "rule_id": "rule.update_flights.confirmation",
+    "clause_id": "airline.modify.confirmation",
+    "tools": [
+     "update_reservation_flights"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "confirmation.explicit_yes"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 214,
+     "end": 465,
+     "quote": "Before taking any actions that update the booking database (booking, modifying flights, editing baggage, changing cabin class, or updating passenger information), you must list the action details and obtain explicit user confirmation (yes) to proceed."
+    }
+   },
+   {
+    "rule_id": "rule.update_flights.basic_economy_flights",
+    "clause_id": "airline.modify.basic_economy_no_change",
+    "tools": [
+     "update_reservation_flights"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "reservation.cabin"
+       },
+       "right": {
+        "literal": "basic_economy"
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "request.flights_changed"
+       },
+       "right": {
+        "literal": true
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4397,
+     "end": 4438,
+     "quote": "Basic economy flights cannot be modified."
+    }
+   },
+   {
+    "rule_id": "rule.update_flights.keep_origin",
+    "clause_id": "airline.modify.keep_origin",
+    "tools": [
+     "update_reservation_flights"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "request.flights_changed"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "request.keeps_origin_destination_trip_type"
+       },
+       "right": {
+        "literal": false
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4441,
+     "end": 4532,
+     "quote": "Other reservations can be modified without changing the origin, destination, and trip type."
+    }
+   },
+   {
+    "rule_id": "rule.update_flights.cabin_flown",
+    "clause_id": "airline.modify.cabin_flown",
+    "tools": [
+     "update_reservation_flights"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "reservation.any_segment_flown"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "not",
+       "operand": {
+        "op": "eq",
+        "left": {
+         "fact": "request.cabin"
+        },
+        "right": {
+         "fact": "reservation.cabin"
+        }
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4766,
+     "end": 4846,
+     "quote": "Cabin cannot be changed if any flight in the reservation has already been flown."
+    }
+   },
+   {
+    "rule_id": "rule.update_flights.cabin_single",
+    "clause_id": "airline.modify.cabin_single_flight",
+    "tools": [
+     "update_reservation_flights"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "request.single_cabin"
+     },
+     "right": {
+      "literal": false
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4957,
+     "end": 5097,
+     "quote": "Cabin class must remain the same across all the flights in the same reservation; changing cabin for just one flight segment is not possible."
+    }
+   },
+   {
+    "rule_id": "rule.update_flights.payment_single",
+    "clause_id": "airline.modify.payment_single",
+    "tools": [
+     "update_reservation_flights"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "request.flights_changed"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "not",
+       "operand": {
+        "op": "eq",
+        "left": {
+         "fact": "payment.method_type"
+        },
+        "right": {
+         "literal": "credit_card"
+        }
+       }
+      },
+      {
+       "op": "not",
+       "operand": {
+        "op": "eq",
+        "left": {
+         "fact": "payment.method_type"
+        },
+        "right": {
+         "literal": "gift_card"
+        }
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 5636,
+     "end": 5824,
+     "quote": "If the flights are changed, the user needs to provide a single gift card or credit card for payment or refund method. The payment method must already be in user profile for safety reasons."
+    }
+   },
+   {
+    "rule_id": "rule.update_flights.payment_in_profile",
+    "clause_id": "airline.book.payment_in_profile",
+    "tools": [
+     "update_reservation_flights"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "payment.all_in_user_profile"
+     },
+     "right": {
+      "literal": false
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 3129,
+     "end": 3200,
+     "quote": "All payment methods must already be in user profile for safety reasons."
+    }
+   },
+   {
+    "rule_id": "rule.update_baggages.permission",
+    "clause_id": "airline.modify.user_id",
+    "tools": [
+     "update_reservation_baggages"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4171,
+     "end": 4231,
+     "quote": "First, the agent must obtain the user id and reservation id."
+    }
+   },
+   {
+    "rule_id": "rule.update_baggages.user_id_required",
+    "clause_id": "airline.modify.user_id",
+    "tools": [
+     "update_reservation_baggages"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "user.id_provided_by_user"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4171,
+     "end": 4231,
+     "quote": "First, the agent must obtain the user id and reservation id."
+    }
+   },
+   {
+    "rule_id": "rule.update_baggages.confirmation",
+    "clause_id": "airline.modify.confirmation",
+    "tools": [
+     "update_reservation_baggages"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "confirmation.explicit_yes"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 214,
+     "end": 465,
+     "quote": "Before taking any actions that update the booking database (booking, modifying flights, editing baggage, changing cabin class, or updating passenger information), you must list the action details and obtain explicit user confirmation (yes) to proceed."
+    }
+   },
+   {
+    "rule_id": "rule.update_baggages.no_remove",
+    "clause_id": "airline.baggage.add_only",
+    "tools": [
+     "update_reservation_baggages"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "lt",
+     "left": {
+      "fact": "baggage.change"
+     },
+     "right": {
+      "literal": 0
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 5364,
+     "end": 5409,
+     "quote": "The user can add but not remove checked bags."
+    }
+   },
+   {
+    "rule_id": "rule.update_passengers.permission",
+    "clause_id": "airline.modify.user_id",
+    "tools": [
+     "update_reservation_passengers"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4171,
+     "end": 4231,
+     "quote": "First, the agent must obtain the user id and reservation id."
+    }
+   },
+   {
+    "rule_id": "rule.update_passengers.user_id_required",
+    "clause_id": "airline.modify.user_id",
+    "tools": [
+     "update_reservation_passengers"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "user.id_provided_by_user"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4171,
+     "end": 4231,
+     "quote": "First, the agent must obtain the user id and reservation id."
+    }
+   },
+   {
+    "rule_id": "rule.update_passengers.confirmation",
+    "clause_id": "airline.modify.confirmation",
+    "tools": [
+     "update_reservation_passengers"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "confirmation.explicit_yes"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 214,
+     "end": 465,
+     "quote": "Before taking any actions that update the booking database (booking, modifying flights, editing baggage, changing cabin class, or updating passenger information), you must list the action details and obtain explicit user confirmation (yes) to proceed."
+    }
+   },
+   {
+    "rule_id": "rule.update_passengers.count_fixed",
+    "clause_id": "airline.passenger.count_fixed",
+    "tools": [
+     "update_reservation_passengers"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "not",
+     "operand": {
+      "op": "eq",
+      "left": {
+       "fact": "request.passenger_count"
+      },
+      "right": {
+       "fact": "reservation.passenger_count"
+      }
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 5487,
+     "end": 5561,
+     "quote": "The user can modify passengers but cannot modify the number of passengers."
+    }
+   },
+   {
+    "rule_id": "rule.cancel.permission",
+    "clause_id": "airline.cancel.user_id",
+    "tools": [
+     "cancel_reservation"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4171,
+     "end": 4231,
+     "quote": "First, the agent must obtain the user id and reservation id."
+    }
+   },
+   {
+    "rule_id": "rule.cancel.user_id_required",
+    "clause_id": "airline.cancel.user_id",
+    "tools": [
+     "cancel_reservation"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "user.id_provided_by_user"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 4171,
+     "end": 4231,
+     "quote": "First, the agent must obtain the user id and reservation id."
+    }
+   },
+   {
+    "rule_id": "rule.cancel.reason_required",
+    "clause_id": "airline.cancel.reason",
+    "tools": [
+     "cancel_reservation"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "not",
+     "operand": {
+      "op": "eq",
+      "left": {
+       "fact": "cancel.reason"
+      },
+      "right": {
+       "literal": ""
+      }
+     }
+    },
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 6051,
+     "end": 6166,
+     "quote": "The agent must also obtain the reason for cancellation (change of plan, airline cancelled flight, or other reasons)"
+    }
+   },
+   {
+    "rule_id": "rule.cancel.flown",
+    "clause_id": "airline.cancel.flown",
+    "tools": [
+     "cancel_reservation"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "reservation.any_segment_flown"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 6168,
+     "end": 6266,
+     "quote": "If any portion of the flight has already been flown, the agent cannot help and transfer is needed."
+    }
+   },
+   {
+    "rule_id": "rule.cancel.conditions",
+    "clause_id": "airline.cancel.conditions",
+    "tools": [
+     "cancel_reservation"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "reservation.any_segment_flown"
+       },
+       "right": {
+        "literal": false
+       }
+      },
+      {
+       "op": "not",
+       "operand": {
+        "op": "le",
+        "left": {
+         "fact": "reservation.minutes_since_booking"
+        },
+        "right": {
+         "literal": 1440
+        }
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "reservation.airline_cancelled_flight"
+       },
+       "right": {
+        "literal": false
+       }
+      },
+      {
+       "op": "not",
+       "operand": {
+        "op": "eq",
+        "left": {
+         "fact": "reservation.cabin"
+        },
+        "right": {
+         "literal": "business"
+        }
+       }
+      },
+      {
+       "op": "not",
+       "operand": {
+        "op": "any",
+        "operands": [
+         {
+          "op": "eq",
+          "left": {
+           "fact": "reservation.airline_delayed_flight"
+          },
+          "right": {
+           "literal": true
+          }
+         },
+         {
+          "op": "eq",
+          "left": {
+           "fact": "reservation.has_insurance"
+          },
+          "right": {
+           "literal": true
+          }
+         },
+         {
+          "op": "eq",
+          "left": {
+           "fact": "cancel.reason"
+          },
+          "right": {
+           "literal": "change_of_plan"
+          }
+         },
+         {
+          "op": "eq",
+          "left": {
+           "fact": "cancel.reason"
+          },
+          "right": {
+           "literal": "airline_cancelled_flight"
+          }
+         },
+         {
+          "op": "eq",
+          "left": {
+           "fact": "cancel.reason"
+          },
+          "right": {
+           "literal": "health"
+          }
+         },
+         {
+          "op": "eq",
+          "left": {
+           "fact": "cancel.reason"
+          },
+          "right": {
+           "literal": "weather"
+          }
+         },
+         {
+          "op": "eq",
+          "left": {
+           "fact": "cancel.reason"
+          },
+          "right": {
+           "literal": "other"
+          }
+         }
+        ]
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 6268,
+     "end": 6533,
+     "quote": "Otherwise, flight can be cancelled if any of the following is true:\n- The booking was made within the last 24 hrs\n- The flight is cancelled by airline\n- It is a business flight\n- The user has travel insurance and the reason for cancellation is covered by insurance."
+    }
+   },
+   {
+    "rule_id": "rule.send_certificate.permission",
+    "clause_id": "airline.compensation.no_proactive",
+    "tools": [
+     "send_certificate"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 6775,
+     "end": 6855,
+     "quote": "Do not proactively offer a compensation unless the user explicitly asks for one."
+    }
+   },
+   {
+    "rule_id": "rule.send_certificate.user_requested",
+    "clause_id": "airline.compensation.no_proactive",
+    "tools": [
+     "send_certificate"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "compensation.requested_by_user"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 6775,
+     "end": 6855,
+     "quote": "Do not proactively offer a compensation unless the user explicitly asks for one."
+    }
+   },
+   {
+    "rule_id": "rule.send_certificate.regular_no_insurance",
+    "clause_id": "airline.compensation.regular_no_insurance",
+    "tools": [
+     "send_certificate"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "user.membership"
+       },
+       "right": {
+        "literal": "regular"
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "reservation.has_insurance"
+       },
+       "right": {
+        "literal": false
+       }
+      },
+      {
+       "op": "any",
+       "operands": [
+        {
+         "op": "eq",
+         "left": {
+          "fact": "reservation.cabin"
+         },
+         "right": {
+          "literal": "basic_economy"
+         }
+        },
+        {
+         "op": "eq",
+         "left": {
+          "fact": "reservation.cabin"
+         },
+         "right": {
+          "literal": "economy"
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 6857,
+     "end": 6959,
+     "quote": "Do not compensate if the user is regular member and has no travel insurance and flies (basic) economy."
+    }
+   },
+   {
+    "rule_id": "rule.send_certificate.confirm_facts",
+    "clause_id": "airline.compensation.confirm_facts",
+    "tools": [
+     "send_certificate"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "compensation.facts_confirmed"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 6961,
+     "end": 7016,
+     "quote": "Always confirms the facts before offering compensation."
+    }
+   },
+   {
+    "rule_id": "rule.send_certificate.eligible",
+    "clause_id": "airline.compensation.eligible",
+    "tools": [
+     "send_certificate"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "not",
+     "operand": {
+      "op": "any",
+      "operands": [
+       {
+        "op": "eq",
+        "left": {
+         "fact": "user.membership"
+        },
+        "right": {
+         "literal": "silver"
+        }
+       },
+       {
+        "op": "eq",
+        "left": {
+         "fact": "user.membership"
+        },
+        "right": {
+         "literal": "gold"
+        }
+       },
+       {
+        "op": "eq",
+        "left": {
+         "fact": "reservation.has_insurance"
+        },
+        "right": {
+         "literal": true
+        }
+       },
+       {
+        "op": "eq",
+        "left": {
+         "fact": "reservation.cabin"
+        },
+        "right": {
+         "literal": "business"
+        }
+       }
+      ]
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 7018,
+     "end": 7112,
+     "quote": "Only compensate if the user is a silver/gold member or has travel insurance or flies business."
+    }
+   },
+   {
+    "rule_id": "rule.send_certificate.delayed_flight_requires_change",
+    "clause_id": "airline.compensation.delayed_flight",
+    "tools": [
+     "send_certificate"
+    ],
+    "kind": "requirement",
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "compensation.reason"
+     },
+     "right": {
+      "literal": "delayed_flight"
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "compensation.reservation_changed_or_cancelled"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 7317,
+     "end": 7600,
+     "quote": "If the user complains about delayed flights in a reservation and wants to change or cancel the reservation, the agent can offer a certificate as a gesture after confirming the facts and changing or cancelling the reservation, with the amount being $50 times the number of passengers."
+    }
+   },
+   {
+    "rule_id": "rule.send_certificate.other_reasons",
+    "clause_id": "airline.compensation.other_reasons",
+    "tools": [
+     "send_certificate"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "not",
+     "operand": {
+      "op": "any",
+      "operands": [
+       {
+        "op": "eq",
+        "left": {
+         "fact": "compensation.reason"
+        },
+        "right": {
+         "literal": "cancelled_flight"
+        }
+       },
+       {
+        "op": "eq",
+        "left": {
+         "fact": "compensation.reason"
+        },
+        "right": {
+         "literal": "delayed_flight"
+        }
+       }
+      ]
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "tau2-airline",
+     "document_sha256": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+     "start": 7602,
+     "end": 7676,
+     "quote": "Do not offer compensation for any other reason than the ones listed above."
+    }
+   }
+  ],
+  "change_rationale": "Removed the malformed multiply operand that failed schema validation and reintroduced the per-tool base permissions that were dropped in the previous rewrite, which was causing spurious BLOCK/ESCALATE for tools that should be decidable (book_reservation, update_reservation_baggages, update_reservation_passengers, cancel_reservation). User-id and confirmation prerequisites are now modeled as requirements (not permission gates) so missing prerequisites yield REQUIRE, and compensation prerequisites (facts confirmed, requested, delayed-flight change) are requirements while eligibility and the regular/no-insurance case remain prohibitions. Amount-based rules for cancelled/delayed certificates were dropped because passenger-count multiplication is unsupported; airline.compensation.cancelled_flight is quarantined as UNSUPPORTED and the delayed-flight amount restriction is omitted, both recorded as explicit unresolved limitations rather than weakened invariants."
+ }
+}

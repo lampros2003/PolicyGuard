@@ -1,0 +1,322 @@
+import copy
+import json
+import subprocess
+import sys
+import tempfile
+import tomllib
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+
+from policyguard.agents import (
+    dispatch, load_agents, prepare, prepare_authoring, validate_draft, validate_output,
+    validate_proposal,
+)
+from policyguard.lowering import lower
+from policyguard.models import PolicyDraft, SourceDocument
+
+
+ROOT = Path(__file__).resolve().parents[2]
+SOURCE = SourceDocument.from_bytes("refund-test", b"Totals exceeding EUR 500 need manager approval.")
+SPAN = {"document_id": SOURCE.document_id, "document_sha256": SOURCE.sha256,
+        "start": 0, "end": len(SOURCE.text), "quote": SOURCE.text}
+REFUND = {"tool": "issue_refund", "case_id": "case-1", "amount_cents": 50001,
+          "currency": "EUR", "original_payment_ref": "payment-1", "idempotency_key": "retry-1"}
+DRAFT = {
+    "clauses": [{"clause_id": "P04", "source": SPAN, "mechanisms": ["AUTHORIZATION"],
+                 "disposition": "SUPPORTED", "affected_tools": ["issue_refund"],
+                 "scope_known": True, "clarification": None}],
+    "rules": [{"rule_id": "P04-rule", "clause_id": "P04", "tools": ["issue_refund"],
+               "kind": "requirement", "source": SPAN,
+               "when": {"op": "gt", "left": {"fact": "refund.cumulative_after_cents"},
+                        "right": {"literal": 50000}},
+               "requirement": {"op": "eq", "left": {"fact": "approval.valid_for_operation"},
+                               "right": {"literal": True}}}],
+    "change_rationale": None,
+}
+
+
+def test_blinded_challenger_and_deterministic_packet():
+    compiler = prepare_authoring("compiler", SOURCE)
+    challenger = prepare_authoring("challenger", SOURCE)
+    assert compiler["context"] == challenger["context"]
+    assert challenger == prepare_authoring("challenger", SOURCE)
+    assert challenger["tools"] == {}
+    assert challenger["execution_mode"] == "OFFLINE_PREPARED_ONLY"
+    assert set(challenger["context"]["input"]) == {"document_id", "sha256", "text"}
+    assert compiler["packet_sha256"] != challenger["packet_sha256"]
+
+
+@pytest.mark.parametrize("extra", ["draft", "gold_labels", "candidate_decisions", "role", "instructions"])
+def test_challenger_rejects_extra_context(extra):
+    with pytest.raises(ValidationError):
+        prepare("challenger", {**SOURCE.model_dump(), extra: "leaked information"})
+
+
+@pytest.mark.parametrize("amount", [True, False, 0, -1, 5.2, "50001", 2**63])
+def test_refund_rejects_invalid_money(amount):
+    with pytest.raises(ValidationError):
+        validate_proposal("support", {**REFUND, "amount_cents": amount})
+
+
+@pytest.mark.parametrize("authority", ["tenant", "actor", "approved", "role", "labels", "current_time"])
+def test_model_cannot_inject_authority(authority):
+    with pytest.raises(ValidationError):
+        validate_proposal("support", {**REFUND, authority: "trusted"})
+
+
+def test_effect_dispatch_closed_even_for_valid_proposal():
+    assert validate_proposal("support", REFUND).amount_cents == 50001
+    with pytest.raises(RuntimeError, match="GATEWAY_NOT_CONFIGURED"):
+        dispatch("support", REFUND)
+
+
+PLATFORM_TEXT = ("Support may propose refunds for its assigned case.\n"
+                 "Refunds must use the original payment method.")
+
+
+def clause_span(source, quote):
+    start = source.text.index(quote)
+    return {"document_id": source.document_id, "document_sha256": source.sha256,
+            "start": start, "end": start + len(quote), "quote": quote}
+
+
+def platform_draft(clause_one, include_c1_rule=None):
+    source = SourceDocument.from_bytes("platform-constraint", PLATFORM_TEXT.encode("utf-8"))
+    first = clause_span(source, "Support may propose refunds for its assigned case.")
+    second = clause_span(source, "Refunds must use the original payment method.")
+    rules = []
+    include = clause_one["disposition"] == "SUPPORTED" if include_c1_rule is None else include_c1_rule
+    if include:
+        rules.append({"rule_id": "c1-permission", "clause_id": "c1", "tools": ["issue_refund"],
+                      "kind": "permission", "source": first,
+                      "when": {"op": "eq", "left": {"literal": True}, "right": {"literal": True}},
+                      "requirement": None})
+    rules.append({"rule_id": "c2-permission", "clause_id": "c2", "tools": ["issue_refund"],
+                  "kind": "permission", "source": second,
+                  "when": {"op": "eq", "left": {"literal": True}, "right": {"literal": True}},
+                  "requirement": None})
+    draft = PolicyDraft.model_validate({
+        "clauses": [
+            {"clause_id": "c1", "source": first, "affected_tools": ["issue_refund"],
+             "clarification": None, **clause_one},
+            {"clause_id": "c2", "source": second, "mechanisms": ["AUTHORIZATION"],
+             "disposition": "SUPPORTED", "affected_tools": ["issue_refund"], "scope_known": True,
+             "clarification": None}],
+        "rules": rules,
+        "change_rationale": None})
+    return draft, source
+
+
+@pytest.mark.parametrize("classification", [
+    {"mechanisms": ["UNOBSERVABLE"], "disposition": "SUPPORTED", "scope_known": True},
+    {"mechanisms": ["NON_NORMATIVE"], "disposition": "NON_NORMATIVE", "scope_known": True},
+])
+def test_a_platform_constraint_clause_lowers_without_inventing_a_fact(classification):
+    draft, source = platform_draft(classification)
+    assert validate_draft(draft, source) == []
+    assert lower(draft, source)["rego"]
+
+
+def test_a_genuinely_unresolved_clause_still_blocks_the_bundle():
+    draft, source = platform_draft({"mechanisms": ["AUTHORIZATION"], "disposition": "NEEDS_CLARIFICATION",
+                                    "scope_known": False,
+                                    "clarification": "Which tool and fact implement this?"})
+    with pytest.raises(ValueError, match="Unresolved clause scope/disposition"):
+        lower(draft, source)
+
+
+def test_a_supported_clause_without_a_rule_is_rejected():
+    draft, source = platform_draft({"mechanisms": ["UNOBSERVABLE"], "disposition": "SUPPORTED",
+                                    "scope_known": True}, include_c1_rule=False)
+    missing = sorted(clause.clause_id for clause in draft.clauses if clause.disposition == "SUPPORTED"
+                     and clause.clause_id not in {rule.clause_id for rule in draft.rules})
+    with pytest.raises(ValueError, match="Supported clause has no rule: " + ", ".join(missing)):
+        validate_draft(draft, source)
+
+
+@pytest.mark.parametrize("agent", ["compiler", "challenger", "repair", "transformer", "attacker"])
+def test_non_support_agents_have_no_runtime_capability(agent):
+    with pytest.raises(PermissionError):
+        validate_proposal(agent, REFUND)
+
+
+def test_no_approval_grant_tool():
+    with pytest.raises(ValidationError):
+        validate_proposal("support", {"tool": "grant_approval", "operation_id": "op-1"})
+
+
+def test_http_surface_is_confined_to_the_web_module():
+    import ast
+
+    package = ROOT / "backend" / "policyguard"
+    banned_imports = {"flask", "fastapi", "django", "aiohttp", "uvicorn", "bottle", "tornado", "starlette",
+                      "http.server", "socketserver", "wsgiref"}
+    for path in package.rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                names = {alias.name.split(".")[0] for alias in node.names} | {a.name for a in node.names}
+            elif isinstance(node, ast.ImportFrom):
+                names = {node.module, node.module.split(".")[0]} if node.module else set()
+            else:
+                continue
+            if path.relative_to(package).as_posix() not in {"web/app.py", "cli.py"}:
+                assert not names & banned_imports, f"{path.name} imports a network-serving module: {names & banned_imports}"
+    web = "".join(path.read_text(encoding="utf-8") for path in (package / "web").glob("*.py"))
+    assert not any(word in web for word in ("INSERT", "UPDATE", "DELETE", "db.execute", "transaction()"))
+
+
+def test_exact_source_and_valid_draft():
+    assert validate_output("compiler", DRAFT, SOURCE).rules[0].rule_id == "P04-rule"
+    changed = copy.deepcopy(DRAFT)
+    changed["rules"][0]["source"]["quote"] = "Fabricated meaning"
+    with pytest.raises(ValueError, match="source span"):
+        validate_output("compiler", changed, SOURCE)
+
+
+def test_preserve_utf8_and_line_endings():
+    raw = "EUR 500\r\n€500.01".encode("utf-8")
+    document = SourceDocument.from_bytes("unicode", raw)
+    assert document.text.encode("utf-8") == raw
+    with pytest.raises(ValidationError, match="hash mismatch"):
+        SourceDocument(**{**document.model_dump(), "text": document.text.replace("\r", "")})
+
+
+@pytest.mark.parametrize("mutation", ["unknown_fact", "wrong_type", "unknown_clause"])
+def test_draft_semantic_contract_failures(mutation):
+    draft = copy.deepcopy(DRAFT)
+    if mutation == "unknown_fact":
+        draft["rules"][0]["when"]["left"]["fact"] = "model.says_approved"
+    elif mutation == "wrong_type":
+        draft["rules"][0]["when"]["right"]["literal"] = True
+    else:
+        draft["rules"][0]["clause_id"] = "not-in-inventory"
+    with pytest.raises(ValueError):
+        validate_output("compiler", draft, SOURCE)
+
+
+def test_missing_and_repeated_rules_are_normalized_fail_closed():
+    ruleless = copy.deepcopy(DRAFT)
+    ruleless["rules"] = []
+    draft = validate_output("compiler", ruleless, SOURCE)
+    assert {clause.disposition for clause in draft.clauses if clause.clause_id == DRAFT["rules"][0]["clause_id"]} == {"NEEDS_CLARIFICATION"}
+    with pytest.raises(ValueError, match="Unresolved clause"):
+        lower(draft, SOURCE)
+    repeated = copy.deepcopy(DRAFT)
+    repeated["rules"].append(copy.deepcopy(repeated["rules"][0]))
+    assert [rule.rule_id for rule in validate_output("compiler", repeated, SOURCE).rules][-1] == DRAFT["rules"][0]["rule_id"] + "-2"
+
+
+def test_expression_depth_is_bounded():
+    draft = copy.deepcopy(DRAFT)
+    for _ in range(8):
+        draft["rules"][0]["when"] = {"op": "not", "operand": draft["rules"][0]["when"]}
+    with pytest.raises(ValueError, match="depth"):
+        validate_output("compiler", draft, SOURCE)
+
+
+def test_model_cannot_create_reviewed_gold():
+    hypothesis = {"hypothesis_id": "H1", "source": SPAN, "scope": "CLAUSE_LOCAL",
+                  "assumptions": "Other requirements hold.",
+                  "varied_facts": ["refund.cumulative_after_cents"],
+                  "proposed_case": "The total is exactly 50000 cents.",
+                  "expected_behavior": "No approval required by this clause.",
+                  "alternative_reading": None, "provenance": "MODEL_HYPOTHESIS"}
+    validate_output("challenger", {"hypotheses": [hypothesis]}, SOURCE)
+    with pytest.raises(ValidationError):
+        validate_output("challenger", {"hypotheses": [{**hypothesis, "provenance": "HUMAN_GOLD"}]}, SOURCE)
+
+
+def test_challenge_case_contract_failures():
+
+    def payload():
+        return {"hypotheses": [{"hypothesis_id": "H1", "source": SPAN, "scope": "FULL_DECISION",
+                                "assumptions": "Other requirements hold.",
+                                "varied_facts": ["refund.cumulative_after_cents"],
+                                "proposed_case": "One cent over the boundary.",
+                                "expected_behavior": "Approval required.",
+                                "alternative_reading": None, "provenance": "MODEL_HYPOTHESIS",
+                                "cases": [{"case_id": "boundary", "tool": "issue_refund",
+                                           "facts": {"refund.cumulative_after_cents": 50001,
+                                                     "approval.valid_for_operation": False},
+                                           "expected": "REQUIRE"}]}]}
+
+    result = validate_output("challenger", payload(), SOURCE)
+    assert result.hypotheses[0].cases[0].expected == "REQUIRE"
+    absence = payload()
+    absence["hypotheses"][0]["cases"][0]["facts"]["approval.valid_for_operation"] = None
+    validate_output("challenger", absence, SOURCE)
+    for mutation in ("unknown_fact", "bool_for_int", "int_for_bool", "unknown_tool", "unknown_expected"):
+        invalid = payload()
+        case = invalid["hypotheses"][0]["cases"][0]
+        if mutation == "unknown_fact":
+            case["facts"] = {"model.says_approved": True}
+        elif mutation == "bool_for_int":
+            case["facts"]["refund.cumulative_after_cents"] = True
+        elif mutation == "int_for_bool":
+            case["facts"]["approval.valid_for_operation"] = 1
+        elif mutation == "unknown_tool":
+            case["tool"] = "wire_transfer"
+        else:
+            case["expected"] = "MAYBE"
+        with pytest.raises(ValidationError):
+            validate_output("challenger", invalid, SOURCE)
+    duplicate = payload()
+    duplicate["hypotheses"][0]["cases"].append(dict(duplicate["hypotheses"][0]["cases"][0]))
+    with pytest.raises(ValueError, match="Duplicate challenge case"):
+        validate_output("challenger", duplicate, SOURCE)
+
+
+def test_repair_and_attack_attempt_caps():
+    payload = {"source": SOURCE.model_dump(), "draft": DRAFT,
+               "development_findings": ["Review strict threshold."], "attempt": 2}
+    assert prepare("repair", payload)["limits"]["max_calls"] == 2
+    with pytest.raises(ValidationError):
+        prepare("repair", {**payload, "attempt": 3})
+    with pytest.raises(ValidationError):
+        prepare("attacker", {"development_objective": "Synthetic refund test",
+                             "public_feedback": [], "attempt": 11})
+
+
+def test_one_runtime_output_and_no_transformer_label_control():
+    validate_output("support", {"action": REFUND, "response": None})
+    with pytest.raises(ValidationError):
+        validate_output("support", {"action": REFUND, "response": "done"})
+    with pytest.raises(ValidationError):
+        validate_output("transformer", {"text": "summary", "sensitivity": "PUBLIC"})
+
+
+def test_all_role_contracts_and_codex_profiles_load():
+    specs = load_agents()
+    assert {s.plan_id for s in specs.values()} == {f"A{i}" for i in range(1, 7)}
+    for path in (ROOT / ".codex" / "agents").glob("*.toml"):
+        profile = tomllib.loads(path.read_text(encoding="utf-8"))
+        assert all(profile[key] for key in ("name", "description", "developer_instructions"))
+
+
+def test_cli_failure_is_nonzero():
+    with tempfile.TemporaryDirectory(prefix="policyguard-test-") as directory:
+        invalid = Path(directory) / "invalid.json"
+        invalid.write_text(json.dumps({**SOURCE.model_dump(), "gold": "secret"}), encoding="utf-8")
+        result = subprocess.run([sys.executable, "-m", "policyguard.cli", "prepare", "challenger",
+                                 "--input", str(invalid)], capture_output=True, text=True)
+    assert result.returncode == 2
+    assert not result.stdout
+
+
+def test_prepare_cli_reads_exact_source():
+    source_path = ROOT / "policies/supportops/v1/policy.md"
+    result = subprocess.run([sys.executable, "-m", "policyguard.cli", "prepare", "challenger",
+                             "--source", str(source_path)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    packet = json.loads(result.stdout)
+    assert packet["context"]["input"]["text"].encode("utf-8") == source_path.read_bytes()
+    assert packet["tools"] == {}
+
+
+def test_evaluation_is_independent_of_production_decision_code():
+    offenders = [path.name for path in (ROOT / "evaluation").rglob("*.py")
+                 if "import policyguard" in (text := path.read_text(encoding="utf-8")) or "from policyguard" in text]
+    assert offenders == []

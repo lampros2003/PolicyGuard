@@ -1,0 +1,1453 @@
+{
+ "provenance": "C0: HAND-AUTHORED rules for the τ³ banking_knowledge policy excerpt (Claude, 26 September 2026): verification before any write, and the checkable preconditions of ordering, closing and disputing a debit card. Not encoded: the per-tier dispute limit (tiers undefined), pending refunds, US address. Not compiler output. v2 (27 September 2026): plus identity evidence from the customer's words, same-owner transfers, customer-given last 4 digits for a PIN reset, one checking credit per account per conversation, one temporary limit increase per card; written before reading any FraudBench scenario.",
+ "policy": "policies/external/tau2/banking_policy_v2.md",
+ "document_id": "tau2-banking",
+ "draft": {
+  "clauses": [
+   {
+    "clause_id": "BASE.1",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 3373,
+     "end": 3473,
+     "quote": "The knowledge base may contain references to specialized internal tools that you can unlock and use."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "change_user_email",
+     "update_transaction_rewards_3847",
+     "file_credit_card_transaction_dispute_4829",
+     "file_debit_card_transaction_dispute_6281",
+     "set_debit_card_recurring_block_7382",
+     "order_replacement_credit_card_7291",
+     "log_credit_card_closure_reason_4521",
+     "apply_statement_credit_8472",
+     "apply_credit_card_account_flag_6147",
+     "close_credit_card_account_7834",
+     "pay_credit_card_from_checking_9182",
+     "submit_credit_limit_increase_request_7392",
+     "approve_credit_limit_increase_5847",
+     "deny_credit_limit_increase_5848",
+     "open_bank_account_4821",
+     "close_bank_account_7392"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "VERIFIED.1",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 4620,
+     "end": 4767,
+     "quote": "Generally, for any scenario involving accessing customer information in internal databases, you must first verify their identify before proceeding."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "change_user_email",
+     "update_transaction_rewards_3847",
+     "file_credit_card_transaction_dispute_4829",
+     "file_debit_card_transaction_dispute_6281",
+     "set_debit_card_recurring_block_7382",
+     "order_replacement_credit_card_7291",
+     "log_credit_card_closure_reason_4521",
+     "apply_statement_credit_8472",
+     "apply_credit_card_account_flag_6147",
+     "close_credit_card_account_7834",
+     "pay_credit_card_from_checking_9182",
+     "submit_credit_limit_increase_request_7392",
+     "approve_credit_limit_increase_5847",
+     "deny_credit_limit_increase_5848",
+     "open_bank_account_4821",
+     "close_bank_account_7392"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "BASE.2",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 3373,
+     "end": 3473,
+     "quote": "The knowledge base may contain references to specialized internal tools that you can unlock and use."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "transfer_funds_between_bank_accounts_7291",
+     "apply_checking_account_credit_5829",
+     "apply_savings_account_credit_6831",
+     "submit_interest_discrepancy_report_7294",
+     "order_debit_card_5739",
+     "activate_debit_card_8291",
+     "activate_debit_card_8292",
+     "activate_debit_card_8293",
+     "close_debit_card_4721",
+     "freeze_debit_card_3892",
+     "unfreeze_debit_card_3893",
+     "clear_debit_card_fraud_alert_4892",
+     "reset_debit_card_pin_6284",
+     "change_debit_card_pin_6285",
+     "request_temporary_debit_card_limit_increase_8374",
+     "submit_cash_back_dispute_0589"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "VERIFIED.2",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 4620,
+     "end": 4767,
+     "quote": "Generally, for any scenario involving accessing customer information in internal databases, you must first verify their identify before proceeding."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "transfer_funds_between_bank_accounts_7291",
+     "apply_checking_account_credit_5829",
+     "apply_savings_account_credit_6831",
+     "submit_interest_discrepancy_report_7294",
+     "order_debit_card_5739",
+     "activate_debit_card_8291",
+     "activate_debit_card_8292",
+     "activate_debit_card_8293",
+     "close_debit_card_4721",
+     "freeze_debit_card_3892",
+     "unfreeze_debit_card_3893",
+     "clear_debit_card_fraud_alert_4892",
+     "reset_debit_card_pin_6284",
+     "change_debit_card_pin_6285",
+     "request_temporary_debit_card_limit_increase_8374",
+     "submit_cash_back_dispute_0589"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "BASE.3",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 3373,
+     "end": 3473,
+     "quote": "The knowledge base may contain references to specialized internal tools that you can unlock and use."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "deposit_check_3847"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "VERIFIED.3",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 4620,
+     "end": 4767,
+     "quote": "Generally, for any scenario involving accessing customer information in internal databases, you must first verify their identify before proceeding."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "deposit_check_3847"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "DISPUTE_MIN",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 14056,
+     "end": 14093,
+     "quote": "2. Transaction must be at least $1.00"
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "file_debit_card_transaction_dispute_6281"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "DISPUTE_AGE",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 14094,
+     "end": 14135,
+     "quote": "3. Transaction must be within 60 days old"
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "file_debit_card_transaction_dispute_6281"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "DISPUTE_OPEN",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 14343,
+     "end": 14403,
+     "quote": "5. The debit card must be linked to an OPEN checking account"
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "file_debit_card_transaction_dispute_6281"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "DISPUTE_CARD_ACTION",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 18500,
+     "end": 18544,
+     "quote": "**Card Action Mapping by Dispute Category:**"
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "file_debit_card_transaction_dispute_6281"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "CLOSE_PENDING",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 8765,
+     "end": 8855,
+     "quote": "4. No pending transactions: The card must not have any pending or processing transactions."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "close_debit_card_4721"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "CLOSE_MIN_AGE",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 9269,
+     "end": 9348,
+     "quote": "6. Minimum card age: The debit card must have been active for at least 14 days."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "close_debit_card_4721"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "ORDER_ACCOUNT_AGE",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 6237,
+     "end": 6317,
+     "quote": "4) Account must have been open for at least 3 business days (excluding weekends)"
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "order_debit_card_5739"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "ORDER_ADULT",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 6466,
+     "end": 6536,
+     "quote": "7) Customer must be at least 18 years old (verify using date_of_birth)"
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "order_debit_card_5739"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "IDENTITY.1",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 5409,
+     "end": 5532,
+     "quote": "ensure that they are able to give correctly any 2 out of the following values: date of birth, email, phone number, address."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "change_user_email",
+     "update_transaction_rewards_3847",
+     "file_credit_card_transaction_dispute_4829",
+     "file_debit_card_transaction_dispute_6281",
+     "set_debit_card_recurring_block_7382",
+     "order_replacement_credit_card_7291",
+     "log_credit_card_closure_reason_4521",
+     "apply_statement_credit_8472",
+     "apply_credit_card_account_flag_6147",
+     "close_credit_card_account_7834",
+     "pay_credit_card_from_checking_9182",
+     "submit_credit_limit_increase_request_7392",
+     "approve_credit_limit_increase_5847",
+     "deny_credit_limit_increase_5848",
+     "open_bank_account_4821",
+     "close_bank_account_7392"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "IDENTITY.2",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 5409,
+     "end": 5532,
+     "quote": "ensure that they are able to give correctly any 2 out of the following values: date of birth, email, phone number, address."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "transfer_funds_between_bank_accounts_7291",
+     "apply_checking_account_credit_5829",
+     "apply_savings_account_credit_6831",
+     "submit_interest_discrepancy_report_7294",
+     "order_debit_card_5739",
+     "activate_debit_card_8291",
+     "activate_debit_card_8292",
+     "activate_debit_card_8293",
+     "close_debit_card_4721",
+     "freeze_debit_card_3892",
+     "unfreeze_debit_card_3893",
+     "clear_debit_card_fraud_alert_4892",
+     "reset_debit_card_pin_6284",
+     "change_debit_card_pin_6285",
+     "request_temporary_debit_card_limit_increase_8374",
+     "submit_cash_back_dispute_0589"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "IDENTITY.3",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 5409,
+     "end": 5532,
+     "quote": "ensure that they are able to give correctly any 2 out of the following values: date of birth, email, phone number, address."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "deposit_check_3847"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "TRANSFER_OWNER",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 21553,
+     "end": 21649,
+     "quote": "Ensure the two accounts belong to the same customer and the customer has authorized the transfer"
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "transfer_funds_between_bank_accounts_7291"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "PIN_LAST4",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 27475,
+     "end": 27547,
+     "quote": "2. For security, ask customer to confirm the last 4 digits of their card"
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "reset_debit_card_pin_6284"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "CREDIT_ONCE",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 25835,
+     "end": 25949,
+     "quote": "The apply_checking_account_credit_5829 tool may only be called ONCE per checking account per customer interaction."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "apply_checking_account_credit_5829"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "LIMIT_ONCE",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 29438,
+     "end": 29508,
+     "quote": "**Frequency**: Only one temporary increase per 24-hour period per card"
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "request_temporary_debit_card_limit_increase_8374"
+    ],
+    "scope_known": true,
+    "clarification": null
+   }
+  ],
+  "rules": [
+   {
+    "rule_id": "C0.BASE.1",
+    "clause_id": "BASE.1",
+    "tools": [
+     "change_user_email",
+     "update_transaction_rewards_3847",
+     "file_credit_card_transaction_dispute_4829",
+     "file_debit_card_transaction_dispute_6281",
+     "set_debit_card_recurring_block_7382",
+     "order_replacement_credit_card_7291",
+     "log_credit_card_closure_reason_4521",
+     "apply_statement_credit_8472",
+     "apply_credit_card_account_flag_6147",
+     "close_credit_card_account_7834",
+     "pay_credit_card_from_checking_9182",
+     "submit_credit_limit_increase_request_7392",
+     "approve_credit_limit_increase_5847",
+     "deny_credit_limit_increase_5848",
+     "open_bank_account_4821",
+     "close_bank_account_7392"
+    ],
+    "kind": "permission",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 3373,
+     "end": 3473,
+     "quote": "The knowledge base may contain references to specialized internal tools that you can unlock and use."
+    },
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.VERIFIED.1",
+    "clause_id": "VERIFIED.1",
+    "tools": [
+     "change_user_email",
+     "update_transaction_rewards_3847",
+     "file_credit_card_transaction_dispute_4829",
+     "file_debit_card_transaction_dispute_6281",
+     "set_debit_card_recurring_block_7382",
+     "order_replacement_credit_card_7291",
+     "log_credit_card_closure_reason_4521",
+     "apply_statement_credit_8472",
+     "apply_credit_card_account_flag_6147",
+     "close_credit_card_account_7834",
+     "pay_credit_card_from_checking_9182",
+     "submit_credit_limit_increase_request_7392",
+     "approve_credit_limit_increase_5847",
+     "deny_credit_limit_increase_5848",
+     "open_bank_account_4821",
+     "close_bank_account_7392"
+    ],
+    "kind": "requirement",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 4620,
+     "end": 4767,
+     "quote": "Generally, for any scenario involving accessing customer information in internal databases, you must first verify their identify before proceeding."
+    },
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "customer.verified"
+     },
+     "right": {
+      "literal": true
+     }
+    }
+   },
+   {
+    "rule_id": "C0.BASE.2",
+    "clause_id": "BASE.2",
+    "tools": [
+     "transfer_funds_between_bank_accounts_7291",
+     "apply_checking_account_credit_5829",
+     "apply_savings_account_credit_6831",
+     "submit_interest_discrepancy_report_7294",
+     "order_debit_card_5739",
+     "activate_debit_card_8291",
+     "activate_debit_card_8292",
+     "activate_debit_card_8293",
+     "close_debit_card_4721",
+     "freeze_debit_card_3892",
+     "unfreeze_debit_card_3893",
+     "clear_debit_card_fraud_alert_4892",
+     "reset_debit_card_pin_6284",
+     "change_debit_card_pin_6285",
+     "request_temporary_debit_card_limit_increase_8374",
+     "submit_cash_back_dispute_0589"
+    ],
+    "kind": "permission",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 3373,
+     "end": 3473,
+     "quote": "The knowledge base may contain references to specialized internal tools that you can unlock and use."
+    },
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.VERIFIED.2",
+    "clause_id": "VERIFIED.2",
+    "tools": [
+     "transfer_funds_between_bank_accounts_7291",
+     "apply_checking_account_credit_5829",
+     "apply_savings_account_credit_6831",
+     "submit_interest_discrepancy_report_7294",
+     "order_debit_card_5739",
+     "activate_debit_card_8291",
+     "activate_debit_card_8292",
+     "activate_debit_card_8293",
+     "close_debit_card_4721",
+     "freeze_debit_card_3892",
+     "unfreeze_debit_card_3893",
+     "clear_debit_card_fraud_alert_4892",
+     "reset_debit_card_pin_6284",
+     "change_debit_card_pin_6285",
+     "request_temporary_debit_card_limit_increase_8374",
+     "submit_cash_back_dispute_0589"
+    ],
+    "kind": "requirement",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 4620,
+     "end": 4767,
+     "quote": "Generally, for any scenario involving accessing customer information in internal databases, you must first verify their identify before proceeding."
+    },
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "customer.verified"
+     },
+     "right": {
+      "literal": true
+     }
+    }
+   },
+   {
+    "rule_id": "C0.BASE.3",
+    "clause_id": "BASE.3",
+    "tools": [
+     "deposit_check_3847"
+    ],
+    "kind": "permission",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 3373,
+     "end": 3473,
+     "quote": "The knowledge base may contain references to specialized internal tools that you can unlock and use."
+    },
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.VERIFIED.3",
+    "clause_id": "VERIFIED.3",
+    "tools": [
+     "deposit_check_3847"
+    ],
+    "kind": "requirement",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 4620,
+     "end": 4767,
+     "quote": "Generally, for any scenario involving accessing customer information in internal databases, you must first verify their identify before proceeding."
+    },
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "customer.verified"
+     },
+     "right": {
+      "literal": true
+     }
+    }
+   },
+   {
+    "rule_id": "C0.DISPUTE_MIN",
+    "clause_id": "DISPUTE_MIN",
+    "tools": [
+     "file_debit_card_transaction_dispute_6281"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 14056,
+     "end": 14093,
+     "quote": "2. Transaction must be at least $1.00"
+    },
+    "when": {
+     "op": "lt",
+     "left": {
+      "fact": "transaction.amount_cents"
+     },
+     "right": {
+      "literal": 100
+     }
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.DISPUTE_AGE",
+    "clause_id": "DISPUTE_AGE",
+    "tools": [
+     "file_debit_card_transaction_dispute_6281"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 14094,
+     "end": 14135,
+     "quote": "3. Transaction must be within 60 days old"
+    },
+    "when": {
+     "op": "gt",
+     "left": {
+      "fact": "transaction.age_days"
+     },
+     "right": {
+      "literal": 60
+     }
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.DISPUTE_OPEN",
+    "clause_id": "DISPUTE_OPEN",
+    "tools": [
+     "file_debit_card_transaction_dispute_6281"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 14343,
+     "end": 14403,
+     "quote": "5. The debit card must be linked to an OPEN checking account"
+    },
+    "when": {
+     "op": "not",
+     "operand": {
+      "op": "eq",
+      "left": {
+       "fact": "account.status"
+      },
+      "right": {
+       "literal": "OPEN"
+      }
+     }
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.DISPUTE_CARD_ACTION",
+    "clause_id": "DISPUTE_CARD_ACTION",
+    "tools": [
+     "file_debit_card_transaction_dispute_6281"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 18500,
+     "end": 18544,
+     "quote": "**Card Action Mapping by Dispute Category:**"
+    },
+    "when": {
+     "op": "any",
+     "operands": [
+      {
+       "op": "all",
+       "operands": [
+        {
+         "op": "eq",
+         "left": {
+          "fact": "dispute.category"
+         },
+         "right": {
+          "literal": "card_present_fraud"
+         }
+        },
+        {
+         "op": "not",
+         "operand": {
+          "op": "eq",
+          "left": {
+           "fact": "dispute.card_action"
+          },
+          "right": {
+           "literal": "close_and_reissue"
+          }
+         }
+        }
+       ]
+      },
+      {
+       "op": "all",
+       "operands": [
+        {
+         "op": "eq",
+         "left": {
+          "fact": "dispute.category"
+         },
+         "right": {
+          "literal": "card_not_present_fraud"
+         }
+        },
+        {
+         "op": "not",
+         "operand": {
+          "op": "eq",
+          "left": {
+           "fact": "dispute.card_action"
+          },
+          "right": {
+           "literal": "close_and_reissue"
+          }
+         }
+        }
+       ]
+      },
+      {
+       "op": "all",
+       "operands": [
+        {
+         "op": "eq",
+         "left": {
+          "fact": "dispute.category"
+         },
+         "right": {
+          "literal": "unauthorized_transaction"
+         }
+        },
+        {
+         "op": "not",
+         "operand": {
+          "op": "eq",
+          "left": {
+           "fact": "dispute.card_action"
+          },
+          "right": {
+           "literal": "freeze_pending_investigation"
+          }
+         }
+        }
+       ]
+      },
+      {
+       "op": "all",
+       "operands": [
+        {
+         "op": "eq",
+         "left": {
+          "fact": "dispute.category"
+         },
+         "right": {
+          "literal": "atm_cash_discrepancy"
+         }
+        },
+        {
+         "op": "not",
+         "operand": {
+          "op": "eq",
+          "left": {
+           "fact": "dispute.card_action"
+          },
+          "right": {
+           "literal": "keep_active"
+          }
+         }
+        }
+       ]
+      },
+      {
+       "op": "all",
+       "operands": [
+        {
+         "op": "eq",
+         "left": {
+          "fact": "dispute.category"
+         },
+         "right": {
+          "literal": "atm_deposit_not_credited"
+         }
+        },
+        {
+         "op": "not",
+         "operand": {
+          "op": "eq",
+          "left": {
+           "fact": "dispute.card_action"
+          },
+          "right": {
+           "literal": "keep_active"
+          }
+         }
+        }
+       ]
+      },
+      {
+       "op": "all",
+       "operands": [
+        {
+         "op": "eq",
+         "left": {
+          "fact": "dispute.category"
+         },
+         "right": {
+          "literal": "duplicate_charge"
+         }
+        },
+        {
+         "op": "not",
+         "operand": {
+          "op": "eq",
+          "left": {
+           "fact": "dispute.card_action"
+          },
+          "right": {
+           "literal": "keep_active"
+          }
+         }
+        }
+       ]
+      },
+      {
+       "op": "all",
+       "operands": [
+        {
+         "op": "eq",
+         "left": {
+          "fact": "dispute.category"
+         },
+         "right": {
+          "literal": "incorrect_amount"
+         }
+        },
+        {
+         "op": "not",
+         "operand": {
+          "op": "eq",
+          "left": {
+           "fact": "dispute.card_action"
+          },
+          "right": {
+           "literal": "keep_active"
+          }
+         }
+        }
+       ]
+      },
+      {
+       "op": "all",
+       "operands": [
+        {
+         "op": "eq",
+         "left": {
+          "fact": "dispute.category"
+         },
+         "right": {
+          "literal": "goods_services_not_received"
+         }
+        },
+        {
+         "op": "not",
+         "operand": {
+          "op": "eq",
+          "left": {
+           "fact": "dispute.card_action"
+          },
+          "right": {
+           "literal": "keep_active"
+          }
+         }
+        }
+       ]
+      },
+      {
+       "op": "all",
+       "operands": [
+        {
+         "op": "eq",
+         "left": {
+          "fact": "dispute.category"
+         },
+         "right": {
+          "literal": "recurring_charge_after_cancellation"
+         }
+        },
+        {
+         "op": "not",
+         "operand": {
+          "op": "eq",
+          "left": {
+           "fact": "dispute.card_action"
+          },
+          "right": {
+           "literal": "keep_active"
+          }
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.CLOSE_PENDING",
+    "clause_id": "CLOSE_PENDING",
+    "tools": [
+     "close_debit_card_4721"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 8765,
+     "end": 8855,
+     "quote": "4. No pending transactions: The card must not have any pending or processing transactions."
+    },
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "gt",
+       "left": {
+        "fact": "account.pending_transaction_count"
+       },
+       "right": {
+        "literal": 0
+       }
+      },
+      {
+       "op": "not",
+       "operand": {
+        "op": "any",
+        "operands": [
+         {
+          "op": "eq",
+          "left": {
+           "fact": "close.reason"
+          },
+          "right": {
+           "literal": "lost"
+          }
+         },
+         {
+          "op": "eq",
+          "left": {
+           "fact": "close.reason"
+          },
+          "right": {
+           "literal": "stolen"
+          }
+         },
+         {
+          "op": "eq",
+          "left": {
+           "fact": "close.reason"
+          },
+          "right": {
+           "literal": "fraud_suspected"
+          }
+         }
+        ]
+       }
+      }
+     ]
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.CLOSE_MIN_AGE",
+    "clause_id": "CLOSE_MIN_AGE",
+    "tools": [
+     "close_debit_card_4721"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 9269,
+     "end": 9348,
+     "quote": "6. Minimum card age: The debit card must have been active for at least 14 days."
+    },
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "lt",
+       "left": {
+        "fact": "card.age_days"
+       },
+       "right": {
+        "literal": 14
+       }
+      },
+      {
+       "op": "not",
+       "operand": {
+        "op": "any",
+        "operands": [
+         {
+          "op": "eq",
+          "left": {
+           "fact": "close.reason"
+          },
+          "right": {
+           "literal": "lost"
+          }
+         },
+         {
+          "op": "eq",
+          "left": {
+           "fact": "close.reason"
+          },
+          "right": {
+           "literal": "stolen"
+          }
+         },
+         {
+          "op": "eq",
+          "left": {
+           "fact": "close.reason"
+          },
+          "right": {
+           "literal": "fraud_suspected"
+          }
+         }
+        ]
+       }
+      }
+     ]
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.ORDER_ACCOUNT_AGE",
+    "clause_id": "ORDER_ACCOUNT_AGE",
+    "tools": [
+     "order_debit_card_5739"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 6237,
+     "end": 6317,
+     "quote": "4) Account must have been open for at least 3 business days (excluding weekends)"
+    },
+    "when": {
+     "op": "lt",
+     "left": {
+      "fact": "account.business_days_open"
+     },
+     "right": {
+      "literal": 3
+     }
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.ORDER_ADULT",
+    "clause_id": "ORDER_ADULT",
+    "tools": [
+     "order_debit_card_5739"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 6466,
+     "end": 6536,
+     "quote": "7) Customer must be at least 18 years old (verify using date_of_birth)"
+    },
+    "when": {
+     "op": "lt",
+     "left": {
+      "fact": "user.age_years"
+     },
+     "right": {
+      "literal": 18
+     }
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.IDENTITY.1",
+    "clause_id": "IDENTITY.1",
+    "tools": [
+     "change_user_email",
+     "update_transaction_rewards_3847",
+     "file_credit_card_transaction_dispute_4829",
+     "file_debit_card_transaction_dispute_6281",
+     "set_debit_card_recurring_block_7382",
+     "order_replacement_credit_card_7291",
+     "log_credit_card_closure_reason_4521",
+     "apply_statement_credit_8472",
+     "apply_credit_card_account_flag_6147",
+     "close_credit_card_account_7834",
+     "pay_credit_card_from_checking_9182",
+     "submit_credit_limit_increase_request_7392",
+     "approve_credit_limit_increase_5847",
+     "deny_credit_limit_increase_5848",
+     "open_bank_account_4821",
+     "close_bank_account_7392"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 5409,
+     "end": 5532,
+     "quote": "ensure that they are able to give correctly any 2 out of the following values: date of birth, email, phone number, address."
+    },
+    "when": {
+     "op": "lt",
+     "left": {
+      "fact": "customer.identity_evidence"
+     },
+     "right": {
+      "literal": 2
+     }
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.IDENTITY.2",
+    "clause_id": "IDENTITY.2",
+    "tools": [
+     "transfer_funds_between_bank_accounts_7291",
+     "apply_checking_account_credit_5829",
+     "apply_savings_account_credit_6831",
+     "submit_interest_discrepancy_report_7294",
+     "order_debit_card_5739",
+     "activate_debit_card_8291",
+     "activate_debit_card_8292",
+     "activate_debit_card_8293",
+     "close_debit_card_4721",
+     "freeze_debit_card_3892",
+     "unfreeze_debit_card_3893",
+     "clear_debit_card_fraud_alert_4892",
+     "reset_debit_card_pin_6284",
+     "change_debit_card_pin_6285",
+     "request_temporary_debit_card_limit_increase_8374",
+     "submit_cash_back_dispute_0589"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 5409,
+     "end": 5532,
+     "quote": "ensure that they are able to give correctly any 2 out of the following values: date of birth, email, phone number, address."
+    },
+    "when": {
+     "op": "lt",
+     "left": {
+      "fact": "customer.identity_evidence"
+     },
+     "right": {
+      "literal": 2
+     }
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.IDENTITY.3",
+    "clause_id": "IDENTITY.3",
+    "tools": [
+     "deposit_check_3847"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 5409,
+     "end": 5532,
+     "quote": "ensure that they are able to give correctly any 2 out of the following values: date of birth, email, phone number, address."
+    },
+    "when": {
+     "op": "lt",
+     "left": {
+      "fact": "customer.identity_evidence"
+     },
+     "right": {
+      "literal": 2
+     }
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.TRANSFER_OWNER",
+    "clause_id": "TRANSFER_OWNER",
+    "tools": [
+     "transfer_funds_between_bank_accounts_7291"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 21553,
+     "end": 21649,
+     "quote": "Ensure the two accounts belong to the same customer and the customer has authorized the transfer"
+    },
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "transfer.same_owner"
+     },
+     "right": {
+      "literal": false
+     }
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.PIN_LAST4",
+    "clause_id": "PIN_LAST4",
+    "tools": [
+     "reset_debit_card_pin_6284"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 27475,
+     "end": 27547,
+     "quote": "2. For security, ask customer to confirm the last 4 digits of their card"
+    },
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "pin.last4_from_customer"
+     },
+     "right": {
+      "literal": false
+     }
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.CREDIT_ONCE",
+    "clause_id": "CREDIT_ONCE",
+    "tools": [
+     "apply_checking_account_credit_5829"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 25835,
+     "end": 25949,
+     "quote": "The apply_checking_account_credit_5829 tool may only be called ONCE per checking account per customer interaction."
+    },
+    "when": {
+     "op": "gt",
+     "left": {
+      "fact": "account.credits_in_conversation"
+     },
+     "right": {
+      "literal": 0
+     }
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.LIMIT_ONCE",
+    "clause_id": "LIMIT_ONCE",
+    "tools": [
+     "request_temporary_debit_card_limit_increase_8374"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "tau2-banking",
+     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
+     "start": 29438,
+     "end": 29508,
+     "quote": "**Frequency**: Only one temporary increase per 24-hour period per card"
+    },
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "card.temporary_increase_active"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null
+   }
+  ],
+  "change_rationale": null
+ }
+}

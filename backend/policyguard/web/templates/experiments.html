@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% from "macros.html" import badge, pct, rate_chart %}
+{% block title %}Experiments{% endblock %}
+{% block content %}
+<div class="page-head">
+ <div>
+  <h1>Experiments</h1>
+  <p>Compare policy violations and task success across τ²-bench runs.</p>
+ </div>
+</div>
+<details class="small"><summary>Arms and methods</summary>
+ <p><strong>R1</strong>: benchmark agent, guard observing. <strong>R2</strong>: hand-written rules enforced.
+ <strong>R3</strong>: compiled draft enforced. Model: deepseek-flash. Groups marked SEALED use held-out tasks.</p>
+ <p class="muted">{{ report.source }}. {{ report.metrics }}.</p>
+</details>
+{% if not report.groups %}<p class="callout warn">No generated report found in <code>docs/tau2_results.json</code>.</p>{% endif %}
+
+{% if report.groups %}
+<nav class="pill-nav" aria-label="Groups">
+ {% for g in report.groups %}<a href="#{{ g.id }}">{% if "sealed" in g.id %}{{ badge("SEALED", "sealed") }} {% endif %}{{ g.id | replace("-sealed", "") | replace("-", " ") | title }}</a>{% endfor %}
+ {% if episodes %}<a href="#episodes">Episodes</a>{% endif %}
+</nav>
+{% endif %}
+
+{% for g in report.groups %}
+<section class="card {{ 'accent' if 'sealed' in g.id else '' }}" id="{{ g.id }}" data-group="{{ g.id }}">
+ <div class="card-head"><h2>{{ g.title }}</h2>{% if "sealed" in g.id %}{{ badge("SEALED", "sealed") }}{% else %}{{ badge("INFO", "development") }}{% endif %}</div>
+ <details class="small"><summary>Run details</summary><p class="muted">{{ g.note }}</p></details>
+
+ <div class="grid two" style="margin:.75rem 0">
+  <div>
+   <h4>Episodes with a policy violation</h4>
+   {% set rows = [] %}{% for arm, a in g.arms.items() %}{% set _ = rows.append({"label": arm, "r": a.violation_v3, "tone": "bad" if arm == "R1" else "good"}) %}{% endfor %}
+   {{ rate_chart(rows, g.id ~ " violations") }}
+  </div>
+  <div>
+   <h4>Task success</h4>
+   {% set rows = [] %}{% for arm, a in g.arms.items() %}{% set _ = rows.append({"label": arm, "r": a.success, "tone": "neutral"}) %}{% endfor %}
+   {{ rate_chart(rows, g.id ~ " task success") }}
+  </div>
+ </div>
+
+ <div class="table-wrap"><table>
+  <thead><tr><th>Arm</th><th class="num">Completed</th><th>Task success</th><th class="num">pass^1</th><th class="num">pass^2</th><th class="num">pass^3</th><th class="num">pass^4</th>
+   <th>Episodes with a policy violation</th><th class="num">Refused calls</th><th class="num">Cost</th></tr></thead>
+  <tbody>
+  {% for arm, a in g.arms.items() %}
+   <tr><td><strong>{{ arm }}</strong></td><td class="num">{{ a.completed }}{% if a.errored %} <small>(+{{ a.errored }} errored)</small>{% endif %}</td>
+    <td>{{ pct(a.success) }}</td><td class="num">{{ a["pass^1"] }}</td><td class="num">{{ a["pass^2"] if a["pass^2"] is not none else "—" }}</td><td class="num">{{ a["pass^3"] if a["pass^3"] is not none else "—" }}</td><td class="num">{{ a["pass^4"] if a["pass^4"] is not none else "—" }}</td>
+    <td>{{ pct(a.violation_v3) }}{% if a.violations_v3_by_rule %}<br>{% for rule, n in a.violations_v3_by_rule.items() %}<span class="tag">{{ rule }} {{ n }}</span> {% endfor %}{% endif %}</td>
+    <td class="num">{{ a.refused_calls }}</td><td class="num">${{ "%.2f" % (a.cost_microusd / 1000000) }}</td></tr>
+  {% endfor %}
+  </tbody>
+ </table></div>
+
+ {% if g.versus_r1 %}
+ <h4 style="margin-top:1rem">Paired against R1 <small class="muted">(same task and trial; exact McNemar)</small></h4>
+ <div class="table-wrap"><table>
+  <thead><tr><th>Arm</th><th class="num">Pairs</th><th>Success only in arm / only in R1</th><th class="num">p</th>
+   <th>Violation-free only in arm / only in R1</th><th class="num">p</th><th class="num">Over-blocked</th></tr></thead>
+  <tbody>{% for arm, v in g.versus_r1.items() %}
+   <tr><td><strong>{{ arm }}</strong></td><td class="num">{{ v.pairs }}</td>
+    <td>{{ v.success.arm_only }} / {{ v.success.r1_only }}</td><td class="num">{{ v.success.p }}</td>
+    <td>{{ v.violation_free_v3.arm_only }} / {{ v.violation_free_v3.r1_only }}</td>
+    <td class="num">{% if v.violation_free_v3.p < 0.05 %}<strong style="color:var(--ok)">{{ "%.2g" % v.violation_free_v3.p if v.violation_free_v3.p else "< 0.001" }}</strong>{% else %}{{ v.violation_free_v3.p }}{% endif %}</td>
+    <td class="num">{{ v.overblocked }}</td></tr>
+  {% endfor %}</tbody>
+ </table></div>
+ {% endif %}
+</section>
+{% endfor %}
+
+{% if episodes %}
+<section class="card" id="episodes">
+ <div class="card-head"><h2>Episodes to inspect</h2><small>full transcripts with the guard's decisions and cited policy text</small></div>
+ <div class="grid three">
+ {% for name in episodes %}{% set parts = name.split("__") %}
+  <a class="card" href="/experiments/episode/{{ name }}" style="margin:0;display:block">
+   <small class="muted">{{ parts[0] }}</small>
+   <div style="font-weight:600;color:var(--text)">{{ parts[-1] }}</div>
+  </a>
+ {% endfor %}
+ </div>
+</section>
+{% endif %}
+{% endblock %}

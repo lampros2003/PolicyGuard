@@ -1,0 +1,120 @@
+
+import json
+import operator
+
+from .agents import validate_draft
+from .models import Compare, Constant, Exists, Junction, Negation, PolicyDraft, fact_types
+
+
+def checked_draft(draft, source):
+    draft = PolicyDraft.model_validate(draft.model_dump(mode="json"))
+    unresolved = validate_draft(draft, source)
+    clauses = {clause.clause_id: clause for clause in draft.clauses}
+    quarantined = set()
+    for clause_id in unresolved:
+        clause = clauses[clause_id]
+        if not clause.scope_known or not clause.affected_tools:
+            raise ValueError(f"Unresolved clause scope/disposition: {', '.join(unresolved)}. An unresolved clause "
+                             "needs scope_known true and non-empty affected_tools, or the whole draft is refused")
+        quarantined.update(clause.affected_tools)
+    return draft, quarantined
+
+
+def expression_value(expression, facts):
+    def operand(item):
+        if isinstance(item, Constant):
+            return "KNOWN", item.literal
+        value = facts.get(item.fact)
+        if value is None:
+            return "UNKNOWN", None
+        if type(value).__name__ != fact_types()[item.fact]:
+            return "ERROR", None
+        return "KNOWN", value
+
+    if isinstance(expression, Exists):
+        return "TRUE" if expression.operand.fact in facts else "FALSE"
+    if isinstance(expression, Compare):
+        a, left = operand(expression.left)
+        b, right = operand(expression.right)
+        if "ERROR" in (a, b):
+            return "ERROR"
+        if "UNKNOWN" in (a, b):
+            return "UNKNOWN"
+        comparison = {"eq": operator.eq, "lt": operator.lt, "le": operator.le,
+                      "gt": operator.gt, "ge": operator.ge}[expression.op]
+        return "TRUE" if comparison(left, right) else "FALSE"
+    if isinstance(expression, Negation):
+        return {"TRUE": "FALSE", "FALSE": "TRUE", "UNKNOWN": "UNKNOWN", "ERROR": "ERROR"}[
+            expression_value(expression.operand, facts)]
+    if isinstance(expression, Junction):
+        values = [expression_value(child, facts) for child in expression.operands]
+        if "ERROR" in values:
+            return "ERROR"
+        decisive = "FALSE" if expression.op == "all" else "TRUE"
+        if decisive in values:
+            return decisive
+        if "UNKNOWN" in values:
+            return "UNKNOWN"
+        return "TRUE" if expression.op == "all" else "FALSE"
+    raise ValueError("Unsupported expression")
+
+
+def evaluate_reference(draft, source, tool, facts):
+    return decide(*checked_draft(draft, source), tool, facts)
+
+
+def decide(draft, quarantined, tool, facts):
+    if not isinstance(facts, dict) or set(facts) - fact_types().keys():
+        raise ValueError("Facts must use the registered flat vocabulary")
+    rows = []
+    for rule in draft.rules:
+        outcome = "IRRELEVANT"
+        if tool in rule.tools:
+            when = expression_value(rule.when, facts)
+            if when in {"ERROR", "UNKNOWN"}:
+                outcome = when
+            elif when == "TRUE":
+                if rule.kind == "permission":
+                    outcome = "PERMIT"
+                elif rule.kind == "prohibition":
+                    outcome = "BLOCK"
+                else:
+                    required = expression_value(rule.requirement, facts)
+                    outcome = {"TRUE": "SATISFIED", "FALSE": "REQUIRE",
+                               "UNKNOWN": "UNKNOWN", "ERROR": "ERROR"}[required]
+        rows.append({"rule_id": rule.rule_id, "outcome": outcome})
+    outcomes = {row["outcome"] for row in rows}
+    if tool in quarantined:
+        kind = "ESCALATE"
+    elif "BLOCK" in outcomes:
+        kind = "BLOCK"
+    elif outcomes & {"UNKNOWN", "ERROR"}:
+        kind = "ESCALATE"
+    elif "PERMIT" not in outcomes:
+        kind = "BLOCK"
+    elif "REQUIRE" in outcomes:
+        kind = "REQUIRE"
+    else:
+        kind = "ALLOW"
+    return {"kind": kind, "rules": rows}
+
+
+SYMBOLS = {"eq": "=", "lt": "<", "le": "≤", "gt": ">", "ge": "≥"}
+
+
+def describe(expression):
+    if expression is None:
+        return "—"
+    if not isinstance(expression, dict):
+        expression = expression.model_dump(mode="json")
+    op = expression["op"]
+    if expression == {"op": "eq", "left": {"literal": True}, "right": {"literal": True}}:
+        return "always"
+    if op in SYMBOLS:
+        side = lambda operand: operand["fact"] if "fact" in operand else json.dumps(operand["literal"])
+        return f"{side(expression['left'])} {SYMBOLS[op]} {side(expression['right'])}"
+    if op == "exists":
+        return f"{expression['operand']['fact']} is known"
+    if op == "not":
+        return f"not ({describe(expression['operand'])})"
+    return f" {op.replace('all', 'and').replace('any', 'or')} ".join(f"({describe(child)})" for child in expression["operands"])

@@ -1,0 +1,218 @@
+{% from "macros.html" import badge %}
+{% set active_draft = review.drafts | selectattr("active") | first %}
+{% set current = review.drafts | first %}
+<details class="card" id="import-policy" {% if not current %}open{% endif %}>
+ <summary>Import a compiled refund policy</summary>
+ <p class="muted small">Compile in the CLI (<code>python -m scripts.compile_policy --help</code>), then upload its <code>source.md</code> and <code>draft.json</code>. This stages a draft for review; activation is separate.</p>
+ <form method="post" action="/admin/import" enctype="multipart/form-data">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="field-grid">
+   <label>Original policy <input type="file" name="source" accept=".md,.txt,text/plain" required></label>
+   <label>Compiled draft <input type="file" name="draft" accept=".json,application/json" required></label>
+  </div>
+  <button>Stage compiled policy</button>
+ </form>
+</details>
+<section class="card next-action" aria-label="Next policy review step">
+ <span class="eyebrow">Next step</span>
+ {% if not current %}
+ <h2>Stage a draft</h2><p>Import a compiled policy above, or start with the example P04 rule.</p>
+ <form method="post" action="/admin/stage-planted">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button>Stage draft</button>
+ </form>
+ {% elif current.status == "DRAFT" %}
+ <h2>Inspect the draft</h2><p>Compare its rules with the source, edit if needed, then run checks.</p>
+ <div class="row"><a href="{{ '#edit-current' if current.thresholds else '#current-draft' }}">{{ 'Edit threshold' if current.thresholds else 'View draft' }} ↓</a>
+  <a href="#check-current">Run checks ↓</a></div>
+ {% elif current.status == "CHECKED" %}
+ <h2>Review the checked draft</h2><p>Check its meaning against the source and record your reason.</p>
+ <a href="#review-current">Go to review form ↓</a>
+ {% elif current.status == "REVIEWED" and not current.active %}
+ <h2>Activate the reviewed draft</h2><p>The active policy has not changed yet.</p>
+ <a href="#activate-current">Go to activation ↓</a>
+ {% elif current.status == "REVOKED" %}
+ <h2>Latest draft revoked</h2><p>Review an earlier draft or stage a fresh one.</p>
+ <a href="#policy-drafts">View drafts ↓</a>
+ {% else %}
+ <h2>Policy active</h2><p>The bundle hash below identifies the version in use.</p>
+ <a href="#policy-drafts">View drafts ↓</a>
+ {% endif %}
+</section>
+<div class="grid two" style="margin-bottom:1rem">
+ <div class="stat {{ 'good' if active_draft else '' }}"><span class="label">Active policy</span>
+  <span class="value" style="font-size:1.2rem">{% if active_draft %}Reviewed overlay{% else %}Floor policy{% endif %}</span>
+  <span class="sub">bundle <code data-active="{{ review.active_hash }}">{{ review.active_hash[:16] }}</code>
+   {% if not active_draft %}· no reviewed overlay is active{% endif %}</span></div>
+ <div class="stat"><span class="label">Drafts</span><span class="value">{{ review.drafts | length }}</span>
+  <span class="sub">{{ review.drafts | selectattr("status", "equalto", "REVIEWED") | list | length }} reviewed</span></div>
+</div>
+
+{% if review.traces %}
+<section class="card">
+ <div class="card-head"><h2>Runtime decisions traced to their source clause</h2></div>
+ <div class="table-wrap"><table>
+  <thead><tr><th class="num">#</th><th>Decision</th><th>Rule</th><th>Clause</th><th>Source text</th><th>Bundle</th></tr></thead>
+  <tbody>
+  {% for trace in review.traces %}
+   <tr class="trace"><td class="num">{{ trace.sequence }}</td><td>{{ badge(trace.kind) }}</td><td><span class="tag">{{ trace.rule_id }}</span></td>
+    <td>{{ trace.clause.clause_id if trace.clause else "?" }}</td>
+    <td>{% if trace.clause %}<div class="quote">{{ trace.clause.source.quote }}</div>{% else %}<span class="faint">rule not found in a known bundle</span>{% endif %}</td>
+    <td><code>{{ trace.bundle_hash[:12] }}</code></td></tr>
+  {% endfor %}
+  </tbody>
+ </table></div>
+</section>
+{% endif %}
+
+<div class="section-title" id="policy-drafts"><h2>Policy drafts</h2>
+ <form method="post" action="/admin/stage-planted" class="inline">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button class="secondary">Stage the planted P04 draft</button>
+ </form>
+</div>
+<details class="small" style="margin-top:-.4rem"><summary>About the example draft</summary><p class="muted">{{ review.planted_provenance }}</p></details>
+
+{% for d in review.drafts %}
+{% set order = ["DRAFT", "CHECKED", "REVIEWED"] %}
+<div class="card {{ 'accent' if d.active else '' }}" data-draft="{{ d.id }}" data-status="{{ d.status }}" {% if loop.first %}id="current-draft"{% endif %}>
+ <div class="card-head">
+  <div class="row"><h3 style="margin:0">Draft <code>{{ d.id[:12] }}</code></h3>{{ badge(d.status) }}{% if d.active %}{{ badge("ACTIVE") }}{% endif %}</div>
+  <span class="chip" title="{{ d.origin }}">{{ 'Example draft' if 'PLANTED' in d.origin else d.origin }}</span>
+ </div>
+ <ol class="steps" aria-label="Lifecycle">
+  {% for s in order + ["ACTIVE"] %}
+  {% set reached = d.active or (s != "ACTIVE" and d.status in order and order.index(s) <= order.index(d.status)) %}
+  <li class="{% if reached %}done{% elif d.status in order and loop.index0 == order.index(d.status) + 1 %}current{% endif %}">
+   <span class="dot">{{ "✓" if reached else loop.index }}</span>{{ s | capitalize }}</li>
+  {% endfor %}
+  {% if d.status == "REVOKED" %}<li class="stopped"><span class="dot">✕</span>Revoked</li>{% endif %}
+ </ol>
+
+ {% if d.thresholds %}
+ <details class="panel" {% if loop.first and d.status == "DRAFT" %}open{% endif %}>
+  <summary>Edit thresholds</summary>
+  <form method="post" action="/admin/edit" {% if loop.first %}id="edit-current"{% endif %}>
+   <input type="hidden" name="csrf" value="{{ csrf }}">
+   <input type="hidden" name="draft_id" value="{{ d.id }}">
+   <p class="muted small">Changes save a new draft. Money values are in cents.</p>
+   {% for rule_id, index, fact, op, literal in d.thresholds %}
+   {% set source_rule = d.draft.rules | selectattr("rule_id", "equalto", rule_id) | first %}
+   <div class="form-row"><span class="tag">{{ rule_id }}</span><code>{{ fact }}</code>
+    <select name="op:{{ rule_id }}:{{ index }}" aria-label="Operator for {{ fact }}">
+     {% for choice, symbol in [("lt", "<"), ("le", "≤"), ("gt", ">"), ("ge", "≥")] %}
+     <option value="{{ choice }}" {% if choice == op %}selected{% endif %}>{{ symbol }}</option>
+     {% endfor %}
+    </select>
+    <input name="lit:{{ rule_id }}:{{ index }}" value="{{ literal }}" inputmode="numeric" size="10" aria-label="Value for {{ fact }}">
+   </div>
+   {% if source_rule %}<div class="quote">{{ source_rule.source.quote }}</div>{% endif %}
+   {% endfor %}
+   <button class="secondary">Stage edited draft</button>
+  </form>
+ </details>
+ {% endif %}
+
+ <details class="panel">
+  <summary>All rules ({{ d.draft.rules | length }})</summary>
+  <div class="table-wrap"><table class="rules">
+   <thead><tr><th>Rule</th><th>Kind</th><th>When</th><th>Requires</th><th>Source clause</th></tr></thead>
+   <tbody>
+   {% for rule in d.draft.rules %}
+    <tr><td><span class="tag">{{ rule.rule_id }}</span></td><td>{{ rule.kind }}</td><td><code>{{ rule.when | describe }}</code></td>
+     <td>{% if rule.requirement %}<code>{{ rule.requirement | describe }}</code>{% else %}<span class="faint">—</span>{% endif %}</td>
+     <td><small>{{ rule.clause_id }}</small><div class="quote">{{ rule.source.quote }}</div></td></tr>
+   {% endfor %}
+   </tbody>
+  </table></div>
+ </details>
+
+ <details class="panel">
+  <summary>Boundary checks ({{ d.witnesses | length }})</summary>
+  <div class="table-wrap"><table>
+   <thead><tr><th>Tool</th><th>Probe</th><th>Changed fact</th><th>Decision</th><th>Because of</th></tr></thead>
+   <tbody>
+   {% for w in d.witnesses %}
+    <tr class="witness"><td><code>{{ w.tool }}</code></td><td>{{ w.probe }}</td><td><code>{{ w.changed | tojson }}</code></td><td>{{ badge(w.kind) }}</td><td>{{ w.rules | join(", ") }}</td></tr>
+   {% endfor %}
+  </table></div>
+ </details>
+
+ {% if d.check %}
+ <p class="callout info">Check report <code>{{ d.check_hash[:12] }}</code>: {{ d.check.cases | length }} cases, OPA and the
+  reference interpreter agree. {{ d.check.kind }}; not semantic gold.</p>
+ {% endif %}
+
+ <div class="row" style="margin-top:.75rem;align-items:flex-end">
+  {% if d.status in ("DRAFT", "CHECKED") %}
+   <form method="post" action="/admin/check" class="inline" {% if loop.first %}id="check-current"{% endif %}>
+   <input type="hidden" name="csrf" value="{{ csrf }}">
+   <input type="hidden" name="draft_id" value="{{ d.id }}">
+   <button class="{{ 'secondary' if d.status == 'CHECKED' else '' }}">Run checks (OPA vs reference)</button>
+  </form>
+  {% endif %}
+  {% if d.status == "REVIEWED" and not d.active %}
+  <form method="post" action="/admin/activate" class="inline" {% if loop.first %}id="activate-current"{% endif %}>
+   <input type="hidden" name="csrf" value="{{ csrf }}">
+   <input type="hidden" name="draft_id" value="{{ d.id }}">
+   <input type="hidden" name="check_hash" value="{{ d.check_hash }}">
+   <input type="hidden" name="expected_active" value="{{ review.active_hash }}">
+   <button class="success">Activate over bundle {{ review.active_hash[:12] }}</button>
+  </form>
+  {% endif %}
+  <span class="spacer"></span>
+  {% if d.status != "REVOKED" %}
+  <form method="post" action="/admin/revoke" class="inline">
+   <input type="hidden" name="csrf" value="{{ csrf }}">
+   <input type="hidden" name="draft_id" value="{{ d.id }}">
+   <button class="danger small">Revoke</button>
+  </form>
+  {% endif %}
+ </div>
+ {% if d.status == "REVIEWED" %}<p class="muted" style="margin-top:.5rem">Reviewed by {{ d.reviewer_id }}: “{{ d.rationale }}”</p>{% endif %}
+ {% if d.status == "CHECKED" %}
+ <form method="post" action="/admin/review" style="margin-top:.75rem" {% if loop.first %}id="review-current"{% endif %}>
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="draft_id" value="{{ d.id }}">
+  <input type="hidden" name="check_hash" value="{{ d.check_hash }}">
+  <label>Review rationale <textarea name="rationale" rows="2" required placeholder="What you checked and why this draft is right"></textarea></label>
+  <button>Record review of this exact draft and report</button>
+ </form>
+ {% endif %}
+</div>
+{% else %}
+<p class="card empty">No drafts yet. Stage the planted draft to walk through check → review → activate.</p>
+{% endfor %}
+
+<details class="card repair-example">
+ {% set r = review.repair %}
+ <summary>Repair regression example {{ badge(r.gate) }}</summary>
+ <p class="muted"><small>{{ r.provenance }}</small></p>
+ <p>{{ r.new_permits }} of {{ r.combinations }} per-tool combinations of the base draft's probe values went from non-ALLOW
+  to ALLOW. The gate compares against the previous draft, not the truth: it cannot tell a fixed false denial from a new
+  false permit, so a human decides.</p>
+ {% if r.rationale %}<p class="muted">Repair rationale (model-written):</p><div class="quote">{{ r.rationale }}</div>{% endif %}
+ <div class="table-wrap"><table>
+  <thead><tr><th>Tool</th><th class="num">Newly allowed</th><th>Was stopped by (what the repair did to it)</th><th>Example facts</th></tr></thead>
+  <tbody>
+  {% for g in r.groups %}
+   <tr><td><span class="tag">{{ g.tool }}</span></td><td class="num">{{ g.count }}</td>
+    <td>{% for s in g.stopped_by %}<span class="tag">{{ s.rule_id }}</span> <small>{{ s.in_c3 }}</small>{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+    <td><code>{{ g.examples[0] | tojson }}</code></td></tr>
+  {% endfor %}
+  </tbody>
+ </table></div>
+ <details class="panel">
+  <summary>Rule diff ({{ r.rule_diff | length }} rules changed)</summary>
+  <div class="table-wrap"><table>
+   <thead><tr><th>Rule</th><th>Change</th><th>Source</th><th>Before</th><th>After</th></tr></thead>
+   <tbody>
+   {% for row in r.rule_diff %}
+    <tr><td><span class="tag">{{ row.rule_id }}</span></td><td>{{ badge(row.change | upper, row.change) }}</td><td><div class="quote">{{ row.quote }}</div></td>
+     <td>{% if row.before %}{{ row.before.kind }}: <code>{{ row.before.when | describe }}</code>{% if row.before.requirement %}; requires <code>{{ row.before.requirement | describe }}</code>{% endif %}{% endif %}</td>
+     <td>{% if row.after %}{{ row.after.kind }}: <code>{{ row.after.when | describe }}</code>{% if row.after.requirement %}; requires <code>{{ row.after.requirement | describe }}</code>{% endif %}{% endif %}</td></tr>
+   {% endfor %}
+   </tbody>
+  </table></div>
+ </details>
+</details>

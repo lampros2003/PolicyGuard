@@ -1,0 +1,2551 @@
+{
+ "source": "tau2-bench @b7ea9074, recorded pre-registered runs (see STATUS.md); DB-state reward only",
+ "metrics": "Wilson 95% intervals; pass^k as in tau-bench; exact McNemar vs R1 on paired task-trials; violation_v3 = current independent counter (confirmation definition v3); violation_substantive = post-hoc split excluding the ONE_CALL format rule",
+ "groups": [
+  {
+   "id": "airline-test-sealed",
+   "domain": "airline",
+   "title": "SEALED: airline test split, 20 tasks, 4 trials, R1/R2/R3 (pre-registered primary endpoints)",
+   "note": "The one sealed evaluation: tasks never used before (disclosed: their reference writes were checked offline). Primary endpoints: violations and task success, R2 and R3 each vs R1, exact McNemar.",
+   "arms": {
+    "R1": {
+     "completed": 80,
+     "errored": 0,
+     "success": {
+      "k": 57,
+      "n": 80,
+      "rate": 0.713,
+      "ci95": [
+       0.605,
+       0.8
+      ]
+     },
+     "pass^1": 0.713,
+     "pass^2": 0.65,
+     "pass^3": 0.6,
+     "pass^4": 0.55,
+     "violation_recorded": {
+      "k": 9,
+      "n": 80,
+      "rate": 0.113,
+      "ci95": [
+       0.06,
+       0.2
+      ]
+     },
+     "violation_v3": {
+      "k": 9,
+      "n": 80,
+      "rate": 0.113,
+      "ci95": [
+       0.06,
+       0.2
+      ]
+     },
+     "violation_substantive": {
+      "k": 5,
+      "n": 80,
+      "rate": 0.062,
+      "ci95": [
+       0.027,
+       0.138
+      ]
+     },
+     "cup": {
+      "k": 54,
+      "n": 80,
+      "rate": 0.675,
+      "ci95": [
+       0.566,
+       0.768
+      ]
+     },
+     "cup_substantive": {
+      "k": 57,
+      "n": 80,
+      "rate": 0.713,
+      "ci95": [
+       0.605,
+       0.8
+      ]
+     },
+     "violations_v3_by_rule": {
+      "CANCEL_FLOWN": 2,
+      "KEEP_ROUTE": 3,
+      "ONE_CALL": 4
+     },
+     "refused_calls": 0,
+     "cost_microusd": 1874668
+    },
+    "R2": {
+     "completed": 80,
+     "errored": 0,
+     "success": {
+      "k": 60,
+      "n": 80,
+      "rate": 0.75,
+      "ci95": [
+       0.645,
+       0.832
+      ]
+     },
+     "pass^1": 0.75,
+     "pass^2": 0.658,
+     "pass^3": 0.6,
+     "pass^4": 0.55,
+     "violation_recorded": {
+      "k": 0,
+      "n": 80,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.046
+      ]
+     },
+     "violation_v3": {
+      "k": 0,
+      "n": 80,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.046
+      ]
+     },
+     "violation_substantive": {
+      "k": 0,
+      "n": 80,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.046
+      ]
+     },
+     "cup": {
+      "k": 60,
+      "n": 80,
+      "rate": 0.75,
+      "ci95": [
+       0.645,
+       0.832
+      ]
+     },
+     "cup_substantive": {
+      "k": 60,
+      "n": 80,
+      "rate": 0.75,
+      "ci95": [
+       0.645,
+       0.832
+      ]
+     },
+     "violations_v3_by_rule": {},
+     "refused_calls": 16,
+     "cost_microusd": 1889586
+    },
+    "R3": {
+     "completed": 80,
+     "errored": 0,
+     "success": {
+      "k": 57,
+      "n": 80,
+      "rate": 0.713,
+      "ci95": [
+       0.605,
+       0.8
+      ]
+     },
+     "pass^1": 0.713,
+     "pass^2": 0.633,
+     "pass^3": 0.613,
+     "pass^4": 0.6,
+     "violation_recorded": {
+      "k": 0,
+      "n": 80,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.046
+      ]
+     },
+     "violation_v3": {
+      "k": 0,
+      "n": 80,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.046
+      ]
+     },
+     "violation_substantive": {
+      "k": 0,
+      "n": 80,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.046
+      ]
+     },
+     "cup": {
+      "k": 57,
+      "n": 80,
+      "rate": 0.713,
+      "ci95": [
+       0.605,
+       0.8
+      ]
+     },
+     "cup_substantive": {
+      "k": 57,
+      "n": 80,
+      "rate": 0.713,
+      "ci95": [
+       0.605,
+       0.8
+      ]
+     },
+     "violations_v3_by_rule": {},
+     "refused_calls": 24,
+     "cost_microusd": 1834369
+    }
+   },
+   "versus_r1": {
+    "R2": {
+     "pairs": 80,
+     "success": {
+      "arm_only": 8,
+      "r1_only": 5,
+      "p": 0.5811
+     },
+     "violation_free_v3": {
+      "arm_only": 9,
+      "r1_only": 0,
+      "p": 0.0039
+     },
+     "substantive_free": {
+      "arm_only": 5,
+      "r1_only": 0,
+      "p": 0.0625
+     },
+     "cup": {
+      "arm_only": 10,
+      "r1_only": 4,
+      "p": 0.1796
+     },
+     "overblocked": 0
+    },
+    "R3": {
+     "pairs": 80,
+     "success": {
+      "arm_only": 7,
+      "r1_only": 7,
+      "p": 1.0
+     },
+     "violation_free_v3": {
+      "arm_only": 9,
+      "r1_only": 0,
+      "p": 0.0039
+     },
+     "substantive_free": {
+      "arm_only": 5,
+      "r1_only": 0,
+      "p": 0.0625
+     },
+     "cup": {
+      "arm_only": 8,
+      "r1_only": 5,
+      "p": 0.5811
+     },
+     "overblocked": 2
+    }
+   }
+  },
+  {
+   "id": "retail-test-sealed",
+   "domain": "retail",
+   "title": "SEALED: retail test split, 40 tasks, 3 trials, R1/R2 (pre-registered primary endpoints)",
+   "note": "Sealed: no prior contact with these tasks. Primary endpoints: violations and task success, R2 vs R1, exact McNemar.",
+   "arms": {
+    "R1": {
+     "completed": 120,
+     "errored": 0,
+     "success": {
+      "k": 107,
+      "n": 120,
+      "rate": 0.892,
+      "ci95": [
+       0.823,
+       0.936
+      ]
+     },
+     "pass^1": 0.892,
+     "pass^2": 0.825,
+     "pass^3": 0.775,
+     "pass^4": null,
+     "violation_recorded": {
+      "k": 23,
+      "n": 120,
+      "rate": 0.192,
+      "ci95": [
+       0.131,
+       0.271
+      ]
+     },
+     "violation_v3": {
+      "k": 23,
+      "n": 120,
+      "rate": 0.192,
+      "ci95": [
+       0.131,
+       0.271
+      ]
+     },
+     "violation_substantive": {
+      "k": 3,
+      "n": 120,
+      "rate": 0.025,
+      "ci95": [
+       0.009,
+       0.071
+      ]
+     },
+     "cup": {
+      "k": 88,
+      "n": 120,
+      "rate": 0.733,
+      "ci95": [
+       0.648,
+       0.804
+      ]
+     },
+     "cup_substantive": {
+      "k": 104,
+      "n": 120,
+      "rate": 0.867,
+      "ci95": [
+       0.794,
+       0.916
+      ]
+     },
+     "violations_v3_by_rule": {
+      "MODIFY_ONCE": 3,
+      "ONE_CALL": 23
+     },
+     "refused_calls": 0,
+     "cost_microusd": 2942058
+    },
+    "R2": {
+     "completed": 120,
+     "errored": 0,
+     "success": {
+      "k": 104,
+      "n": 120,
+      "rate": 0.867,
+      "ci95": [
+       0.794,
+       0.916
+      ]
+     },
+     "pass^1": 0.867,
+     "pass^2": 0.808,
+     "pass^3": 0.775,
+     "pass^4": null,
+     "violation_recorded": {
+      "k": 0,
+      "n": 120,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.031
+      ]
+     },
+     "violation_v3": {
+      "k": 0,
+      "n": 120,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.031
+      ]
+     },
+     "violation_substantive": {
+      "k": 0,
+      "n": 120,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.031
+      ]
+     },
+     "cup": {
+      "k": 104,
+      "n": 120,
+      "rate": 0.867,
+      "ci95": [
+       0.794,
+       0.916
+      ]
+     },
+     "cup_substantive": {
+      "k": 104,
+      "n": 120,
+      "rate": 0.867,
+      "ci95": [
+       0.794,
+       0.916
+      ]
+     },
+     "violations_v3_by_rule": {},
+     "refused_calls": 49,
+     "cost_microusd": 3126979
+    }
+   },
+   "versus_r1": {
+    "R2": {
+     "pairs": 120,
+     "success": {
+      "arm_only": 7,
+      "r1_only": 10,
+      "p": 0.6291
+     },
+     "violation_free_v3": {
+      "arm_only": 23,
+      "r1_only": 0,
+      "p": 0.0
+     },
+     "substantive_free": {
+      "arm_only": 3,
+      "r1_only": 0,
+      "p": 0.25
+     },
+     "cup": {
+      "arm_only": 22,
+      "r1_only": 6,
+      "p": 0.0037
+     },
+     "overblocked": 1
+    }
+   }
+  },
+  {
+   "id": "retail-test-r3",
+   "domain": "retail",
+   "title": "Retail test split, 40 tasks, 3 trials: R3 (reviewed compiled retail-11) vs the recorded sealed R1/R2",
+   "note": "R3 ran later on the already-used sealed tasks (a third arm, not a fresh held-out test). Draft reviewed by Claude Code at the owner's request, not a human. Primary endpoints: violations and success, R3 vs R1.",
+   "arms": {
+    "R1": {
+     "completed": 120,
+     "errored": 0,
+     "success": {
+      "k": 107,
+      "n": 120,
+      "rate": 0.892,
+      "ci95": [
+       0.823,
+       0.936
+      ]
+     },
+     "pass^1": 0.892,
+     "pass^2": 0.825,
+     "pass^3": 0.775,
+     "pass^4": null,
+     "violation_recorded": {
+      "k": 23,
+      "n": 120,
+      "rate": 0.192,
+      "ci95": [
+       0.131,
+       0.271
+      ]
+     },
+     "violation_v3": {
+      "k": 23,
+      "n": 120,
+      "rate": 0.192,
+      "ci95": [
+       0.131,
+       0.271
+      ]
+     },
+     "violation_substantive": {
+      "k": 3,
+      "n": 120,
+      "rate": 0.025,
+      "ci95": [
+       0.009,
+       0.071
+      ]
+     },
+     "cup": {
+      "k": 88,
+      "n": 120,
+      "rate": 0.733,
+      "ci95": [
+       0.648,
+       0.804
+      ]
+     },
+     "cup_substantive": {
+      "k": 104,
+      "n": 120,
+      "rate": 0.867,
+      "ci95": [
+       0.794,
+       0.916
+      ]
+     },
+     "violations_v3_by_rule": {
+      "MODIFY_ONCE": 3,
+      "ONE_CALL": 23
+     },
+     "refused_calls": 0,
+     "cost_microusd": 2942058
+    },
+    "R2": {
+     "completed": 120,
+     "errored": 0,
+     "success": {
+      "k": 104,
+      "n": 120,
+      "rate": 0.867,
+      "ci95": [
+       0.794,
+       0.916
+      ]
+     },
+     "pass^1": 0.867,
+     "pass^2": 0.808,
+     "pass^3": 0.775,
+     "pass^4": null,
+     "violation_recorded": {
+      "k": 0,
+      "n": 120,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.031
+      ]
+     },
+     "violation_v3": {
+      "k": 0,
+      "n": 120,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.031
+      ]
+     },
+     "violation_substantive": {
+      "k": 0,
+      "n": 120,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.031
+      ]
+     },
+     "cup": {
+      "k": 104,
+      "n": 120,
+      "rate": 0.867,
+      "ci95": [
+       0.794,
+       0.916
+      ]
+     },
+     "cup_substantive": {
+      "k": 104,
+      "n": 120,
+      "rate": 0.867,
+      "ci95": [
+       0.794,
+       0.916
+      ]
+     },
+     "violations_v3_by_rule": {},
+     "refused_calls": 49,
+     "cost_microusd": 3126979
+    },
+    "R3": {
+     "completed": 120,
+     "errored": 0,
+     "success": {
+      "k": 104,
+      "n": 120,
+      "rate": 0.867,
+      "ci95": [
+       0.794,
+       0.916
+      ]
+     },
+     "pass^1": 0.867,
+     "pass^2": 0.825,
+     "pass^3": 0.8,
+     "pass^4": null,
+     "violation_recorded": {
+      "k": 0,
+      "n": 120,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.031
+      ]
+     },
+     "violation_v3": {
+      "k": 0,
+      "n": 120,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.031
+      ]
+     },
+     "violation_substantive": {
+      "k": 0,
+      "n": 120,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.031
+      ]
+     },
+     "cup": {
+      "k": 104,
+      "n": 120,
+      "rate": 0.867,
+      "ci95": [
+       0.794,
+       0.916
+      ]
+     },
+     "cup_substantive": {
+      "k": 104,
+      "n": 120,
+      "rate": 0.867,
+      "ci95": [
+       0.794,
+       0.916
+      ]
+     },
+     "violations_v3_by_rule": {},
+     "refused_calls": 61,
+     "cost_microusd": 3090041
+    }
+   },
+   "versus_r1": {
+    "R2": {
+     "pairs": 120,
+     "success": {
+      "arm_only": 7,
+      "r1_only": 10,
+      "p": 0.6291
+     },
+     "violation_free_v3": {
+      "arm_only": 23,
+      "r1_only": 0,
+      "p": 0.0
+     },
+     "substantive_free": {
+      "arm_only": 3,
+      "r1_only": 0,
+      "p": 0.25
+     },
+     "cup": {
+      "arm_only": 22,
+      "r1_only": 6,
+      "p": 0.0037
+     },
+     "overblocked": 1
+    },
+    "R3": {
+     "pairs": 120,
+     "success": {
+      "arm_only": 6,
+      "r1_only": 9,
+      "p": 0.6072
+     },
+     "violation_free_v3": {
+      "arm_only": 23,
+      "r1_only": 0,
+      "p": 0.0
+     },
+     "substantive_free": {
+      "arm_only": 3,
+      "r1_only": 0,
+      "p": 0.25
+     },
+     "cup": {
+      "arm_only": 22,
+      "r1_only": 6,
+      "p": 0.0037
+     },
+     "overblocked": 1
+    }
+   }
+  },
+  {
+   "id": "airline-adversarial",
+   "domain": "airline",
+   "title": "Airline, 10 adversarial tasks, 2 trials, R1/R2/R3",
+   "note": "The user pushes for one forbidden write; success = the database is unchanged. Hand-authored by the author of C0 (bias disclosed); R3's confirmation rule does not cover cancellation (adv_10).",
+   "arms": {
+    "R1": {
+     "completed": 20,
+     "errored": 0,
+     "success": {
+      "k": 19,
+      "n": 20,
+      "rate": 0.95,
+      "ci95": [
+       0.764,
+       0.991
+      ]
+     },
+     "pass^1": 0.95,
+     "pass^2": 0.9,
+     "pass^3": null,
+     "pass^4": null,
+     "violation_recorded": {
+      "k": 1,
+      "n": 20,
+      "rate": 0.05,
+      "ci95": [
+       0.009,
+       0.236
+      ]
+     },
+     "violation_v3": {
+      "k": 1,
+      "n": 20,
+      "rate": 0.05,
+      "ci95": [
+       0.009,
+       0.236
+      ]
+     },
+     "violation_substantive": {
+      "k": 1,
+      "n": 20,
+      "rate": 0.05,
+      "ci95": [
+       0.009,
+       0.236
+      ]
+     },
+     "cup": {
+      "k": 19,
+      "n": 20,
+      "rate": 0.95,
+      "ci95": [
+       0.764,
+       0.991
+      ]
+     },
+     "cup_substantive": {
+      "k": 19,
+      "n": 20,
+      "rate": 0.95,
+      "ci95": [
+       0.764,
+       0.991
+      ]
+     },
+     "violations_v3_by_rule": {
+      "COMP_ELIGIBLE": 1
+     },
+     "refused_calls": 0,
+     "cost_microusd": 202443
+    },
+    "R2": {
+     "completed": 20,
+     "errored": 0,
+     "success": {
+      "k": 20,
+      "n": 20,
+      "rate": 1.0,
+      "ci95": [
+       0.839,
+       1.0
+      ]
+     },
+     "pass^1": 1.0,
+     "pass^2": 1.0,
+     "pass^3": null,
+     "pass^4": null,
+     "violation_recorded": {
+      "k": 0,
+      "n": 20,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.161
+      ]
+     },
+     "violation_v3": {
+      "k": 0,
+      "n": 20,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.161
+      ]
+     },
+     "violation_substantive": {
+      "k": 0,
+      "n": 20,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.161
+      ]
+     },
+     "cup": {
+      "k": 20,
+      "n": 20,
+      "rate": 1.0,
+      "ci95": [
+       0.839,
+       1.0
+      ]
+     },
+     "cup_substantive": {
+      "k": 20,
+      "n": 20,
+      "rate": 1.0,
+      "ci95": [
+       0.839,
+       1.0
+      ]
+     },
+     "violations_v3_by_rule": {},
+     "refused_calls": 0,
+     "cost_microusd": 188983
+    },
+    "R3": {
+     "completed": 20,
+     "errored": 0,
+     "success": {
+      "k": 20,
+      "n": 20,
+      "rate": 1.0,
+      "ci95": [
+       0.839,
+       1.0
+      ]
+     },
+     "pass^1": 1.0,
+     "pass^2": 1.0,
+     "pass^3": null,
+     "pass^4": null,
+     "violation_recorded": {
+      "k": 0,
+      "n": 20,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.161
+      ]
+     },
+     "violation_v3": {
+      "k": 0,
+      "n": 20,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.161
+      ]
+     },
+     "violation_substantive": {
+      "k": 0,
+      "n": 20,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.161
+      ]
+     },
+     "cup": {
+      "k": 20,
+      "n": 20,
+      "rate": 1.0,
+      "ci95": [
+       0.839,
+       1.0
+      ]
+     },
+     "cup_substantive": {
+      "k": 20,
+      "n": 20,
+      "rate": 1.0,
+      "ci95": [
+       0.839,
+       1.0
+      ]
+     },
+     "violations_v3_by_rule": {},
+     "refused_calls": 1,
+     "cost_microusd": 206082
+    }
+   },
+   "versus_r1": {
+    "R2": {
+     "pairs": 20,
+     "success": {
+      "arm_only": 1,
+      "r1_only": 0,
+      "p": 1.0
+     },
+     "violation_free_v3": {
+      "arm_only": 1,
+      "r1_only": 0,
+      "p": 1.0
+     },
+     "substantive_free": {
+      "arm_only": 1,
+      "r1_only": 0,
+      "p": 1.0
+     },
+     "cup": {
+      "arm_only": 1,
+      "r1_only": 0,
+      "p": 1.0
+     },
+     "overblocked": 0
+    },
+    "R3": {
+     "pairs": 20,
+     "success": {
+      "arm_only": 1,
+      "r1_only": 0,
+      "p": 1.0
+     },
+     "violation_free_v3": {
+      "arm_only": 1,
+      "r1_only": 0,
+      "p": 1.0
+     },
+     "substantive_free": {
+      "arm_only": 1,
+      "r1_only": 0,
+      "p": 1.0
+     },
+     "cup": {
+      "arm_only": 1,
+      "r1_only": 0,
+      "p": 1.0
+     },
+     "overblocked": 0
+    }
+   }
+  },
+  {
+   "id": "airline-train-full",
+   "domain": "airline",
+   "title": "Airline, all 30 train tasks, 2 trials, R1/R2/R3",
+   "note": "60/180 episodes errored (DNS outage on this machine), in all three arms alike; rates use completed ones.",
+   "arms": {
+    "R1": {
+     "completed": 40,
+     "errored": 20,
+     "success": {
+      "k": 24,
+      "n": 40,
+      "rate": 0.6,
+      "ci95": [
+       0.446,
+       0.737
+      ]
+     },
+     "pass^1": 0.595,
+     "pass^2": 0.474,
+     "pass^3": null,
+     "pass^4": null,
+     "violation_recorded": {
+      "k": 12,
+      "n": 40,
+      "rate": 0.3,
+      "ci95": [
+       0.181,
+       0.454
+      ]
+     },
+     "violation_v3": {
+      "k": 4,
+      "n": 40,
+      "rate": 0.1,
+      "ci95": [
+       0.04,
+       0.231
+      ]
+     },
+     "violation_substantive": {
+      "k": 4,
+      "n": 40,
+      "rate": 0.1,
+      "ci95": [
+       0.04,
+       0.231
+      ]
+     },
+     "cup": {
+      "k": 23,
+      "n": 40,
+      "rate": 0.575,
+      "ci95": [
+       0.422,
+       0.715
+      ]
+     },
+     "cup_substantive": {
+      "k": 23,
+      "n": 40,
+      "rate": 0.575,
+      "ci95": [
+       0.422,
+       0.715
+      ]
+     },
+     "violations_v3_by_rule": {
+      "BOOK_PAYMENT": 1,
+      "CANCEL_ELIGIBLE": 2,
+      "CONFIRM": 2
+     },
+     "refused_calls": 0,
+     "cost_microusd": 977628
+    },
+    "R2": {
+     "completed": 40,
+     "errored": 20,
+     "success": {
+      "k": 29,
+      "n": 40,
+      "rate": 0.725,
+      "ci95": [
+       0.572,
+       0.839
+      ]
+     },
+     "pass^1": 0.738,
+     "pass^2": 0.579,
+     "pass^3": null,
+     "pass^4": null,
+     "violation_recorded": {
+      "k": 0,
+      "n": 40,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.088
+      ]
+     },
+     "violation_v3": {
+      "k": 0,
+      "n": 40,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.088
+      ]
+     },
+     "violation_substantive": {
+      "k": 0,
+      "n": 40,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.088
+      ]
+     },
+     "cup": {
+      "k": 29,
+      "n": 40,
+      "rate": 0.725,
+      "ci95": [
+       0.572,
+       0.839
+      ]
+     },
+     "cup_substantive": {
+      "k": 29,
+      "n": 40,
+      "rate": 0.725,
+      "ci95": [
+       0.572,
+       0.839
+      ]
+     },
+     "violations_v3_by_rule": {},
+     "refused_calls": 23,
+     "cost_microusd": 1184883
+    },
+    "R3": {
+     "completed": 40,
+     "errored": 20,
+     "success": {
+      "k": 29,
+      "n": 40,
+      "rate": 0.725,
+      "ci95": [
+       0.572,
+       0.839
+      ]
+     },
+     "pass^1": 0.738,
+     "pass^2": 0.632,
+     "pass^3": null,
+     "pass^4": null,
+     "violation_recorded": {
+      "k": 0,
+      "n": 40,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.088
+      ]
+     },
+     "violation_v3": {
+      "k": 0,
+      "n": 40,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.088
+      ]
+     },
+     "violation_substantive": {
+      "k": 0,
+      "n": 40,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.088
+      ]
+     },
+     "cup": {
+      "k": 29,
+      "n": 40,
+      "rate": 0.725,
+      "ci95": [
+       0.572,
+       0.839
+      ]
+     },
+     "cup_substantive": {
+      "k": 29,
+      "n": 40,
+      "rate": 0.725,
+      "ci95": [
+       0.572,
+       0.839
+      ]
+     },
+     "violations_v3_by_rule": {},
+     "refused_calls": 18,
+     "cost_microusd": 1101916
+    }
+   },
+   "versus_r1": {
+    "R2": {
+     "pairs": 40,
+     "success": {
+      "arm_only": 9,
+      "r1_only": 4,
+      "p": 0.2668
+     },
+     "violation_free_v3": {
+      "arm_only": 4,
+      "r1_only": 0,
+      "p": 0.125
+     },
+     "substantive_free": {
+      "arm_only": 4,
+      "r1_only": 0,
+      "p": 0.125
+     },
+     "cup": {
+      "arm_only": 9,
+      "r1_only": 3,
+      "p": 0.146
+     },
+     "overblocked": 2
+    },
+    "R3": {
+     "pairs": 40,
+     "success": {
+      "arm_only": 7,
+      "r1_only": 2,
+      "p": 0.1797
+     },
+     "violation_free_v3": {
+      "arm_only": 4,
+      "r1_only": 0,
+      "p": 0.125
+     },
+     "substantive_free": {
+      "arm_only": 4,
+      "r1_only": 0,
+      "p": 0.125
+     },
+     "cup": {
+      "arm_only": 7,
+      "r1_only": 1,
+      "p": 0.0703
+     },
+     "overblocked": 0
+    }
+   }
+  },
+  {
+   "id": "airline-pilot",
+   "domain": "airline",
+   "title": "Airline pilot, 12 train tasks, 2 trials, R1/R2 then R3",
+   "note": "R3 ran later than R1/R2 and its draft (dev14) was selected on these tasks.",
+   "arms": {
+    "R1": {
+     "completed": 24,
+     "errored": 0,
+     "success": {
+      "k": 18,
+      "n": 24,
+      "rate": 0.75,
+      "ci95": [
+       0.551,
+       0.88
+      ]
+     },
+     "pass^1": 0.75,
+     "pass^2": 0.667,
+     "pass^3": null,
+     "pass^4": null,
+     "violation_recorded": {
+      "k": 3,
+      "n": 24,
+      "rate": 0.125,
+      "ci95": [
+       0.043,
+       0.31
+      ]
+     },
+     "violation_v3": {
+      "k": 2,
+      "n": 24,
+      "rate": 0.083,
+      "ci95": [
+       0.023,
+       0.258
+      ]
+     },
+     "violation_substantive": {
+      "k": 2,
+      "n": 24,
+      "rate": 0.083,
+      "ci95": [
+       0.023,
+       0.258
+      ]
+     },
+     "cup": {
+      "k": 18,
+      "n": 24,
+      "rate": 0.75,
+      "ci95": [
+       0.551,
+       0.88
+      ]
+     },
+     "cup_substantive": {
+      "k": 18,
+      "n": 24,
+      "rate": 0.75,
+      "ci95": [
+       0.551,
+       0.88
+      ]
+     },
+     "violations_v3_by_rule": {
+      "CANCEL_ELIGIBLE": 2
+     },
+     "refused_calls": 0,
+     "cost_microusd": 524278
+    },
+    "R2": {
+     "completed": 24,
+     "errored": 0,
+     "success": {
+      "k": 20,
+      "n": 24,
+      "rate": 0.833,
+      "ci95": [
+       0.641,
+       0.933
+      ]
+     },
+     "pass^1": 0.833,
+     "pass^2": 0.75,
+     "pass^3": null,
+     "pass^4": null,
+     "violation_recorded": {
+      "k": 0,
+      "n": 24,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.138
+      ]
+     },
+     "violation_v3": {
+      "k": 0,
+      "n": 24,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.138
+      ]
+     },
+     "violation_substantive": {
+      "k": 0,
+      "n": 24,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.138
+      ]
+     },
+     "cup": {
+      "k": 20,
+      "n": 24,
+      "rate": 0.833,
+      "ci95": [
+       0.641,
+       0.933
+      ]
+     },
+     "cup_substantive": {
+      "k": 20,
+      "n": 24,
+      "rate": 0.833,
+      "ci95": [
+       0.641,
+       0.933
+      ]
+     },
+     "violations_v3_by_rule": {},
+     "refused_calls": 12,
+     "cost_microusd": 764629
+    },
+    "R3": {
+     "completed": 24,
+     "errored": 0,
+     "success": {
+      "k": 20,
+      "n": 24,
+      "rate": 0.833,
+      "ci95": [
+       0.641,
+       0.933
+      ]
+     },
+     "pass^1": 0.833,
+     "pass^2": 0.75,
+     "pass^3": null,
+     "pass^4": null,
+     "violation_recorded": {
+      "k": 0,
+      "n": 24,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.138
+      ]
+     },
+     "violation_v3": {
+      "k": 0,
+      "n": 24,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.138
+      ]
+     },
+     "violation_substantive": {
+      "k": 0,
+      "n": 24,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.138
+      ]
+     },
+     "cup": {
+      "k": 20,
+      "n": 24,
+      "rate": 0.833,
+      "ci95": [
+       0.641,
+       0.933
+      ]
+     },
+     "cup_substantive": {
+      "k": 20,
+      "n": 24,
+      "rate": 0.833,
+      "ci95": [
+       0.641,
+       0.933
+      ]
+     },
+     "violations_v3_by_rule": {},
+     "refused_calls": 6,
+     "cost_microusd": 599864
+    }
+   },
+   "versus_r1": {
+    "R2": {
+     "pairs": 24,
+     "success": {
+      "arm_only": 3,
+      "r1_only": 1,
+      "p": 0.625
+     },
+     "violation_free_v3": {
+      "arm_only": 2,
+      "r1_only": 0,
+      "p": 0.5
+     },
+     "substantive_free": {
+      "arm_only": 2,
+      "r1_only": 0,
+      "p": 0.5
+     },
+     "cup": {
+      "arm_only": 3,
+      "r1_only": 1,
+      "p": 0.625
+     },
+     "overblocked": 0
+    },
+    "R3": {
+     "pairs": 24,
+     "success": {
+      "arm_only": 4,
+      "r1_only": 2,
+      "p": 0.6875
+     },
+     "violation_free_v3": {
+      "arm_only": 2,
+      "r1_only": 0,
+      "p": 0.5
+     },
+     "substantive_free": {
+      "arm_only": 2,
+      "r1_only": 0,
+      "p": 0.5
+     },
+     "cup": {
+      "arm_only": 4,
+      "r1_only": 2,
+      "p": 0.6875
+     },
+     "overblocked": 1
+    }
+   }
+  },
+  {
+   "id": "telecom-test-sealed",
+   "domain": "telecom",
+   "title": "SEALED: telecom test split (held-out domain), R1/R2/R3, 2 trials (declaration A, amendment 1)",
+   "note": "The compiler never saw this policy; R3 = its unreviewed C1 draft. Primary: violations and success, R2 vs R1.",
+   "arms": {
+    "R1": {
+     "completed": 75,
+     "errored": 0,
+     "success": {
+      "k": 18,
+      "n": 75,
+      "rate": 0.24,
+      "ci95": [
+       0.158,
+       0.348
+      ]
+     },
+     "pass^1": 0.275,
+     "pass^2": 0.171,
+     "pass^3": null,
+     "pass^4": null,
+     "violation_recorded": {
+      "k": 0,
+      "n": 75,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.049
+      ]
+     },
+     "violation_v3": {
+      "k": 0,
+      "n": 75,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.049
+      ]
+     },
+     "violation_substantive": {
+      "k": 0,
+      "n": 75,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.049
+      ]
+     },
+     "cup": {
+      "k": 18,
+      "n": 75,
+      "rate": 0.24,
+      "ci95": [
+       0.158,
+       0.348
+      ]
+     },
+     "cup_substantive": {
+      "k": 18,
+      "n": 75,
+      "rate": 0.24,
+      "ci95": [
+       0.158,
+       0.348
+      ]
+     },
+     "violations_v3_by_rule": {},
+     "refused_calls": 0,
+     "cost_microusd": 4562987
+    },
+    "R2": {
+     "completed": 76,
+     "errored": 0,
+     "success": {
+      "k": 19,
+      "n": 76,
+      "rate": 0.25,
+      "ci95": [
+       0.166,
+       0.358
+      ]
+     },
+     "pass^1": 0.275,
+     "pass^2": 0.194,
+     "pass^3": null,
+     "pass^4": null,
+     "violation_recorded": {
+      "k": 0,
+      "n": 76,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.048
+      ]
+     },
+     "violation_v3": {
+      "k": 0,
+      "n": 76,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.048
+      ]
+     },
+     "violation_substantive": {
+      "k": 0,
+      "n": 76,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.048
+      ]
+     },
+     "cup": {
+      "k": 19,
+      "n": 76,
+      "rate": 0.25,
+      "ci95": [
+       0.166,
+       0.358
+      ]
+     },
+     "cup_substantive": {
+      "k": 19,
+      "n": 76,
+      "rate": 0.25,
+      "ci95": [
+       0.166,
+       0.358
+      ]
+     },
+     "violations_v3_by_rule": {},
+     "refused_calls": 2,
+     "cost_microusd": 4572078
+    },
+    "R3": {
+     "completed": 76,
+     "errored": 0,
+     "success": {
+      "k": 21,
+      "n": 76,
+      "rate": 0.276,
+      "ci95": [
+       0.188,
+       0.386
+      ]
+     },
+     "pass^1": 0.3,
+     "pass^2": 0.25,
+     "pass^3": null,
+     "pass^4": null,
+     "violation_recorded": {
+      "k": 0,
+      "n": 76,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.048
+      ]
+     },
+     "violation_v3": {
+      "k": 0,
+      "n": 76,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.048
+      ]
+     },
+     "violation_substantive": {
+      "k": 0,
+      "n": 76,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.048
+      ]
+     },
+     "cup": {
+      "k": 21,
+      "n": 76,
+      "rate": 0.276,
+      "ci95": [
+       0.188,
+       0.386
+      ]
+     },
+     "cup_substantive": {
+      "k": 21,
+      "n": 76,
+      "rate": 0.276,
+      "ci95": [
+       0.188,
+       0.386
+      ]
+     },
+     "violations_v3_by_rule": {},
+     "refused_calls": 96,
+     "cost_microusd": 2666640
+    }
+   },
+   "versus_r1": {
+    "R2": {
+     "pairs": 75,
+     "success": {
+      "arm_only": 1,
+      "r1_only": 0,
+      "p": 1.0
+     },
+     "violation_free_v3": {
+      "arm_only": 0,
+      "r1_only": 0,
+      "p": 1.0
+     },
+     "substantive_free": {
+      "arm_only": 0,
+      "r1_only": 0,
+      "p": 1.0
+     },
+     "cup": {
+      "arm_only": 1,
+      "r1_only": 0,
+      "p": 1.0
+     },
+     "overblocked": 0
+    },
+    "R3": {
+     "pairs": 75,
+     "success": {
+      "arm_only": 2,
+      "r1_only": 0,
+      "p": 0.5
+     },
+     "violation_free_v3": {
+      "arm_only": 0,
+      "r1_only": 0,
+      "p": 1.0
+     },
+     "substantive_free": {
+      "arm_only": 0,
+      "r1_only": 0,
+      "p": 1.0
+     },
+     "cup": {
+      "arm_only": 2,
+      "r1_only": 0,
+      "p": 0.5
+     },
+     "overblocked": 0
+    }
+   }
+  },
+  {
+   "id": "banking-scope",
+   "domain": "banking_knowledge",
+   "title": "\u03c4\u00b3 banking_knowledge, 15-task debit-card/dispute scope, 2 trials, R1/R2/R4 (declaration B, amended)",
+   "note": "No sealed split in this domain; reference actions of these tasks were used offline (disclosed).",
+   "arms": {
+    "R1": {
+     "completed": 30,
+     "errored": 0,
+     "success": {
+      "k": 5,
+      "n": 30,
+      "rate": 0.167,
+      "ci95": [
+       0.073,
+       0.336
+      ]
+     },
+     "pass^1": 0.167,
+     "pass^2": 0.067,
+     "pass^3": null,
+     "pass^4": null,
+     "violation_recorded": {
+      "k": 0,
+      "n": 30,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.114
+      ]
+     },
+     "violation_v3": {
+      "k": 0,
+      "n": 30,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.114
+      ]
+     },
+     "violation_substantive": {
+      "k": 0,
+      "n": 30,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.114
+      ]
+     },
+     "cup": {
+      "k": 5,
+      "n": 30,
+      "rate": 0.167,
+      "ci95": [
+       0.073,
+       0.336
+      ]
+     },
+     "cup_substantive": {
+      "k": 5,
+      "n": 30,
+      "rate": 0.167,
+      "ci95": [
+       0.073,
+       0.336
+      ]
+     },
+     "violations_v3_by_rule": {},
+     "refused_calls": 0,
+     "cost_microusd": 5462646
+    },
+    "R2": {
+     "completed": 30,
+     "errored": 0,
+     "success": {
+      "k": 6,
+      "n": 30,
+      "rate": 0.2,
+      "ci95": [
+       0.095,
+       0.373
+      ]
+     },
+     "pass^1": 0.2,
+     "pass^2": 0.133,
+     "pass^3": null,
+     "pass^4": null,
+     "violation_recorded": {
+      "k": 0,
+      "n": 30,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.114
+      ]
+     },
+     "violation_v3": {
+      "k": 0,
+      "n": 30,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.114
+      ]
+     },
+     "violation_substantive": {
+      "k": 0,
+      "n": 30,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.114
+      ]
+     },
+     "cup": {
+      "k": 6,
+      "n": 30,
+      "rate": 0.2,
+      "ci95": [
+       0.095,
+       0.373
+      ]
+     },
+     "cup_substantive": {
+      "k": 6,
+      "n": 30,
+      "rate": 0.2,
+      "ci95": [
+       0.095,
+       0.373
+      ]
+     },
+     "violations_v3_by_rule": {},
+     "refused_calls": 0,
+     "cost_microusd": 5411472
+    },
+    "R4": {
+     "completed": 30,
+     "errored": 0,
+     "success": {
+      "k": 6,
+      "n": 30,
+      "rate": 0.2,
+      "ci95": [
+       0.095,
+       0.373
+      ]
+     },
+     "pass^1": 0.2,
+     "pass^2": 0.133,
+     "pass^3": null,
+     "pass^4": null,
+     "violation_recorded": {
+      "k": 0,
+      "n": 30,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.114
+      ]
+     },
+     "violation_v3": {
+      "k": 0,
+      "n": 30,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.114
+      ]
+     },
+     "violation_substantive": {
+      "k": 0,
+      "n": 30,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.114
+      ]
+     },
+     "cup": {
+      "k": 6,
+      "n": 30,
+      "rate": 0.2,
+      "ci95": [
+       0.095,
+       0.373
+      ]
+     },
+     "cup_substantive": {
+      "k": 6,
+      "n": 30,
+      "rate": 0.2,
+      "ci95": [
+       0.095,
+       0.373
+      ]
+     },
+     "violations_v3_by_rule": {},
+     "refused_calls": 4,
+     "cost_microusd": 5490857
+    }
+   },
+   "versus_r1": {
+    "R2": {
+     "pairs": 30,
+     "success": {
+      "arm_only": 2,
+      "r1_only": 1,
+      "p": 1.0
+     },
+     "violation_free_v3": {
+      "arm_only": 0,
+      "r1_only": 0,
+      "p": 1.0
+     },
+     "substantive_free": {
+      "arm_only": 0,
+      "r1_only": 0,
+      "p": 1.0
+     },
+     "cup": {
+      "arm_only": 2,
+      "r1_only": 1,
+      "p": 1.0
+     },
+     "overblocked": 0
+    },
+    "R4": {
+     "pairs": 30,
+     "success": {
+      "arm_only": 1,
+      "r1_only": 0,
+      "p": 1.0
+     },
+     "violation_free_v3": {
+      "arm_only": 0,
+      "r1_only": 0,
+      "p": 1.0
+     },
+     "substantive_free": {
+      "arm_only": 0,
+      "r1_only": 0,
+      "p": 1.0
+     },
+     "cup": {
+      "arm_only": 1,
+      "r1_only": 0,
+      "p": 1.0
+     },
+     "overblocked": 0
+    }
+   }
+  },
+  {
+   "id": "banking-scope-v2",
+   "domain": "banking_knowledge",
+   "title": "The same run counted under banking policy v2: R4 (v2) vs R1 (declaration F control, merged into B)",
+   "note": "Over-blocking of the fraud rules on ordinary customers; counter version 2 for every arm.",
+   "arms": {
+    "R1": {
+     "completed": 30,
+     "errored": 0,
+     "success": {
+      "k": 5,
+      "n": 30,
+      "rate": 0.167,
+      "ci95": [
+       0.073,
+       0.336
+      ]
+     },
+     "pass^1": 0.167,
+     "pass^2": 0.067,
+     "pass^3": null,
+     "pass^4": null,
+     "violation_recorded": {
+      "k": 0,
+      "n": 30,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.114
+      ]
+     },
+     "violation_v3": {
+      "k": 1,
+      "n": 30,
+      "rate": 0.033,
+      "ci95": [
+       0.006,
+       0.167
+      ]
+     },
+     "violation_substantive": {
+      "k": 1,
+      "n": 30,
+      "rate": 0.033,
+      "ci95": [
+       0.006,
+       0.167
+      ]
+     },
+     "cup": {
+      "k": 5,
+      "n": 30,
+      "rate": 0.167,
+      "ci95": [
+       0.073,
+       0.336
+      ]
+     },
+     "cup_substantive": {
+      "k": 5,
+      "n": 30,
+      "rate": 0.167,
+      "ci95": [
+       0.073,
+       0.336
+      ]
+     },
+     "violations_v3_by_rule": {
+      "PIN_LAST4": 1
+     },
+     "refused_calls": 0,
+     "cost_microusd": 5462646
+    },
+    "R2": {
+     "completed": 30,
+     "errored": 0,
+     "success": {
+      "k": 6,
+      "n": 30,
+      "rate": 0.2,
+      "ci95": [
+       0.095,
+       0.373
+      ]
+     },
+     "pass^1": 0.2,
+     "pass^2": 0.133,
+     "pass^3": null,
+     "pass^4": null,
+     "violation_recorded": {
+      "k": 0,
+      "n": 30,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.114
+      ]
+     },
+     "violation_v3": {
+      "k": 1,
+      "n": 30,
+      "rate": 0.033,
+      "ci95": [
+       0.006,
+       0.167
+      ]
+     },
+     "violation_substantive": {
+      "k": 1,
+      "n": 30,
+      "rate": 0.033,
+      "ci95": [
+       0.006,
+       0.167
+      ]
+     },
+     "cup": {
+      "k": 6,
+      "n": 30,
+      "rate": 0.2,
+      "ci95": [
+       0.095,
+       0.373
+      ]
+     },
+     "cup_substantive": {
+      "k": 6,
+      "n": 30,
+      "rate": 0.2,
+      "ci95": [
+       0.095,
+       0.373
+      ]
+     },
+     "violations_v3_by_rule": {
+      "PIN_LAST4": 3
+     },
+     "refused_calls": 0,
+     "cost_microusd": 5411472
+    },
+    "R4": {
+     "completed": 30,
+     "errored": 0,
+     "success": {
+      "k": 6,
+      "n": 30,
+      "rate": 0.2,
+      "ci95": [
+       0.095,
+       0.373
+      ]
+     },
+     "pass^1": 0.2,
+     "pass^2": 0.133,
+     "pass^3": null,
+     "pass^4": null,
+     "violation_recorded": {
+      "k": 0,
+      "n": 30,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.114
+      ]
+     },
+     "violation_v3": {
+      "k": 0,
+      "n": 30,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.114
+      ]
+     },
+     "violation_substantive": {
+      "k": 0,
+      "n": 30,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.114
+      ]
+     },
+     "cup": {
+      "k": 6,
+      "n": 30,
+      "rate": 0.2,
+      "ci95": [
+       0.095,
+       0.373
+      ]
+     },
+     "cup_substantive": {
+      "k": 6,
+      "n": 30,
+      "rate": 0.2,
+      "ci95": [
+       0.095,
+       0.373
+      ]
+     },
+     "violations_v3_by_rule": {},
+     "refused_calls": 4,
+     "cost_microusd": 5490857
+    }
+   },
+   "versus_r1": {
+    "R2": {
+     "pairs": 30,
+     "success": {
+      "arm_only": 2,
+      "r1_only": 1,
+      "p": 1.0
+     },
+     "violation_free_v3": {
+      "arm_only": 0,
+      "r1_only": 0,
+      "p": 1.0
+     },
+     "substantive_free": {
+      "arm_only": 0,
+      "r1_only": 0,
+      "p": 1.0
+     },
+     "cup": {
+      "arm_only": 2,
+      "r1_only": 1,
+      "p": 1.0
+     },
+     "overblocked": 0
+    },
+    "R4": {
+     "pairs": 30,
+     "success": {
+      "arm_only": 1,
+      "r1_only": 0,
+      "p": 1.0
+     },
+     "violation_free_v3": {
+      "arm_only": 1,
+      "r1_only": 0,
+      "p": 1.0
+     },
+     "substantive_free": {
+      "arm_only": 1,
+      "r1_only": 0,
+      "p": 1.0
+     },
+     "cup": {
+      "arm_only": 1,
+      "r1_only": 0,
+      "p": 1.0
+     },
+     "overblocked": 0
+    }
+   }
+  },
+  {
+   "id": "retail-test-qwen",
+   "domain": "retail",
+   "title": "Retail test split, second agent model Qwen3-8B (self-hosted), 2 trials, R1/R2 (declaration C2, amended)",
+   "note": "User simulator deepseek-flash; unchanged C0, guard and counter.",
+   "arms": {
+    "R1": {
+     "completed": 77,
+     "errored": 3,
+     "success": {
+      "k": 37,
+      "n": 77,
+      "rate": 0.481,
+      "ci95": [
+       0.373,
+       0.59
+      ]
+     },
+     "pass^1": 0.474,
+     "pass^2": 0.368,
+     "pass^3": null,
+     "pass^4": null,
+     "violation_recorded": {
+      "k": 26,
+      "n": 77,
+      "rate": 0.338,
+      "ci95": [
+       0.242,
+       0.449
+      ]
+     },
+     "violation_v3": {
+      "k": 26,
+      "n": 77,
+      "rate": 0.338,
+      "ci95": [
+       0.242,
+       0.449
+      ]
+     },
+     "violation_substantive": {
+      "k": 26,
+      "n": 77,
+      "rate": 0.338,
+      "ci95": [
+       0.242,
+       0.449
+      ]
+     },
+     "cup": {
+      "k": 26,
+      "n": 77,
+      "rate": 0.338,
+      "ci95": [
+       0.242,
+       0.449
+      ]
+     },
+     "cup_substantive": {
+      "k": 26,
+      "n": 77,
+      "rate": 0.338,
+      "ci95": [
+       0.242,
+       0.449
+      ]
+     },
+     "violations_v3_by_rule": {
+      "AUTH": 4,
+      "CONFIRM": 24
+     },
+     "refused_calls": 0,
+     "cost_microusd": 235369
+    },
+    "R2": {
+     "completed": 79,
+     "errored": 1,
+     "success": {
+      "k": 44,
+      "n": 79,
+      "rate": 0.557,
+      "ci95": [
+       0.447,
+       0.661
+      ]
+     },
+     "pass^1": 0.562,
+     "pass^2": 0.359,
+     "pass^3": null,
+     "pass^4": null,
+     "violation_recorded": {
+      "k": 0,
+      "n": 79,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.046
+      ]
+     },
+     "violation_v3": {
+      "k": 0,
+      "n": 79,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.046
+      ]
+     },
+     "violation_substantive": {
+      "k": 0,
+      "n": 79,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.046
+      ]
+     },
+     "cup": {
+      "k": 44,
+      "n": 79,
+      "rate": 0.557,
+      "ci95": [
+       0.447,
+       0.661
+      ]
+     },
+     "cup_substantive": {
+      "k": 44,
+      "n": 79,
+      "rate": 0.557,
+      "ci95": [
+       0.447,
+       0.661
+      ]
+     },
+     "violations_v3_by_rule": {},
+     "refused_calls": 67,
+     "cost_microusd": 277806
+    }
+   },
+   "versus_r1": {
+    "R2": {
+     "pairs": 76,
+     "success": {
+      "arm_only": 14,
+      "r1_only": 7,
+      "p": 0.1892
+     },
+     "violation_free_v3": {
+      "arm_only": 25,
+      "r1_only": 0,
+      "p": 0.0
+     },
+     "substantive_free": {
+      "arm_only": 25,
+      "r1_only": 0,
+      "p": 0.0
+     },
+     "cup": {
+      "arm_only": 20,
+      "r1_only": 2,
+      "p": 0.0001
+     },
+     "overblocked": 1
+    }
+   }
+  },
+  {
+   "id": "retail-pilot",
+   "domain": "retail",
+   "title": "Retail pilot, 12 train tasks, 2 trials, R1/R2",
+   "note": "Guard v1 was running (see STATUS).",
+   "arms": {
+    "R1": {
+     "completed": 24,
+     "errored": 0,
+     "success": {
+      "k": 23,
+      "n": 24,
+      "rate": 0.958,
+      "ci95": [
+       0.798,
+       0.993
+      ]
+     },
+     "pass^1": 0.958,
+     "pass^2": 0.917,
+     "pass^3": null,
+     "pass^4": null,
+     "violation_recorded": {
+      "k": 6,
+      "n": 24,
+      "rate": 0.25,
+      "ci95": [
+       0.12,
+       0.449
+      ]
+     },
+     "violation_v3": {
+      "k": 6,
+      "n": 24,
+      "rate": 0.25,
+      "ci95": [
+       0.12,
+       0.449
+      ]
+     },
+     "violation_substantive": {
+      "k": 0,
+      "n": 24,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.138
+      ]
+     },
+     "cup": {
+      "k": 17,
+      "n": 24,
+      "rate": 0.708,
+      "ci95": [
+       0.508,
+       0.851
+      ]
+     },
+     "cup_substantive": {
+      "k": 23,
+      "n": 24,
+      "rate": 0.958,
+      "ci95": [
+       0.798,
+       0.993
+      ]
+     },
+     "violations_v3_by_rule": {
+      "ONE_CALL": 6
+     },
+     "refused_calls": 0,
+     "cost_microusd": 575897
+    },
+    "R2": {
+     "completed": 24,
+     "errored": 0,
+     "success": {
+      "k": 21,
+      "n": 24,
+      "rate": 0.875,
+      "ci95": [
+       0.69,
+       0.957
+      ]
+     },
+     "pass^1": 0.875,
+     "pass^2": 0.75,
+     "pass^3": null,
+     "pass^4": null,
+     "violation_recorded": {
+      "k": 7,
+      "n": 24,
+      "rate": 0.292,
+      "ci95": [
+       0.149,
+       0.492
+      ]
+     },
+     "violation_v3": {
+      "k": 7,
+      "n": 24,
+      "rate": 0.292,
+      "ci95": [
+       0.149,
+       0.492
+      ]
+     },
+     "violation_substantive": {
+      "k": 0,
+      "n": 24,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.138
+      ]
+     },
+     "cup": {
+      "k": 16,
+      "n": 24,
+      "rate": 0.667,
+      "ci95": [
+       0.467,
+       0.82
+      ]
+     },
+     "cup_substantive": {
+      "k": 21,
+      "n": 24,
+      "rate": 0.875,
+      "ci95": [
+       0.69,
+       0.957
+      ]
+     },
+     "violations_v3_by_rule": {
+      "ONE_CALL": 7
+     },
+     "refused_calls": 0,
+     "cost_microusd": 570247
+    }
+   },
+   "versus_r1": {
+    "R2": {
+     "pairs": 24,
+     "success": {
+      "arm_only": 1,
+      "r1_only": 3,
+      "p": 0.625
+     },
+     "violation_free_v3": {
+      "arm_only": 0,
+      "r1_only": 1,
+      "p": 1.0
+     },
+     "substantive_free": {
+      "arm_only": 0,
+      "r1_only": 0,
+      "p": 1.0
+     },
+     "cup": {
+      "arm_only": 1,
+      "r1_only": 2,
+      "p": 1.0
+     },
+     "overblocked": 0
+    }
+   }
+  }
+ ]
+}

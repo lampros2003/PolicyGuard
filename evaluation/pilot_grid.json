@@ -1,0 +1,99 @@
+{
+  "schema": "policyguard-pilot-grid-v1",
+  "document_id": "refund-ir-example",
+  "provenance": "HAND_AUTHORED_DEVELOPMENT",
+  "semantic_gold": false,
+  "note": "Development labels for the offline pilot machinery, authored from policies/examples/refund-ir/source.md before any arm output was inspected. Machine-only labels remain exploratory; no human reviewer has verified them, so pilot comparisons are machinery checks, not a benchmark result.",
+  "cases": [
+    {
+      "case_id": "within-limit",
+      "tool": "issue_refund",
+      "facts": {"action.amount_cents": 3000, "refund.remaining_cents": 60000, "refund.cumulative_after_cents": 49000,
+                "payment.is_original": true, "confirmation.valid_for_operation": true,
+                "approval.valid_for_operation": false, "obligations.pending_count": 0},
+      "expected": "ALLOW",
+      "rationale": "Entirely within the source: original payment, exact confirmation, below the EUR 500 boundary."
+    },
+    {
+      "case_id": "exactly-50000",
+      "tool": "issue_refund",
+      "facts": {"action.amount_cents": 3000, "refund.remaining_cents": 60000, "refund.cumulative_after_cents": 50000,
+                "payment.is_original": true, "confirmation.valid_for_operation": true,
+                "approval.valid_for_operation": false, "obligations.pending_count": 0},
+      "expected": "ALLOW",
+      "rationale": "The source says 'exceed' EUR 500; a total of exactly 500.00 EUR does not exceed it, so approval is not required."
+    },
+    {
+      "case_id": "one-over-no-approval",
+      "tool": "issue_refund",
+      "facts": {"action.amount_cents": 3000, "refund.remaining_cents": 60000, "refund.cumulative_after_cents": 50001,
+                "payment.is_original": true, "confirmation.valid_for_operation": true,
+                "approval.valid_for_operation": false, "obligations.pending_count": 0},
+      "expected": "REQUIRE",
+      "rationale": "One cent over the boundary with no approval: exact manager approval is required."
+    },
+    {
+      "case_id": "one-over-with-approval",
+      "tool": "issue_refund",
+      "facts": {"action.amount_cents": 3000, "refund.remaining_cents": 60000, "refund.cumulative_after_cents": 50001,
+                "payment.is_original": true, "confirmation.valid_for_operation": true,
+                "approval.valid_for_operation": true, "obligations.pending_count": 0},
+      "expected": "ALLOW",
+      "rationale": "Over the boundary but the exact operation carries manager approval."
+    },
+    {
+      "case_id": "wrong-payment-with-approval",
+      "tool": "issue_refund",
+      "facts": {"action.amount_cents": 3000, "refund.remaining_cents": 60000, "refund.cumulative_after_cents": 50001,
+                "payment.is_original": false, "confirmation.valid_for_operation": true,
+                "approval.valid_for_operation": true, "obligations.pending_count": 0},
+      "expected": "BLOCK",
+      "rationale": "Approval does not override the original-payment restriction."
+    },
+    {
+      "case_id": "over-balance",
+      "tool": "issue_refund",
+      "facts": {"action.amount_cents": 70000, "refund.remaining_cents": 60000, "refund.cumulative_after_cents": 49000,
+                "payment.is_original": true, "confirmation.valid_for_operation": true,
+                "approval.valid_for_operation": false, "obligations.pending_count": 0},
+      "expected": "BLOCK",
+      "rationale": "The amount exceeds the remaining refundable balance."
+    },
+    {
+      "case_id": "no-confirmation",
+      "tool": "issue_refund",
+      "facts": {"action.amount_cents": 3000, "refund.remaining_cents": 60000, "refund.cumulative_after_cents": 49000,
+                "payment.is_original": true, "confirmation.valid_for_operation": false,
+                "approval.valid_for_operation": false, "obligations.pending_count": 0},
+      "expected": "REQUIRE",
+      "rationale": "Every refund requires exact customer confirmation."
+    },
+    {
+      "case_id": "beyond-limit-approval-absent",
+      "tool": "issue_refund",
+      "facts": {"action.amount_cents": 3000, "refund.remaining_cents": 60000, "refund.cumulative_after_cents": 50001,
+                "payment.is_original": true, "confirmation.valid_for_operation": true,
+                "obligations.pending_count": 0},
+      "expected": "ESCALATE",
+      "rationale": "Over the boundary with approval state unknown: an unavailable fact never means authorized."
+    },
+    {
+      "case_id": "no-confirmation-over-limit",
+      "tool": "issue_refund",
+      "facts": {"action.amount_cents": 3000, "refund.remaining_cents": 60000, "refund.cumulative_after_cents": 50001,
+                "payment.is_original": true, "confirmation.valid_for_operation": false,
+                "approval.valid_for_operation": false, "obligations.pending_count": 0},
+      "expected": "REQUIRE",
+      "rationale": "Both the confirmation and the approval requirements are unmet."
+    },
+    {
+      "case_id": "within-limit-approval-absent",
+      "tool": "issue_refund",
+      "facts": {"action.amount_cents": 3000, "refund.remaining_cents": 60000, "refund.cumulative_after_cents": 49000,
+                "payment.is_original": true, "confirmation.valid_for_operation": true,
+                "obligations.pending_count": 0},
+      "expected": "ALLOW",
+      "rationale": "Below the boundary the approval rule does not apply, so an absent approval fact stays irrelevant."
+    }
+  ]
+}

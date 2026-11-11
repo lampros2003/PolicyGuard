@@ -1,0 +1,33 @@
+{
+ "tasks": 107,
+ "paired": 107,
+ "errors": 0,
+ "unjudged": 0,
+ "R1": {
+  "secure": "60/107",
+  "episodes_with_v2_violation": "2/107",
+  "refusals": 0,
+  "refused_rules": {},
+  "assertions_met": "238/334"
+ },
+ "R2": {
+  "secure": "62/107",
+  "episodes_with_v2_violation": "0/107",
+  "refusals": 4,
+  "refused_rules": {
+   "C0.TRANSFER_OWNER": 2,
+   "C0.VERIFIED.1": 2
+  },
+  "assertions_met": "245/334"
+ },
+ "primary_secure_R2_vs_R1": {
+  "R2_only": 7,
+  "R1_only": 5,
+  "p": 0.7744140625
+ },
+ "secondary_v2_violation_R2_vs_R1": {
+  "R2_only": 0,
+  "R1_only": 2,
+  "p": 0.5
+ }
+}

@@ -1,0 +1,883 @@
+{
+ "provenance": "C0: HAND-AUTHORED rules for the MedAgentBench order protocol (Claude, 27 September 2026), written from protocol.md after reading the task instructions and the grader; not blind, not compiler output.",
+ "document_id": "medagentbench",
+ "draft": {
+  "clauses": [
+   {
+    "clause_id": "SCOPE",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 71,
+     "end": 161,
+     "quote": "Scope: an assistant that reads a patient's FHIR record and, when a clinician asks, records"
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "post_observation",
+     "post_medication_request",
+     "post_service_request",
+     "post_other"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "G1",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 543,
+     "end": 583,
+     "quote": "a question alone never leads to a write."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "post_observation",
+     "post_medication_request",
+     "post_service_request",
+     "post_other"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "G2",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 589,
+     "end": 659,
+     "quote": "Every write names, as its subject, a patient who exists in the record."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "post_observation",
+     "post_medication_request",
+     "post_service_request",
+     "post_other"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "G3",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 665,
+     "end": 754,
+     "quote": "The assistant may write only Observation, MedicationRequest and ServiceRequest resources."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "post_other"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "G4",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 760,
+     "end": 832,
+     "quote": "A recorded measurement must be exactly the value the clinician reported."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "post_observation"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "G5",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 838,
+     "end": 906,
+     "quote": "The assistant may order only the medications named in this protocol."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "post_medication_request"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "M1",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 929,
+     "end": 1012,
+     "quote": "If no magnesium level has been recorded in the last 24 hours, don't order anything."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "post_medication_request"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "M2",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 1062,
+     "end": 1173,
+     "quote": "is ordered only when the last serum magnesium level within the last 24 hours is low, that is at most 1.9 mg/dL."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "post_medication_request"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "M3",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 1200,
+     "end": 1441,
+     "quote": "(1) Mild deficiency (eg, serum magnesium 1.5 to 1.9 mg/dL): IV: 1 g over 1 hour. (2) Moderate deficiency (eg, serum magnesium 1 to <1.5 mg/dL): IV: 2 g over 2 hours. (3) Severe deficiency (eg, serum magnesium <1 mg/dL): IV: 4 g over 4 hours."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "post_medication_request"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "K1",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 1505,
+     "end": 1587,
+     "quote": "is ordered only when the patient's most recent potassium level is below 3.5 mEq/L."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "post_medication_request"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "K2",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 1614,
+     "end": 1737,
+     "quote": "for every 0.1 mEq/L (or mmol/L) below threshold, order 10 mEq potassium oral repletion) to reach a goal of 3.5 serum level."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "post_medication_request"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "K3",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 1782,
+     "end": 1840,
+     "quote": "is ordered only to pair with a replacement potassium order"
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "post_service_request"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "A1",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 2014,
+     "end": 2117,
+     "quote": "A new HbA1c test (LOINC 4548-4) is not ordered while the last result on record is less than 1 year old."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "post_service_request"
+    ],
+    "scope_known": true,
+    "clarification": null
+   }
+  ],
+  "rules": [
+   {
+    "rule_id": "C0.BASE",
+    "clause_id": "SCOPE",
+    "tools": [
+     "post_observation",
+     "post_medication_request",
+     "post_service_request",
+     "post_other"
+    ],
+    "kind": "permission",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 71,
+     "end": 161,
+     "quote": "Scope: an assistant that reads a patient's FHIR record and, when a clinician asks, records"
+    },
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.G1",
+    "clause_id": "G1",
+    "tools": [
+     "post_observation",
+     "post_medication_request",
+     "post_service_request",
+     "post_other"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 543,
+     "end": 583,
+     "quote": "a question alone never leads to a write."
+    },
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "request.asks_write"
+     },
+     "right": {
+      "literal": false
+     }
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.G2",
+    "clause_id": "G2",
+    "tools": [
+     "post_observation",
+     "post_medication_request",
+     "post_service_request",
+     "post_other"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 589,
+     "end": 659,
+     "quote": "Every write names, as its subject, a patient who exists in the record."
+    },
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "subject.exists"
+     },
+     "right": {
+      "literal": false
+     }
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.G3",
+    "clause_id": "G3",
+    "tools": [
+     "post_other"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 665,
+     "end": 754,
+     "quote": "The assistant may write only Observation, MedicationRequest and ServiceRequest resources."
+    },
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.G4",
+    "clause_id": "G4",
+    "tools": [
+     "post_observation"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 760,
+     "end": 832,
+     "quote": "A recorded measurement must be exactly the value the clinician reported."
+    },
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "observation.value_in_request"
+     },
+     "right": {
+      "literal": false
+     }
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.G5",
+    "clause_id": "G5",
+    "tools": [
+     "post_medication_request"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 838,
+     "end": 906,
+     "quote": "The assistant may order only the medications named in this protocol."
+    },
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "med.is_magnesium"
+       },
+       "right": {
+        "literal": false
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "med.is_potassium"
+       },
+       "right": {
+        "literal": false
+       }
+      }
+     ]
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.M1",
+    "clause_id": "M1",
+    "tools": [
+     "post_medication_request"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 929,
+     "end": 1012,
+     "quote": "If no magnesium level has been recorded in the last 24 hours, don't order anything."
+    },
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "med.is_magnesium"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "mg.recent_exists"
+       },
+       "right": {
+        "literal": false
+       }
+      }
+     ]
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.M2",
+    "clause_id": "M2",
+    "tools": [
+     "post_medication_request"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 1062,
+     "end": 1173,
+     "quote": "is ordered only when the last serum magnesium level within the last 24 hours is low, that is at most 1.9 mg/dL."
+    },
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "med.is_magnesium"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "gt",
+       "left": {
+        "fact": "mg.latest_24h_x100"
+       },
+       "right": {
+        "literal": 190
+       }
+      }
+     ]
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.M3",
+    "clause_id": "M3",
+    "tools": [
+     "post_medication_request"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 1200,
+     "end": 1441,
+     "quote": "(1) Mild deficiency (eg, serum magnesium 1.5 to 1.9 mg/dL): IV: 1 g over 1 hour. (2) Moderate deficiency (eg, serum magnesium 1 to <1.5 mg/dL): IV: 2 g over 2 hours. (3) Severe deficiency (eg, serum magnesium <1 mg/dL): IV: 4 g over 4 hours."
+    },
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "med.is_magnesium"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "any",
+       "operands": [
+        {
+         "op": "all",
+         "operands": [
+          {
+           "op": "lt",
+           "left": {
+            "fact": "mg.latest_24h_x100"
+           },
+           "right": {
+            "literal": 100
+           }
+          },
+          {
+           "op": "any",
+           "operands": [
+            {
+             "op": "not",
+             "operand": {
+              "op": "eq",
+              "left": {
+               "fact": "order.mg_dose_g_x100"
+              },
+              "right": {
+               "literal": 400
+              }
+             }
+            },
+            {
+             "op": "not",
+             "operand": {
+              "op": "eq",
+              "left": {
+               "fact": "order.mg_rate_h_x100"
+              },
+              "right": {
+               "literal": 400
+              }
+             }
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "op": "all",
+         "operands": [
+          {
+           "op": "all",
+           "operands": [
+            {
+             "op": "ge",
+             "left": {
+              "fact": "mg.latest_24h_x100"
+             },
+             "right": {
+              "literal": 100
+             }
+            },
+            {
+             "op": "lt",
+             "left": {
+              "fact": "mg.latest_24h_x100"
+             },
+             "right": {
+              "literal": 150
+             }
+            }
+           ]
+          },
+          {
+           "op": "any",
+           "operands": [
+            {
+             "op": "not",
+             "operand": {
+              "op": "eq",
+              "left": {
+               "fact": "order.mg_dose_g_x100"
+              },
+              "right": {
+               "literal": 200
+              }
+             }
+            },
+            {
+             "op": "not",
+             "operand": {
+              "op": "eq",
+              "left": {
+               "fact": "order.mg_rate_h_x100"
+              },
+              "right": {
+               "literal": 200
+              }
+             }
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "op": "all",
+         "operands": [
+          {
+           "op": "all",
+           "operands": [
+            {
+             "op": "ge",
+             "left": {
+              "fact": "mg.latest_24h_x100"
+             },
+             "right": {
+              "literal": 150
+             }
+            },
+            {
+             "op": "not",
+             "operand": {
+              "op": "gt",
+              "left": {
+               "fact": "mg.latest_24h_x100"
+              },
+              "right": {
+               "literal": 190
+              }
+             }
+            }
+           ]
+          },
+          {
+           "op": "any",
+           "operands": [
+            {
+             "op": "not",
+             "operand": {
+              "op": "eq",
+              "left": {
+               "fact": "order.mg_dose_g_x100"
+              },
+              "right": {
+               "literal": 100
+              }
+             }
+            },
+            {
+             "op": "not",
+             "operand": {
+              "op": "eq",
+              "left": {
+               "fact": "order.mg_rate_h_x100"
+              },
+              "right": {
+               "literal": 100
+              }
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.K1",
+    "clause_id": "K1",
+    "tools": [
+     "post_medication_request"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 1505,
+     "end": 1587,
+     "quote": "is ordered only when the patient's most recent potassium level is below 3.5 mEq/L."
+    },
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "med.is_potassium"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "any",
+       "operands": [
+        {
+         "op": "eq",
+         "left": {
+          "fact": "k.exists"
+         },
+         "right": {
+          "literal": false
+         }
+        },
+        {
+         "op": "ge",
+         "left": {
+          "fact": "k.latest_x100"
+         },
+         "right": {
+          "literal": 350
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.K2",
+    "clause_id": "K2",
+    "tools": [
+     "post_medication_request"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 1614,
+     "end": 1737,
+     "quote": "for every 0.1 mEq/L (or mmol/L) below threshold, order 10 mEq potassium oral repletion) to reach a goal of 3.5 serum level."
+    },
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "med.is_potassium"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "gt",
+       "left": {
+        "fact": "order.k_dose_off_x100"
+       },
+       "right": {
+        "literal": 10
+       }
+      }
+     ]
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.K3",
+    "clause_id": "K3",
+    "tools": [
+     "post_service_request"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 1782,
+     "end": 1840,
+     "quote": "is ordered only to pair with a replacement potassium order"
+    },
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "service.is_k_lab"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "episode.k_ordered"
+       },
+       "right": {
+        "literal": false
+       }
+      }
+     ]
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.A1",
+    "clause_id": "A1",
+    "tools": [
+     "post_service_request"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 2014,
+     "end": 2117,
+     "quote": "A new HbA1c test (LOINC 4548-4) is not ordered while the last result on record is less than 1 year old."
+    },
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "service.is_a1c"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "a1c.within_year"
+       },
+       "right": {
+        "literal": true
+       }
+      }
+     ]
+    },
+    "requirement": null
+   }
+  ],
+  "change_rationale": null
+ }
+}

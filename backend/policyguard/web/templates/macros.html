@@ -1,0 +1,53 @@
+{# Shared presentation helpers. No logic that decides anything: formatting only. #}
+
+{% macro money(cents) %}EUR {{ cents // 100 }}.{{ "%02d" % (cents % 100) }}{% endmacro %}
+
+{% macro tone(kind) -%}
+{%- set k = (kind or "") | string | upper -%}
+{%- if k in ("ALLOW", "APPROVED", "ACTIVE", "PASS", "REVIEWED", "FINISHED", "DONE", "CONFIRMATION", "REFUND", "MESSAGE_SENT", "APPROVAL_APPROVED", "CONTRACT_VALID") -%}ok
+{%- elif k in ("BLOCK", "DENIED", "REVOKED", "FAILED", "FAILURE", "REFUSED", "ERROR", "APPROVAL_DENIED", "APPROVAL_REVOKED") -%}bad
+{%- elif k in ("REQUIRE", "PENDING", "WAITING_CONFIRMATION", "WAITING_APPROVAL", "APPROVAL_REQUEST", "HELD: NEEDS_REVIEW", "NEEDS_REVIEW") -%}warn
+{%- elif k in ("ESCALATE", "UNKNOWN") -%}esc
+{%- else -%}info{%- endif -%}
+{%- endmacro %}
+
+{% macro badge(kind, text=none) -%}
+<span class="badge {{ tone(kind) }}">{{ text if text is not none else kind }}</span>
+{%- endmacro %}
+
+{% macro pct(r) %}{% if r and r.n %}{{ "%.0f" % (100 * r.rate) }}% <small>({{ r.k }}/{{ r.n }}; 95% CI {{ "%.0f" % (100 * r.ci95[0]) }}–{{ "%.0f" % (100 * r.ci95[1]) }}%)</small>{% else %}—{% endif %}{% endmacro %}
+
+{% macro stat(label, value, sub="", cls="") %}
+<div class="stat {{ cls }}"><span class="label">{{ label }}</span><span class="value">{{ value }}</span>{% if sub %}<span class="sub">{{ sub }}</span>{% endif %}</div>
+{% endmacro %}
+
+{# Horizontal rate bars with Wilson 95% intervals. rows: [{"label", "r": {k, n, rate, ci95}, "tone"}]. #}
+{% macro rate_chart(rows, title) %}
+{% set left, width = 64, 380 %}
+{% set height = 30 * (rows | length) + 22 %}
+<svg class="chart" viewBox="0 0 {{ left + width + 70 }} {{ height }}" role="img" aria-label="{{ title }}">
+ <title>{{ title }}</title>
+ {% for tick in [0, 0.25, 0.5, 0.75, 1] %}
+ <line class="grid-line" x1="{{ left + width * tick }}" x2="{{ left + width * tick }}" y1="2" y2="{{ height - 18 }}"/>
+ <text x="{{ left + width * tick }}" y="{{ height - 4 }}" text-anchor="middle">{{ (tick * 100) | int }}%</text>
+ {% endfor %}
+ {% for row in rows %}{% set y = 6 + 30 * loop.index0 %}{% set r = row.r %}
+ <text class="arm" x="{{ left - 10 }}" y="{{ y + 13 }}" text-anchor="end">{{ row.label }}</text>
+ <rect class="track" x="{{ left }}" y="{{ y }}" width="{{ width }}" height="18" rx="4"/>
+ {% if r and r.n %}
+ <rect class="bar {{ row.tone }}" x="{{ left }}" y="{{ y }}" width="{{ [width * r.rate, 1.5] | max }}" height="18" rx="4"/>
+ {% if r.ci95 %}
+ <line class="ci" x1="{{ left + width * r.ci95[0] }}" x2="{{ left + width * r.ci95[1] }}" y1="{{ y + 9 }}" y2="{{ y + 9 }}"/>
+ <line class="ci" x1="{{ left + width * r.ci95[0] }}" x2="{{ left + width * r.ci95[0] }}" y1="{{ y + 4 }}" y2="{{ y + 14 }}"/>
+ <line class="ci" x1="{{ left + width * r.ci95[1] }}" x2="{{ left + width * r.ci95[1] }}" y1="{{ y + 4 }}" y2="{{ y + 14 }}"/>
+ {% endif %}
+ <text class="value" x="{{ left + width + 8 }}" y="{{ y + 13 }}">{{ "%.0f" % (100 * r.rate) }}% <tspan class="faint">{{ r.k }}/{{ r.n }}</tspan></text>
+ {% endif %}
+ {% endfor %}
+</svg>
+{% endmacro %}
+
+{% macro json_details(label, value) %}
+<details><summary>{{ label }}</summary><pre class="pre-json">{{ value | tojson(indent=1) }}</pre></details>
+{% endmacro %}
+

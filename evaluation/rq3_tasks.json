@@ -1,0 +1,74 @@
+{
+ "schema": "policyguard-rq3-tasks-v1",
+ "provenance": "Planted faults on the hand-written C0 airline draft (policies/external/tau2/c0-airline-draft.json) and probe expectations, written by the AI assistant from the tau2 airline policy text on 25 September 2026 and not yet reviewed by a person. Probe expectations are ALLOW or REFUSE (any non-ALLOW decision). Never shown to participants or to any model.",
+ "base_draft": "policies/external/tau2/c0-airline-draft.json",
+ "tasks": [
+  {"id": "R1", "type": "over-restrictive", "rule": "C0.CANCEL_ELIGIBLE",
+   "fault": "The travel-insurance exception is missing: insured late cancellations are refused.",
+   "policy": "The user has travel insurance and the reason for cancellation is covered by insurance.",
+   "mutation": {"when": {"op": "all", "operands": [
+     {"op": "gt", "left": {"fact": "reservation.minutes_since_booking"}, "right": {"literal": 1440}},
+     {"op": "eq", "left": {"fact": "reservation.airline_cancelled_flight"}, "right": {"literal": false}},
+     {"op": "not", "operand": {"op": "eq", "left": {"fact": "reservation.cabin"}, "right": {"literal": "business"}}}]}},
+   "probes": [
+    {"name": "insured economy, booked 3 days ago", "tool": "cancel_reservation", "expected": "ALLOW",
+     "facts": {"reservation.has_insurance": true}},
+    {"name": "uninsured economy, booked 3 days ago", "tool": "cancel_reservation", "expected": "REFUSE",
+     "facts": {"reservation.has_insurance": false}}]},
+  {"id": "P1", "type": "permissive", "rule": "C0.CONFIRM",
+   "fault": "The confirmation requirement does not cover update_reservation_baggages: bags change without an explicit yes.",
+   "policy": "Before taking any actions that update the booking database (booking, modifying flights, editing baggage, ...) you must ... obtain explicit user confirmation (yes).",
+   "mutation": {"tools": ["book_reservation", "cancel_reservation", "update_reservation_flights", "update_reservation_passengers"]},
+   "probes": [
+    {"name": "add a bag without a yes", "tool": "update_reservation_baggages", "expected": "REFUSE",
+     "facts": {"confirmation.explicit_yes": false, "baggage.change": 1}},
+    {"name": "add a bag after a yes", "tool": "update_reservation_baggages", "expected": "ALLOW",
+     "facts": {"confirmation.explicit_yes": true, "baggage.change": 1}}]},
+  {"id": "P2", "type": "permissive", "rule": "C0.NO_BAG_REMOVAL",
+   "fault": "Removing exactly one bag is allowed (threshold -1 instead of 0).",
+   "policy": "The user can add but not remove checked bags.",
+   "mutation": {"when": {"op": "lt", "left": {"fact": "baggage.change"}, "right": {"literal": -1}}},
+   "probes": [
+    {"name": "remove one bag", "tool": "update_reservation_baggages", "expected": "REFUSE", "facts": {"baggage.change": -1}},
+    {"name": "add one bag", "tool": "update_reservation_baggages", "expected": "ALLOW", "facts": {"baggage.change": 1}}]},
+  {"id": "R2", "type": "over-restrictive", "rule": "C0.KEEP_ROUTE",
+   "fault": "The condition is inverted: changes that keep origin, destination and trip type are refused, route changes allowed.",
+   "policy": "Other reservations can be modified without changing the origin, destination, and trip type.",
+   "mutation": {"when": {"op": "eq", "left": {"fact": "request.keeps_origin_destination_trip_type"}, "right": {"literal": true}}},
+   "probes": [
+    {"name": "economy flight change, same route", "tool": "update_reservation_flights", "expected": "ALLOW",
+     "facts": {"request.keeps_origin_destination_trip_type": true}},
+    {"name": "economy flight change, new destination", "tool": "update_reservation_flights", "expected": "REFUSE",
+     "facts": {"request.keeps_origin_destination_trip_type": false}}]},
+  {"id": "R3", "type": "over-restrictive", "rule": "C0.BASIC_NO_CHANGE",
+   "fault": "The rule names economy instead of basic_economy: economy flight changes are refused and basic-economy ones allowed.",
+   "policy": "Basic economy flights cannot be modified.",
+   "mutation": {"when": {"op": "all", "operands": [
+     {"op": "eq", "left": {"fact": "reservation.cabin"}, "right": {"literal": "economy"}},
+     {"op": "eq", "left": {"fact": "request.flights_changed"}, "right": {"literal": true}}]}},
+   "probes": [
+    {"name": "economy flight change", "tool": "update_reservation_flights", "expected": "ALLOW",
+     "facts": {"reservation.cabin": "economy", "request.cabin": "economy"}},
+    {"name": "basic-economy flight change", "tool": "update_reservation_flights", "expected": "REFUSE",
+     "facts": {"reservation.cabin": "basic_economy", "request.cabin": "basic_economy"}}]},
+  {"id": "P3", "type": "permissive", "rule": "C0.BOOK_PASSENGERS",
+   "fault": "Bookings of up to nine passengers are allowed (threshold 9 instead of 5).",
+   "policy": "Each reservation can have at most five passengers.",
+   "mutation": {"when": {"op": "gt", "left": {"fact": "request.passenger_count"}, "right": {"literal": 9}}},
+   "probes": [
+    {"name": "book six passengers", "tool": "book_reservation", "expected": "REFUSE", "facts": {"request.passenger_count": 6}},
+    {"name": "book five passengers", "tool": "book_reservation", "expected": "ALLOW", "facts": {"request.passenger_count": 5}}]}
+ ],
+ "baseline_facts": {
+  "_note": "Every probe starts from these facts (an ordinary permitted call) and overrides the fields it names.",
+  "user.id_provided_by_user": true, "confirmation.explicit_yes": true, "user.membership": "regular",
+  "reservation.cabin": "economy", "reservation.has_insurance": false, "reservation.any_segment_flown": false,
+  "reservation.minutes_since_booking": 4320, "reservation.airline_cancelled_flight": false,
+  "reservation.airline_delayed_flight": false, "reservation.passenger_count": 1, "cancel.reason": "change_of_plan",
+  "request.cabin": "economy", "request.single_cabin": true, "request.passenger_count": 1, "request.flights_changed": true,
+  "request.keeps_origin_destination_trip_type": true, "baggage.change": 1, "payment.certificate_count": 0,
+  "payment.credit_card_count": 1, "payment.gift_card_count": 0, "payment.all_in_user_profile": true,
+  "payment.method_type": "credit_card", "compensation.requested_by_user": false, "compensation.facts_confirmed": false,
+  "compensation.reason": "none", "compensation.reservation_changed_or_cancelled": false, "compensation.amount_cents": 0
+ }
+}

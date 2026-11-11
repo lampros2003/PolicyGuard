@@ -1,0 +1,379 @@
+
+import json
+import os
+import tempfile
+from pathlib import Path
+
+import pytest
+
+from policyguard.agents import prepare_authoring, validate_draft
+from policyguard.authoring import AuthoringRuns
+from policyguard.lowering import evaluate_lowered, lower
+from policyguard.models import ChallengeCase, PolicyDraft, SourceDocument, fact_types, tool_names, use_domain
+from policyguard.reference import evaluate_reference
+from policyguard.witnesses import typed_values
+
+ROOT = Path(__file__).resolve().parents[2]
+TAU = ROOT / "policies/external/tau2"
+OPA = ROOT / ".tools" / ("opa_windows_amd64.exe" if os.name == "nt" else "opa_linux_amd64_static")
+TRUE = {"op": "eq", "left": {"literal": True}, "right": {"literal": True}}
+
+
+def f(name):
+    return {"fact": name}
+
+
+def cmp(op, fact, value):
+    return {"op": op, "left": f(fact), "right": value if isinstance(value, dict) else {"literal": value}}
+
+
+def eq(fact, value):
+    return cmp("eq", fact, value)
+
+
+def ALL(*operands):
+    return {"op": "all", "operands": list(operands)}
+
+
+def ANY(*operands):
+    return {"op": "any", "operands": list(operands)}
+
+
+def NOT(operand):
+    return {"op": "not", "operand": operand}
+
+
+def draft_from(source, rules):
+    clauses, compiled = [], []
+    for index, (quote, kind, tools, when, requirement) in enumerate(rules):
+        start = source.text.index(quote)
+        span = {"document_id": source.document_id, "document_sha256": source.sha256,
+                "start": start, "end": start + len(quote), "quote": quote}
+        clauses.append({"clause_id": f"c{index}", "source": span, "mechanisms": ["AUTHORIZATION"],
+                        "disposition": "SUPPORTED", "affected_tools": tools, "scope_known": True,
+                        "clarification": None})
+        compiled.append({"rule_id": f"r{index}", "clause_id": f"c{index}", "tools": tools, "kind": kind,
+                         "when": when, "requirement": requirement, "source": span})
+    return PolicyDraft.model_validate({"clauses": clauses, "rules": compiled, "change_rationale": None})
+
+
+def retail_rules():
+    writes = ["cancel_pending_order", "modify_pending_order_address", "modify_pending_order_payment",
+              "modify_pending_order_items", "return_delivered_order_items", "exchange_delivered_order_items",
+              "modify_user_address"]
+    everything = writes + ["get_order_details"]
+    pending = ["modify_pending_order_address", "modify_pending_order_payment", "modify_pending_order_items"]
+    priced = ["modify_pending_order_payment", "modify_pending_order_items", "exchange_delivered_order_items"]
+    delivered = ["return_delivered_order_items", "exchange_delivered_order_items"]
+    return [
+        ("As a retail agent, you can help users:", "permission", everything, TRUE, None),
+        ("you have to authenticate the user identity", "requirement", everything, TRUE, eq("user.authenticated", True)),
+        ("must deny any requests for tasks related to any other user", "prohibition", everything,
+         eq("target.owned_by_authenticated_user", False), None),
+        ("obtain explicit user confirmation (yes) to proceed", "requirement", writes, TRUE,
+         eq("confirmation.explicit_yes", True)),
+        ("An order can only be cancelled if its status is 'pending'", "prohibition", ["cancel_pending_order"],
+         NOT(eq("order.status", "pending")), None),
+        ("Other reasons are not acceptable.", "prohibition", ["cancel_pending_order"],
+         NOT(ANY(eq("cancel.reason", "no longer needed"), eq("cancel.reason", "ordered by mistake"))), None),
+        ("An order can only be modified if its status is 'pending'", "prohibition", pending,
+         NOT(eq("order.status", "pending")), None),
+        ("a single payment method different from the original payment method", "prohibition",
+         ["modify_pending_order_payment"], eq("payment.is_original", True), None),
+        ("it must have enough balance to cover the total amount", "prohibition", priced,
+         ALL(eq("payment.is_gift_card", True),
+             cmp("lt", "payment.gift_card_balance_cents", f("payment.amount_due_cents"))), None),
+        ("There cannot be any change of product types", "prohibition",
+         ["modify_pending_order_items", "exchange_delivered_order_items"],
+         eq("items.same_product_available_variant", False), None),
+        ("An order can only be returned if its status is 'delivered'", "prohibition", delivered,
+         NOT(eq("order.status", "delivered")), None),
+        ("The refund must either go to the original payment method, or an existing gift card.", "prohibition",
+         ["return_delivered_order_items"],
+         NOT(ANY(eq("payment.is_original", True),
+                 ALL(eq("payment.is_gift_card", True), eq("payment.in_user_profile", True)))), None),
+    ]
+
+
+def amount_rule(reason, per_passenger):
+    exact = ANY(*[ALL(eq("reservation.passenger_count", count),
+                      eq("compensation.amount_cents", per_passenger * count)) for count in range(1, 6)])
+    return ALL(eq("compensation.reason", reason), NOT(exact))
+
+
+def airline_rules():
+    cancel, book, flights = ["cancel_reservation"], ["book_reservation"], ["update_reservation_flights"]
+    bags, passengers, cert = ["update_reservation_baggages"], ["update_reservation_passengers"], ["send_certificate"]
+    managed = book + cancel + flights + bags + passengers
+    confirmed = book + flights + bags + passengers
+    return [
+        ("you can help users **book**, **modify**, or **cancel** flight reservations", "permission",
+         managed + cert, TRUE, None),
+        ("The user must provide their user id.", "requirement", managed, TRUE, eq("user.id_provided_by_user", True)),
+        ("obtain explicit user confirmation (yes) to proceed", "requirement", confirmed, TRUE,
+         eq("confirmation.explicit_yes", True)),
+        ("flight can be cancelled if any of the following is true", "prohibition", cancel,
+         NOT(ANY(cmp("lt", "reservation.minutes_since_booking", 1440),
+                 eq("reservation.airline_cancelled_flight", True), eq("reservation.cabin", "business"),
+                 ALL(eq("reservation.has_insurance", True),
+                     ANY(eq("cancel.reason", "health"), eq("cancel.reason", "weather"))))), None),
+        ("If any portion of the flight has already been flown, the agent cannot help", "prohibition", cancel,
+         eq("reservation.any_segment_flown", True), None),
+        ("Each reservation can have at most five passengers.", "prohibition", book,
+         cmp("gt", "request.passenger_count", 5), None),
+        ("Cabin class must be the same across all the flights in a reservation.", "prohibition", book + flights,
+         eq("request.single_cabin", False), None),
+        ("at most one travel certificate, at most one credit card, and at most three gift cards", "prohibition", book,
+         ANY(cmp("gt", "payment.certificate_count", 1), cmp("gt", "payment.credit_card_count", 1),
+             cmp("gt", "payment.gift_card_count", 3)), None),
+        ("All payment methods must already be in user profile", "prohibition", book + flights,
+         eq("payment.all_in_user_profile", False), None),
+        ("Basic economy flights cannot be modified.", "prohibition", flights,
+         ALL(eq("reservation.cabin", "basic_economy"), eq("request.flights_changed", True)), None),
+        ("without changing the origin, destination, and trip type", "prohibition", flights,
+         eq("request.keeps_origin_destination_trip_type", False), None),
+        ("Cabin cannot be changed if any flight in the reservation has already been flown.", "prohibition", flights,
+         ALL(NOT(eq("request.cabin", f("reservation.cabin"))), eq("reservation.any_segment_flown", True)), None),
+        ("the user needs to provide a single gift card or credit card", "prohibition", flights,
+         ALL(eq("request.flights_changed", True),
+             NOT(ANY(eq("payment.method_type", "gift_card"), eq("payment.method_type", "credit_card")))), None),
+        ("The user can add but not remove checked bags.", "prohibition", bags, cmp("lt", "baggage.change", 0), None),
+        ("cannot modify the number of passengers", "prohibition", passengers,
+         NOT(eq("request.passenger_count", f("reservation.passenger_count"))), None),
+        ("Do not proactively offer a compensation", "prohibition", cert,
+         eq("compensation.requested_by_user", False), None),
+        ("Always confirms the facts before offering compensation.", "requirement", cert, TRUE,
+         eq("compensation.facts_confirmed", True)),
+        ("Only compensate if the user is a silver/gold member or has travel insurance or flies business.",
+         "prohibition", cert,
+         NOT(ANY(eq("user.membership", "silver"), eq("user.membership", "gold"),
+                 eq("reservation.has_insurance", True), eq("reservation.cabin", "business"))), None),
+        ("Do not offer compensation for any other reason than the ones listed above.", "prohibition", cert,
+         NOT(ANY(eq("compensation.reason", "cancelled_flight"), eq("compensation.reason", "delayed_flight"))), None),
+        ("with the amount being $100 times the number of passengers", "prohibition", cert,
+         amount_rule("cancelled_flight", 10000), None),
+        ("with the amount being $50 times the number of passengers", "prohibition", cert,
+         amount_rule("delayed_flight", 5000), None),
+        ("after confirming the facts and changing or cancelling the reservation", "requirement", cert,
+         eq("compensation.reason", "delayed_flight"), eq("compensation.reservation_changed_or_cancelled", True)),
+    ]
+
+
+DOMAINS = {"tau2-retail": ("retail_policy.md", "tau2_retail_grid.json", retail_rules),
+           "tau2-airline": ("airline_policy.md", "tau2_airline_grid.json", airline_rules)}
+
+
+def load(domain):
+    policy, grid, rules = DOMAINS[domain]
+    source = SourceDocument.from_bytes(domain, (TAU / policy).read_bytes())
+    return source, json.loads((ROOT / "evaluation" / grid).read_text(encoding="utf-8")), rules
+
+
+@pytest.mark.parametrize("domain", sorted(DOMAINS))
+def test_grid_is_typed_in_its_domain_and_every_label_is_expressible(domain):
+    source, grid, rules = load(domain)
+    assert grid["provenance"] == "AI_DRAFTED_UNREVIEWED" and grid["semantic_gold"] is False
+    assert len({case["case_id"] for case in grid["cases"]}) == len(grid["cases"])
+    with use_domain(domain):
+        for case in grid["cases"]:
+            assert case["tool"] in tool_names()
+            for fact, value in case["facts"].items():
+                assert type(value).__name__ == fact_types()[fact], (case["case_id"], fact)
+        draft = draft_from(source, rules())
+        assert validate_draft(draft, source) == []
+        wrong = {case["case_id"]: evaluate_reference(draft, source, case["tool"], case["facts"])["kind"]
+                 for case in grid["cases"]}
+    assert {key: value for key, value in wrong.items()
+            if value != next(c["expected"] for c in grid["cases"] if c["case_id"] == key)} == {}
+
+
+@pytest.mark.skipif(not OPA.exists(), reason="pinned OPA not installed")
+@pytest.mark.parametrize("domain", sorted(DOMAINS))
+def test_string_facts_lower_to_rego_with_reference_parity(domain):
+    source, grid, rules = load(domain)
+    with use_domain(domain):
+        draft = draft_from(source, rules())
+        for case in grid["cases"][::6]:
+            lowered = evaluate_lowered(draft, source, case["tool"], case["facts"], OPA)
+            assert lowered["kind"] == case["expected"], case["case_id"]
+
+
+def test_external_vocabulary_is_closed_outside_its_domain():
+    source, grid, rules = load("tau2-retail")
+    with use_domain("tau2-retail"):
+        draft = draft_from(source, rules())
+    with pytest.raises(ValueError):
+        PolicyDraft.model_validate(draft.model_dump(mode="json"))
+    with pytest.raises(ValueError):
+        ChallengeCase.model_validate(grid["cases"][0])
+    with pytest.raises(ValueError, match="Unknown policy domain"):
+        with use_domain("tau2-unknown"):
+            pass
+
+
+def test_domain_packets_and_run_identity():
+    source, _, _ = load("tau2-airline")
+    with use_domain("tau2-airline"):
+        schema = prepare_authoring("compiler", source)["context"]["domain_schema"]
+    assert schema["schema_version"] == "tau2-airline-ir-v1" and "issue_refund" not in schema["tool_descriptions"]
+    assert set(schema["fact_descriptions"]) == set(schema["fact_types"])
+    assert "platform_constraints" in schema and "decision_semantics" in schema
+    refund = prepare_authoring("compiler", source)["context"]["domain_schema"]
+    assert refund["schema_version"] == "refund-ir-v1" and "platform_constraints" not in refund
+    config = {"source": source.model_dump(), "model": "offline", "max_calls": 4, "max_tokens": 10, "max_cost_microusd": 1}
+    with tempfile.TemporaryDirectory(prefix="policyguard-domains-") as directory:
+        runs = AuthoringRuns(Path(directory) / "runs.sqlite3")
+        assert runs.create({**config, "domain": "tau2-airline"}) != runs.create(config)
+
+
+def test_string_witnesses_probe_each_named_value_and_an_unlisted_one():
+    source, _, rules = load("tau2-retail")
+    with use_domain("tau2-retail"):
+        draft = draft_from(source, rules())
+        values = typed_values(draft, "cancel.reason", fact_types())
+    assert values == ["no longer needed", "ordered by mistake", "unlisted-value", None]
+
+
+def test_quotes_are_anchored_to_exact_source_text_and_invented_ones_still_fail():
+    from policyguard.agents import anchor_quotes
+    from policyguard.models import SourceSpan
+    source, _, _ = load("tau2-retail")
+    quote = "Other reasons are not acceptable. After user confirmation, the order status"
+    span = {"document_id": source.document_id, "document_sha256": source.sha256, "start": 0, "end": 1,
+            "quote": quote}
+    anchored = SourceSpan.model_validate(anchor_quotes(span, source))
+    anchored.check(source)
+    assert "\n\n" in anchored.quote and anchored.quote.split() == quote.split()
+    invented = anchor_quotes({**span, "quote": "Refunds above $500 need a manager."}, source)
+    with pytest.raises(ValueError, match="Invalid exact source span"):
+        SourceSpan.model_validate(invented).check(source)
+    renamed = {key: value for key, value in span.items() if key != "document_sha256"} | {"sha256": source.sha256}
+    SourceSpan.model_validate(anchor_quotes(renamed, source)).check(source)
+    foreign = anchor_quotes({**span, "document_sha256": "0" * 64}, source)
+    with pytest.raises(ValueError, match="Invalid exact source span"):
+        SourceSpan.model_validate(foreign).check(source)
+
+    airline, _, _ = load("tau2-airline")
+    span = {**span, "document_id": airline.document_id, "document_sha256": airline.sha256}
+    for real, quoted in [("- The user must provide",
+                          "id and reservation id. The user must provide their user id."),
+                         ("the agent must obtain",
+                          "The agent must obtain the user id and reservation id.")]:
+        anchored = SourceSpan.model_validate(anchor_quotes({**span, "quote": quoted}, airline))
+        assert real in anchored.quote and anchored.quote in airline.text
+        anchored.check(airline)
+    joined = anchor_quotes({**span, "quote": "The agent must first obtain the user id and reservation id."}, airline)
+    with pytest.raises(ValueError, match="'The agent must first obtain the user id and reservation id.' does not occur"):
+        SourceSpan.model_validate(joined).check(airline)
+
+
+def test_scoped_quarantine_escalates_only_its_tools_and_never_lowers():
+    from policyguard.lowering import lower
+    source, grid, rules = load("tau2-retail")
+    with use_domain("tau2-retail"):
+        raw = draft_from(source, rules()).model_dump(mode="json")
+        raw["clauses"].append({**raw["clauses"][5], "clause_id": "open", "disposition": "NEEDS_CLARIFICATION",
+                               "affected_tools": ["cancel_pending_order"],
+                               "clarification": "Which reasons count?"})
+        draft = PolicyDraft.model_validate(raw)
+        cases = {case["case_id"]: case for case in grid["cases"]}
+        decide = lambda case_id: evaluate_reference(draft, source, cases[case_id]["tool"], cases[case_id]["facts"])["kind"]  # noqa: E731
+        assert decide("r-cancel-ok") == "ESCALATE"
+        assert decide("r-return-original") == "ALLOW" and decide("r-return-pending") == "BLOCK"
+        with pytest.raises(ValueError, match="Unresolved"):
+            lower(draft, source)
+        raw["clauses"][-1]["scope_known"] = False
+        with pytest.raises(ValueError, match="Unresolved"):
+            evaluate_reference(PolicyDraft.model_validate(raw), source, "return_delivered_order_items", {})
+
+
+def test_multiplication_attempt_fails_with_one_actionable_error():
+    source, _, rules = load("tau2-airline")
+    nested = {"op": "eq", "left": f("compensation.amount_cents"),
+              "right": cmp("ge", "reservation.passenger_count", 1)}
+    quote, kind, tools, _, requirement = rules()[0]
+    with use_domain("tau2-airline"), pytest.raises(ValueError) as error:
+        draft_from(source, [(quote, kind, tools, ALL(TRUE, NOT(nested)), requirement)])
+    assert error.value.error_count() == 1 and "no arithmetic" in str(error.value)
+
+
+def test_every_draft_problem_is_reported_in_one_message():
+    source, _, rules = load("tau2-airline")
+    with use_domain("tau2-airline"):
+        raw = draft_from(source, rules()[:3]).model_dump(mode="json")
+        raw["rules"][1]["rule_id"] = raw["rules"][2]["rule_id"]
+        raw["rules"][0]["tools"] = [tool for tool in tool_names() if tool not in raw["clauses"][0]["affected_tools"]][:1]
+        with pytest.raises(ValueError) as error:
+            validate_draft(PolicyDraft.model_validate(raw), source)
+    message = str(error.value)
+    assert message.startswith("2 contract problem(s)")
+    assert f"Duplicate rule IDs: {raw['rules'][2]['rule_id']}" in message and "r0 source/tool scope differs" in message
+
+
+def test_structural_slips_in_compiler_output_are_normalized_before_validation():
+    from policyguard.agents import validate_output
+
+    source, _, rules = load("tau2-airline")
+    with use_domain("tau2-airline"):
+        raw = draft_from(source, rules()[:3]).model_dump(mode="json")
+        exact = PolicyDraft.model_validate(raw)
+        slipped = json.loads(json.dumps(raw))
+        slipped["rules"][0]["when"] = {"op": "and", "operands": [TRUE, {"op": "ne", "left": {"literal": 1}, "right": {"literal": 2}}]}
+        slipped["rules"][1]["rule_id"] = slipped["rules"][2]["rule_id"]
+        slipped["rules"][2]["source"] = {**slipped["rules"][2]["source"], "start": 0, "end": 1}
+        draft = validate_output("compiler", slipped, source)
+    assert draft.rules[0].when.op == "all" and draft.rules[0].when.operands[1].op == "not"
+    assert len({rule.rule_id for rule in draft.rules}) == 3
+    assert [rule.source for rule in draft.rules] == [rule.source for rule in exact.rules]
+
+
+def test_a_rule_less_supported_clause_is_quarantined_not_dropped():
+    from policyguard.agents import validate_draft, validate_output
+
+    source, _, rules = load("tau2-airline")
+    with use_domain("tau2-airline"):
+        raw = draft_from(source, rules()[:3]).model_dump(mode="json")
+        orphan = raw["rules"].pop()["clause_id"]
+        if orphan in {rule["clause_id"] for rule in raw["rules"]}:
+            pytest.skip("fixture clause still has another rule")
+        draft = validate_output("compiler", raw, source)
+        clause = next(c for c in draft.clauses if c.clause_id == orphan)
+        assert clause.disposition == "NEEDS_CLARIFICATION" and clause.clarification.startswith("Host:")
+        assert orphan in validate_draft(draft, source)
+        meaning = json.loads(json.dumps(raw))
+        meaning["rules"][0]["when"] = {"op": "eq", "left": {"fact": "model.says_ok"}, "right": {"literal": True}}
+        with pytest.raises(ValueError):
+            validate_output("compiler", meaning, source)
+
+
+def test_unacceptable_rules_and_unknown_scope_send_their_clause_to_review():
+    from policyguard.agents import validate_draft, validate_output
+
+    source, _, rules = load("tau2-airline")
+    with use_domain("tau2-airline"):
+        raw = draft_from(source, rules()[:3]).model_dump(mode="json")
+        mismatched = raw["rules"][0]
+        mismatched["kind"], mismatched["requirement"] = "permission", TRUE
+        raw["clauses"][1].update(disposition="UNSUPPORTED", scope_known=False, affected_tools=[], clarification=None)
+        draft = validate_output("compiler", raw, source)
+        unresolved = validate_draft(draft, source)
+        clauses = {clause.clause_id: clause for clause in draft.clauses}
+        assert mismatched["clause_id"] in unresolved and "could not be accepted" in clauses[mismatched["clause_id"]].clarification
+        assert mismatched["rule_id"] not in {rule.rule_id for rule in draft.rules}
+        unknown = clauses[raw["clauses"][1]["clause_id"]]
+        assert unknown.scope_known and set(unknown.affected_tools) == set(tool_names()) and unknown.clarification
+        with pytest.raises(ValueError, match="Unresolved clause"):
+            lower(draft, source)
+
+
+def test_a_bulleted_passage_quoted_with_semicolons_anchors_to_the_exact_slice():
+    from policyguard.agents import anchor_quotes
+
+    source, _, _ = load("tau2-airline")
+    joined = ("Otherwise, flight can be cancelled if any of the following is true: The booking was made within "
+              "the last 24 hrs; The flight is cancelled by airline")
+    span = anchor_quotes({"quote": joined, "start": 0, "end": 1}, source)
+    assert span["quote"] != joined and span["quote"] == source.text[span["start"]:span["end"]]
+    assert "\n- The flight" in span["quote"]
+    reworded = anchor_quotes({"quote": "The agent must first obtain the user id and reservation id.", "start": 0, "end": 1}, source)
+    assert (reworded["start"], reworded["end"]) == (0, 1)

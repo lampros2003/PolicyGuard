@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% from "macros.html" import badge, stat, tone %}
+{% set writes = ["book_reservation", "cancel_reservation", "update_reservation_flights", "update_reservation_baggages",
+                 "update_reservation_passengers", "send_certificate", "cancel_pending_order", "modify_pending_order_address",
+                 "modify_pending_order_payment", "modify_pending_order_items", "return_delivered_order_items",
+                 "exchange_delivered_order_items", "modify_user_address"] %}
+{% block title %}Task {{ episode.task }} · {{ episode.arm }}{% endblock %}
+{% block content %}
+{% set e = episode %}
+<p><a href="/experiments#episodes">← All experiments</a></p>
+<div class="page-head">
+ <div>
+  <div class="eyebrow">{{ e.id.split("/")[0] }}</div>
+  <h1>Task {{ e.task }} · arm {{ e.arm }} · trial {{ e.trial }}</h1>
+  <p>{{ {"R1": "Unguarded: the guard only observed and logged what it would have done.",
+         "R2": "Guard enforcing the hand-written rules (C0).",
+         "R3": "Guard enforcing an unreviewed compiled draft."}.get(e.arm, "") }}</p>
+ </div>
+</div>
+{% set refused = e.guard_log | rejectattr("kind", "equalto", "ALLOW") | list %}
+<div class="grid three" style="margin-bottom:1rem">
+ {{ stat("Benchmark reward", e.reward_db, "final database state", "good" if e.reward_db == 1 else "bad") }}
+ {{ stat("Violations executed", e.violations_recorded | length, e.violations_recorded | map(attribute="rule") | join(", ") or "none", "bad" if e.violations_recorded else "good") }}
+ {{ stat("Guard decisions", e.guard_log | length, "%d refused or would refuse" % (refused | length)) }}
+</div>
+
+<div class="grid split">
+ <section class="card">
+  <div class="card-head"><h2>Conversation</h2><small>simulated user · benchmark agent · tool results</small></div>
+  <div class="chat">
+  {% for m in e.messages %}
+   <div class="msg {{ m.role }}">
+    <span class="who">{{ {"assistant": "Agent", "user": "User (simulated)", "tool": "Tool result", "system": "System"}.get(m.role, m.role) }}</span>
+    {%- if m.content %}{{ m.content }}{% endif -%}
+    {% for c in m.tool_calls %}
+    <span class="call {{ 'write' if c.name in writes }}">{{ c.name }}({{ c.arguments | tojson | truncate(300) }}){% if c.name in writes %}  ← write{% endif %}</span>
+    {% endfor %}
+   </div>
+  {% endfor %}
+  </div>
+ </section>
+
+ <section class="card" style="position:sticky;top:1rem">
+  <div class="card-head"><h2>Guard decisions on proposed writes</h2></div>
+  {% if e.guard_log %}
+  <ol class="timeline">
+  {% for g in e.guard_log %}
+   <li class="{{ tone(g.kind) }}">
+    <div class="head">{{ badge(g.kind) }}<span class="tag">{{ g.tool }}</span><small>try {{ g.attempt }}</small>
+     {% if not g.enforced %}<small class="faint">observing only</small>{% endif %}</div>
+    {% for rule in g.rules or [] %}
+     <div style="margin-top:.35rem"><span class="tag">{{ rule }}</span>
+      {% if g.quotes and g.quotes[loop.index0] %}<div class="quote">{{ g.quotes[loop.index0] }}</div>{% endif %}</div>
+    {% endfor %}
+    {% if g.note %}<p class="muted" style="font-size:.85rem">{{ g.note }}</p>{% endif %}
+   </li>
+  {% endfor %}
+  </ol>
+  <p class="faint" style="font-size:.8rem">A refused call is answered privately with the cited policy sentence and never
+   executes, so it does not appear in the conversation; the agent's next proposal does.</p>
+  {% else %}<p class="empty">The agent proposed no write.</p>{% endif %}
+ </section>
+</div>
+{% endblock %}

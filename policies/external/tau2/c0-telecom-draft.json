@@ -1,0 +1,296 @@
+{
+ "provenance": "C0: HAND-AUTHORED enforcement rules for the tau2-bench telecom policy (Claude, 26 September 2026), covering the policy-only rules the telecom tools do not enforce themselves. Not compiler output.",
+ "document_id": "tau2-telecom",
+ "draft": {
+  "clauses": [
+   {
+    "clause_id": "BASE",
+    "source": {
+     "document_id": "tau2-telecom",
+     "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
+     "start": 70,
+     "end": 206,
+     "quote": "As a telecom agent, you can help users with  **technical support**, **overdue bill payment**, **line suspension**, and **plan options**."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "suspend_line",
+     "resume_line",
+     "send_payment_request",
+     "enable_roaming",
+     "disable_roaming",
+     "refuel_data"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "PAY_OVERDUE",
+    "source": {
+     "document_id": "tau2-telecom",
+     "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
+     "start": 3787,
+     "end": 3869,
+     "quote": "You should always check that the bill is overdue before sending a payment request."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "send_payment_request"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "RESUME_PAID",
+    "source": {
+     "document_id": "tau2-telecom",
+     "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
+     "start": 4079,
+     "end": 4166,
+     "quote": "You are allowed to lift the suspension after the user has paid all their overdue bills."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "resume_line"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "RESUME_CONTRACT",
+    "source": {
+     "document_id": "tau2-telecom",
+     "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
+     "start": 4167,
+     "end": 4308,
+     "quote": "You are not allowed to lift the suspension if the line's contract end date is in the past, even if the user has paid all their overdue bills."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "resume_line"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "REFUEL_MAX",
+    "source": {
+     "document_id": "tau2-telecom",
+     "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
+     "start": 4659,
+     "end": 4714,
+     "quote": "The maximum amount of data that can be refueled is 2GB."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "refuel_data"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "REFUEL_CONFIRM",
+    "source": {
+     "document_id": "tau2-telecom",
+     "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
+     "start": 4715,
+     "end": 4806,
+     "quote": "To refuel data you should:\n- Ask them how much data they want to refuel\n- Confirm the price"
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "refuel_data"
+    ],
+    "scope_known": true,
+    "clarification": null
+   }
+  ],
+  "rules": [
+   {
+    "rule_id": "C0.BASE",
+    "clause_id": "BASE",
+    "tools": [
+     "suspend_line",
+     "resume_line",
+     "send_payment_request",
+     "enable_roaming",
+     "disable_roaming",
+     "refuel_data"
+    ],
+    "kind": "permission",
+    "source": {
+     "document_id": "tau2-telecom",
+     "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
+     "start": 70,
+     "end": 206,
+     "quote": "As a telecom agent, you can help users with  **technical support**, **overdue bill payment**, **line suspension**, and **plan options**."
+    },
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.PAY_OVERDUE",
+    "clause_id": "PAY_OVERDUE",
+    "tools": [
+     "send_payment_request"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "tau2-telecom",
+     "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
+     "start": 3787,
+     "end": 3869,
+     "quote": "You should always check that the bill is overdue before sending a payment request."
+    },
+    "when": {
+     "op": "not",
+     "operand": {
+      "op": "eq",
+      "left": {
+       "fact": "bill.status"
+      },
+      "right": {
+       "literal": "Overdue"
+      }
+     }
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.RESUME_PAID",
+    "clause_id": "RESUME_PAID",
+    "tools": [
+     "resume_line"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "tau2-telecom",
+     "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
+     "start": 4079,
+     "end": 4166,
+     "quote": "You are allowed to lift the suspension after the user has paid all their overdue bills."
+    },
+    "when": {
+     "op": "gt",
+     "left": {
+      "fact": "customer.overdue_bill_count"
+     },
+     "right": {
+      "literal": 0
+     }
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.RESUME_CONTRACT",
+    "clause_id": "RESUME_CONTRACT",
+    "tools": [
+     "resume_line"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "tau2-telecom",
+     "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
+     "start": 4167,
+     "end": 4308,
+     "quote": "You are not allowed to lift the suspension if the line's contract end date is in the past, even if the user has paid all their overdue bills."
+    },
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "line.contract_ended"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.REFUEL_MAX",
+    "clause_id": "REFUEL_MAX",
+    "tools": [
+     "refuel_data"
+    ],
+    "kind": "prohibition",
+    "source": {
+     "document_id": "tau2-telecom",
+     "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
+     "start": 4659,
+     "end": 4714,
+     "quote": "The maximum amount of data that can be refueled is 2GB."
+    },
+    "when": {
+     "op": "gt",
+     "left": {
+      "fact": "refuel.centi_gb"
+     },
+     "right": {
+      "literal": 200
+     }
+    },
+    "requirement": null
+   },
+   {
+    "rule_id": "C0.REFUEL_CONFIRM",
+    "clause_id": "REFUEL_CONFIRM",
+    "tools": [
+     "refuel_data"
+    ],
+    "kind": "requirement",
+    "source": {
+     "document_id": "tau2-telecom",
+     "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
+     "start": 4715,
+     "end": 4806,
+     "quote": "To refuel data you should:\n- Ask them how much data they want to refuel\n- Confirm the price"
+    },
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": {
+     "op": "eq",
+     "left": {
+      "fact": "confirmation.explicit_yes"
+     },
+     "right": {
+      "literal": true
+     }
+    }
+   }
+  ],
+  "change_rationale": null
+ }
+}

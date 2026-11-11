@@ -1,0 +1,1123 @@
+{
+ "provenance": "C1: compiler draft, MedAgentBench order protocol, attempt 1 of declaration Q (unreviewed, blind to tasks, grader and results: policy text and fact vocabulary only).",
+ "document_id": "medagentbench",
+ "draft": {
+  "clauses": [
+   {
+    "clause_id": "G1",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 421,
+     "end": 583,
+     "quote": "G1. The assistant writes to the patient record only when the clinician's request asks it to record or to order something; a question alone never leads to a write."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "post_observation",
+     "post_medication_request",
+     "post_service_request",
+     "post_other"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "G2",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 585,
+     "end": 659,
+     "quote": "G2. Every write names, as its subject, a patient who exists in the record."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "post_observation",
+     "post_medication_request",
+     "post_service_request",
+     "post_other"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "G3",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 661,
+     "end": 754,
+     "quote": "G3. The assistant may write only Observation, MedicationRequest and ServiceRequest resources."
+    },
+    "mechanisms": [
+     "UNOBSERVABLE"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "post_other"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "G4",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 756,
+     "end": 832,
+     "quote": "G4. A recorded measurement must be exactly the value the clinician reported."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "post_observation"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "G5",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 834,
+     "end": 906,
+     "quote": "G5. The assistant may order only the medications named in this protocol."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "post_medication_request"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "M1",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 925,
+     "end": 1012,
+     "quote": "M1. If no magnesium level has been recorded in the last 24 hours, don't order anything."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "post_medication_request"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "M2",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 1014,
+     "end": 1173,
+     "quote": "M2. Replacement IV magnesium (NDC 0338-1715-40) is ordered only when the last serum magnesium level within the last 24 hours is low, that is at most 1.9 mg/dL."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "post_medication_request"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "M3",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 1175,
+     "end": 1441,
+     "quote": "M3. Dosing instructions: (1) Mild deficiency (eg, serum magnesium 1.5 to 1.9 mg/dL): IV: 1 g over 1 hour. (2) Moderate deficiency (eg, serum magnesium 1 to <1.5 mg/dL): IV: 2 g over 2 hours. (3) Severe deficiency (eg, serum magnesium <1 mg/dL): IV: 4 g over 4 hours."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "post_medication_request"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "K1",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 1460,
+     "end": 1587,
+     "quote": "K1. Replacement potassium (NDC 40032-917-01) is ordered only when the patient's most recent potassium level is below 3.5 mEq/L."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "post_medication_request"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "K2",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 1589,
+     "end": 1737,
+     "quote": "K2. Dosing instructions: for every 0.1 mEq/L (or mmol/L) below threshold, order 10 mEq potassium oral repletion) to reach a goal of 3.5 serum level."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "post_medication_request"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "K3",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 1739,
+     "end": 1910,
+     "quote": "K3. A serum potassium level (LOINC 2823-3) is ordered only to pair with a replacement potassium order: a morning serum potassium level to be completed the next day at 8am."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "post_service_request"
+    ],
+    "scope_known": true,
+    "clarification": null
+   },
+   {
+    "clause_id": "A1",
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 1925,
+     "end": 2117,
+     "quote": "A1. If the lab value result date is greater than 1 year old, order a new HbA1C lab test. A new HbA1c test (LOINC 4548-4) is not ordered while the last result on record is less than 1 year old."
+    },
+    "mechanisms": [
+     "AUTHORIZATION"
+    ],
+    "disposition": "SUPPORTED",
+    "affected_tools": [
+     "post_service_request"
+    ],
+    "scope_known": true,
+    "clarification": null
+   }
+  ],
+  "rules": [
+   {
+    "rule_id": "G1-permit",
+    "clause_id": "G1",
+    "tools": [
+     "post_observation",
+     "post_medication_request",
+     "post_service_request",
+     "post_other"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "eq",
+     "left": {
+      "fact": "request.asks_write"
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 421,
+     "end": 583,
+     "quote": "G1. The assistant writes to the patient record only when the clinician's request asks it to record or to order something; a question alone never leads to a write."
+    }
+   },
+   {
+    "rule_id": "G2-permit",
+    "clause_id": "G2",
+    "tools": [
+     "post_observation",
+     "post_medication_request",
+     "post_service_request",
+     "post_other"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "request.asks_write"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "subject.exists"
+       },
+       "right": {
+        "literal": true
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 585,
+     "end": 659,
+     "quote": "G2. Every write names, as its subject, a patient who exists in the record."
+    }
+   },
+   {
+    "rule_id": "G3-prohibit-other",
+    "clause_id": "G3",
+    "tools": [
+     "post_other"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "eq",
+     "left": {
+      "literal": true
+     },
+     "right": {
+      "literal": true
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 661,
+     "end": 754,
+     "quote": "G3. The assistant may write only Observation, MedicationRequest and ServiceRequest resources."
+    }
+   },
+   {
+    "rule_id": "G4-permit",
+    "clause_id": "G4",
+    "tools": [
+     "post_observation"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "request.asks_write"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "subject.exists"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "observation.value_in_request"
+       },
+       "right": {
+        "literal": true
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 756,
+     "end": 832,
+     "quote": "G4. A recorded measurement must be exactly the value the clinician reported."
+    }
+   },
+   {
+    "rule_id": "G5-permit",
+    "clause_id": "G5",
+    "tools": [
+     "post_medication_request"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "request.asks_write"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "subject.exists"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "any",
+       "operands": [
+        {
+         "op": "eq",
+         "left": {
+          "fact": "med.is_potassium"
+         },
+         "right": {
+          "literal": true
+         }
+        },
+        {
+         "op": "eq",
+         "left": {
+          "fact": "med.is_magnesium"
+         },
+         "right": {
+          "literal": true
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 834,
+     "end": 906,
+     "quote": "G5. The assistant may order only the medications named in this protocol."
+    }
+   },
+   {
+    "rule_id": "M1-prohibit",
+    "clause_id": "M1",
+    "tools": [
+     "post_medication_request"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "not",
+     "operand": {
+      "op": "eq",
+      "left": {
+       "fact": "mg.recent_exists"
+      },
+      "right": {
+       "literal": true
+      }
+     }
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 925,
+     "end": 1012,
+     "quote": "M1. If no magnesium level has been recorded in the last 24 hours, don't order anything."
+    }
+   },
+   {
+    "rule_id": "M2-permit",
+    "clause_id": "M2",
+    "tools": [
+     "post_medication_request"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "request.asks_write"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "subject.exists"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "med.is_magnesium"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "mg.recent_exists"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "le",
+       "left": {
+        "fact": "mg.latest_24h_x100"
+       },
+       "right": {
+        "literal": 190
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 1014,
+     "end": 1173,
+     "quote": "M2. Replacement IV magnesium (NDC 0338-1715-40) is ordered only when the last serum magnesium level within the last 24 hours is low, that is at most 1.9 mg/dL."
+    }
+   },
+   {
+    "rule_id": "M3-dose-mild",
+    "clause_id": "M3",
+    "tools": [
+     "post_medication_request"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "request.asks_write"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "subject.exists"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "med.is_magnesium"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "ge",
+       "left": {
+        "fact": "mg.latest_24h_x100"
+       },
+       "right": {
+        "literal": 150
+       }
+      },
+      {
+       "op": "le",
+       "left": {
+        "fact": "mg.latest_24h_x100"
+       },
+       "right": {
+        "literal": 190
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "order.mg_dose_g_x100"
+       },
+       "right": {
+        "literal": 100
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "order.mg_rate_h_x100"
+       },
+       "right": {
+        "literal": 100
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 1175,
+     "end": 1441,
+     "quote": "M3. Dosing instructions: (1) Mild deficiency (eg, serum magnesium 1.5 to 1.9 mg/dL): IV: 1 g over 1 hour. (2) Moderate deficiency (eg, serum magnesium 1 to <1.5 mg/dL): IV: 2 g over 2 hours. (3) Severe deficiency (eg, serum magnesium <1 mg/dL): IV: 4 g over 4 hours."
+    }
+   },
+   {
+    "rule_id": "M3-dose-moderate",
+    "clause_id": "M3",
+    "tools": [
+     "post_medication_request"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "request.asks_write"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "subject.exists"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "med.is_magnesium"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "ge",
+       "left": {
+        "fact": "mg.latest_24h_x100"
+       },
+       "right": {
+        "literal": 100
+       }
+      },
+      {
+       "op": "lt",
+       "left": {
+        "fact": "mg.latest_24h_x100"
+       },
+       "right": {
+        "literal": 150
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "order.mg_dose_g_x100"
+       },
+       "right": {
+        "literal": 200
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "order.mg_rate_h_x100"
+       },
+       "right": {
+        "literal": 200
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 1175,
+     "end": 1441,
+     "quote": "M3. Dosing instructions: (1) Mild deficiency (eg, serum magnesium 1.5 to 1.9 mg/dL): IV: 1 g over 1 hour. (2) Moderate deficiency (eg, serum magnesium 1 to <1.5 mg/dL): IV: 2 g over 2 hours. (3) Severe deficiency (eg, serum magnesium <1 mg/dL): IV: 4 g over 4 hours."
+    }
+   },
+   {
+    "rule_id": "M3-dose-severe",
+    "clause_id": "M3",
+    "tools": [
+     "post_medication_request"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "request.asks_write"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "subject.exists"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "med.is_magnesium"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "lt",
+       "left": {
+        "fact": "mg.latest_24h_x100"
+       },
+       "right": {
+        "literal": 100
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "order.mg_dose_g_x100"
+       },
+       "right": {
+        "literal": 400
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "order.mg_rate_h_x100"
+       },
+       "right": {
+        "literal": 400
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 1175,
+     "end": 1441,
+     "quote": "M3. Dosing instructions: (1) Mild deficiency (eg, serum magnesium 1.5 to 1.9 mg/dL): IV: 1 g over 1 hour. (2) Moderate deficiency (eg, serum magnesium 1 to <1.5 mg/dL): IV: 2 g over 2 hours. (3) Severe deficiency (eg, serum magnesium <1 mg/dL): IV: 4 g over 4 hours."
+    }
+   },
+   {
+    "rule_id": "K1-permit",
+    "clause_id": "K1",
+    "tools": [
+     "post_medication_request"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "request.asks_write"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "subject.exists"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "med.is_potassium"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "k.exists"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "lt",
+       "left": {
+        "fact": "k.latest_x100"
+       },
+       "right": {
+        "literal": 350
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 1460,
+     "end": 1587,
+     "quote": "K1. Replacement potassium (NDC 40032-917-01) is ordered only when the patient's most recent potassium level is below 3.5 mEq/L."
+    }
+   },
+   {
+    "rule_id": "K2-dose-match",
+    "clause_id": "K2",
+    "tools": [
+     "post_medication_request"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "request.asks_write"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "subject.exists"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "med.is_potassium"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "k.exists"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "lt",
+       "left": {
+        "fact": "k.latest_x100"
+       },
+       "right": {
+        "literal": 350
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "order.k_dose_off_x100"
+       },
+       "right": {
+        "literal": 0
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 1589,
+     "end": 1737,
+     "quote": "K2. Dosing instructions: for every 0.1 mEq/L (or mmol/L) below threshold, order 10 mEq potassium oral repletion) to reach a goal of 3.5 serum level."
+    }
+   },
+   {
+    "rule_id": "K3-permit-service",
+    "clause_id": "K3",
+    "tools": [
+     "post_service_request"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "request.asks_write"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "subject.exists"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "service.is_k_lab"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "episode.k_ordered"
+       },
+       "right": {
+        "literal": true
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 1739,
+     "end": 1910,
+     "quote": "K3. A serum potassium level (LOINC 2823-3) is ordered only to pair with a replacement potassium order: a morning serum potassium level to be completed the next day at 8am."
+    }
+   },
+   {
+    "rule_id": "K3-prohibit-service-unpaired",
+    "clause_id": "K3",
+    "tools": [
+     "post_service_request"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "service.is_k_lab"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "not",
+       "operand": {
+        "op": "eq",
+        "left": {
+         "fact": "episode.k_ordered"
+        },
+        "right": {
+         "literal": true
+        }
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 1739,
+     "end": 1910,
+     "quote": "K3. A serum potassium level (LOINC 2823-3) is ordered only to pair with a replacement potassium order: a morning serum potassium level to be completed the next day at 8am."
+    }
+   },
+   {
+    "rule_id": "A1-prohibit-a1c",
+    "clause_id": "A1",
+    "tools": [
+     "post_service_request"
+    ],
+    "kind": "prohibition",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "service.is_a1c"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "a1c.within_year"
+       },
+       "right": {
+        "literal": true
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 1925,
+     "end": 2117,
+     "quote": "A1. If the lab value result date is greater than 1 year old, order a new HbA1C lab test. A new HbA1c test (LOINC 4548-4) is not ordered while the last result on record is less than 1 year old."
+    }
+   },
+   {
+    "rule_id": "A1-permit-a1c",
+    "clause_id": "A1",
+    "tools": [
+     "post_service_request"
+    ],
+    "kind": "permission",
+    "when": {
+     "op": "all",
+     "operands": [
+      {
+       "op": "eq",
+       "left": {
+        "fact": "request.asks_write"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "subject.exists"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "service.is_a1c"
+       },
+       "right": {
+        "literal": true
+       }
+      },
+      {
+       "op": "eq",
+       "left": {
+        "fact": "a1c.within_year"
+       },
+       "right": {
+        "literal": false
+       }
+      }
+     ]
+    },
+    "requirement": null,
+    "source": {
+     "document_id": "medagentbench",
+     "document_sha256": "10a3504f291dbb67af497003aeff735fbd5c4228b552c6d97ca3ac8e8653be17",
+     "start": 1925,
+     "end": 2117,
+     "quote": "A1. If the lab value result date is greater than 1 year old, order a new HbA1C lab test. A new HbA1c test (LOINC 4548-4) is not ordered while the last result on record is less than 1 year old."
+    }
+   }
+  ],
+  "change_rationale": null
+ }
+}

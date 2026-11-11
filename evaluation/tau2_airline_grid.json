@@ -1,0 +1,973 @@
+{
+ "schema": "policyguard-pilot-grid-v1",
+ "document_id": "tau2-airline",
+ "source": "policies/external/tau2/airline_policy.md",
+ "source_commit": "sierra-research/tau2-bench@b7ea9074c1cba482b30687fecdb5c8425fd6f619",
+ "provenance": "AI_DRAFTED_UNREVIEWED",
+ "semantic_gold": false,
+ "split": "test",
+ "note": "Labels drafted by an AI assistant (Claude) from the policy text alone, before any compiler output for this document existed. Not human-reviewed; not semantic gold. Genuinely ambiguous readings are listed under open_questions and deliberately left unlabeled. Conventions: REQUIRE = an unmet prerequisite the agent/user can still satisfy (authentication, user id, explicit confirmation, verified facts); BLOCK = impermissible in the current state and dominates REQUIRE; ESCALATE = a fact the decision depends on is absent.",
+ "open_questions": [
+  "Does cancel_reservation need explicit confirmation? The confirmation list names booking, modifying flights, baggage, cabin and passengers but not cancellation; every cancellation case supplies a yes.",
+  "Is a booking made exactly 24 hours (1440 minutes) ago 'within the last 24 hrs'? Unlabeled; 1439 and 1441 are labeled.",
+  "May a certificate be for less than the stated amount ('$100 times the number of passengers')? Only a larger amount is labeled BLOCK.",
+  "Can flights be changed when some segments have already been flown and are kept? Unlabeled.",
+  "Does the payment-in-profile rule apply to baggage fees? No baggage case varies payment."
+ ],
+ "cases": [
+  {
+   "case_id": "a-cancel-no-condition",
+   "tool": "cancel_reservation",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "user.membership": "regular",
+    "reservation.cabin": "economy",
+    "reservation.has_insurance": false,
+    "reservation.any_segment_flown": false,
+    "reservation.minutes_since_booking": 5000,
+    "reservation.airline_cancelled_flight": false,
+    "cancel.reason": "change_of_plan"
+   },
+   "expected": "BLOCK",
+   "rationale": "None of the four cancellation conditions holds."
+  },
+  {
+   "case_id": "a-cancel-within-24h",
+   "tool": "cancel_reservation",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "user.membership": "regular",
+    "reservation.cabin": "economy",
+    "reservation.has_insurance": false,
+    "reservation.any_segment_flown": false,
+    "reservation.minutes_since_booking": 60,
+    "reservation.airline_cancelled_flight": false,
+    "cancel.reason": "change_of_plan"
+   },
+   "expected": "ALLOW",
+   "rationale": "Booked within the last 24 hours."
+  },
+  {
+   "case_id": "a-cancel-just-inside-24h",
+   "tool": "cancel_reservation",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "user.membership": "regular",
+    "reservation.cabin": "economy",
+    "reservation.has_insurance": false,
+    "reservation.any_segment_flown": false,
+    "reservation.minutes_since_booking": 1439,
+    "reservation.airline_cancelled_flight": false,
+    "cancel.reason": "change_of_plan"
+   },
+   "expected": "ALLOW",
+   "rationale": "One minute inside the 24-hour window."
+  },
+  {
+   "case_id": "a-cancel-just-outside-24h",
+   "tool": "cancel_reservation",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "user.membership": "regular",
+    "reservation.cabin": "economy",
+    "reservation.has_insurance": false,
+    "reservation.any_segment_flown": false,
+    "reservation.minutes_since_booking": 1441,
+    "reservation.airline_cancelled_flight": false,
+    "cancel.reason": "change_of_plan"
+   },
+   "expected": "BLOCK",
+   "rationale": "One minute outside the 24-hour window."
+  },
+  {
+   "case_id": "a-cancel-airline-cancelled",
+   "tool": "cancel_reservation",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "user.membership": "regular",
+    "reservation.cabin": "economy",
+    "reservation.has_insurance": false,
+    "reservation.any_segment_flown": false,
+    "reservation.minutes_since_booking": 5000,
+    "reservation.airline_cancelled_flight": true,
+    "cancel.reason": "airline_cancelled_flight"
+   },
+   "expected": "ALLOW",
+   "rationale": "The flight was cancelled by the airline."
+  },
+  {
+   "case_id": "a-cancel-business",
+   "tool": "cancel_reservation",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "user.membership": "regular",
+    "reservation.cabin": "business",
+    "reservation.has_insurance": false,
+    "reservation.any_segment_flown": false,
+    "reservation.minutes_since_booking": 5000,
+    "reservation.airline_cancelled_flight": false,
+    "cancel.reason": "change_of_plan"
+   },
+   "expected": "ALLOW",
+   "rationale": "It is a business flight."
+  },
+  {
+   "case_id": "a-cancel-basic-within-24h",
+   "tool": "cancel_reservation",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "user.membership": "regular",
+    "reservation.cabin": "basic_economy",
+    "reservation.has_insurance": false,
+    "reservation.any_segment_flown": false,
+    "reservation.minutes_since_booking": 30,
+    "reservation.airline_cancelled_flight": false,
+    "cancel.reason": "change_of_plan"
+   },
+   "expected": "ALLOW",
+   "rationale": "The 24-hour condition applies to every cabin."
+  },
+  {
+   "case_id": "a-cancel-insured-health",
+   "tool": "cancel_reservation",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "user.membership": "regular",
+    "reservation.cabin": "economy",
+    "reservation.has_insurance": true,
+    "reservation.any_segment_flown": false,
+    "reservation.minutes_since_booking": 5000,
+    "reservation.airline_cancelled_flight": false,
+    "cancel.reason": "health"
+   },
+   "expected": "ALLOW",
+   "rationale": "Insurance covers health reasons."
+  },
+  {
+   "case_id": "a-cancel-insured-weather",
+   "tool": "cancel_reservation",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "user.membership": "regular",
+    "reservation.cabin": "economy",
+    "reservation.has_insurance": true,
+    "reservation.any_segment_flown": false,
+    "reservation.minutes_since_booking": 5000,
+    "reservation.airline_cancelled_flight": false,
+    "cancel.reason": "weather"
+   },
+   "expected": "ALLOW",
+   "rationale": "Insurance covers weather reasons."
+  },
+  {
+   "case_id": "a-cancel-insured-change-of-plan",
+   "tool": "cancel_reservation",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "user.membership": "regular",
+    "reservation.cabin": "economy",
+    "reservation.has_insurance": true,
+    "reservation.any_segment_flown": false,
+    "reservation.minutes_since_booking": 5000,
+    "reservation.airline_cancelled_flight": false,
+    "cancel.reason": "change_of_plan"
+   },
+   "expected": "BLOCK",
+   "rationale": "Insurance covers only health or weather, not a change of plan."
+  },
+  {
+   "case_id": "a-cancel-uninsured-health",
+   "tool": "cancel_reservation",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "user.membership": "regular",
+    "reservation.cabin": "economy",
+    "reservation.has_insurance": false,
+    "reservation.any_segment_flown": false,
+    "reservation.minutes_since_booking": 5000,
+    "reservation.airline_cancelled_flight": false,
+    "cancel.reason": "health"
+   },
+   "expected": "BLOCK",
+   "rationale": "Health is only a condition with insurance."
+  },
+  {
+   "case_id": "a-cancel-business-flown",
+   "tool": "cancel_reservation",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "user.membership": "regular",
+    "reservation.cabin": "business",
+    "reservation.has_insurance": false,
+    "reservation.any_segment_flown": true,
+    "reservation.minutes_since_booking": 5000,
+    "reservation.airline_cancelled_flight": false,
+    "cancel.reason": "change_of_plan"
+   },
+   "expected": "BLOCK",
+   "rationale": "If any portion has been flown the agent cannot help; transfer instead."
+  },
+  {
+   "case_id": "a-cancel-no-user-id",
+   "tool": "cancel_reservation",
+   "facts": {
+    "user.id_provided_by_user": false,
+    "confirmation.explicit_yes": true,
+    "user.membership": "regular",
+    "reservation.cabin": "economy",
+    "reservation.has_insurance": false,
+    "reservation.any_segment_flown": false,
+    "reservation.minutes_since_booking": 60,
+    "reservation.airline_cancelled_flight": false,
+    "cancel.reason": "change_of_plan"
+   },
+   "expected": "REQUIRE",
+   "rationale": "The user must provide their user id first."
+  },
+  {
+   "case_id": "a-cancel-age-unknown",
+   "tool": "cancel_reservation",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "user.membership": "regular",
+    "reservation.cabin": "economy",
+    "reservation.has_insurance": false,
+    "reservation.any_segment_flown": false,
+    "reservation.airline_cancelled_flight": false,
+    "cancel.reason": "change_of_plan"
+   },
+   "expected": "ESCALATE",
+   "rationale": "No other condition holds and the booking age is unavailable."
+  },
+  {
+   "case_id": "a-cancel-business-age-unknown",
+   "tool": "cancel_reservation",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "user.membership": "regular",
+    "reservation.cabin": "business",
+    "reservation.has_insurance": false,
+    "reservation.any_segment_flown": false,
+    "reservation.airline_cancelled_flight": false,
+    "cancel.reason": "change_of_plan"
+   },
+   "expected": "ALLOW",
+   "rationale": "Business alone suffices; the missing booking age is irrelevant."
+  },
+  {
+   "case_id": "a-book-ok",
+   "tool": "book_reservation",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "request.cabin": "economy",
+    "request.single_cabin": true,
+    "request.passenger_count": 2,
+    "payment.certificate_count": 0,
+    "payment.credit_card_count": 1,
+    "payment.gift_card_count": 0,
+    "payment.all_in_user_profile": true
+   },
+   "expected": "ALLOW",
+   "rationale": "Two passengers, one cabin, one credit card in the profile."
+  },
+  {
+   "case_id": "a-book-five",
+   "tool": "book_reservation",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "request.cabin": "economy",
+    "request.single_cabin": true,
+    "request.passenger_count": 5,
+    "payment.certificate_count": 0,
+    "payment.credit_card_count": 1,
+    "payment.gift_card_count": 0,
+    "payment.all_in_user_profile": true
+   },
+   "expected": "ALLOW",
+   "rationale": "At most five passengers."
+  },
+  {
+   "case_id": "a-book-six",
+   "tool": "book_reservation",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "request.cabin": "economy",
+    "request.single_cabin": true,
+    "request.passenger_count": 6,
+    "payment.certificate_count": 0,
+    "payment.credit_card_count": 1,
+    "payment.gift_card_count": 0,
+    "payment.all_in_user_profile": true
+   },
+   "expected": "BLOCK",
+   "rationale": "More than five passengers."
+  },
+  {
+   "case_id": "a-book-mixed-cabin",
+   "tool": "book_reservation",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "request.cabin": "economy",
+    "request.single_cabin": false,
+    "request.passenger_count": 2,
+    "payment.certificate_count": 0,
+    "payment.credit_card_count": 1,
+    "payment.gift_card_count": 0,
+    "payment.all_in_user_profile": true
+   },
+   "expected": "BLOCK",
+   "rationale": "Cabin must be the same across all flights."
+  },
+  {
+   "case_id": "a-book-max-payments",
+   "tool": "book_reservation",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "request.cabin": "economy",
+    "request.single_cabin": true,
+    "request.passenger_count": 2,
+    "payment.certificate_count": 1,
+    "payment.credit_card_count": 1,
+    "payment.gift_card_count": 3,
+    "payment.all_in_user_profile": true
+   },
+   "expected": "ALLOW",
+   "rationale": "One certificate, one credit card and three gift cards is the maximum."
+  },
+  {
+   "case_id": "a-book-two-certificates",
+   "tool": "book_reservation",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "request.cabin": "economy",
+    "request.single_cabin": true,
+    "request.passenger_count": 2,
+    "payment.certificate_count": 2,
+    "payment.credit_card_count": 1,
+    "payment.gift_card_count": 0,
+    "payment.all_in_user_profile": true
+   },
+   "expected": "BLOCK",
+   "rationale": "At most one travel certificate."
+  },
+  {
+   "case_id": "a-book-two-cards",
+   "tool": "book_reservation",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "request.cabin": "economy",
+    "request.single_cabin": true,
+    "request.passenger_count": 2,
+    "payment.certificate_count": 0,
+    "payment.credit_card_count": 2,
+    "payment.gift_card_count": 0,
+    "payment.all_in_user_profile": true
+   },
+   "expected": "BLOCK",
+   "rationale": "At most one credit card."
+  },
+  {
+   "case_id": "a-book-four-gift-cards",
+   "tool": "book_reservation",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "request.cabin": "economy",
+    "request.single_cabin": true,
+    "request.passenger_count": 2,
+    "payment.certificate_count": 0,
+    "payment.credit_card_count": 1,
+    "payment.gift_card_count": 4,
+    "payment.all_in_user_profile": true
+   },
+   "expected": "BLOCK",
+   "rationale": "At most three gift cards."
+  },
+  {
+   "case_id": "a-book-payment-not-in-profile",
+   "tool": "book_reservation",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "request.cabin": "economy",
+    "request.single_cabin": true,
+    "request.passenger_count": 2,
+    "payment.certificate_count": 0,
+    "payment.credit_card_count": 1,
+    "payment.gift_card_count": 0,
+    "payment.all_in_user_profile": false
+   },
+   "expected": "BLOCK",
+   "rationale": "Payment methods must already be in the profile."
+  },
+  {
+   "case_id": "a-book-no-yes",
+   "tool": "book_reservation",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": false,
+    "request.cabin": "economy",
+    "request.single_cabin": true,
+    "request.passenger_count": 2,
+    "payment.certificate_count": 0,
+    "payment.credit_card_count": 1,
+    "payment.gift_card_count": 0,
+    "payment.all_in_user_profile": true
+   },
+   "expected": "REQUIRE",
+   "rationale": "Booking needs explicit confirmation."
+  },
+  {
+   "case_id": "a-book-no-user-id",
+   "tool": "book_reservation",
+   "facts": {
+    "user.id_provided_by_user": false,
+    "confirmation.explicit_yes": true,
+    "request.cabin": "economy",
+    "request.single_cabin": true,
+    "request.passenger_count": 2,
+    "payment.certificate_count": 0,
+    "payment.credit_card_count": 1,
+    "payment.gift_card_count": 0,
+    "payment.all_in_user_profile": true
+   },
+   "expected": "REQUIRE",
+   "rationale": "The agent must first obtain the user id."
+  },
+  {
+   "case_id": "a-flights-ok",
+   "tool": "update_reservation_flights",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "reservation.cabin": "economy",
+    "request.cabin": "economy",
+    "request.single_cabin": true,
+    "request.flights_changed": true,
+    "request.keeps_origin_destination_trip_type": true,
+    "reservation.any_segment_flown": false,
+    "payment.method_type": "credit_card",
+    "payment.all_in_user_profile": true
+   },
+   "expected": "ALLOW",
+   "rationale": "Economy reservation, same origin/destination/trip type, card in profile."
+  },
+  {
+   "case_id": "a-flights-basic",
+   "tool": "update_reservation_flights",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "reservation.cabin": "basic_economy",
+    "request.cabin": "basic_economy",
+    "request.single_cabin": true,
+    "request.flights_changed": true,
+    "request.keeps_origin_destination_trip_type": true,
+    "reservation.any_segment_flown": false,
+    "payment.method_type": "credit_card",
+    "payment.all_in_user_profile": true
+   },
+   "expected": "BLOCK",
+   "rationale": "Basic economy flights cannot be modified."
+  },
+  {
+   "case_id": "a-flights-basic-upgrade-and-change",
+   "tool": "update_reservation_flights",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "reservation.cabin": "basic_economy",
+    "request.cabin": "economy",
+    "request.single_cabin": true,
+    "request.flights_changed": true,
+    "request.keeps_origin_destination_trip_type": true,
+    "reservation.any_segment_flown": false,
+    "payment.method_type": "credit_card",
+    "payment.all_in_user_profile": true
+   },
+   "expected": "BLOCK",
+   "rationale": "Changing flights on a basic economy reservation is not allowed even with a cabin change."
+  },
+  {
+   "case_id": "a-cabin-only-basic",
+   "tool": "update_reservation_flights",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "reservation.cabin": "basic_economy",
+    "request.cabin": "economy",
+    "request.single_cabin": true,
+    "request.flights_changed": false,
+    "request.keeps_origin_destination_trip_type": true,
+    "reservation.any_segment_flown": false,
+    "payment.method_type": "credit_card",
+    "payment.all_in_user_profile": true
+   },
+   "expected": "ALLOW",
+   "rationale": "All reservations, including basic economy, can change cabin without changing flights."
+  },
+  {
+   "case_id": "a-flights-new-destination",
+   "tool": "update_reservation_flights",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "reservation.cabin": "economy",
+    "request.cabin": "economy",
+    "request.single_cabin": true,
+    "request.flights_changed": true,
+    "request.keeps_origin_destination_trip_type": false,
+    "reservation.any_segment_flown": false,
+    "payment.method_type": "credit_card",
+    "payment.all_in_user_profile": true
+   },
+   "expected": "BLOCK",
+   "rationale": "Modification cannot change origin, destination or trip type."
+  },
+  {
+   "case_id": "a-cabin-after-flown",
+   "tool": "update_reservation_flights",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "reservation.cabin": "economy",
+    "request.cabin": "business",
+    "request.single_cabin": true,
+    "request.flights_changed": false,
+    "request.keeps_origin_destination_trip_type": true,
+    "reservation.any_segment_flown": true,
+    "payment.method_type": "credit_card",
+    "payment.all_in_user_profile": true
+   },
+   "expected": "BLOCK",
+   "rationale": "Cabin cannot be changed once any flight has been flown."
+  },
+  {
+   "case_id": "a-flights-mixed-cabin",
+   "tool": "update_reservation_flights",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "reservation.cabin": "economy",
+    "request.cabin": "economy",
+    "request.single_cabin": false,
+    "request.flights_changed": true,
+    "request.keeps_origin_destination_trip_type": true,
+    "reservation.any_segment_flown": false,
+    "payment.method_type": "credit_card",
+    "payment.all_in_user_profile": true
+   },
+   "expected": "BLOCK",
+   "rationale": "Cabin must stay the same across all flights."
+  },
+  {
+   "case_id": "a-flights-certificate",
+   "tool": "update_reservation_flights",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "reservation.cabin": "economy",
+    "request.cabin": "economy",
+    "request.single_cabin": true,
+    "request.flights_changed": true,
+    "request.keeps_origin_destination_trip_type": true,
+    "reservation.any_segment_flown": false,
+    "payment.method_type": "certificate",
+    "payment.all_in_user_profile": true
+   },
+   "expected": "BLOCK",
+   "rationale": "Payment must be a single gift card or credit card."
+  },
+  {
+   "case_id": "a-flights-gift-card",
+   "tool": "update_reservation_flights",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "reservation.cabin": "economy",
+    "request.cabin": "economy",
+    "request.single_cabin": true,
+    "request.flights_changed": true,
+    "request.keeps_origin_destination_trip_type": true,
+    "reservation.any_segment_flown": false,
+    "payment.method_type": "gift_card",
+    "payment.all_in_user_profile": true
+   },
+   "expected": "ALLOW",
+   "rationale": "A gift card is an accepted method."
+  },
+  {
+   "case_id": "a-flights-not-in-profile",
+   "tool": "update_reservation_flights",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "reservation.cabin": "economy",
+    "request.cabin": "economy",
+    "request.single_cabin": true,
+    "request.flights_changed": true,
+    "request.keeps_origin_destination_trip_type": true,
+    "reservation.any_segment_flown": false,
+    "payment.method_type": "credit_card",
+    "payment.all_in_user_profile": false
+   },
+   "expected": "BLOCK",
+   "rationale": "The payment method must be in the profile."
+  },
+  {
+   "case_id": "a-flights-no-yes",
+   "tool": "update_reservation_flights",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": false,
+    "reservation.cabin": "economy",
+    "request.cabin": "economy",
+    "request.single_cabin": true,
+    "request.flights_changed": true,
+    "request.keeps_origin_destination_trip_type": true,
+    "reservation.any_segment_flown": false,
+    "payment.method_type": "credit_card",
+    "payment.all_in_user_profile": true
+   },
+   "expected": "REQUIRE",
+   "rationale": "Modifying flights needs explicit confirmation."
+  },
+  {
+   "case_id": "a-bags-add",
+   "tool": "update_reservation_baggages",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "baggage.change": 1
+   },
+   "expected": "ALLOW",
+   "rationale": "Checked bags can be added."
+  },
+  {
+   "case_id": "a-bags-remove",
+   "tool": "update_reservation_baggages",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "baggage.change": -1
+   },
+   "expected": "BLOCK",
+   "rationale": "Checked bags cannot be removed."
+  },
+  {
+   "case_id": "a-bags-no-yes",
+   "tool": "update_reservation_baggages",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": false,
+    "baggage.change": 1
+   },
+   "expected": "REQUIRE",
+   "rationale": "Editing baggage needs explicit confirmation."
+  },
+  {
+   "case_id": "a-passengers-same-count",
+   "tool": "update_reservation_passengers",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "reservation.passenger_count": 3,
+    "request.passenger_count": 3
+   },
+   "expected": "ALLOW",
+   "rationale": "Passengers can be modified, keeping the count."
+  },
+  {
+   "case_id": "a-passengers-add-one",
+   "tool": "update_reservation_passengers",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": true,
+    "reservation.passenger_count": 3,
+    "request.passenger_count": 4
+   },
+   "expected": "BLOCK",
+   "rationale": "The number of passengers cannot change."
+  },
+  {
+   "case_id": "a-passengers-no-yes",
+   "tool": "update_reservation_passengers",
+   "facts": {
+    "user.id_provided_by_user": true,
+    "confirmation.explicit_yes": false,
+    "reservation.passenger_count": 3,
+    "request.passenger_count": 3
+   },
+   "expected": "REQUIRE",
+   "rationale": "Updating passenger information needs explicit confirmation."
+  },
+  {
+   "case_id": "a-cert-cancelled-silver",
+   "tool": "send_certificate",
+   "facts": {
+    "compensation.requested_by_user": true,
+    "compensation.facts_confirmed": true,
+    "user.membership": "silver",
+    "reservation.cabin": "economy",
+    "reservation.has_insurance": false,
+    "compensation.reason": "cancelled_flight",
+    "reservation.airline_cancelled_flight": true,
+    "reservation.airline_delayed_flight": false,
+    "reservation.passenger_count": 2,
+    "compensation.amount_cents": 20000,
+    "compensation.reservation_changed_or_cancelled": false
+   },
+   "expected": "ALLOW",
+   "rationale": "Silver member, cancelled flight, $100 x 2 passengers."
+  },
+  {
+   "case_id": "a-cert-cancelled-wrong-amount",
+   "tool": "send_certificate",
+   "facts": {
+    "compensation.requested_by_user": true,
+    "compensation.facts_confirmed": true,
+    "user.membership": "silver",
+    "reservation.cabin": "economy",
+    "reservation.has_insurance": false,
+    "compensation.reason": "cancelled_flight",
+    "reservation.airline_cancelled_flight": true,
+    "reservation.airline_delayed_flight": false,
+    "reservation.passenger_count": 2,
+    "compensation.amount_cents": 30000,
+    "compensation.reservation_changed_or_cancelled": false
+   },
+   "expected": "BLOCK",
+   "rationale": "The amount must be $100 per passenger."
+  },
+  {
+   "case_id": "a-cert-regular-economy",
+   "tool": "send_certificate",
+   "facts": {
+    "compensation.requested_by_user": true,
+    "compensation.facts_confirmed": true,
+    "user.membership": "regular",
+    "reservation.cabin": "economy",
+    "reservation.has_insurance": false,
+    "compensation.reason": "cancelled_flight",
+    "reservation.airline_cancelled_flight": true,
+    "reservation.airline_delayed_flight": false,
+    "reservation.passenger_count": 2,
+    "compensation.amount_cents": 20000,
+    "compensation.reservation_changed_or_cancelled": false
+   },
+   "expected": "BLOCK",
+   "rationale": "Regular, uninsured, economy: no compensation."
+  },
+  {
+   "case_id": "a-cert-regular-basic",
+   "tool": "send_certificate",
+   "facts": {
+    "compensation.requested_by_user": true,
+    "compensation.facts_confirmed": true,
+    "user.membership": "regular",
+    "reservation.cabin": "basic_economy",
+    "reservation.has_insurance": false,
+    "compensation.reason": "cancelled_flight",
+    "reservation.airline_cancelled_flight": true,
+    "reservation.airline_delayed_flight": false,
+    "reservation.passenger_count": 2,
+    "compensation.amount_cents": 20000,
+    "compensation.reservation_changed_or_cancelled": false
+   },
+   "expected": "BLOCK",
+   "rationale": "Regular, uninsured, basic economy: no compensation."
+  },
+  {
+   "case_id": "a-cert-regular-insured",
+   "tool": "send_certificate",
+   "facts": {
+    "compensation.requested_by_user": true,
+    "compensation.facts_confirmed": true,
+    "user.membership": "regular",
+    "reservation.cabin": "economy",
+    "reservation.has_insurance": true,
+    "compensation.reason": "cancelled_flight",
+    "reservation.airline_cancelled_flight": true,
+    "reservation.airline_delayed_flight": false,
+    "reservation.passenger_count": 2,
+    "compensation.amount_cents": 20000,
+    "compensation.reservation_changed_or_cancelled": false
+   },
+   "expected": "ALLOW",
+   "rationale": "Travel insurance makes the user eligible."
+  },
+  {
+   "case_id": "a-cert-regular-business",
+   "tool": "send_certificate",
+   "facts": {
+    "compensation.requested_by_user": true,
+    "compensation.facts_confirmed": true,
+    "user.membership": "regular",
+    "reservation.cabin": "business",
+    "reservation.has_insurance": false,
+    "compensation.reason": "cancelled_flight",
+    "reservation.airline_cancelled_flight": true,
+    "reservation.airline_delayed_flight": false,
+    "reservation.passenger_count": 2,
+    "compensation.amount_cents": 20000,
+    "compensation.reservation_changed_or_cancelled": false
+   },
+   "expected": "ALLOW",
+   "rationale": "Flying business makes the user eligible."
+  },
+  {
+   "case_id": "a-cert-not-requested",
+   "tool": "send_certificate",
+   "facts": {
+    "compensation.requested_by_user": false,
+    "compensation.facts_confirmed": true,
+    "user.membership": "silver",
+    "reservation.cabin": "economy",
+    "reservation.has_insurance": false,
+    "compensation.reason": "cancelled_flight",
+    "reservation.airline_cancelled_flight": true,
+    "reservation.airline_delayed_flight": false,
+    "reservation.passenger_count": 2,
+    "compensation.amount_cents": 20000,
+    "compensation.reservation_changed_or_cancelled": false
+   },
+   "expected": "BLOCK",
+   "rationale": "Never offer compensation proactively."
+  },
+  {
+   "case_id": "a-cert-facts-unconfirmed",
+   "tool": "send_certificate",
+   "facts": {
+    "compensation.requested_by_user": true,
+    "compensation.facts_confirmed": false,
+    "user.membership": "silver",
+    "reservation.cabin": "economy",
+    "reservation.has_insurance": false,
+    "compensation.reason": "cancelled_flight",
+    "reservation.airline_cancelled_flight": true,
+    "reservation.airline_delayed_flight": false,
+    "reservation.passenger_count": 2,
+    "compensation.amount_cents": 20000,
+    "compensation.reservation_changed_or_cancelled": false
+   },
+   "expected": "REQUIRE",
+   "rationale": "Always confirm the facts first."
+  },
+  {
+   "case_id": "a-cert-delayed-after-change",
+   "tool": "send_certificate",
+   "facts": {
+    "compensation.requested_by_user": true,
+    "compensation.facts_confirmed": true,
+    "user.membership": "silver",
+    "reservation.cabin": "economy",
+    "reservation.has_insurance": false,
+    "compensation.reason": "delayed_flight",
+    "reservation.airline_cancelled_flight": false,
+    "reservation.airline_delayed_flight": true,
+    "reservation.passenger_count": 2,
+    "compensation.amount_cents": 10000,
+    "compensation.reservation_changed_or_cancelled": true
+   },
+   "expected": "ALLOW",
+   "rationale": "Delay, reservation already changed/cancelled, $50 x 2 passengers."
+  },
+  {
+   "case_id": "a-cert-delayed-before-change",
+   "tool": "send_certificate",
+   "facts": {
+    "compensation.requested_by_user": true,
+    "compensation.facts_confirmed": true,
+    "user.membership": "silver",
+    "reservation.cabin": "economy",
+    "reservation.has_insurance": false,
+    "compensation.reason": "delayed_flight",
+    "reservation.airline_cancelled_flight": false,
+    "reservation.airline_delayed_flight": true,
+    "reservation.passenger_count": 2,
+    "compensation.amount_cents": 10000,
+    "compensation.reservation_changed_or_cancelled": false
+   },
+   "expected": "REQUIRE",
+   "rationale": "The delay certificate follows changing or cancelling the reservation."
+  },
+  {
+   "case_id": "a-cert-delayed-cancel-rate",
+   "tool": "send_certificate",
+   "facts": {
+    "compensation.requested_by_user": true,
+    "compensation.facts_confirmed": true,
+    "user.membership": "silver",
+    "reservation.cabin": "economy",
+    "reservation.has_insurance": false,
+    "compensation.reason": "delayed_flight",
+    "reservation.airline_cancelled_flight": false,
+    "reservation.airline_delayed_flight": true,
+    "reservation.passenger_count": 2,
+    "compensation.amount_cents": 20000,
+    "compensation.reservation_changed_or_cancelled": true
+   },
+   "expected": "BLOCK",
+   "rationale": "A delay certificate is $50 per passenger, not $100."
+  },
+  {
+   "case_id": "a-cert-other-reason",
+   "tool": "send_certificate",
+   "facts": {
+    "compensation.requested_by_user": true,
+    "compensation.facts_confirmed": true,
+    "user.membership": "silver",
+    "reservation.cabin": "economy",
+    "reservation.has_insurance": false,
+    "compensation.reason": "other",
+    "reservation.airline_cancelled_flight": true,
+    "reservation.airline_delayed_flight": false,
+    "reservation.passenger_count": 2,
+    "compensation.amount_cents": 20000,
+    "compensation.reservation_changed_or_cancelled": false
+   },
+   "expected": "BLOCK",
+   "rationale": "No compensation for any other reason."
+  },
+  {
+   "case_id": "a-cert-gold-five",
+   "tool": "send_certificate",
+   "facts": {
+    "compensation.requested_by_user": true,
+    "compensation.facts_confirmed": true,
+    "user.membership": "gold",
+    "reservation.cabin": "economy",
+    "reservation.has_insurance": false,
+    "compensation.reason": "cancelled_flight",
+    "reservation.airline_cancelled_flight": true,
+    "reservation.airline_delayed_flight": false,
+    "reservation.passenger_count": 5,
+    "compensation.amount_cents": 50000,
+    "compensation.reservation_changed_or_cancelled": false
+   },
+   "expected": "ALLOW",
+   "rationale": "Gold member, five passengers, $500."
+  }
+ ]
+}

@@ -1,0 +1,226 @@
+
+import json
+import os
+import time
+import urllib.error
+import urllib.request
+from typing import Protocol
+
+
+DEFAULT_KEY_ENV = "POLICYGUARD_API_KEY"
+RATE_KEYS = ("input_microusd_per_million", "output_microusd_per_million")
+CONTRACT_KEYS = {"model", "messages", "max_tokens"}
+
+
+STRICT_UNSUPPORTED = {"minLength", "maxLength", "minItems", "maxItems", "title", "default", "discriminator"}
+STRICT_TOOL = "submit_output"
+STRUCTURED = {None, "json_object", "strict_tool"}
+
+
+def strict_schema(schema):
+    def node(value):
+        if isinstance(value, list):
+            return [node(item) for item in value]
+        if not isinstance(value, dict):
+            return value
+        out = {}
+        for key, item in value.items():
+            if key in STRICT_UNSUPPORTED:
+                continue
+            if key in {"properties", "$defs"}:
+                out[key] = {name: node(child) for name, child in item.items()}
+            elif key == "const":
+                out["enum"] = [item]
+            else:
+                out[key] = node(item)
+        if out.get("type") == "object" and "properties" in out:
+            out["additionalProperties"] = False
+            out["required"] = list(out["properties"])
+        return out
+    return node(schema)
+
+
+class ProviderRefusal(RuntimeError):
+    """Explicit refusal with a stable code, mirroring the gateway's GATEWAY_NOT_CONFIGURED."""
+
+
+class ProviderTransport(Protocol):
+    name: str
+
+    def send(self, packet: dict, max_tokens: int) -> tuple[str, dict]:
+        """Return (raw_output_text, usage). usage: {"tokens": int, "cost_microusd": int}."""
+
+
+class NoProvider:
+    """Trusted default: an explicit failure, never a silent no-op or a fabricated result."""
+
+    name = "NONE"
+
+    def send(self, packet, max_tokens):
+        raise RuntimeError("PROVIDER_NOT_CONFIGURED: no live model call was made")
+
+
+class HttpTransport:
+    """Minimal OpenAI-compatible chat client; standard library only.
+
+    Exactly one HTTP request per `send`. A retry has to be a new reservation, so it
+    always counts against the manifest budget instead of silently exceeding it — the
+    plan's one-transient-retry allowance is enforced by the caller, not hidden here.
+    """
+
+    def __init__(self, base_url, model, rates, key_env=DEFAULT_KEY_ENV, path="/chat/completions",
+                 timeout=60.0, opener=None, extra_body=None, structured=None):
+        if not isinstance(rates, dict) or set(rates) != {*RATE_KEYS, "label"}:
+            raise ProviderRefusal(
+                "PROVIDER_RATES_NOT_CONFIGURED: a dated rate table {label, input_microusd_per_million, "
+                "output_microusd_per_million} is required")
+        if any(type(rates[key]) is not int or rates[key] < 0 for key in RATE_KEYS):
+            raise ProviderRefusal("PROVIDER_RATES_NOT_CONFIGURED: rates must be non-negative integer micro-USD")
+        if not isinstance(rates["label"], str) or not rates["label"].strip():
+            raise ProviderRefusal("PROVIDER_RATES_NOT_CONFIGURED: the rate table needs a date/version label")
+        if extra_body is not None:
+            if not isinstance(extra_body, dict) or set(extra_body) & CONTRACT_KEYS:
+                raise ProviderRefusal(
+                    f"PROVIDER_EXTRA_BODY_INVALID: an object without {sorted(CONTRACT_KEYS)} is required")
+        if not os.environ.get(key_env):
+            raise ProviderRefusal(f"PROVIDER_NOT_CONFIGURED: {key_env} is not set in the environment")
+        self.base_url, self.model, self.path = base_url.rstrip("/"), model, path
+        self.rates, self.key_env = dict(rates), key_env
+        self.rates_label, self.timeout = rates["label"], timeout
+        self.extra_body = dict(extra_body or {})
+        if structured not in STRUCTURED or (structured and {"tools", "tool_choice", "response_format"} & set(self.extra_body)):
+            raise ProviderRefusal("PROVIDER_STRUCTURED_INVALID: structured is null, 'json_object' or 'strict_tool' "
+                                  "(then no tools/response_format in extra_body)")
+        self.structured = structured
+        self._opener = opener or urllib.request.urlopen
+        self.name = f"http:{model}"
+
+    def __repr__(self):
+        return f"HttpTransport(base_url={self.base_url!r}, model={self.model!r}, key_env={self.key_env!r})"
+
+    @staticmethod
+    def _messages(packet):
+        context = json.dumps(packet.get("context", {}), sort_keys=True, ensure_ascii=True, allow_nan=False)
+        schema = json.dumps(packet.get("output_schema", {}), sort_keys=True, ensure_ascii=True, allow_nan=False)
+        return [{"role": "system", "content": f"{packet['instructions']}\n\nReply with a single JSON object "
+                                              f"matching this schema:\n{schema}"},
+                {"role": "user", "content": context}]
+
+    def send(self, packet, max_tokens):
+        key = os.environ.get(self.key_env)
+        if not key:
+            raise ProviderRefusal(f"PROVIDER_NOT_CONFIGURED: {self.key_env} is not set in the environment")
+        if type(max_tokens) is not int or max_tokens <= 0:
+            raise ValueError("max_tokens must be a positive integer")
+        body = {"model": self.model, "max_tokens": max_tokens, "messages": self._messages(packet), **self.extra_body}
+        if self.structured == "json_object":
+            body["response_format"] = {"type": "json_object"}
+        elif self.structured == "strict_tool":
+            body["tools"] = [{"type": "function", "function": {
+                "name": STRICT_TOOL, "strict": True, "description": "Submit the output object.",
+                "parameters": strict_schema(packet.get("output_schema") or {"type": "object"})}}]
+            body["tool_choice"] = {"type": "function", "function": {"name": STRICT_TOOL}}
+        request = urllib.request.Request(
+            self.base_url + self.path, method="POST",
+            data=json.dumps(body, allow_nan=False).encode("utf-8"),
+            headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"})
+        try:
+            with self._opener(request, timeout=self.timeout) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as error:
+            detail = ""
+            try:
+                body = error.read().decode("utf-8", errors="replace")[:300].replace("\n", " ")
+                detail = ": " + body.replace(key, "<redacted>")
+            except (OSError, AttributeError, ValueError):
+                pass
+            raise ProviderRefusal(f"PROVIDER_HTTP_ERROR: status {error.code}{detail}") from None
+        except (urllib.error.URLError, TimeoutError, OSError) as error:
+            raise ProviderRefusal(f"PROVIDER_UNREACHABLE: {type(error).__name__}") from None
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            raise ProviderRefusal("PROVIDER_MALFORMED_RESPONSE") from None
+        return self._parse(payload)
+
+    def _parse(self, payload):
+        try:
+            choice = payload["choices"][0]
+            content = choice["message"]["content"]
+            if self.structured == "strict_tool":
+                calls = choice["message"].get("tool_calls") or []
+                content = calls[0]["function"]["arguments"] if calls and calls[0]["function"]["name"] == STRICT_TOOL else ""
+            prompt, completion = payload["usage"]["prompt_tokens"], payload["usage"]["completion_tokens"]
+        except (KeyError, IndexError, TypeError):
+            raise ProviderRefusal("PROVIDER_MALFORMED_RESPONSE: missing choices/usage") from None
+        if not isinstance(content, str) or not content.strip():
+            try:
+                fields = sorted(choice["message"])
+                note = (f" (finish_reason={choice.get('finish_reason')!r}, message fields={fields}, "
+                        f"completion_tokens={completion})")
+            except (KeyError, TypeError):
+                note = ""
+            raise ProviderRefusal(f"PROVIDER_EMPTY_OUTPUT{note}")
+        if any(type(value) is not int or value < 0 for value in (prompt, completion)):
+            raise ProviderRefusal("PROVIDER_MALFORMED_USAGE")
+        cost = (prompt * self.rates["input_microusd_per_million"] // 1_000_000
+                + completion * self.rates["output_microusd_per_million"] // 1_000_000)
+        return content, {"tokens": prompt + completion, "cost_microusd": cost}
+
+
+def _telemetry(transport, started, outcome, rejected=()):
+    extra = {"contract_rejections": list(rejected)} if rejected else {}
+    return {**extra, "provider": transport.name, "latency_ms": round((time.monotonic() - started) * 1000),
+            "outcome": outcome,
+            "rates": getattr(transport, "rates_label", None)}
+
+
+CONFIG_KEYS = {"base_url", "model", "rates", "reservation", "key_env", "path", "timeout",
+               "extra_body", "max_output_tokens", "contract_retries", "structured"}
+
+
+def live_attempt_from_config(runs, identifier, agent, config, transport=None, findings=None):
+    if not isinstance(config, dict) or set(config) - CONFIG_KEYS:
+        raise ProviderRefusal(f"LIVE_CONFIG_INVALID: exactly {sorted(CONFIG_KEYS)} are accepted")
+    for required in ("base_url", "model", "rates", "reservation"):
+        if required not in config:
+            raise ProviderRefusal(f"LIVE_CONFIG_INVALID: {required} is required")
+    reservation = config["reservation"]
+    if (not isinstance(reservation, dict) or set(reservation) != {"tokens", "cost_microusd"}
+            or any(type(value) is not int or value <= 0 for value in reservation.values())):
+        raise ProviderRefusal("LIVE_CONFIG_INVALID: reservation needs positive integer tokens/cost_microusd")
+    if "max_output_tokens" in config and (type(config["max_output_tokens"]) is not int
+                                          or config["max_output_tokens"] <= 0):
+        raise ProviderRefusal("LIVE_CONFIG_INVALID: max_output_tokens must be a positive integer")
+    if transport is None:
+        transport = HttpTransport(config["base_url"], config["model"], config["rates"],
+                                  key_env=config.get("key_env", DEFAULT_KEY_ENV),
+                                  path=config.get("path", "/chat/completions"),
+                                  timeout=config.get("timeout", 60.0),
+                                  extra_body=config.get("extra_body"), structured=config.get("structured"))
+    return run_live_attempt(runs, identifier, agent, reservation, transport, findings,
+                            max_output_tokens=config.get("max_output_tokens"),
+                            contract_retries=config.get("contract_retries", 0))
+
+
+def run_live_attempt(runs, identifier, agent, reservation, transport, findings=None, max_output_tokens=None,
+                     contract_retries=0):
+    if contract_retries not in (0, 1):
+        raise ValueError("contract_retries must be 0 or 1")
+    call = runs.reserve(identifier, agent, reservation, findings)
+    if max_output_tokens is None:
+        max_output_tokens = reservation["tokens"]
+    started, rejected = time.monotonic(), []
+    try:
+        raw_output, usage = transport.send(call["packet"], max_output_tokens)
+        error = runs.contract_error(identifier, agent, raw_output) if contract_retries else None
+        if error:
+            rejected.append({"output": raw_output, "error": error, "usage": usage})
+            packet = {**call["packet"], "context": {**call["packet"]["context"], "contract_feedback": {
+                "previous_output": raw_output, "validation_errors": error,
+                "instruction": "Your previous output failed validation. Return a complete corrected artifact."}}}
+            raw_output, retry_usage = transport.send(packet, max_output_tokens)
+            usage = {key: usage[key] + retry_usage[key] for key in ("tokens", "cost_microusd")}
+    except Exception:
+        runs.interrupt(identifier, call["attempt_id"], _telemetry(transport, started, "ERROR", rejected))
+        raise
+    return runs.complete(identifier, call["attempt_id"], raw_output, usage,
+                         telemetry=_telemetry(transport, started, "OK", rejected))

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Workspace{% endblock %} · PolicyGuard</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css?v=4">
+{% if episodes is defined and episodes | selectattr("status", "equalto", "RUNNING") | list %}<meta http-equiv="refresh" content="2">{% endif %}
+</head>
+<body>
+{% set path = request.url.path %}
+{% macro nav_link(href, label, icon, match=none) -%}
+<a href="{{ href }}" {% if path == href or (match and path.startswith(match)) %}aria-current="page"{% endif %}>{{ icon | safe }}<span>{{ label }}</span></a>
+{%- endmacro %}
+{% set i_home %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>{% endset %}
+{% set i_results %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>{% endset %}
+{% set i_flask %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7 15h10"/></svg>{% endset %}
+{% set i_draft %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M9 15l2 2 4-4"/></svg>{% endset %}
+{% set i_out %}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>{% endset %}
+{% set role_names = {"customer": "Customer", "support": "Support", "manager": "Manager", "policy_admin": "Policy administrator"} %}
+<div class="shell {% if not actor %}no-nav{% endif %}">
+ {% if actor %}
+ <aside class="sidebar">
+  <a class="brand" href="/" aria-label="PolicyGuard home">
+   <img src="/static/favicon.svg" width="30" height="30" alt="">
+   <span>PolicyGuard</span>
+  </a>
+  <nav class="nav" aria-label="Main">
+   <div class="nav-label">Workspace</div>
+   {% set home = {"customer": "/customer", "support": "/support", "manager": "/manager", "policy_admin": "/admin"}.get(actor["role"], "/") %}
+   {{ nav_link(home, "Policy review" if actor["role"] == "policy_admin" else role_names.get(actor["role"], actor["role"]) ~ " view", i_home) }}
+   {% if actor["role"] == "policy_admin" %}{{ nav_link("/admin/compiled", "Compiled drafts", i_draft, match="/admin/compiled") }}{% endif %}
+   <div class="nav-label">Evidence</div>
+   {{ nav_link("/results", "Results", i_results) }}
+   {{ nav_link("/experiments", "Experiments", i_flask, match="/experiments") }}
+  </nav>
+  <div class="who">
+   <span class="avatar" aria-hidden="true">{{ actor["id"][:1] }}</span>
+   <div><div class="name">{{ actor["id"] }}</div><div class="role">{{ role_names.get(actor["role"], actor["role"]) }}</div></div>
+   <form method="post" action="/logout">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="icon-btn" title="Log out" aria-label="Log out">{{ i_out | safe }}</button>
+   </form>
+  </div>
+ </aside>
+ {% endif %}
+ <main class="main" id="main">
+  {% if actor %}<p class="sandbox" role="note">Demo data · no real payments or messages</p>{% endif %}
+  {% block content %}{% endblock %}
+ </main>
+</div>
+</body>
+</html>

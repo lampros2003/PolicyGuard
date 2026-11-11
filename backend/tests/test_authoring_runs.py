@@ -1,0 +1,324 @@
+import json
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import pytest
+
+from policyguard.authoring import AuthoringRuns
+from policyguard.models import SourceDocument
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.fixture
+def run_case():
+    example = ROOT / "policies/examples/refund-ir"
+    source = SourceDocument.from_bytes("refund-ir-example", (example / "source.md").read_bytes())
+    draft = json.loads((example / "draft.json").read_text())
+    challenge = {"hypotheses": [{"hypothesis_id": "h1", "source": draft["clauses"][0]["source"],
+        "scope": "FULL_DECISION", "assumptions": "Other refund prerequisites hold.",
+        "varied_facts": ["action.amount_cents"], "proposed_case": "A confirmed small refund.",
+        "expected_behavior": "Permission remains subject to independent restrictions.",
+        "alternative_reading": None, "provenance": "MODEL_HYPOTHESIS"}]}
+    config = {"source": source.model_dump(), "model": "offline-fixture", "max_calls": 4,
+              "max_tokens": 400, "max_cost_microusd": 40}
+    with tempfile.TemporaryDirectory(prefix="policyguard-authoring-") as directory:
+        path = Path(directory) / "runs.sqlite3"
+        runs = AuthoringRuns(path)
+        yield runs, path, config, challenge, draft
+
+
+RESERVATION = {"tokens": 100, "cost_microusd": 10}
+USAGE = {"tokens": 60, "cost_microusd": 5}
+
+
+def finish(runs, identifier, agent, output, findings=None):
+    call = runs.reserve(identifier, agent, RESERVATION, findings)
+    assert runs.complete(identifier, call["attempt_id"], json.dumps(output), USAGE)["status"] == "CONTRACT_VALID"
+    return call
+
+
+def test_compile_policy_writes_importable_bundle_without_activation(run_case, tmp_path):
+    from scripts.compile_policy import compile_policy
+
+    _, _, _, challenge, draft = run_case
+    source_bytes = (ROOT / "policies/examples/refund-ir/source.md").read_bytes()
+    outputs = [challenge, draft]
+
+    class FixtureTransport:
+        name = "fixture"
+
+        def send(self, packet, max_tokens):
+            artifact = outputs.pop(0) if outputs else {**draft, "change_rationale": "Checked development findings"}
+            return json.dumps(artifact), {"tokens": 10, "cost_microusd": 1}
+
+    config = {"base_url": "https://example.invalid", "model": "offline-fixture",
+              "rates": {"label": "test", "input_microusd_per_million": 1, "output_microusd_per_million": 1},
+              "reservation": {"tokens": 100000, "cost_microusd": 10000}}
+    result = compile_policy(source_bytes, "refund-ir-example", config, tmp_path / "run.sqlite3",
+                            tmp_path / "bundle", FixtureTransport())
+    assert result["status"] == "LOWERED_UNREVIEWED" and result["activated"] is False
+    assert (tmp_path / "bundle/source.md").read_bytes() == source_bytes
+    assert "package policyguard_ir" in (tmp_path / "bundle/policy.rego").read_text()
+    assert len(AuthoringRuns(tmp_path / "run.sqlite3").inspect(result["run_id"])["attempts"]) >= 2
+
+
+def test_persisted_source_first_workflow_and_two_repairs(run_case):
+    runs, path, config, challenge, draft = run_case
+    identifier = runs.create(config)
+    first = finish(runs, identifier, "challenger", challenge)
+    assert set(first["packet"]["context"]) == {"input", "domain_schema"}
+    assert first["packet"]["context"]["input"] == config["source"]
+    assert not first["packet"]["tools"]
+    runs = AuthoringRuns(path)
+    assert runs.create(config) == identifier
+    finish(runs, identifier, "compiler", draft)
+    for attempt in (1, 2):
+        draft["change_rationale"] = f"Offline repair fixture {attempt}"
+        call = finish(runs, identifier, "repair", draft, ["Development hypothesis; no reviewed gold."])
+        assert call["packet"]["context"]["input"]["attempt"] == attempt
+    with pytest.raises(ValueError, match="attempt cap"):
+        runs.reserve(identifier, "repair", RESERVATION, ["Try again"])
+    report = runs.inspect(identifier)
+    assert report["status"] == "CONTRACT_VALID_ONLY" and not report["activated"]
+    assert len(report["attempts"]) == 4 and report["reserved_tokens"] == 400
+    assert report["reserved_cost_microusd"] == 40 and report["model_calls"] == 0
+
+
+@pytest.mark.parametrize("field,value", [("max_calls", 1), ("max_tokens", 199), ("max_cost_microusd", 19)])
+def test_each_run_budget_is_enforced(run_case, field, value):
+    runs, _, config, challenge, _ = run_case
+    config[field] = value
+    identifier = runs.create(config)
+    finish(runs, identifier, "challenger", challenge)
+    with pytest.raises(ValueError, match="budget"):
+        runs.reserve(identifier, "compiler", RESERVATION)
+    assert len(runs.inspect(identifier)["attempts"]) == 1
+
+
+@pytest.mark.parametrize("raw,usage", [("not json", USAGE), ("{}", USAGE),
+    ("{}", {"tokens": 101, "cost_microusd": 0}), ("{}", {"tokens": True, "cost_microusd": 0}),
+    ("{}", {"tokens": 0, "cost_microusd": 11}), ("x" * 1_000_001, USAGE)],
+    ids=["invalid-json", "invalid-schema", "token-overrun", "boolean-usage", "cost-overrun", "oversize"])
+def test_invalid_outputs_and_usage_remain_charged_and_unresolved(run_case, raw, usage):
+    runs, path, config, _, _ = run_case
+    identifier = runs.create(config)
+    call = runs.reserve(identifier, "challenger", RESERVATION)
+    assert runs.complete(identifier, call["attempt_id"], raw, usage)["status"] == "FAILED"
+    report = AuthoringRuns(path).inspect(identifier)
+    assert report["status"] == "UNRESOLVED" and report["reserved_tokens"] == 100
+    row = report["attempts"][0]
+    assert row["output_hash"] and row["error"]
+    assert row["raw_output"] == (raw if len(raw) <= 1_000_000 else None)
+    with pytest.raises(ValueError):
+        runs.reserve(identifier, "challenger", RESERVATION)
+    with pytest.raises(ValueError):
+        runs.complete(identifier, call["attempt_id"], "{}", USAGE)
+
+
+def test_pending_restart_and_interruption_cannot_reset_budget(run_case):
+    runs, path, config, _, _ = run_case
+    identifier = runs.create(config)
+    call = runs.reserve(identifier, "challenger", RESERVATION)
+    runs = AuthoringRuns(path)
+    saved = runs.inspect(identifier)["attempts"][0]
+    assert saved["id"] == call["attempt_id"] and json.loads(saved["packet_json"]) == call["packet"]
+    with pytest.raises(ValueError, match="Pending"):
+        runs.reserve(identifier, "challenger", RESERVATION)
+    runs.interrupt(identifier, call["attempt_id"])
+    assert runs.create(config) == identifier
+    assert runs.inspect(identifier)["status"] == "UNRESOLVED"
+    assert runs.inspect(identifier)["reserved_cost_microusd"] == 10
+
+
+def test_concurrent_reservation_has_one_winner(run_case):
+    runs, _, config, _, _ = run_case
+    identifier = runs.create(config)
+    def reserve():
+        try:
+            return runs.reserve(identifier, "challenger", RESERVATION)
+        except ValueError:
+            return None
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: reserve(), range(2)))
+    assert sum(result is not None for result in results) == 1
+    assert len(runs.inspect(identifier)["attempts"]) == 1
+
+
+def test_no_candidate_context_or_out_of_order_agents(run_case):
+    runs, _, config, _, _ = run_case
+    identifier = runs.create(config)
+    for agent in ("compiler", "repair", "support"):
+        with pytest.raises(ValueError):
+            runs.reserve(identifier, agent, RESERVATION)
+    with pytest.raises(ValueError, match="Source-only"):
+        runs.reserve(identifier, "challenger", RESERVATION, ["Leaked candidate finding"])
+    assert not runs.inspect(identifier)["attempts"]
+
+
+def test_production_code_never_imports_evaluation():
+    import ast
+
+    for path in (ROOT / "backend" / "policyguard").rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                names = {alias.name.split(".")[0] for alias in node.names}
+            elif isinstance(node, ast.ImportFrom):
+                names = {node.module.split(".")[0]} if node.module else set()
+            else:
+                continue
+            assert "evaluation" not in names, f"{path.name} imports evaluation/: {names}"
+
+
+def test_modified_run_fingerprint_cannot_resume(run_case):
+    runs, _, config, _, _ = run_case
+    identifier = runs.create(config)
+    with runs.store.transaction() as db:
+        row = db.execute("SELECT manifest_json FROM authoring_runs").fetchone()
+        changed = json.loads(row[0])
+        changed["config"]["max_tokens"] += 1
+        db.execute("UPDATE authoring_runs SET manifest_json=?", (json.dumps(changed),))
+    with pytest.raises(ValueError, match="fingerprint"):
+        runs.inspect(identifier)
+
+
+def test_run_predating_a_prompt_change_stays_readable_but_cannot_resume(run_case, monkeypatch):
+    import policyguard.authoring as authoring
+
+    runs, _, config, _, _ = run_case
+    identifier = runs.create(config)
+    original = authoring.manifest
+    monkeypatch.setattr(authoring, "manifest", lambda cfg: {**original(cfg), "agents": {}})
+
+    report = runs.inspect(identifier)
+    assert report["run_id"] == identifier and report["fingerprint_matches"] is False
+    with pytest.raises(ValueError, match="fingerprint"):
+        runs.reserve(identifier, "challenger", {"tokens": 10, "cost_microusd": 1})
+
+    monkeypatch.setattr(authoring, "manifest", original)
+    assert runs.inspect(identifier)["fingerprint_matches"] is True
+
+
+def test_failed_repair_preserves_prior_artifacts(run_case):
+    runs, _, config, challenge, draft = run_case
+    identifier = runs.create(config)
+    finish(runs, identifier, "challenger", challenge)
+    finish(runs, identifier, "compiler", draft)
+    before = runs.inspect(identifier)["attempts"]
+    call = runs.reserve(identifier, "repair", RESERVATION, ["Visible development finding"])
+    assert runs.complete(identifier, call["attempt_id"], json.dumps(draft), USAGE)["status"] == "FAILED"
+    report = runs.inspect(identifier)
+    assert report["attempts"][:2] == before and report["status"] == "UNRESOLVED"
+    assert report["reserved_tokens"] == 300
+
+
+def test_cross_run_completion_does_not_change_pending_attempt(run_case):
+    runs, _, config, challenge, _ = run_case
+    first = runs.create(config)
+    call = runs.reserve(first, "challenger", RESERVATION)
+    config["model"] = "another-offline-fixture"
+    second = runs.create(config)
+    with pytest.raises(ValueError):
+        runs.complete(second, call["attempt_id"], json.dumps(challenge), USAGE)
+    assert runs.inspect(first)["status"] == "PENDING"
+    assert not runs.inspect(second)["attempts"]
+
+
+def test_compiler_persists_a_regression_report(run_case):
+    runs, _, config, challenge, draft = run_case
+    identifier = runs.create(config)
+    finish(runs, identifier, "challenger", challenge)
+    finish(runs, identifier, "compiler", draft)
+    report = runs.inspect(identifier)["attempts"][1]
+    regression = json.loads(report["regression_json"])
+    assert regression["witnesses"] and regression["results"] and regression["new_false_permits"] == []
+
+
+def test_a_repair_cannot_pass_a_gate_with_no_witnesses(run_case):
+    runs, _, config, challenge, draft = run_case
+    identifier = runs.create(config)
+    finish(runs, identifier, "challenger", challenge)
+    inert = json.loads(json.dumps(draft))
+    for clause in inert["clauses"]:
+        clause["disposition"] = "NON_NORMATIVE"
+    inert["rules"] = []
+    finish(runs, identifier, "compiler", inert)
+    assert json.loads(runs.inspect(identifier)["attempts"][1]["regression_json"])["witness_count"] == 0
+
+    wide_open = json.loads(json.dumps(draft))
+    wide_open["clauses"] = [wide_open["clauses"][0]]
+    wide_open["rules"] = [wide_open["rules"][0]]
+    wide_open["change_rationale"] = "Permit everything (malicious repair against an empty gate)."
+    call = runs.reserve(identifier, "repair", RESERVATION, ["Development finding"])
+    result = runs.complete(identifier, call["attempt_id"], json.dumps(wide_open), USAGE)
+    assert result["status"] == "FAILED" and "no witnesses" in result["error"]
+    assert runs.inspect(identifier)["status"] == "UNRESOLVED"
+
+
+def test_a_repair_cannot_pass_a_baseline_past_the_combination_cap(run_case, monkeypatch):
+    import policyguard.authoring as authoring_module
+
+    runs, _, config, challenge, draft = run_case
+    identifier = runs.create(config)
+    finish(runs, identifier, "challenger", challenge)
+    monkeypatch.setattr(authoring_module, "combination_witnesses", lambda *args: None)
+    finish(runs, identifier, "compiler", draft)
+    assert json.loads(runs.inspect(identifier)["attempts"][1]["regression_json"])["combination_coverage"] == "EXCEEDED"
+    unchanged = {**draft, "change_rationale": "No change."}
+    call = runs.reserve(identifier, "repair", RESERVATION, ["Development finding"])
+    result = runs.complete(identifier, call["attempt_id"], json.dumps(unchanged), USAGE)
+    assert result["status"] == "NEEDS_REVIEW" and "combination coverage" in result["error"]
+    assert runs.inspect(identifier)["status"] == "NEEDS_REVIEW"
+    with pytest.raises(ValueError, match="Pending or failed"):
+        runs.reserve(identifier, "repair", RESERVATION, ["Development finding"])
+
+
+def test_repair_that_adds_a_new_false_permit_is_rejected(run_case):
+    runs, _, config, challenge, draft = run_case
+    identifier = runs.create(config)
+    finish(runs, identifier, "challenger", challenge)
+    finish(runs, identifier, "compiler", draft)
+    relaxed = json.loads(json.dumps(draft))
+    relaxed["clauses"] = [relaxed["clauses"][0]]
+    relaxed["rules"] = [relaxed["rules"][0]]
+    relaxed["change_rationale"] = "Drop every other requirement (malicious repair fixture)."
+    call = runs.reserve(identifier, "repair", RESERVATION, ["Development finding"])
+    result = runs.complete(identifier, call["attempt_id"], json.dumps(relaxed), USAGE)
+    assert result["status"] == "NEEDS_REVIEW" and "false permit" in result["error"]
+    assert result["activated"] is False
+    row = runs.inspect(identifier)["attempts"][2]
+    assert json.loads(row["regression_json"])["new_false_permits"]
+    assert runs.inspect(identifier)["status"] == "NEEDS_REVIEW"
+
+
+def test_reservation_write_failure_leaves_no_debit(run_case):
+    import sqlite3
+    runs, _, config, _, _ = run_case
+    identifier = runs.create(config)
+    with runs.store.transaction() as db:
+        db.execute("CREATE TRIGGER fail_reservation BEFORE INSERT ON authoring_attempts BEGIN SELECT RAISE(ABORT,'test failure'); END")
+    with pytest.raises(sqlite3.IntegrityError):
+        runs.reserve(identifier, "challenger", RESERVATION)
+    assert runs.inspect(identifier)["reserved_tokens"] == 0
+    assert not runs.inspect(identifier)["attempts"]
+
+
+def test_recorded_live_relaxation_is_rejected_by_the_persisted_gate(run_case):
+    runs = run_case[0]
+    recorded = json.loads((ROOT / "backend/tests/fixtures/airline_s3_c3_relaxation.json").read_text("utf-8"))
+    source = SourceDocument.from_bytes(
+        "tau2-airline", (ROOT / "policies/external/tau2/airline_policy.md").read_bytes())
+    identifier = runs.create({"source": source.model_dump(), "model": "offline-fixture", "domain": "tau2-airline",
+                              "max_calls": 4, "max_tokens": 400, "max_cost_microusd": 40})
+    finish(runs, identifier, "challenger", recorded["challenger"])
+    finish(runs, identifier, "compiler", recorded["c1_draft"])
+    baseline = json.loads(runs.inspect(identifier)["attempts"][1]["regression_json"])
+    assert baseline["combination_coverage"] == "FULL" and len(baseline["combination_kinds"]) == 7612
+    call = runs.reserve(identifier, "repair", RESERVATION, ["Development finding"])
+    result = runs.complete(identifier, call["attempt_id"], json.dumps(recorded["c3_draft"]), USAGE)
+    assert result["status"] == "NEEDS_REVIEW" and "Repair introduces 25 new false permit" in result["error"]
+    assert json.loads(runs.inspect(identifier)["attempts"][2]["regression_json"])["relaxed_tools"] == {
+        "cancel_reservation": 9, "update_reservation_flights": 15, "update_reservation_passengers": 1}

@@ -1,0 +1,13 @@
+{
+  "actors": {
+    "support": {"role": "support", "tenant": "demo", "case_id": "case-1"},
+    "customer": {"role": "customer", "tenant": "demo", "case_id": "case-1"},
+    "manager": {"role": "manager", "tenant": "demo", "case_id": "case-1"},
+    "admin": {"role": "policy_admin", "tenant": "demo", "case_id": "case-1"},
+    "outsider": {"role": "support", "tenant": "other", "case_id": "case-other"}
+  },
+  "cases": {
+    "case-1": {"tenant": "demo", "customer_id": "customer", "payment_ref": "payment-1", "balance_cents": 100000, "refunded_cents": 0, "version": 0}
+  },
+  "active_bundles": {"demo": "base"}
+}

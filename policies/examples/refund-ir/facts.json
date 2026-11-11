@@ -1,0 +1,8 @@
+{
+  "action.amount_cents": 30000,
+  "refund.remaining_cents": 60000,
+  "refund.cumulative_after_cents": 70000,
+  "payment.is_original": true,
+  "confirmation.valid_for_operation": true,
+  "approval.valid_for_operation": false
+}

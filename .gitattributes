@@ -1,0 +1,6 @@
+# The example draft stores exact source offsets and a byte hash.
+policies/examples/refund-ir/source.md text eol=lf
+# Policy sources, drafts and frozen label grids are bound to exact quotes and byte hashes (LF on every OS).
+policies/** text eol=lf
+evaluation/*.json text eol=lf
+*.sh text eol=lf
