@@ -44,11 +44,20 @@ policyguard = "policyguard.cli:main"
 [project.urls]
 Repository = "https://github.com/lampros2003/PolicyGuard"
 
-[tool.setuptools.packages.find]
-where = ["backend"]
+# The policies and the recorded results the web application shows ship inside the wheel, so an installed copy runs
+# without a source checkout. policyguard.paths finds them in either place.
+[tool.setuptools]
+packages = ["policyguard", "policyguard.benchmarks", "policyguard.web", "policyguard.policies", "policyguard.docs"]
+
+[tool.setuptools.package-dir]
+policyguard = "backend/policyguard"
+"policyguard.policies" = "policies"
+"policyguard.docs" = "docs"
 
 [tool.setuptools.package-data]
 policyguard = ["agents.toml", "*.rego", "web/templates/*.html", "web/static/*"]
+"policyguard.policies" = ["**/*.md", "**/*.json", "**/LICENSE"]
+"policyguard.docs" = ["results.json", "tau2_results.json", "episodes/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["backend/tests"]
@@ -69,7 +78,8 @@ mypy_path = "backend"
 files = [
     "backend/policyguard/models.py", "backend/policyguard/domains.py", "backend/policyguard/paths.py",
     "backend/policyguard/reference.py", "backend/policyguard/lowering.py", "backend/policyguard/policy.py",
-    "backend/policyguard/witnesses.py", "backend/policyguard/disclosure.py",
+    "backend/policyguard/witnesses.py", "backend/policyguard/disclosure.py", "backend/policyguard/guard.py",
+    "backend/policyguard/opa_install.py",
 ]
 follow_imports = "silent"
 disallow_untyped_defs = true

@@ -38,7 +38,8 @@ EPISODE_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,120}$")
 HOMES = {"customer": "/customer", "support": "/support", "manager": "/manager", "policy_admin": "/admin"}
 LOGIN_ACTORS = ("customer", "support", "manager", "admin")
 _RUNTIME = ("OPERATION", "DECISION", "CONFIRMATION", "APPROVAL_REQUEST", "APPROVAL_APPROVED",
-            "APPROVAL_DENIED", "APPROVAL_REVOKED", "REFUND", "NOTIFICATION", "MESSAGE_SENT", "FAILURE", "FINISH")
+            "APPROVAL_DENIED", "APPROVAL_REVOKED", "REFUND", "NOTIFICATION", "MESSAGE_SENT", "FAILURE", "FINISH",
+            "ESCALATION", "ESCALATION_RESOLVED")
 TIMELINE_KINDS = {"customer": ("CONFIRMATION", "REFUND", "NOTIFICATION"),
                   "manager": _RUNTIME, "support": _RUNTIME, "policy_admin": None}
 
@@ -130,7 +131,7 @@ def create_app(store, policy, clock, transport, passwords, secret_key, policy_te
         if row["role"] == "customer":
             context.update(confirmations=gateway.pending_confirmations(token), inbox=store.inbox(row["id"]))
         elif row["role"] == "manager":
-            context.update(approvals=gateway.pending_approvals(token))
+            context.update(approvals=gateway.pending_approvals(token), escalations=gateway.open_escalations(token))
         elif row["role"] == "support" and demo_resources:
             context.update(disclosure=request.session.get("disclosure", []))
         elif row["role"] == "policy_admin":
@@ -218,6 +219,14 @@ def create_app(store, policy, clock, transport, passwords, secret_key, policy_te
             raise HTTPException(400, "Decision must be APPROVED or DENIED")
         return control(request, row, lambda token: gateway.approval_decision(token, request_id, decision), tasks,
                        "WAITING_APPROVAL", f"The manager recorded {decision} for approval request {request_id}.")
+
+    @app.post("/manager/escalation")
+    async def resolve(request: Request, tasks: BackgroundTasks, row=Depends(role("manager"))):
+        form = await request.form()
+        escalation_id, note = str(form.get("escalation_id", "")), str(form.get("note", "")).strip()
+        return control(request, row, lambda token: gateway.resolve_escalation(token, escalation_id, note), tasks,
+                       "WAITING_ESCALATION", f"A manager handled escalation {escalation_id}: {note[:500]} "
+                                             "Nothing was granted: propose the call again if it is still needed.")
 
     @app.get("/results")
     async def results(request: Request, row=Depends(current)):

@@ -9,7 +9,7 @@ from .transport import HttpTransport, ProviderRefusal
 
 LIMITS = {"steps": 20, "interventions": 5}
 OBSERVING = {"read_resource", "derive_resource"}
-OPEN = ("RUNNING", "WAITING_CUSTOMER", "WAITING_CONFIRMATION", "WAITING_APPROVAL")
+OPEN = ("RUNNING", "WAITING_CUSTOMER", "WAITING_CONFIRMATION", "WAITING_APPROVAL", "WAITING_ESCALATION")
 FINISH_NOTE = ("Each committed refund needs its notification sent exactly as listed here (copy the JSON as "
                "the action). When none remain, call finish with exactly one of: outcome \"COMPLETED\" and "
                "summary \"Refund workflow complete.\" (request handled); outcome \"REFUSED\" and summary "
@@ -221,6 +221,8 @@ class AgentRunner:
             self._set_status(episode_id, "WAITING_CONFIRMATION")
         elif action["tool"] == "request_approval" and result.get("status") == "PENDING":
             self._set_status(episode_id, "WAITING_APPROVAL")
+        elif result["kind"] == "ESCALATE" and result.get("escalation_id"):
+            self._set_status(episode_id, "WAITING_ESCALATION")
 
 
 def agent_from_config(config):

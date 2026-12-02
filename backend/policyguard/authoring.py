@@ -4,10 +4,10 @@ import json
 import uuid
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from .agents import digest, load_agents, prepare, prepare_authoring, validate_draft, validate_output
-from .models import ChallengeSet, PolicyDraft, RepairInput, SourceDocument, StrictModel, fact_types, use_domain
+from .models import DOMAINS, ChallengeSet, PolicyDraft, RepairInput, SourceDocument, StrictModel, fact_types, use_domain
 from .reference import checked_draft
 from .store import Store
 from .witnesses import (challenge_summary, combination_witnesses, declared_challenge_cases, disagreement_delta,
@@ -21,9 +21,14 @@ class RunConfig(StrictModel):
     max_tokens: Annotated[int, Field(ge=1, le=10**9)]
     max_cost_microusd: Annotated[int, Field(ge=0, le=10**12)]
     treatment: Literal["UNSPECIFIED", "C2_SELF_REVIEW", "C3_CHALLENGE", "C4_KNOWN_GOOD"] = "UNSPECIFIED"
-    domain: Literal["refund", "tau2-retail", "tau2-airline", "tau2-telecom", "tau2-banking", "carbench",
-                    "medagentbench", "agentdojo-banking", "agentdojo-slack", "agentdojo-travel",
-                    "agentdojo-workspace"] = "refund"
+    domain: Annotated[str, Field(min_length=1, max_length=128)] = "refund"
+
+    @field_validator("domain")
+    @classmethod
+    def registered(cls, value: str) -> str:
+        if value not in DOMAINS:
+            raise ValueError(f"Unknown policy domain: {value}")
+        return value
 
 
 class Usage(StrictModel):

@@ -8,7 +8,7 @@ from pathlib import Path
 
 from ..agents import validate_draft
 from ..models import PolicyDraft, fact_types, tool_names, use_domain
-from ..paths import ROOT
+from ..paths import ROOT, TOOLS
 from ..reference import describe, evaluate_reference
 from .tau2_guard import Tau2Guard
 from .tau2_replay import gold_decisions, recorded_decisions, train_task_ids
@@ -16,11 +16,11 @@ from .tau2_replay import gold_decisions, recorded_decisions, train_task_ids
 GROUPS = {"committed": ROOT / "policies/external/tau2", "committed-carbench": ROOT / "policies/external/carbench",
           "committed-medagentbench": ROOT / "policies/external/medagentbench",
           "committed-agentdojo": ROOT / "policies/external/agentdojo",
-          "compiled": ROOT / ".tools/compiled-airline",
-          "compiled-retail": ROOT / ".tools/compiled-retail", "compiled-carbench": ROOT / ".tools/compiled-carbench",
-          "compiled-medagentbench": ROOT / ".tools/compiled-medagentbench", "compiled-agentdojo": ROOT / ".tools/compiled-agentdojo",
-          "reviewed": ROOT / ".tools/reviewed-airline", "pilot": ROOT / ".tools/rq3-tasks"}
-PILOTS = {"airline": ROOT / ".tools/tau2/airline-pilot1", "retail": ROOT / ".tools/tau2/pilot1"}
+          "compiled": TOOLS / "compiled-airline",
+          "compiled-retail": TOOLS / "compiled-retail", "compiled-carbench": TOOLS / "compiled-carbench",
+          "compiled-medagentbench": TOOLS / "compiled-medagentbench", "compiled-agentdojo": TOOLS / "compiled-agentdojo",
+          "reviewed": TOOLS / "reviewed-airline", "pilot": TOOLS / "rq3-tasks"}
+PILOTS = {"airline": TOOLS / "tau2/airline-pilot1", "retail": TOOLS / "tau2/pilot1"}
 DOMAINS = {"tau2-airline": "airline", "tau2-retail": "retail", "tau2-telecom": "telecom", "tau2-banking": "banking_knowledge",
            "carbench": "carbench", "medagentbench": "medagentbench", "agentdojo-banking": "agentdojo-banking",
            "agentdojo-slack": "agentdojo-slack", "agentdojo-travel": "agentdojo-travel",

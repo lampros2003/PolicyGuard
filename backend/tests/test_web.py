@@ -77,7 +77,7 @@ def test_csrf_is_required_and_logout_revokes_the_session(app):
 
 def test_route_surface_is_the_declared_set(app):
     routes = {(method, route.path) for route in app.routes for method in getattr(route, "methods", ())}
-    assert routes == {("GET", "/login"), ("POST", "/login"), ("POST", "/logout"), ("GET", "/"),
+    assert routes == {("GET", "/login"), ("POST", "/login"), ("POST", "/logout"), ("GET", "/"), ("POST", "/manager/escalation"),
                       ("POST", "/customer/confirm"), ("POST", "/customer/message"), ("POST", "/manager/decide"),
                       ("GET", "/results"), ("POST", "/support/disclosure"),
                       ("GET", "/admin/compiled"), ("GET", "/admin/compiled/{name}"), ("POST", "/admin/compiled/{name}"),

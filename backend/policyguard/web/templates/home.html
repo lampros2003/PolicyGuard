@@ -85,6 +85,23 @@
  {% else %}<p class="card empty">No open requests.</p>{% endfor %}
  </div>
 </section>
+<section>
+ <div class="section-title"><h2>Escalated calls</h2><span class="muted">{{ escalations | length }} open</span></div>
+ <div class="grid two">
+ {% for item in escalations %}
+ <form method="post" action="/manager/escalation" class="card" data-escalation="{{ item.escalation_id }}">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="escalation_id" value="{{ item.escalation_id }}">
+  <div class="card-head"><span class="badge warn">ESCALATE</span><span class="tag">{{ item.tool }}</span></div>
+  <p class="muted">The gate could not decide this call ({{ item.reasons | join(", ") }}), so it was not executed.</p>
+  <p><code>{{ item.arguments | tojson | truncate(220) }}</code></p>
+  <label>How it was handled <input type="text" name="note" maxlength="2000" required></label>
+  <div class="row" style="margin-top:.75rem"><button>Mark handled</button></div>
+  <p class="muted small">This grants nothing: if the agent proposes the call again, the policy decides it again.</p>
+ </form>
+ {% else %}<p class="card empty">Nothing escalated.</p>{% endfor %}
+ </div>
+</section>
 {% endif %}
 
 {% if disclosure is defined %}

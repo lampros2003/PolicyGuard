@@ -68,6 +68,11 @@ CREATE TABLE IF NOT EXISTS partners (
  status TEXT NOT NULL CHECK(status IN ('APPROVED','SUSPENDED','REVOKED')),
  max_sensitivity INTEGER NOT NULL, compartments_json TEXT NOT NULL,
  created_at REAL NOT NULL, updated_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS escalations (
+ id TEXT PRIMARY KEY, digest TEXT NOT NULL, tenant TEXT NOT NULL, case_id TEXT NOT NULL REFERENCES cases(id),
+ actor_id TEXT NOT NULL REFERENCES actors(id), tool TEXT NOT NULL, arguments TEXT NOT NULL, reasons TEXT NOT NULL,
+ status TEXT NOT NULL CHECK(status IN ('OPEN','RESOLVED')), resolver_id TEXT REFERENCES actors(id), note TEXT,
+ created_at REAL NOT NULL, resolved_at REAL);
 CREATE TABLE IF NOT EXISTS authoring_runs (
  id TEXT PRIMARY KEY, manifest_json TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS authoring_attempts (

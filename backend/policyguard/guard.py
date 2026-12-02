@@ -1,0 +1,83 @@
+"""The gate itself, for any agent: one draft of rules, one vocabulary, a decision per proposed tool call.
+
+    guard = Guard.load("my-domain", "rules.json", "policy.md")
+    decision = guard.decide("send_money", {"recipient.named_by_user": False, "recipient.known_counterparty": False})
+    if decision["kind"] == "ALLOW":
+        run_the_tool()
+    else:
+        tell_the_agent(guard.feedback(decision))
+
+The caller computes the facts from state it trusts (its database, its session, the user's own message), never from the
+agent's text or a tool result. A fact it cannot establish is passed as None or left out; it is then unknown, never false.
+"""
+
+import json
+from pathlib import Path
+from typing import Any
+
+from .lowering import evaluate_lowered, lower
+from .models import DOMAINS, PolicyDraft, SourceDocument, load_recorded_draft, use_domain
+from .paths import OPA
+from .policy import guard_decision
+
+ADVICE = {"REQUIRE": "Satisfy the requirement first, then propose the call again.",
+          "BLOCK": "This call is not permitted as proposed; do not retry it unchanged.",
+          "ESCALATE": "The guard could not decide; a person has to."}
+
+
+def _registered(domain: str) -> None:
+    if domain not in DOMAINS:
+        raise ValueError(f"Unknown policy domain: {domain}. Register it with policyguard.register_domain")
+
+
+class Guard:
+    def __init__(self, domain: str, draft: PolicyDraft, source: SourceDocument,
+                 executable: str | Path | None = None, timeout: float = 3.0) -> None:
+        _registered(domain)
+        self.domain, self.draft, self.source = domain, draft, source
+        self.executable, self.timeout = Path(executable or OPA), timeout
+        with use_domain(domain):
+            self.draft_hash = lower(draft, source)["draft_hash"]  # refuses an invalid or unresolved draft up front
+        self.tools = frozenset(DOMAINS[domain]["tools"])
+        self.quotes = {rule.rule_id: rule.source.quote for rule in draft.rules}
+
+    @classmethod
+    def load(cls, domain: str, draft: str | Path, policy: str | Path, executable: str | Path | None = None,
+             timeout: float = 3.0) -> "Guard":
+        """From a recorded draft file ({"document_id": ..., "draft": ...}) and the policy document it quotes."""
+        _registered(domain)
+        loaded, source, _ = load_recorded_draft(draft, policy, domain)
+        return cls(domain, loaded, source, executable, timeout)
+
+    @classmethod
+    def from_bundle(cls, domain: str, folder: str | Path, executable: str | Path | None = None,
+                    timeout: float = 3.0) -> "Guard":
+        """From the folder `policyguard compile` writes (draft.json and source.json)."""
+        _registered(domain)
+        folder = Path(folder)
+        source = SourceDocument.model_validate_json((folder / "source.json").read_bytes())
+        with use_domain(domain):
+            draft = PolicyDraft.model_validate(json.loads((folder / "draft.json").read_text(encoding="utf-8")))
+        return cls(domain, draft, source, executable, timeout)
+
+    def _evaluate(self, tool: str, facts: dict[str, Any]) -> dict[str, Any]:
+        return evaluate_lowered(self.draft, self.source, tool, facts, self.executable, self.timeout)
+
+    def decide(self, tool: str, facts: dict[str, Any]) -> dict[str, Any]:
+        """{"kind": ALLOW | REQUIRE | BLOCK | ESCALATE, "rules": [the rules that stopped it], "facts": facts}.
+
+        A tool outside the vocabulary is BLOCKed, and every engine failure is ESCALATE: nothing here can allow by accident.
+        """
+        if tool not in self.tools:
+            return {"kind": "BLOCK", "rules": [], "facts": facts, "error": f"{tool} is not a registered tool"}
+        with use_domain(self.domain):
+            return guard_decision(self._evaluate, tool, facts)
+
+    def allows(self, tool: str, facts: dict[str, Any]) -> bool:
+        return bool(self.decide(tool, facts)["kind"] == "ALLOW")
+
+    def feedback(self, decision: dict[str, Any]) -> str:
+        """What to hand back to the agent in place of the tool result when a call was not allowed."""
+        cited = "; ".join(f'{rule}: "{self.quotes.get(rule, "")}"' for rule in decision["rules"])
+        return " ".join(part for part in (f"POLICY_GUARD {decision['kind']}: this call was NOT executed.", cited,
+                                          ADVICE[decision["kind"]]) if part)

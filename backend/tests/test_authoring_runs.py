@@ -40,13 +40,14 @@ def finish(runs, identifier, agent, output, findings=None):
     return call
 
 
-def test_a_run_can_be_declared_for_every_registered_domain():
-    from typing import get_args
-
+def test_a_run_can_be_declared_for_every_registered_domain_and_no_other(run_case):
     from policyguard.authoring import RunConfig
     from policyguard.models import DOMAINS
 
-    assert set(get_args(RunConfig.model_fields["domain"].annotation)) == set(DOMAINS)
+    config = run_case[2]
+    assert {RunConfig.model_validate({**config, "domain": name}).domain for name in DOMAINS} == set(DOMAINS)
+    with pytest.raises(ValueError, match="Unknown policy domain"):
+        RunConfig.model_validate({**config, "domain": "not-registered"})
 
 
 def test_compile_policy_writes_importable_bundle_without_activation(run_case, tmp_path):

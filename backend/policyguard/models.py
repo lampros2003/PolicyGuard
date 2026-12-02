@@ -189,6 +189,35 @@ DOMAINS.update({name: {**spec, "facts": {fact: kind for fact, (kind, _) in spec[
 _ACTIVE_DOMAIN = ContextVar("policyguard_domain", default="refund")
 
 
+def register_domain(name: str, facts: dict[str, tuple[str, str]], tools: dict[str, str],
+                    platform_constraints: list[str] | None = None) -> None:
+    """Add a vocabulary of your own: the facts your host can establish and the tools your agent may be allowed to call.
+
+    `facts` maps a fact name to (type, meaning) with type 'bool', 'int' or 'str'; `tools` maps a tool name to a one-line
+    description. The compiler sees both texts; rules can then only mention these names. Registering the same name
+    again with the same content is a no-op, with different content an error.
+    """
+    Identifiers = TypeAdapter(Identifier)
+    for identifier in (name, *facts, *tools):
+        Identifiers.validate_python(identifier)
+    if not facts or not tools:
+        raise ValueError("A domain needs at least one fact and one tool")
+    for fact, described in facts.items():
+        if (not isinstance(described, tuple) or len(described) != 2 or described[0] not in {"bool", "int", "str"}
+                or not isinstance(described[1], str)):
+            raise ValueError(f"Fact {fact} needs (type, meaning) with type 'bool', 'int' or 'str'")
+    spec = {"schema_version": f"{name}-ir-v1", "tools": dict(tools), "facts": dict(facts),
+            "platform_constraints": list(platform_constraints or [
+                "The registered tool allow-list and each tool's argument schema are enforced structurally.",
+                "Facts are supplied by the trusted host; a claim made by the agent or a user never sets a fact."])}
+    if name in DOMAINS:
+        if EXTERNAL_DOMAINS.get(name) != spec:
+            raise ValueError(f"Policy domain {name} is already registered with a different vocabulary")
+        return
+    EXTERNAL_DOMAINS[name] = spec
+    DOMAINS[name] = {**spec, "facts": {fact: kind for fact, (kind, _) in facts.items()}}
+
+
 def active_domain() -> str:
     return _ACTIVE_DOMAIN.get()
 

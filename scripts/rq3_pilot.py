@@ -1,4 +1,4 @@
-"""Generate and score planted-fault review tasks under the protocol in docs/HUMAN_EVALUATION.md."""
+"""Generate and score planted-fault review tasks for the reviewer study."""
 
 import argparse
 import copy

@@ -1,6 +1,6 @@
 # Rho-Bank policy excerpt (τ³-bench banking_knowledge, MIT)
 
-Composed for PolicyGuard by scripts/make_tau2_banking_c0.py from the agent prompt components and 8 knowledge-base documents.
+Composed for PolicyGuard from the agent prompt components and 8 knowledge-base documents.
 
 # Rho-Bank Customer Service Policy
 

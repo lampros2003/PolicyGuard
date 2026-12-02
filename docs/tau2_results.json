@@ -1,5 +1,5 @@
 {
- "source": "tau2-bench @b7ea9074, recorded pre-registered runs (see STATUS.md); DB-state reward only",
+ "source": "tau2-bench @b7ea9074, recorded pre-registered runs; DB-state reward only",
  "metrics": "Wilson 95% intervals; pass^k as in tau-bench; exact McNemar vs R1 on paired task-trials; violation_v3 = current independent counter (confirmation definition v3); violation_substantive = post-hoc split excluding the ONE_CALL format rule",
  "groups": [
   {

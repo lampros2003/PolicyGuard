@@ -1,4 +1,4 @@
-"""Offline tools for inspecting the agent collection and its contracts."""
+"""PolicyGuard command line: install OPA, compile a policy, decide a call, run the demo application."""
 
 import argparse
 import json
@@ -6,8 +6,9 @@ import subprocess
 from pathlib import Path
 
 from .agents import load_agents, prepare, prepare_authoring, validate_output
-from .models import PolicyDraft, SourceDocument, TOOL_MODELS
+from .models import PolicyDraft, SourceDocument, TOOL_MODELS, register_domain
 from .paths import OPA, POLICIES
+from .transport import ProviderRefusal
 
 
 def demo():
@@ -28,9 +29,33 @@ def demo():
     }
 
 
+def load_domain(path):
+    """Register the vocabulary in a JSON file: {"name": ..., "facts": {name: [type, meaning]}, "tools": {name: text}}."""
+    spec = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(spec, dict) or set(spec) - {"name", "facts", "tools", "platform_constraints"}:
+        raise ValueError("A domain file holds name, facts, tools and optionally platform_constraints")
+    register_domain(spec["name"], {fact: tuple(described) for fact, described in spec["facts"].items()},
+                    spec["tools"], spec.get("platform_constraints"))
+    return spec["name"]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("install-opa", help="Download the pinned, checksum-verified OPA binary")
+    compiling = commands.add_parser("compile", help="Compile a policy document into a reviewable rule bundle (live model)")
+    for name in ("source", "document-id", "config", "database", "output"):
+        compiling.add_argument(f"--{name}", required=True)
+    deciding = commands.add_parser("decide", help="Decide one tool call against a draft with OPA")
+    deciding.add_argument("--draft", type=Path, required=True, help="A recorded draft file, or a compiled bundle folder")
+    deciding.add_argument("--policy", type=Path, help="The policy document a recorded draft file quotes")
+    deciding.add_argument("--tool", required=True)
+    deciding.add_argument("--facts", type=Path, required=True, help="JSON object of trusted facts")
+    deciding.add_argument("--opa", type=Path, default=OPA)
+    for command in (compiling, deciding):
+        vocabulary = command.add_mutually_exclusive_group()
+        vocabulary.add_argument("--domain", default="refund", help="A built-in domain (default: refund)")
+        vocabulary.add_argument("--domain-file", type=Path, help="JSON vocabulary of your own to register and use")
     commands.add_parser("agents", help="List actual agent/tool contracts")
     commands.add_parser("demo", help="Prepare offline compiler/challenger packets")
     authoring = commands.add_parser("authoring", help="Manage durable offline authoring attempts; no provider calls")
@@ -70,8 +95,27 @@ def main():
     validate.add_argument("--document-id", default="supportops-v1")
     args = parser.parse_args()
     try:
+        domain = load_domain(args.domain_file) if getattr(args, "domain_file", None) else getattr(args, "domain", None)
         if args.command == "agents":
             output = [spec.model_dump(exclude={"instructions"}) for spec in load_agents().values()]
+        elif args.command == "install-opa":
+            from .opa_install import VERSION, install
+            output = {"opa": VERSION, "path": str(install()), "sha256": "verified"}
+        elif args.command == "compile":
+            from .compile import compile_policy
+            output = compile_policy(Path(args.source).read_bytes(), args.document_id,
+                                    json.loads(Path(args.config).read_text(encoding="utf-8")),
+                                    Path(args.database), Path(args.output), domain=domain)
+        elif args.command == "decide":
+            from .guard import Guard
+            if args.draft.is_dir():
+                guard = Guard.from_bundle(domain, args.draft, args.opa)
+            elif args.policy is None:
+                raise ValueError("--policy is required with a draft file")
+            else:
+                guard = Guard.load(domain, args.draft, args.policy, args.opa)
+            decision = guard.decide(args.tool, json.loads(args.facts.read_text(encoding="utf-8")))
+            output = {**decision, "feedback": None if decision["kind"] == "ALLOW" else guard.feedback(decision)}
         elif args.command == "demo":
             output = demo()
         elif args.command == "authoring":
@@ -132,7 +176,7 @@ def main():
             result = validate_output(args.agent, json.loads(args.input.read_text(encoding="utf-8")), source)
             output = {"status": "CONTRACT_VALID_ONLY", "activated": False,
                       "artifact": result.model_dump(mode="json")}
-    except (ValueError, KeyError, TypeError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
+    except (ValueError, KeyError, TypeError, OSError, RuntimeError, subprocess.SubprocessError, ProviderRefusal) as exc:
         parser.exit(2, f"{exc}\n")
     print(json.dumps(output, indent=2, ensure_ascii=False))
 

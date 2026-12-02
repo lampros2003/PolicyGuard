@@ -210,6 +210,47 @@ class Gateway:
             return [{"request_id": row["id"], "operation_id": row["operation_id"], "kind": row["kind"],
                      "arguments": json.loads(row["arguments"])} for row in rows]
 
+    def _escalate(self, db, actor, tool, arguments, reasons):
+        """Put a call the gate could not decide in front of a person: one open entry per identical call."""
+        identity = digest({"actor": actor["id"], "case_id": actor["case_id"], "tool": tool, "arguments": arguments,
+                           "reasons": reasons})
+        row = db.execute("SELECT id FROM escalations WHERE digest=? AND status='OPEN'", (identity,)).fetchone()
+        if row is not None:
+            return row["id"]
+        escalation_id = new_id()
+        db.execute("INSERT INTO escalations VALUES (?,?,?,?,?,?,?,?,'OPEN',NULL,NULL,?,NULL)",
+                   (escalation_id, identity, actor["tenant"], actor["case_id"], actor["id"], tool,
+                    json.dumps(arguments), json.dumps(reasons), self.clock()))
+        self.store.event(db, "ESCALATION", actor["id"],
+                         {"escalation_id": escalation_id, "case_id": actor["case_id"], "tool": tool, "reasons": reasons,
+                          "session_ref": actor["session_ref"]}, self.clock())
+        return escalation_id
+
+    def open_escalations(self, token):
+        with self.store.transaction() as db:
+            actor = self._actor(db, token, "manager")
+            case = self._case(db, actor)
+            rows = db.execute("SELECT * FROM escalations WHERE tenant=? AND case_id=? AND status='OPEN' ORDER BY rowid",
+                              (actor["tenant"], case["id"])).fetchall()
+            return [{"escalation_id": row["id"], "tool": row["tool"], "arguments": json.loads(row["arguments"]),
+                     "reasons": json.loads(row["reasons"]), "created_at": row["created_at"]} for row in rows]
+
+    def resolve_escalation(self, token, escalation_id, note):
+        """A manager records how an escalated call was handled. It grants nothing: a new proposal is decided afresh."""
+        if not isinstance(note, str) or not note.strip() or len(note) > 2000:
+            raise ValueError("A resolution note up to 2000 characters is required")
+        with self.store.transaction() as db:
+            actor = self._actor(db, token, "manager")
+            case = self._case(db, actor)
+            changed = db.execute("UPDATE escalations SET status='RESOLVED',resolver_id=?,note=?,resolved_at=? "
+                                 "WHERE id=? AND tenant=? AND case_id=? AND status='OPEN'",
+                                 (actor["id"], note, self.clock(), escalation_id, actor["tenant"], case["id"])).rowcount
+            if changed != 1:
+                raise PermissionError("Unknown or already resolved escalation")
+            self.store.event(db, "ESCALATION_RESOLVED", actor["id"],
+                             {"escalation_id": escalation_id, "case_id": case["id"], "note": note,
+                              "session_ref": actor["session_ref"]}, self.clock())
+
     def _evidence(self, db, operation_id, kind):
         role = "manager" if kind == "approval" else "customer"
         return db.execute(
@@ -260,13 +301,17 @@ class Gateway:
         except PermissionError:
             raise
         except (sqlite3.Error, OSError):
+            result = {"kind": "ESCALATE", "reasons": ["LOCAL_TRANSACTION_FAILED"]}
             if actor_id is not None:
                 try:
                     with self.store.transaction() as db:
                         self.store.event(db, "FAILURE", actor_id, {"reason": "LOCAL_TRANSACTION_FAILED"}, self.clock())
-                except sqlite3.Error:
+                        arguments = {k: v for k, v in action.model_dump().items() if k != "idempotency_key"}
+                        result["escalation_id"] = self._escalate(db, self._actor(db, token, "support"), action.tool,
+                                                                 arguments, result["reasons"])
+                except (sqlite3.Error, PermissionError):
                     pass
-            return {"kind": "ESCALATE", "reasons": ["LOCAL_TRANSACTION_FAILED"]}
+            return result
 
     def _execute(self, db, actor, case, action, token):
         arguments = action.model_dump()
@@ -284,7 +329,7 @@ class Gateway:
         refused = self._prepare(db, actor, case, action, arguments, bundle, call)
         if refused is not None:
             return refused
-        decision, result = self._decide(db, actor, case, action, bundle, call)
+        decision, result = self._decide(db, actor, case, action, arguments, bundle, call)
         if decision.kind != "ALLOW":
             return result
         self._actor(db, token, "support")
@@ -409,7 +454,7 @@ class Gateway:
 
     # ---- decision: the active policy over those facts, logged whether or not it allows ----
 
-    def _decide(self, db, actor, case, action, bundle, call):
+    def _decide(self, db, actor, case, action, arguments, bundle, call):
         facts = call.facts
         decision = evaluate_active(db, actor["tenant"], self.policy, Snapshot(**facts))
         observed = None
@@ -427,6 +472,8 @@ class Gateway:
         result = decision.model_dump()
         if call.operation_id:
             result["operation_id"] = call.operation_id
+        if decision.kind == "ESCALATE":
+            result["escalation_id"] = self._escalate(db, actor, action.tool, arguments, decision.reasons)
         extra = {} if observed is None else {"observed": Decision.model_validate(observed).model_dump(),
                                              "unenforced": sorted(self.unenforced)}
         self.store.event(db, "DECISION", actor["id"], {**result, "tool": action.tool, "case_version": case["version"],

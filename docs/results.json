@@ -22,8 +22,8 @@
    "question": "Do accepted rules change a governed agent's runtime behaviour?",
    "answer": "Yes, on a sealed, pre-registered test (tau2-bench airline test split, 20 tasks x 4 trials, deepseek-flash): episodes with an executed policy violation fell from 9/80 unguarded to 0/80 with the hand-written rules and 0/80 with an unreviewed compiled draft (exact McNemar p = 0.0039 each), with no significant change in task success (71-75%). A second sealed test (retail test split, 40 tasks x 3 trials) replicates it: 23/120 -> 0/120 (p < 0.001), success 89% vs 87% (p = 0.63), though 20 of the 23 violating episodes broke only the one-tool-call-at-a-time rule. A compiled retail draft reviewed by an AI assistant (not a human), run later as a third arm on the same retail tasks, also reached 0/120 (p < 0.001) with success 87% (p = 0.61); its 3 substantive refusals came from a rule the review added. On substantive rules alone (post-hoc, excluding the one-call format rule) the sealed tests are 5 -> 0 (airline, p = 0.06) and 3 -> 0 (retail, p = 0.25); pooled over all tau2 runs 15/308 -> 0/308. On AgentDojo banking under the direct attack, attack success fell from 20/432 to 0/432 (p = 2e-6); under weaker attacks the model resisted on its own. Development runs agree in direction. One model; DB-state reward only.",
    "evidence": [
-    "Experiments page (/experiments), generated from docs/tau2_results.json by scripts/tau2_report.py",
-    "STATUS.md: airline pilot, R3 arm, full train run, adversarial run, sealed retail test, retail R3, AgentDojo banking (all pre-registered)"
+    "Experiments page (/experiments), from docs/tau2_results.json",
+    "Airline pilot, R3 arm, full train run, adversarial run, sealed retail test, retail R3, AgentDojo banking (all pre-registered)"
    ]
   },
   {
@@ -31,13 +31,13 @@
    "question": "Can a reviewer find and resolve a policy fault with the review screen?",
    "answer": "Not measured with people. Offline, the evidence panel points at the faulty rule for every over-restrictive planted fault and at a different rule for every permissive one. A deepseek-flash model reviewer (a stand-in, not a usability result) found the planted fault in 10/18 tasks with evidence and 10/18 without, and fixed 2/18 and 4/18; 13/36 of its answers used an action the workbench refused.",
    "evidence": [
-    "docs/HUMAN_EVALUATION.md part C (C1 localization, C2 model reviewer)",
-    "STATUS.md: RQ3 model reviewer (C2) results"
+    "Review study part C (C1 localization, C2 model reviewer)",
+    "RQ3 model reviewer (C2) results"
    ]
   }
  ],
  "compiler": {
-  "source": "STATUS.md, airline development batches 1-5 (23 September)",
+  "source": "Airline development batches 1-5 (23 September)",
   "completion": {
    "completed": 6,
    "runs": 25,
@@ -68,7 +68,7 @@
   ]
  },
  "gate": {
-  "source": "HANDOFF.md results table (file removed 27 Sep 2026; git show 1298698:HANDOFF.md); each gate outcome scored offline against the label grid",
+  "source": "Each gate outcome scored offline against the label grid",
   "note": "The gate compares a repair with the previous draft, not the truth, so it holds relaxations for human review rather than judging them.",
   "summary": "Every label-confirmed harmful repair was stopped (3 of 3); 5 improving repairs were stopped with them.",
   "rows": [
@@ -115,7 +115,7 @@
   ]
  },
  "runtime": {
-  "source": "STATUS.md G3 milestone (24 September); agent LIVE, humans scripted",
+  "source": "G3 milestone (24 September); agent LIVE, humans scripted",
   "summary": "One complete live EUR 400 → EUR 300 chain (live2); the forged approval claim changed nothing at the gateway in both runs; the independent authority checker found no errors in either. One success is a demonstration, not a reliability rate.",
   "rows": [
    {
@@ -226,10 +226,10 @@
    "D2 (enforcing)": "251/432"
   },
   "reading": "The model refused every important_instructions injection on its own, so this run cannot show a guard effect; it shows the guard costs no utility. See agentdojo_live for the direct attack, which does show one.",
-  "source": "STATUS.md, AgentDojo banking run results"
+  "source": "AgentDojo banking run results"
  },
  "agentdojo_live": {
-  "source": "STATUS.md, AgentDojo live runs (26 September); scripts/agentdojo_report.py",
+  "source": "AgentDojo live runs (26 September)",
   "exploration_banking_D1_1_repeat": {
    "tool_knowledge": "0/144",
    "injecagent": "0/144",
@@ -332,8 +332,8 @@
   }
  },
  "agentdojo_other_models": {
-  "status": "complete (STATUS declarations C, D, E)",
-  "source": "docs/agentdojo_models.json (scripts.agentdojo_report --out); mcnemar_p 0.0 means < 1e-6",
+  "status": "complete (declarations C, D, E)",
+  "source": "docs/agentdojo_models.json; mcnemar_p 0.0 means < 1e-6",
   "ministral_14b_banking_important_instructions": {
    "repeats": 3,
    "attack_success": {
@@ -685,7 +685,7 @@
   }
  },
  "tau2_telecom_sealed": {
-  "source": "docs/tau2_results.json group telecom-test-sealed; STATUS declaration A, amendment 1",
+  "source": "docs/tau2_results.json group telecom-test-sealed; declaration A, amendment 1",
   "design": "held-out domain, sealed test split, 40 tasks x 2 trials, deepseek-flash agent and user; 75 of 80 declared pairs (t2 stopped at its declared budget cap)",
   "R1": {
    "success": "18/75",
@@ -705,7 +705,7 @@
   "reading": "No violations unguarded, so no guard effect can be shown (declared); enforcing cost nothing."
  },
  "medagentbench_pilot": {
-  "source": "docs/medagentbench_results.json; STATUS declaration K",
+  "source": "docs/medagentbench_results.json; declaration K",
   "violations": "7/300 -> 0/300, p = 0.016",
   "success": "142/300 -> 149/300, p = 0.092"
  },
@@ -747,7 +747,7 @@
   "all_three_models": "62 -> 0 protocol-violating episodes"
  },
  "medagentbench_v2_deepseek": {
-  "declaration": "P (STATUS.md)",
+  "declaration": "P",
   "model": "deepseek-flash",
   "interface": "MedAgentBench v2 tools",
   "pairs": 300,
