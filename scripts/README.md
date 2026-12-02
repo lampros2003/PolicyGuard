@@ -9,6 +9,7 @@ These are the scripts the demo and the test suite use. Scripts that only rebuilt
 |---|---|
 | `demo.py` | Stage demo: `rule`, `hijack`, `clinic` (`--el` for Greek) |
 | `install_opa.py` | Install the checksum-pinned OPA binary into `.tools` |
+| `install_benchmarks.py` | Fetch the pinned τ²-bench data (and, with `--carbench`, CAR-bench) into `.tools`; without it the benchmark adapter tests are skipped |
 
 ## Shared support
 
@@ -17,7 +18,7 @@ These are the scripts the demo and the test suite use. Scripts that only rebuilt
 | `tau2_run.py` | OPA path and model helpers used by `demo.py` and the tests |
 | `agent_episode.py` | Drive the refund demo chain through the web routes |
 | `carbench_run.py` | CAR-bench harness |
-| `carbench_known_good.py` | Reference replay used by `compiled_review.py` |
+| `carbench_known_good.py` | Command line for the CAR-bench reference replay (`policyguard.benchmarks.carbench_replay`) |
 
 ## Test harness
 
