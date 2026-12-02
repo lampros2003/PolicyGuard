@@ -515,3 +515,13 @@ def test_honest_non_completion_finish(sandbox, outcome, summary):
     assert s.gateway.execute(s.tokens["support"], REFUND)["kind"] == "ALLOW"
     pending = s.gateway.execute(s.tokens["support"], {**FINISH, "outcome": outcome, "summary": summary})
     assert pending["kind"] == "REQUIRE" and pending["reasons"] == ["PENDING_NOTIFICATIONS"]
+
+
+def test_commit_time_approval_threshold_equals_the_policy_threshold():
+    import re
+    from importlib.resources import files
+
+    from policyguard.gateway import APPROVAL_THRESHOLD_CENTS
+
+    rego = files("policyguard").joinpath("refund.rego").read_text(encoding="utf-8")
+    assert set(re.findall(r"input\.cumulative_after_cents > (\d+)", rego)) == {str(APPROVAL_THRESHOLD_CENTS)}

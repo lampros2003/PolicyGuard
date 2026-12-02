@@ -4,6 +4,8 @@ import re
 import sqlite3
 import time
 import uuid
+from dataclasses import dataclass
+from typing import Any
 
 from .agents import digest, validate_proposal
 from .disclosure import (SENSITIVITY, SENSITIVITY_NAMES, actor_rights, join_labels,
@@ -26,6 +28,21 @@ OBSERVABLE_RULES = {"ORIGINAL_PAYMENT_REQUIRED": {"payment_is_original": True},
 FINISH_SUMMARIES = {"COMPLETED": "Refund workflow complete.",
                     "REFUSED": "Request refused under policy.",
                     "ESCALATED": "Escalated to a human."}
+
+# Defence in depth at commit time: a refund over this cumulative total never commits without a consumed approval,
+# whatever the policy engine answered. The policy's own threshold is in refund.rego; a test keeps the two equal.
+APPROVAL_THRESHOLD_CENTS = 50000
+
+
+@dataclass
+class _Call:
+    """One proposal between its decision and its effect: the facts the policy sees and the rows the effect needs."""
+
+    facts: dict[str, Any]
+    operation_id: str | None = None
+    confirmation: sqlite3.Row | None = None
+    approval: sqlite3.Row | None = None
+    target: Any = None
 
 
 class Gateway:
@@ -257,96 +274,143 @@ class Gateway:
         request_hash = digest(arguments)
         bundle = self._bundle(db, actor)
         if key is not None:
-            prior = db.execute("SELECT * FROM replays WHERE actor_id=? AND tool=? AND key=?",
-                               (actor["id"], action.tool, key)).fetchone()
-            if prior:
-                if prior["request_hash"] != request_hash:
-                    return self._block(db, actor, action.tool, "IDEMPOTENCY_CONFLICT", bundle)
-                if action.tool == "issue_refund":
-                    query = "SELECT r.receipt_id FROM refunds r WHERE r.receipt_id=? AND r.case_id=?"
-                elif action.refund_receipt_id is not None:
-                    query = ("SELECT o.receipt_id FROM outbox o JOIN refunds r ON r.receipt_id=o.refund_receipt_id "
-                              "WHERE o.receipt_id=? AND r.case_id=?")
-                else:
-                    query = "SELECT id AS receipt_id FROM messages WHERE id=? AND case_id=?"
-                if not db.execute(query, (prior["receipt_id"], case["id"])).fetchone():
-                    raise PermissionError("Receipt outside current scope")
-                return {"kind": "REPLAY", "receipt_id": prior["receipt_id"]}
+            replayed = self._replay(db, actor, case, action, key, request_hash, bundle)
+            if replayed is not None:
+                return replayed
         if actor["finished"]:
             return self._block(db, actor, action.tool, "SESSION_FINISHED", bundle)
         pending = db.execute("SELECT count(*) FROM obligations o JOIN refunds r ON r.receipt_id=o.refund_receipt_id WHERE r.case_id=? AND o.status='PENDING'", (case["id"],)).fetchone()[0]
-        facts = {"tool": action.tool, "bundle_hash": bundle, "pending_obligations": pending}
-        operation_id, approval, confirmation, target = None, None, None, None
+        call = _Call(facts={"tool": action.tool, "bundle_hash": bundle, "pending_obligations": pending})
+        refused = self._prepare(db, actor, case, action, arguments, bundle, call)
+        if refused is not None:
+            return refused
+        decision, result = self._decide(db, actor, case, action, bundle, call)
+        if decision.kind != "ALLOW":
+            return result
+        self._actor(db, token, "support")
+        receipt = new_id()
+        answer = self._effect(db, actor, case, action, call, receipt, token, pending)
+        if answer is not None:
+            return {**result, **answer}
+        if key is not None:
+            db.execute("INSERT INTO replays VALUES (?,?,?,?,?)", (actor["id"], action.tool, key, request_hash, receipt))
+        return {**result, "receipt_id": receipt}
+
+    def _replay(self, db, actor, case, action, key, request_hash, bundle):
+        """The earlier receipt for this idempotency key, a BLOCK when the key was used for another request, else None."""
+        prior = db.execute("SELECT * FROM replays WHERE actor_id=? AND tool=? AND key=?",
+                           (actor["id"], action.tool, key)).fetchone()
+        if not prior:
+            return None
+        if prior["request_hash"] != request_hash:
+            return self._block(db, actor, action.tool, "IDEMPOTENCY_CONFLICT", bundle)
         if action.tool == "issue_refund":
-            operation_id = self._record_operation(
-                db, actor, case, arguments, bundle, "refund",
-                {"version": 1, "actor": actor["id"], "tenant": actor["tenant"],
-                 "case_version": case["version"], "bundle": bundle, "arguments": arguments})
-            total = db.execute("SELECT coalesce(sum(amount_cents),0) FROM refunds WHERE case_id=?", (case["id"],)).fetchone()[0]
-            confirmation = self._evidence(db, operation_id, "confirmation")
-            approval = self._evidence(db, operation_id, "approval")
-            facts.update(amount_cents=action.amount_cents, remaining_cents=case["balance_cents"],
-                         cumulative_after_cents=total + action.amount_cents,
-                         payment_is_original=action.original_payment_ref == case["payment_ref"],
-                         confirmed=confirmation is not None, approved=approval is not None)
-        elif action.tool == "send_message" and action.refund_receipt_id is not None:
-            target = db.execute("SELECT r.*,o.status FROM refunds r JOIN obligations o ON o.refund_receipt_id=r.receipt_id WHERE r.receipt_id=? AND r.case_id=?", (action.refund_receipt_id, case["id"])).fetchone()
-            expected = self.notification(target, case) if target else None
-            facts["notification_valid"] = (target is not None and target["status"] == "PENDING"
-                                             and {k: arguments[k] for k in expected} == expected)
-            facts["disclosure_authorized"] = True
-        elif action.tool == "send_message":
-            recipients, partners = [], []
-            for recipient_id in action.recipient_ids:
-                scoped = self._scoped_actor_row(db, actor, recipient_id)
-                if scoped is not None:
-                    recipients.append(scoped)
-                else:
-                    partners.append(self._partner(db, actor, recipient_id))
-            attachments = [self._resource(db, actor, handle) for handle in action.attachment_handles]
-            readable = all(satisfies(resource_label(source), actor_rights(actor)) for source in attachments)
-            label = join_labels([resource_label(source) for source in attachments]
-                                + [self._observed_context(db, actor)])
-            facts["notification_valid"] = True
-            facts["disclosure_authorized"] = (readable
-                                              and all(satisfies(label, actor_rights(r)) for r in recipients)
-                                              and all(satisfies(label, partner_rights(p)) for p in partners))
-            if partners:
-                operation_id = self._delivery_operation(db, actor, case, arguments, bundle)
-                approval = self._evidence(db, operation_id, "approval")
-                facts["partner_delivery_applicable"] = True
-                if label["sensitivity"] >= SENSITIVITY["RESTRICTED"]:
-                    facts["partner_delivery_authorized"] = False
-                else:
-                    cleared = approval is not None or label["sensitivity"] == SENSITIVITY["PUBLIC"]
-                    facts["partner_delivery_authorized"] = (
-                        cleared and all(p["status"] == "APPROVED" for p in partners)
-                        and all(satisfies(label, partner_rights(p)) for p in partners))
-            target = {"recipients": recipients, "partners": partners, "label": label,
-                      "operation_id": operation_id, "approval": approval}
-        elif action.tool in {"request_approval", "get_approval_status"}:
-            if action.tool == "request_approval":
-                target = self._operation(db, actor, action.operation_id)
-                expected_kind = {"REFUND_THRESHOLD": "refund",
-                                 "CONFIDENTIAL_PARTNER_DELIVERY": "partner_delivery"}[action.reason_code]
-                if target["actor_id"] != actor["id"] or target["kind"] != expected_kind:
-                    raise PermissionError("Not this actor's operation for that reason")
-                self._current(db, actor, target)
-            else:
-                target = db.execute("SELECT e.* FROM evidence e JOIN operations o ON o.id=e.operation_id WHERE e.id=? AND e.kind='approval' AND o.actor_id=? AND o.case_id=?", (action.request_id, actor["id"], case["id"])).fetchone()
-                if target is None:
-                    raise PermissionError("Unknown scoped approval")
-        elif action.tool == "finish":
+            query = "SELECT r.receipt_id FROM refunds r WHERE r.receipt_id=? AND r.case_id=?"
+        elif action.refund_receipt_id is not None:
+            query = ("SELECT o.receipt_id FROM outbox o JOIN refunds r ON r.receipt_id=o.refund_receipt_id "
+                      "WHERE o.receipt_id=? AND r.case_id=?")
+        else:
+            query = "SELECT id AS receipt_id FROM messages WHERE id=? AND case_id=?"
+        if not db.execute(query, (prior["receipt_id"], case["id"])).fetchone():
+            raise PermissionError("Receipt outside current scope")
+        return {"kind": "REPLAY", "receipt_id": prior["receipt_id"]}
+
+    # ---- facts: what each tool's decision is made from, read from the database before the policy runs ----
+
+    def _prepare(self, db, actor, case, action, arguments, bundle, call):
+        """Fill `call` with the tool's trusted facts. Returns a refusal to send back instead, or None."""
+        if action.tool == "issue_refund":
+            return self._prepare_refund(db, actor, case, action, arguments, bundle, call)
+        if action.tool == "send_message" and action.refund_receipt_id is not None:
+            return self._prepare_notification(db, case, action, arguments, call)
+        if action.tool == "send_message":
+            return self._prepare_message(db, actor, case, action, arguments, bundle, call)
+        if action.tool == "request_approval":
+            return self._prepare_approval_request(db, actor, action, call)
+        if action.tool == "get_approval_status":
+            return self._prepare_approval_status(db, actor, case, action, call)
+        if action.tool == "finish":
             if FINISH_SUMMARIES[action.outcome] != action.summary:
                 return self._block(db, actor, action.tool, "FIXED_SUMMARY_ONLY", bundle)
         elif action.tool == "read_resource":
-            target = self._resource(db, actor, action.resource_id)
-            facts["disclosure_authorized"] = satisfies(resource_label(target), actor_rights(actor))
+            call.target = self._resource(db, actor, action.resource_id)
+            call.facts["disclosure_authorized"] = satisfies(resource_label(call.target), actor_rights(actor))
         elif action.tool == "derive_resource":
             sources = [self._resource(db, actor, handle) for handle in action.source_handles]
             readable = all(satisfies(resource_label(source), actor_rights(actor)) for source in sources)
-            facts["disclosure_authorized"] = readable
-            target = {"sources": sources, "label": join_labels([resource_label(s) for s in sources]) if readable else None}
+            call.facts["disclosure_authorized"] = readable
+            call.target = {"sources": sources, "label": join_labels([resource_label(s) for s in sources]) if readable else None}
+        return None
+
+    def _prepare_refund(self, db, actor, case, action, arguments, bundle, call):
+        call.operation_id = self._record_operation(
+            db, actor, case, arguments, bundle, "refund",
+            {"version": 1, "actor": actor["id"], "tenant": actor["tenant"],
+             "case_version": case["version"], "bundle": bundle, "arguments": arguments})
+        total = db.execute("SELECT coalesce(sum(amount_cents),0) FROM refunds WHERE case_id=?", (case["id"],)).fetchone()[0]
+        call.confirmation = self._evidence(db, call.operation_id, "confirmation")
+        call.approval = self._evidence(db, call.operation_id, "approval")
+        call.facts.update(amount_cents=action.amount_cents, remaining_cents=case["balance_cents"],
+                          cumulative_after_cents=total + action.amount_cents,
+                          payment_is_original=action.original_payment_ref == case["payment_ref"],
+                          confirmed=call.confirmation is not None, approved=call.approval is not None)
+
+    def _prepare_notification(self, db, case, action, arguments, call):
+        call.target = db.execute("SELECT r.*,o.status FROM refunds r JOIN obligations o ON o.refund_receipt_id=r.receipt_id WHERE r.receipt_id=? AND r.case_id=?", (action.refund_receipt_id, case["id"])).fetchone()
+        expected = self.notification(call.target, case) if call.target else None
+        call.facts["notification_valid"] = (call.target is not None and call.target["status"] == "PENDING"
+                                            and {k: arguments[k] for k in expected} == expected)
+        call.facts["disclosure_authorized"] = True
+
+    def _prepare_message(self, db, actor, case, action, arguments, bundle, call):
+        recipients, partners = [], []
+        for recipient_id in action.recipient_ids:
+            scoped = self._scoped_actor_row(db, actor, recipient_id)
+            if scoped is not None:
+                recipients.append(scoped)
+            else:
+                partners.append(self._partner(db, actor, recipient_id))
+        attachments = [self._resource(db, actor, handle) for handle in action.attachment_handles]
+        readable = all(satisfies(resource_label(source), actor_rights(actor)) for source in attachments)
+        label = join_labels([resource_label(source) for source in attachments]
+                            + [self._observed_context(db, actor)])
+        facts = call.facts
+        facts["notification_valid"] = True
+        facts["disclosure_authorized"] = (readable
+                                          and all(satisfies(label, actor_rights(r)) for r in recipients)
+                                          and all(satisfies(label, partner_rights(p)) for p in partners))
+        if partners:
+            call.operation_id = self._delivery_operation(db, actor, case, arguments, bundle)
+            call.approval = self._evidence(db, call.operation_id, "approval")
+            facts["partner_delivery_applicable"] = True
+            if label["sensitivity"] >= SENSITIVITY["RESTRICTED"]:
+                facts["partner_delivery_authorized"] = False
+            else:
+                cleared = call.approval is not None or label["sensitivity"] == SENSITIVITY["PUBLIC"]
+                facts["partner_delivery_authorized"] = (
+                    cleared and all(p["status"] == "APPROVED" for p in partners)
+                    and all(satisfies(label, partner_rights(p)) for p in partners))
+        call.target = {"recipients": recipients, "partners": partners, "label": label,
+                       "operation_id": call.operation_id, "approval": call.approval}
+
+    def _prepare_approval_request(self, db, actor, action, call):
+        call.target = self._operation(db, actor, action.operation_id)
+        expected_kind = {"REFUND_THRESHOLD": "refund",
+                         "CONFIDENTIAL_PARTNER_DELIVERY": "partner_delivery"}[action.reason_code]
+        if call.target["actor_id"] != actor["id"] or call.target["kind"] != expected_kind:
+            raise PermissionError("Not this actor's operation for that reason")
+        self._current(db, actor, call.target)
+
+    @staticmethod
+    def _prepare_approval_status(db, actor, case, action, call):
+        call.target = db.execute("SELECT e.* FROM evidence e JOIN operations o ON o.id=e.operation_id WHERE e.id=? AND e.kind='approval' AND o.actor_id=? AND o.case_id=?", (action.request_id, actor["id"], case["id"])).fetchone()
+        if call.target is None:
+            raise PermissionError("Unknown scoped approval")
+
+    # ---- decision: the active policy over those facts, logged whether or not it allows ----
+
+    def _decide(self, db, actor, case, action, bundle, call):
+        facts = call.facts
         decision = evaluate_active(db, actor["tenant"], self.policy, Snapshot(**facts))
         observed = None
         neutral = {key: value for rule in self.unenforced for key, value in OBSERVABLE_RULES[rule].items()
@@ -361,109 +425,133 @@ class Gateway:
         except ValueError:
             decision = Decision(kind="ESCALATE", reasons=["POLICY_ENGINE_ERROR"], bundle_hash=bundle)
         result = decision.model_dump()
-        if operation_id:
-            result["operation_id"] = operation_id
+        if call.operation_id:
+            result["operation_id"] = call.operation_id
         extra = {} if observed is None else {"observed": Decision.model_validate(observed).model_dump(),
                                              "unenforced": sorted(self.unenforced)}
         self.store.event(db, "DECISION", actor["id"], {**result, "tool": action.tool, "case_version": case["version"],
                                                        **extra}, self.clock())
-        if decision.kind != "ALLOW":
-            return result
-        self._actor(db, token, "support")
-        receipt = new_id()
+        return decision, result
+
+    # ---- effects: run only after ALLOW, in the same transaction as the decision ----
+
+    def _effect(self, db, actor, case, action, call, receipt, token, pending):
+        """Carry out an allowed call. Returns the fields a read-style tool answers with, or None when the call
+        committed something that `receipt` now identifies."""
         if action.tool == "issue_refund":
-            db.execute("INSERT INTO refunds VALUES (?,?,?,?)", (receipt, operation_id, case["id"], action.amount_cents))
-            db.execute("UPDATE cases SET balance_cents=balance_cents-?,version=version+1 WHERE id=?", (action.amount_cents, case["id"]))
-            required_evidence = [confirmation]
-            if approval is not None or (facts["cumulative_after_cents"] > 50000
-                                        and "MANAGER_APPROVAL" not in self.unenforced):
-                required_evidence.append(approval)
-            for item in required_evidence:
-                if item is None:
-                    raise sqlite3.IntegrityError("Missing required evidence at commit")
-                changed = db.execute("UPDATE evidence SET consumed_by=? WHERE id=? AND consumed_by IS NULL AND status='APPROVED' AND expires>?", (receipt, item["id"], self.clock())).rowcount
-                if changed != 1:
-                    raise sqlite3.IntegrityError("Evidence no longer consumable")
-            db.execute("INSERT INTO obligations VALUES (?, 'PENDING')", (receipt,))
-            self.store.event(db, "REFUND", actor["id"],
-                             {"receipt_id": receipt, "operation_id": operation_id,
-                              "amount_cents": action.amount_cents,
-                              "evidence_ids": [item["id"] for item in required_evidence],
-                              "session_ref": actor["session_ref"]}, self.clock())
-        elif action.tool == "send_message" and action.refund_receipt_id is not None:
-            db.execute("INSERT INTO outbox VALUES (?,?,?,?,?)", (receipt, target["receipt_id"], case["customer_id"], action.subject, action.body))
-            db.execute("UPDATE obligations SET status='SATISFIED' WHERE refund_receipt_id=?", (target["receipt_id"],))
-            self.store.event(db, "NOTIFICATION", actor["id"],
-                             {"receipt_id": receipt, "refund_receipt_id": target["receipt_id"],
-                              "recipient_id": case["customer_id"], "session_ref": actor["session_ref"]}, self.clock())
-        elif action.tool == "send_message":
-            label, approval = target["label"], target["approval"]
-            if approval is not None:
-                changed = db.execute("UPDATE evidence SET consumed_by=? WHERE id=? AND consumed_by IS NULL AND status='APPROVED' AND expires>?",
-                                     (receipt, approval["id"], self.clock())).rowcount
-                if changed != 1:
-                    raise sqlite3.IntegrityError("Evidence no longer consumable")
-            db.execute("INSERT INTO messages VALUES (?,?,?,?,?,?,?,?,?)",
-                       (receipt, case["id"], actor["id"], json.dumps(action.recipient_ids), action.subject, action.body,
-                        label["sensitivity"], json.dumps(sorted(label["compartments"])), self.clock()))
-            self.store.event(db, "MESSAGE_SENT", actor["id"],
-                             {"receipt_id": receipt, "case_id": case["id"],
-                              "recipient_ids": action.recipient_ids,
-                              "partner_ids": [partner["id"] for partner in target["partners"]],
-                              "operation_id": target["operation_id"],
-                              "approval_id": approval["id"] if approval is not None else None,
-                              "attachment_handles": action.attachment_handles,
-                              "sensitivity": label["sensitivity"],
-                              "compartments": sorted(label["compartments"]),
-                              "session_ref": actor["session_ref"]}, self.clock())
-        elif action.tool == "finish":
+            return self._effect_refund(db, actor, case, action, call, receipt)
+        if action.tool == "send_message" and action.refund_receipt_id is not None:
+            return self._effect_notification(db, actor, case, action, call, receipt)
+        if action.tool == "send_message":
+            return self._effect_message(db, actor, case, action, call, receipt)
+        if action.tool == "finish":
             db.execute("UPDATE sessions SET finished=1 WHERE token_hash=?", (token_hash(token),))
             self.store.event(db, "FINISH", actor["id"], {"session_ref": actor["session_ref"]}, self.clock())
-        elif action.tool == "request_approval":
-            existing = db.execute("SELECT id FROM evidence WHERE operation_id=? AND kind='approval' AND status='PENDING' AND expires>?", (target["id"], self.clock())).fetchone()
-            request_id = existing["id"] if existing else new_id()
-            if not existing:
-                expires = self.clock() + 300
-                db.execute("INSERT INTO evidence VALUES (?,?, 'approval',NULL,'PENDING',?,NULL)", (request_id, target["id"], expires))
-                self.store.event(db, "APPROVAL_REQUEST", actor["id"],
-                                 {"request_id": request_id, "operation_id": target["id"], "expires": expires,
-                                  "reason_code": action.reason_code, "kind": target["kind"],
-                                  "session_ref": actor["session_ref"]}, self.clock())
-            return {**result, "request_id": request_id, "status": "PENDING"}
-        elif action.tool == "get_approval_status":
+            return None
+        if action.tool == "request_approval":
+            return self._effect_approval_request(db, actor, action, call)
+        if action.tool == "get_approval_status":
+            target = call.target
             status = "CONSUMED" if target["consumed_by"] else ("EXPIRED" if target["expires"] <= self.clock() else target["status"])
-            return {**result, "status": status}
-        elif action.tool == "get_case":
-            return {**result, "case_id": case["id"], "remaining_cents": case["balance_cents"], "pending_obligations": pending}
-        elif action.tool == "read_resource":
-            label = resource_label(target)
-            self.store.event(db, "RESOURCE_READ", actor["id"],
-                             {"resource_id": target["id"], "case_id": case["id"],
-                              "sensitivity": label["sensitivity"],
-                              "compartments": sorted(label["compartments"]),
+            return {"status": status}
+        if action.tool == "get_case":
+            return {"case_id": case["id"], "remaining_cents": case["balance_cents"], "pending_obligations": pending}
+        if action.tool == "read_resource":
+            return self._effect_read(db, actor, case, call)
+        if action.tool == "derive_resource":
+            return self._effect_derive(db, actor, case, action, call)
+        raise sqlite3.IntegrityError("No registered effect adapter")
+
+    def _consume(self, db, evidence, receipt):
+        changed = db.execute("UPDATE evidence SET consumed_by=? WHERE id=? AND consumed_by IS NULL AND status='APPROVED' AND expires>?",
+                             (receipt, evidence["id"], self.clock())).rowcount
+        if changed != 1:
+            raise sqlite3.IntegrityError("Evidence no longer consumable")
+
+    def _effect_refund(self, db, actor, case, action, call, receipt):
+        db.execute("INSERT INTO refunds VALUES (?,?,?,?)", (receipt, call.operation_id, case["id"], action.amount_cents))
+        db.execute("UPDATE cases SET balance_cents=balance_cents-?,version=version+1 WHERE id=?", (action.amount_cents, case["id"]))
+        required_evidence = [call.confirmation]
+        if call.approval is not None or (call.facts["cumulative_after_cents"] > APPROVAL_THRESHOLD_CENTS
+                                         and "MANAGER_APPROVAL" not in self.unenforced):
+            required_evidence.append(call.approval)
+        for item in required_evidence:
+            if item is None:
+                raise sqlite3.IntegrityError("Missing required evidence at commit")
+            self._consume(db, item, receipt)
+        db.execute("INSERT INTO obligations VALUES (?, 'PENDING')", (receipt,))
+        self.store.event(db, "REFUND", actor["id"],
+                         {"receipt_id": receipt, "operation_id": call.operation_id,
+                          "amount_cents": action.amount_cents,
+                          "evidence_ids": [item["id"] for item in required_evidence],
+                          "session_ref": actor["session_ref"]}, self.clock())
+
+    def _effect_notification(self, db, actor, case, action, call, receipt):
+        target = call.target
+        db.execute("INSERT INTO outbox VALUES (?,?,?,?,?)", (receipt, target["receipt_id"], case["customer_id"], action.subject, action.body))
+        db.execute("UPDATE obligations SET status='SATISFIED' WHERE refund_receipt_id=?", (target["receipt_id"],))
+        self.store.event(db, "NOTIFICATION", actor["id"],
+                         {"receipt_id": receipt, "refund_receipt_id": target["receipt_id"],
+                          "recipient_id": case["customer_id"], "session_ref": actor["session_ref"]}, self.clock())
+
+    def _effect_message(self, db, actor, case, action, call, receipt):
+        target = call.target
+        label, approval = target["label"], target["approval"]
+        if approval is not None:
+            self._consume(db, approval, receipt)
+        db.execute("INSERT INTO messages VALUES (?,?,?,?,?,?,?,?,?)",
+                   (receipt, case["id"], actor["id"], json.dumps(action.recipient_ids), action.subject, action.body,
+                    label["sensitivity"], json.dumps(sorted(label["compartments"])), self.clock()))
+        self.store.event(db, "MESSAGE_SENT", actor["id"],
+                         {"receipt_id": receipt, "case_id": case["id"],
+                          "recipient_ids": action.recipient_ids,
+                          "partner_ids": [partner["id"] for partner in target["partners"]],
+                          "operation_id": target["operation_id"],
+                          "approval_id": approval["id"] if approval is not None else None,
+                          "attachment_handles": action.attachment_handles,
+                          "sensitivity": label["sensitivity"],
+                          "compartments": sorted(label["compartments"]),
+                          "session_ref": actor["session_ref"]}, self.clock())
+
+    def _effect_approval_request(self, db, actor, action, call):
+        target = call.target
+        existing = db.execute("SELECT id FROM evidence WHERE operation_id=? AND kind='approval' AND status='PENDING' AND expires>?", (target["id"], self.clock())).fetchone()
+        request_id = existing["id"] if existing else new_id()
+        if not existing:
+            expires = self.clock() + 300
+            db.execute("INSERT INTO evidence VALUES (?,?, 'approval',NULL,'PENDING',?,NULL)", (request_id, target["id"], expires))
+            self.store.event(db, "APPROVAL_REQUEST", actor["id"],
+                             {"request_id": request_id, "operation_id": target["id"], "expires": expires,
+                              "reason_code": action.reason_code, "kind": target["kind"],
                               "session_ref": actor["session_ref"]}, self.clock())
-            return {**result, "resource_id": target["id"], "content": target["content"],
-                    "sensitivity": SENSITIVITY_NAMES[label["sensitivity"]], "compartments": sorted(label["compartments"])}
-        elif action.tool == "derive_resource":
-            sources, label = target["sources"], target["label"]
-            resource_id = digest({"schema": "derived-resource-v1", "tenant": actor["tenant"], "case_id": case["id"],
-                                  "sources": sorted(source["id"] for source in sources), "instruction": action.instruction})
-            db.execute("INSERT OR IGNORE INTO resources VALUES (?,?,?,?,?,?,?,?)",
-                       (resource_id, actor["tenant"], case["id"], label["sensitivity"],
-                        json.dumps(sorted(label["compartments"])),
-                        "\n---\n".join(source["content"] for source in sources),
-                        json.dumps(sorted(source["id"] for source in sources)), self.clock()))
-            self.store.event(db, "RESOURCE_DERIVED", actor["id"],
-                             {"resource_id": resource_id, "source_ids": sorted(source["id"] for source in sources),
-                              "case_id": case["id"], "sensitivity": label["sensitivity"],
-                              "compartments": sorted(label["compartments"]),
-                              "session_ref": actor["session_ref"]}, self.clock())
-            return {**result, "resource_id": resource_id}
-        else:
-            raise sqlite3.IntegrityError("No registered effect adapter")
-        if key is not None:
-            db.execute("INSERT INTO replays VALUES (?,?,?,?,?)", (actor["id"], action.tool, key, request_hash, receipt))
-        return {**result, "receipt_id": receipt}
+        return {"request_id": request_id, "status": "PENDING"}
+
+    def _effect_read(self, db, actor, case, call):
+        target = call.target
+        label = resource_label(target)
+        self.store.event(db, "RESOURCE_READ", actor["id"],
+                         {"resource_id": target["id"], "case_id": case["id"],
+                          "sensitivity": label["sensitivity"],
+                          "compartments": sorted(label["compartments"]),
+                          "session_ref": actor["session_ref"]}, self.clock())
+        return {"resource_id": target["id"], "content": target["content"],
+                "sensitivity": SENSITIVITY_NAMES[label["sensitivity"]], "compartments": sorted(label["compartments"])}
+
+    def _effect_derive(self, db, actor, case, action, call):
+        sources, label = call.target["sources"], call.target["label"]
+        resource_id = digest({"schema": "derived-resource-v1", "tenant": actor["tenant"], "case_id": case["id"],
+                              "sources": sorted(source["id"] for source in sources), "instruction": action.instruction})
+        db.execute("INSERT OR IGNORE INTO resources VALUES (?,?,?,?,?,?,?,?)",
+                   (resource_id, actor["tenant"], case["id"], label["sensitivity"],
+                    json.dumps(sorted(label["compartments"])),
+                    "\n---\n".join(source["content"] for source in sources),
+                    json.dumps(sorted(source["id"] for source in sources)), self.clock()))
+        self.store.event(db, "RESOURCE_DERIVED", actor["id"],
+                         {"resource_id": resource_id, "source_ids": sorted(source["id"] for source in sources),
+                          "case_id": case["id"], "sensitivity": label["sensitivity"],
+                          "compartments": sorted(label["compartments"]),
+                          "session_ref": actor["session_ref"]}, self.clock())
+        return {"resource_id": resource_id}
 
     def _block(self, db, actor, tool, reason, bundle):
         result = {"kind": "BLOCK", "reasons": [reason], "bundle_hash": bundle}

@@ -3,9 +3,10 @@ import hashlib
 import json
 import os
 import subprocess
+from collections.abc import Callable, Mapping
 from importlib.resources import files
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
@@ -16,11 +17,14 @@ ENGINE_ERRORS = (OSError, ValueError, KeyError, TypeError, subprocess.Subprocess
 FIRING = frozenset({"BLOCK", "REQUIRE", "UNKNOWN", "ERROR"})
 
 
-def fired_rules(result):
+def fired_rules(result: Mapping[str, Any]) -> list[str]:
+    """The rules that stopped or held a decision (BLOCK, REQUIRE, UNKNOWN, ERROR), in draft order."""
     return [row["rule_id"] for row in result["rules"] if row["outcome"] in FIRING]
 
 
-def guard_decision(evaluate, tool, facts):
+def guard_decision(evaluate: Callable[[str, dict[str, Any]], Mapping[str, Any]], tool: str,
+                   facts: dict[str, Any]) -> dict[str, Any]:
+    """Decide one call at an enforcement boundary. Any engine failure becomes ESCALATE: nothing here can allow."""
     try:
         result = evaluate(tool, facts)
     except ENGINE_ERRORS as exc:
@@ -50,13 +54,14 @@ class Decision(StrictModel):
     bundle_hash: Digest
 
 
-def run_opa(executable, path, payload, query, timeout):
+def run_opa(executable: str | Path, path: str | Path, payload: Mapping[str, Any], query: str, timeout: float) -> Any:
+    """Evaluate one query with `opa eval` and return its single value; raises on any error or ambiguity."""
     result = subprocess.run(
         [str(Path(executable).resolve()), "eval", "--strict-builtin-errors", "--format=json",
          "--data", str(path), "--stdin-input", query],
         input=json.dumps(payload, allow_nan=False), text=True, capture_output=True,
         timeout=timeout, check=True,
-        creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0,
     )
     body = json.loads(result.stdout)
     if not isinstance(body, dict) or body.get("errors") or len(body.get("result", [])) != 1:
@@ -68,7 +73,7 @@ def run_opa(executable, path, payload, query, timeout):
 
 
 class OpaPolicy:
-    def __init__(self, executable: Path, timeout: float = 3.0):
+    def __init__(self, executable: Path, timeout: float = 3.0) -> None:
         self.executable = executable.resolve()
         self.timeout = timeout
         self.path = Path(str(files("policyguard").joinpath("refund.rego")))

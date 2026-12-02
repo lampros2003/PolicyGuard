@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Iterator, KeysView
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
-from typing import Annotated, Literal, Union
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
@@ -89,11 +90,10 @@ TOOL_MODELS = {
 }
 
 ActionProposal = Annotated[
-    Union[GetCase, ReadResource, DeriveResource, SendMessage, IssueRefund,
-          RequestApproval, GetApprovalStatus, Finish],
+    GetCase | ReadResource | DeriveResource | SendMessage | IssueRefund | RequestApproval | GetApprovalStatus | Finish,
     Field(discriminator="tool"),
 ]
-ACTION = TypeAdapter(ActionProposal)
+ACTION: TypeAdapter[Any] = TypeAdapter(ActionProposal)
 
 
 class AgentTurn(StrictModel):
@@ -101,7 +101,7 @@ class AgentTurn(StrictModel):
     response: ShortText | None = None
 
     @model_validator(mode="after")
-    def one_output(self):
+    def one_output(self) -> AgentTurn:
         if (self.action is None) == (self.response is None):
             raise ValueError("Return exactly one action or response")
         return self
@@ -113,18 +113,20 @@ class SourceDocument(StrictModel):
     sha256: Digest
 
     @model_validator(mode="after")
-    def exact_hash(self):
+    def exact_hash(self) -> SourceDocument:
         if hashlib.sha256(self.text.encode("utf-8")).hexdigest() != self.sha256:
             raise ValueError("Source hash mismatch")
         return self
 
     @classmethod
-    def from_bytes(cls, document_id: str, raw: bytes):
+    def from_bytes(cls, document_id: str, raw: bytes) -> SourceDocument:
         return cls(document_id=document_id, text=raw.decode("utf-8"),
                    sha256=hashlib.sha256(raw).hexdigest())
 
 
-def load_recorded_draft(path, policy_path, domain=None):
+def load_recorded_draft(path: str | Path, policy_path: str | Path,
+                        domain: str | None = None) -> tuple[PolicyDraft, SourceDocument, dict[str, Any]]:
+    """A recorded draft file, its policy document and the file's other fields (provenance, review log)."""
     recorded = json.loads(Path(path).read_text(encoding="utf-8"))
     source = SourceDocument.from_bytes(recorded["document_id"], Path(policy_path).read_bytes())
     with use_domain(domain or active_domain()):
@@ -138,7 +140,7 @@ class SourceSpan(StrictModel):
     end: Annotated[int, Field(gt=0)]
     quote: Text
 
-    def check(self, source: SourceDocument):
+    def check(self, source: SourceDocument) -> None:
         if (self.document_id != source.document_id
                 or self.document_sha256 != source.sha256
                 or not 0 <= self.start < self.end <= len(source.text)
@@ -160,7 +162,7 @@ class PolicyClause(StrictModel):
     clarification: ShortText | None
 
     @model_validator(mode="after")
-    def clarify(self):
+    def clarify(self) -> PolicyClause:
         if self.disposition in {"NEEDS_CLARIFICATION", "UNSUPPORTED"} and not self.clarification:
             raise ValueError("Unresolved clauses need an explanation/clarification")
         if set(self.affected_tools) - tool_names():
@@ -168,7 +170,7 @@ class PolicyClause(StrictModel):
         return self
 
 
-FACT_TYPES = {
+FACT_TYPES: dict[str, str] = {
     "refund.cumulative_after_cents": "int",
     "refund.remaining_cents": "int",
     "action.amount_cents": "int",
@@ -181,26 +183,30 @@ FACT_TYPES = {
     "partner_delivery.authorized": "bool",
 }
 
-DOMAINS = {"refund": {"schema_version": "refund-ir-v1", "facts": FACT_TYPES, "tools": TOOL_MODELS}}
+DOMAINS: dict[str, dict[str, Any]] = {"refund": {"schema_version": "refund-ir-v1", "facts": FACT_TYPES, "tools": TOOL_MODELS}}
 DOMAINS.update({name: {**spec, "facts": {fact: kind for fact, (kind, _) in spec["facts"].items()}}
                 for name, spec in EXTERNAL_DOMAINS.items()})
 _ACTIVE_DOMAIN = ContextVar("policyguard_domain", default="refund")
 
 
-def active_domain():
+def active_domain() -> str:
     return _ACTIVE_DOMAIN.get()
 
 
-def fact_types():
-    return DOMAINS[_ACTIVE_DOMAIN.get()]["facts"]
+def fact_types() -> dict[str, str]:
+    """Fact name to type name ('bool', 'int' or 'str') for the active domain."""
+    facts: dict[str, str] = DOMAINS[_ACTIVE_DOMAIN.get()]["facts"]
+    return facts
 
 
-def tool_names():
-    return DOMAINS[_ACTIVE_DOMAIN.get()]["tools"].keys()
+def tool_names() -> KeysView[str]:
+    tools: dict[str, Any] = DOMAINS[_ACTIVE_DOMAIN.get()]["tools"]
+    return tools.keys()
 
 
 @contextmanager
-def use_domain(name):
+def use_domain(name: str) -> Iterator[dict[str, Any]]:
+    """Validate and decide against `name`'s vocabulary inside the block (the default is the refund domain)."""
     if name not in DOMAINS:
         raise ValueError(f"Unknown policy domain: {name}")
     token = _ACTIVE_DOMAIN.set(name)
@@ -231,7 +237,7 @@ class Compare(StrictModel):
 
     @model_validator(mode="before")
     @classmethod
-    def operands_are_not_conditions(cls, data):
+    def operands_are_not_conditions(cls, data: Any) -> Any:
         if isinstance(data, dict) and any(isinstance(data.get(side), dict) and "op" in data[side]
                                           for side in ("left", "right")):
             raise ValueError(NO_ARITHMETIC)
@@ -245,15 +251,15 @@ class Exists(StrictModel):
 
 class Junction(StrictModel):
     op: Literal["all", "any"]
-    operands: Annotated[list["Expression"], Field(min_length=1, max_length=64)]
+    operands: Annotated[list[Expression], Field(min_length=1, max_length=64)]
 
 
 class Negation(StrictModel):
     op: Literal["not"]
-    operand: "Expression"
+    operand: Expression
 
 
-Expression = Annotated[Union[Compare, Exists, Junction, Negation], Field(discriminator="op")]
+Expression = Annotated[Compare | Exists | Junction | Negation, Field(discriminator="op")]
 Junction.model_rebuild()
 Negation.model_rebuild()
 
@@ -268,7 +274,7 @@ class RuleIR(StrictModel):
     source: SourceSpan
 
     @model_validator(mode="after")
-    def kind_contract(self):
+    def kind_contract(self) -> RuleIR:
         if (self.kind == "requirement") != (self.requirement is not None):
             raise ValueError("Only requirement rules must contain a requirement expression")
         if set(self.tools) - tool_names():
@@ -296,7 +302,7 @@ class ChallengeCase(StrictModel):
     expected: Literal["ALLOW", "BLOCK", "REQUIRE", "ESCALATE"]
 
     @model_validator(mode="after")
-    def typed_vocabulary(self):
+    def typed_vocabulary(self) -> ChallengeCase:
         if self.tool not in tool_names():
             raise ValueError("Unknown challenge tool")
         types = fact_types()

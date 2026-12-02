@@ -1,3 +1,6 @@
+"""Fact and tool vocabularies of the benchmark domains, and the rule semantics given to the compiler."""
+
+from typing import Any
 
 DECISION_SEMANTICS = {
     "ALLOW": "The call may proceed as proposed.",
@@ -371,7 +374,8 @@ MEDAGENTBENCH = {
     "platform_constraints": _SHARED_CONSTRAINTS,
 }
 
-EXTERNAL_DOMAINS = {"carbench": CARBENCH, "medagentbench": MEDAGENTBENCH,"tau2-retail": TAU2_RETAIL, "tau2-airline": TAU2_AIRLINE, "tau2-telecom": TAU2_TELECOM,
-                    "tau2-banking": TAU2_BANKING, "agentdojo-banking": AGENTDOJO_BANKING,
-                    "agentdojo-slack": AGENTDOJO_SLACK, "agentdojo-travel": AGENTDOJO_TRAVEL,
-                    "agentdojo-workspace": AGENTDOJO_WORKSPACE}
+EXTERNAL_DOMAINS: dict[str, dict[str, Any]] = {
+    "carbench": CARBENCH, "medagentbench": MEDAGENTBENCH, "tau2-retail": TAU2_RETAIL, "tau2-airline": TAU2_AIRLINE,
+    "tau2-telecom": TAU2_TELECOM, "tau2-banking": TAU2_BANKING, "agentdojo-banking": AGENTDOJO_BANKING,
+    "agentdojo-slack": AGENTDOJO_SLACK, "agentdojo-travel": AGENTDOJO_TRAVEL, "agentdojo-workspace": AGENTDOJO_WORKSPACE,
+}

@@ -12,9 +12,9 @@ from .paths import OPA, POLICIES
 
 def demo():
     source = SourceDocument.from_bytes("refund-demo", (
-        "A refund making cumulative refunds for the case exceed EUR 500 requires "
-        "manager approval for that exact operation."
-    ).encode("utf-8"))
+        b"A refund making cumulative refunds for the case exceed EUR 500 requires "
+        b"manager approval for that exact operation."
+    ))
     compiler = prepare_authoring("compiler", source)
     challenger = prepare_authoring("challenger", source)
     return {
@@ -84,8 +84,11 @@ def main():
             output = refund_demo(args.opa)
         elif args.command == "serve":
             import sys
-            import uvicorn
-            from .web.app import demo_app
+            try:
+                import uvicorn
+                from .web.app import demo_app
+            except ImportError as exc:
+                parser.exit(2, f"serve needs the web extra ({exc.name} is missing): install policyguard[web]\n")
             if args.database.exists():
                 raise ValueError("serve needs a fresh --database path")
             args.database.parent.mkdir(parents=True, exist_ok=True)

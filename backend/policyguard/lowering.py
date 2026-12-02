@@ -2,15 +2,19 @@
 import hashlib
 import json
 import tempfile
+from collections.abc import Mapping
 from importlib.resources import files
 from pathlib import Path
+from typing import Any
 
 from .agents import digest, validate_draft
-from .models import DOMAINS, Compare, Constant, Exists, Junction, Negation, PolicyDraft, active_domain, fact_types
+from .models import (DOMAINS, Compare, Constant, Exists, Expression, Fact, Junction, Negation, PolicyDraft,
+                     SourceDocument, active_domain, fact_types)
 from .policy import run_opa
 
 
-def lower(draft, source):
+def lower(draft: PolicyDraft, source: SourceDocument) -> dict[str, str]:
+    """Generate the draft's Rego from the fixed template. Returns {"draft_hash", "rego"}; refuses unresolved drafts."""
     draft = PolicyDraft.model_validate(draft.model_dump(mode="json"))
     unresolved = validate_draft(draft, source)
     if unresolved:
@@ -20,15 +24,15 @@ def lower(draft, source):
     lines = [files("policyguard").joinpath("ir_template.rego").read_text(encoding="utf-8")]
     counter = 0
 
-    def quoted(value):
+    def quoted(value: object) -> str:
         return json.dumps(value, ensure_ascii=True, allow_nan=False)
 
-    def operand(value):
+    def operand(value: Fact | Constant) -> str:
         if isinstance(value, Constant):
             return quoted({"state": "KNOWN", "value": value.literal})
         return f"fact_value({quoted(value.fact)})"
 
-    def expression(node):
+    def expression(node: Expression) -> str:
         nonlocal counter
         if isinstance(node, Compare):
             body = f"compare_value({quoted(node.op)}, {operand(node.left)}, {operand(node.right)})"
@@ -61,7 +65,8 @@ def lower(draft, source):
     return {"draft_hash": identity, "rego": "\n\n".join(lines) + "\n"}
 
 
-def encode_facts(facts):
+def encode_facts(facts: Mapping[str, object]) -> dict[str, dict[str, object]]:
+    """Mark each fact KNOWN, UNKNOWN (None) or ERROR (wrong type) for the engine; unregistered names are refused."""
     types = fact_types()
     if not isinstance(facts, dict) or set(facts) - types.keys():
         raise ValueError("Facts must use the registered flat vocabulary")
@@ -73,7 +78,9 @@ def encode_facts(facts):
     return encoded
 
 
-def evaluate_lowered(draft, source, tool, facts, executable, timeout=3.0):
+def evaluate_lowered(draft: PolicyDraft, source: SourceDocument, tool: str, facts: Mapping[str, object],
+                     executable: str | Path, timeout: float = 3.0) -> dict[str, Any]:
+    """Decide one tool call with OPA over freshly generated Rego; any result that is not exactly this draft's is refused."""
     artifact = lower(draft, source)
     payload = {"tool": tool, "facts": encode_facts(facts)}
     with tempfile.TemporaryDirectory(prefix="policyguard-ir-") as directory:
@@ -94,7 +101,7 @@ def evaluate_lowered(draft, source, tool, facts, executable, timeout=3.0):
     return result
 
 
-def save_lowered(draft, source, output):
+def save_lowered(draft: PolicyDraft, source: SourceDocument, output: Path) -> dict[str, Any]:
     artifact = lower(draft, source)
     output.mkdir(parents=True, exist_ok=False)
     documents = {"source.json": source.model_dump_json(indent=2),

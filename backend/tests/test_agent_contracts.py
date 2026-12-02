@@ -177,7 +177,7 @@ def test_exact_source_and_valid_draft():
 
 
 def test_preserve_utf8_and_line_endings():
-    raw = "EUR 500\r\n€500.01".encode("utf-8")
+    raw = "EUR 500\r\n€500.01".encode()
     document = SourceDocument.from_bytes("unicode", raw)
     assert document.text.encode("utf-8") == raw
     with pytest.raises(ValidationError, match="hash mismatch"):
