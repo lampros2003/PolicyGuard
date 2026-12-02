@@ -320,3 +320,19 @@ def test_evaluation_is_independent_of_production_decision_code():
     offenders = [path.name for path in (ROOT / "evaluation").rglob("*.py")
                  if "import policyguard" in (text := path.read_text(encoding="utf-8")) or "from policyguard" in text]
     assert offenders == []
+
+
+def test_a_quote_joined_from_separate_places_is_anchored_to_its_longest_verbatim_part():
+    from policyguard.agents import anchor_quotes
+    from policyguard.models import SourceDocument
+
+    text = ("# Refunds\n\n- A refund needs the customer's explicit confirmation first.\n- Small talk is fine.\n"
+            "- Refunds above EUR 500 need a manager's approval for that exact operation.\n")
+    source = SourceDocument.from_bytes("doc", text.encode())
+    joined = ("A refund needs the customer's explicit confirmation first. Refunds above EUR 500 need a manager's approval "
+              "for that exact operation.")
+    anchored = anchor_quotes({"quote": joined, "start": 0, "end": 5}, source)
+    assert anchored["quote"] == "Refunds above EUR 500 need a manager's approval for that exact operation."
+    assert text[anchored["start"]:anchored["end"]] == anchored["quote"] and anchored["document_sha256"] == source.sha256
+    invented = anchor_quotes({"quote": "Refunds are always free of charge for everyone.", "start": 0, "end": 5}, source)
+    assert invented["quote"] == "Refunds are always free of charge for everyone." and invented["end"] == 5

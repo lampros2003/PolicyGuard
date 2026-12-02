@@ -156,6 +156,8 @@ def test_compiled_draft_pages_open_for_every_committed_draft_without_the_benchma
                 replayed = compiled_review.catalogue()[name]["domain"] in compiled_review.REPLAYED
                 assert ('data-reference="unavailable"' in response.text) == replayed, name
                 assert ("scripts.install_benchmarks" in response.text) == replayed, name
+            assert 'data-static-findings="' in admin.get("/admin/compiled/retail-11-reviewed-draft").text
+            assert "removing it changes no decision" in admin.get("/admin/compiled/retail-11-reviewed-draft").text
     finally:
         compiled_review._analyse.cache_clear()
 

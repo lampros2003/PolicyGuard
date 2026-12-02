@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 from pydantic import Field, field_validator
 
 from .agents import digest, load_agents, prepare, prepare_authoring, validate_draft, validate_output
+from .analysis import DRAFT_DEFECTS, analyse, defects, feedback, quarantine
 from .models import DOMAINS, ChallengeSet, PolicyDraft, RepairInput, SourceDocument, StrictModel, fact_types, use_domain
 from .reference import checked_draft
 from .store import Store
@@ -104,22 +105,36 @@ class AuthoringRuns:
         return {"attempt_id": call, "packet": packet}
 
     def contract_error(self, identifier, agent, raw_output):
+        """Why this output would not be accepted as it stands, for the one retry: contract problems, and for a draft
+        every defect static analysis can show for certain."""
         with self.store.transaction() as db:
             config, _ = self._load(db, identifier)
         try:
             with use_domain(config.domain):
-                self._validated(config, agent, json.loads(raw_output))
+                self._validated(config, agent, json.loads(raw_output), "feedback")
         except (ValueError, RecursionError) as exc:
             return str(exc)[:8000]
         return None
 
     @staticmethod
-    def _validated(config, agent, payload):
+    def _validated(config, agent, payload, mode="final"):
+        """The validated artifact. For a draft, static analysis runs too: in "feedback" mode any certain defect is
+        an error to send back; in "strict" mode a draft that is empty or left most of the policy unread is refused
+        and defective rules are quarantined; in "final" mode defective rules are quarantined."""
         artifact = validate_output(agent, payload, config.source)
         if agent == "repair" and not (artifact.change_rationale or "").strip():
             raise ValueError("Repair requires a change rationale")
         if agent in {"compiler", "repair"}:
             checked_draft(artifact, config.source)
+            found = defects(analyse(artifact, config.source))
+            refused = found if mode == "feedback" else [f for f in found if mode == "strict" and f.code in DRAFT_DEFECTS]
+            if refused:
+                raise ValueError(f"{len(refused)} defect(s) found by static analysis, fix all: "
+                                 + " || ".join(feedback(refused)))
+            if found:
+                artifact = quarantine(artifact, found)
+                validate_draft(artifact, config.source)
+                checked_draft(artifact, config.source)
         return artifact
 
     @staticmethod
@@ -185,7 +200,7 @@ class AuthoringRuns:
         regressions = ((new_false_permits(baseline, results) if baseline is not None else []) + combination_regressions
                        + (extension.pop("regressions") if extension else []))
         findings = run_challenge_cases(draft, source, cases)
-        return {"quarantined_clauses": validate_draft(draft, source),
+        return {"quarantined_clauses": validate_draft(draft, source), "analysis": feedback(analyse(draft, source)),
                 "witnesses": witnesses, "witness_count": len(witnesses), "results": results,
                 "combination_coverage": combination_coverage, "combination_kinds": combination_kinds,
                 "combination_new_false_permit_count": len(combination_regressions), "extension": extension,
@@ -196,7 +211,9 @@ class AuthoringRuns:
                 "disagreement_delta": (disagreement_delta(baseline_findings, findings)
                                        if agent == "repair" else {"new": [], "resolved": []})}
 
-    def complete(self, identifier, attempt_id, raw_output, usage, telemetry=None):
+    def complete(self, identifier, attempt_id, raw_output, usage, telemetry=None, strict=False):
+        """Record an attempt's output. `strict` (used for live model output) also refuses a draft that static
+        analysis shows to be empty or to have left most of the policy unread, instead of calling it valid."""
         if not isinstance(raw_output, str):
             raise ValueError("Raw output must be text")
         with self.store.transaction() as db:
@@ -213,7 +230,7 @@ class AuthoringRuns:
                 if len(raw_bytes) > 1_000_000:
                     raise ValueError("Output exceeds 1 MB; only its hash is retained")
                 with use_domain(config.domain):
-                    artifact = self._validated(config, row["agent"], json.loads(raw_output))
+                    artifact = self._validated(config, row["agent"], json.loads(raw_output), "strict" if strict else "final")
                     if row["agent"] in {"compiler", "repair"}:
                         regression = self._regression_report(config.source, attempts, row["agent"], artifact)
                 if regression is not None and row["agent"] == "repair":

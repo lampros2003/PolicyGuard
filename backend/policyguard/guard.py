@@ -15,6 +15,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from .facts import Bindings
 from .lowering import evaluate_lowered, lower
 from .models import DOMAINS, PolicyDraft, SourceDocument, load_recorded_draft, use_domain
 from .paths import OPA
@@ -32,11 +33,13 @@ def _registered(domain: str) -> None:
 
 class Guard:
     def __init__(self, domain: str, draft: PolicyDraft, source: SourceDocument,
-                 executable: str | Path | None = None, timeout: float = 3.0, server: bool = True) -> None:
+                 executable: str | Path | None = None, timeout: float = 3.0, server: bool = True,
+                 bindings: Bindings | None = None) -> None:
         """`server=True` keeps one OPA server running for this process, so a decision takes about a millisecond;
-        `server=False` starts one OPA process per decision, which suits a single call from a script."""
+        `server=False` starts one OPA process per decision, which suits a single call from a script.
+        `bindings` say where the facts come from, for `decide_call`."""
         _registered(domain)
-        self.domain, self.draft, self.source = domain, draft, source
+        self.domain, self.draft, self.source, self.bindings = domain, draft, source, bindings
         self.executable, self.timeout = Path(executable or OPA), timeout
         self.engine: Path | OpaServer = opa_server(self.executable, timeout) if server else self.executable
         with use_domain(domain):
@@ -46,22 +49,22 @@ class Guard:
 
     @classmethod
     def load(cls, domain: str, draft: str | Path, policy: str | Path, executable: str | Path | None = None,
-             timeout: float = 3.0, server: bool = True) -> "Guard":
+             timeout: float = 3.0, server: bool = True, bindings: Bindings | None = None) -> "Guard":
         """From a recorded draft file ({"document_id": ..., "draft": ...}) and the policy document it quotes."""
         _registered(domain)
         loaded, source, _ = load_recorded_draft(draft, policy, domain)
-        return cls(domain, loaded, source, executable, timeout, server)
+        return cls(domain, loaded, source, executable, timeout, server, bindings)
 
     @classmethod
     def from_bundle(cls, domain: str, folder: str | Path, executable: str | Path | None = None,
-                    timeout: float = 3.0, server: bool = True) -> "Guard":
+                    timeout: float = 3.0, server: bool = True, bindings: Bindings | None = None) -> "Guard":
         """From the folder `policyguard compile` writes (draft.json and source.json)."""
         _registered(domain)
         folder = Path(folder)
         source = SourceDocument.model_validate_json((folder / "source.json").read_bytes())
         with use_domain(domain):
             draft = PolicyDraft.model_validate(json.loads((folder / "draft.json").read_text(encoding="utf-8")))
-        return cls(domain, draft, source, executable, timeout, server)
+        return cls(domain, draft, source, executable, timeout, server, bindings)
 
     def _evaluate(self, tool: str, facts: dict[str, Any]) -> dict[str, Any]:
         return evaluate_lowered(self.draft, self.source, tool, facts, self.engine, self.timeout)
@@ -75,6 +78,15 @@ class Guard:
             return {"kind": "BLOCK", "rules": [], "facts": facts, "error": f"{tool} is not a registered tool"}
         with use_domain(self.domain):
             return guard_decision(self._evaluate, tool, facts)
+
+    def decide_call(self, tool: str, arguments: dict[str, Any], state: Any = None,
+                    session: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Decide a proposed call from its arguments: the bindings compute the facts from the call, the host's
+        `state` and what the host established about the `session`. Nothing the agent says becomes a fact unless a
+        binding reads it from the call's own arguments."""
+        if self.bindings is None:
+            raise ValueError("This guard has no bindings; pass the facts to decide() or give it bindings")
+        return self.decide(tool, self.bindings.compute(tool, arguments, state, session))
 
     def allows(self, tool: str, facts: dict[str, Any]) -> bool:
         return bool(self.decide(tool, facts)["kind"] == "ALLOW")

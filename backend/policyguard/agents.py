@@ -79,6 +79,7 @@ def domain_schema() -> dict:
         "schema_version": spec["schema_version"], "domain": name,
         "fact_types": DOMAINS[name]["facts"],
         "fact_descriptions": {fact: text for fact, (_, text) in spec["facts"].items()},
+        **({"fact_values": spec["values"]} if spec.get("values") else {}),
         "tool_descriptions": spec["tools"],
         "supported_operators": OPERATORS, "limits": LIMITS,
         "operand_rules": "Comparison operands must share a type; str and bool facts support only eq.",
@@ -213,9 +214,24 @@ def anchor_quotes(payload, source: SourceDocument):
         words = re.findall(r"\w+", quote)
         if not match and len(words) >= 4:
             match = re.search(r"\W+".join(map(re.escape, words)), source.text, re.IGNORECASE)
+        if not match:
+            match = _longest_verbatim(quote, source.text)
         if match:
             payload.update(start=match.start(), end=match.end(), quote=match.group())
     return payload
+
+
+def _longest_verbatim(quote: str, text: str):
+    """The longest line or sentence of a quote that occurs word for word in the source, when the quote as a whole
+    does not: models join passages that are not adjacent. The citation then points at a real part of what was read."""
+    best = None
+    for fragment in sorted({part.strip(" \t-*#>") for part in re.split(r"\n+|(?<=[.!?;:])\s+", quote)}, key=len, reverse=True):
+        if len(fragment) < 24:
+            break
+        best = re.search(r"\s+".join(map(re.escape, fragment.split())), text)
+        if best:
+            break
+    return best
 
 
 OP_ALIASES = {"and": "all", "or": "any", "&&": "all", "||": "any"}

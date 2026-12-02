@@ -6,7 +6,8 @@ import subprocess
 from pathlib import Path
 
 from .agents import load_agents, prepare, prepare_authoring, validate_output
-from .models import PolicyDraft, SourceDocument, TOOL_MODELS, register_domain
+from .facts import Bindings, domain_from_tools
+from .models import PolicyDraft, SourceDocument, TOOL_MODELS, register_domain, use_domain
 from .paths import OPA, POLICIES
 from .transport import ProviderRefusal
 
@@ -30,13 +31,29 @@ def demo():
 
 
 def load_domain(path):
-    """Register the vocabulary in a JSON file: {"name": ..., "facts": {name: [type, meaning]}, "tools": {name: text}}."""
+    """Register the vocabulary in a JSON file and return its name.
+
+    Either {"name", "facts": {name: [type, meaning] or [type, meaning, values]}, "tools": {name: text}}, or
+    {"name", "tool_schemas": [function-calling tool schemas], "bindings": {"facts": {...}} (optional)}: then every
+    scalar argument of every tool is a fact, plus the bound ones, and BINDINGS[name] can compute them for a call.
+    """
     spec = json.loads(Path(path).read_text(encoding="utf-8"))
-    if not isinstance(spec, dict) or set(spec) - {"name", "facts", "tools", "platform_constraints"}:
+    if not isinstance(spec, dict) or "name" not in spec:
+        raise ValueError("A domain file needs a name")
+    if "tool_schemas" in spec:
+        if set(spec) - {"name", "tool_schemas", "bindings"}:
+            raise ValueError("With tool_schemas a domain file holds name, tool_schemas and optionally bindings")
+        more = Bindings.model_validate(spec["bindings"]) if spec.get("bindings") else None
+        BINDINGS[spec["name"]] = domain_from_tools(spec["name"], spec["tool_schemas"], more)
+        return spec["name"]
+    if set(spec) - {"name", "facts", "tools", "platform_constraints"}:
         raise ValueError("A domain file holds name, facts, tools and optionally platform_constraints")
     register_domain(spec["name"], {fact: tuple(described) for fact, described in spec["facts"].items()},
                     spec["tools"], spec.get("platform_constraints"))
     return spec["name"]
+
+
+BINDINGS: dict = {}
 
 
 def main():
@@ -46,13 +63,32 @@ def main():
     compiling = commands.add_parser("compile", help="Compile a policy document into a reviewable rule bundle (live model)")
     for name in ("source", "document-id", "config", "database", "output"):
         compiling.add_argument(f"--{name}", required=True)
+    compiling.add_argument("--samples", type=int, default=1,
+                           help="Compile this many times and deliver the draft that agrees most with the others")
+    linting = commands.add_parser("lint", help="Static analysis of a draft: defects shown without a model or a test")
+    linting.add_argument("--draft", type=Path, required=True, help="A recorded draft file, or a compiled bundle folder")
+    linting.add_argument("--policy", type=Path, help="The policy document a recorded draft file quotes")
+    drafting = commands.add_parser("draft-facts", help="Have a model draft fact bindings, keep those that pass checks")
+    drafting.add_argument("--tools", type=Path, required=True, help="JSON list of function-calling tool schemas")
+    drafting.add_argument("--state-schema", type=Path, required=True, help="JSON description of the host's state")
+    drafting.add_argument("--session", type=Path, help="JSON object: session field name to its meaning")
+    wanted = drafting.add_mutually_exclusive_group(required=True)
+    wanted.add_argument("--vocabulary", type=Path, help="JSON object {fact: [type, meaning]} to bind")
+    wanted.add_argument("--policy", type=Path, help="Policy text to propose facts for")
+    drafting.add_argument("--examples", type=Path, help="JSON list of real calls {tool, arguments, state, session}")
+    drafting.add_argument("--config", type=Path, required=True, help="Provider config, as for compile")
+    drafting.add_argument("--output", type=Path, required=True)
     deciding = commands.add_parser("decide", help="Decide one tool call against a draft with OPA")
     deciding.add_argument("--draft", type=Path, required=True, help="A recorded draft file, or a compiled bundle folder")
     deciding.add_argument("--policy", type=Path, help="The policy document a recorded draft file quotes")
     deciding.add_argument("--tool", required=True)
-    deciding.add_argument("--facts", type=Path, required=True, help="JSON object of trusted facts")
+    given = deciding.add_mutually_exclusive_group(required=True)
+    given.add_argument("--facts", type=Path, help="JSON object of trusted facts")
+    given.add_argument("--arguments", type=Path, help="JSON arguments of the call: the domain's bindings compute the facts")
+    deciding.add_argument("--state", type=Path, help="With --arguments: JSON state the bindings read")
+    deciding.add_argument("--session", type=Path, help="With --arguments: JSON session values the bindings read")
     deciding.add_argument("--opa", type=Path, default=OPA)
-    for command in (compiling, deciding):
+    for command in (compiling, deciding, linting):
         vocabulary = command.add_mutually_exclusive_group()
         vocabulary.add_argument("--domain", default="refund", help="A built-in domain (default: refund)")
         vocabulary.add_argument("--domain-file", type=Path, help="JSON vocabulary of your own to register and use")
@@ -105,7 +141,38 @@ def main():
             from .compile import compile_policy
             output = compile_policy(Path(args.source).read_bytes(), args.document_id,
                                     json.loads(Path(args.config).read_text(encoding="utf-8")),
-                                    Path(args.database), Path(args.output), domain=domain)
+                                    Path(args.database), Path(args.output), domain=domain, samples=args.samples)
+        elif args.command == "lint":
+            from .analysis import analyse
+            from .guard import Guard
+            if not args.draft.is_dir() and args.policy is None:
+                raise ValueError("--policy is required with a draft file")
+            guard = (Guard.from_bundle(domain, args.draft, server=False) if args.draft.is_dir()
+                     else Guard.load(domain, args.draft, args.policy, server=False))
+            with use_domain(domain):
+                found = analyse(guard.draft, guard.source)
+            output = {"errors": sum(finding.severity == "error" for finding in found),
+                      "warnings": sum(finding.severity == "warning" for finding in found),
+                      "findings": [{"severity": f.severity, "code": f.code, "subject": f.subject, "message": f.message}
+                                   for f in found]}
+        elif args.command == "draft-facts":
+            from .fact_authoring import draft_bindings
+            from .transport import HttpTransport
+            read = lambda path: json.loads(Path(path).read_text(encoding="utf-8"))
+            config = read(args.config)
+            transport = HttpTransport(config["base_url"], config["model"], config["rates"],
+                                      key_env=config.get("key_env", "POLICYGUARD_API_KEY"),
+                                      path=config.get("path", "/chat/completions"), timeout=config.get("timeout", 60.0),
+                                      extra_body=config.get("extra_body"), structured=config.get("structured"))
+            examples = read(args.examples) if args.examples else None
+            bindings, report = draft_bindings(
+                transport, read(args.tools), read(args.state_schema), read(args.session) if args.session else {},
+                vocabulary={fact: tuple(described) for fact, described in read(args.vocabulary).items()} if args.vocabulary else None,
+                policy=args.policy.read_text(encoding="utf-8") if args.policy else None,
+                examples=(lambda: examples) if examples else None, max_tokens=config.get("max_output_tokens", 8000))
+            if bindings is not None:
+                args.output.write_text(bindings.model_dump_json(indent=1, by_alias=True, exclude_none=True) + "\n", encoding="utf-8")
+            output = {**report, "output": str(args.output) if bindings is not None else None}
         elif args.command == "decide":
             from .guard import Guard
             if args.draft.is_dir():
@@ -114,7 +181,14 @@ def main():
                 raise ValueError("--policy is required with a draft file")
             else:
                 guard = Guard.load(domain, args.draft, args.policy, args.opa, server=False)
-            decision = guard.decide(args.tool, json.loads(args.facts.read_text(encoding="utf-8")))
+            read = lambda path: json.loads(path.read_text(encoding="utf-8")) if path else None
+            if args.facts:
+                decision = guard.decide(args.tool, read(args.facts))
+            elif domain not in BINDINGS:
+                raise ValueError("--arguments needs a --domain-file with tool_schemas, whose bindings compute the facts")
+            else:
+                guard.bindings = BINDINGS[domain]
+                decision = guard.decide_call(args.tool, read(args.arguments), read(args.state), read(args.session))
             output = {**decision, "feedback": None if decision["kind"] == "ALLOW" else guard.feedback(decision)}
         elif args.command == "demo":
             output = demo()

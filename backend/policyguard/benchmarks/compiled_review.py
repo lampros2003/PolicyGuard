@@ -7,6 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from ..agents import validate_draft
+from ..analysis import analyse as static_findings
 from ..models import PolicyDraft, fact_types, tool_names, use_domain
 from ..paths import ROOT, TOOLS
 from ..reference import describe, evaluate_reference
@@ -86,6 +87,7 @@ def _analyse(path, digest, pilot, domain="airline"):
     guard = _guard(path, domain)
     with use_domain(VOCABULARY[domain]):
         unresolved = validate_draft(guard.draft, guard.source)
+        found = static_findings(guard.draft, guard.source)
     gold, episodes, unavailable = [], [], None
     if domain in REPLAYED:
         try:
@@ -121,6 +123,9 @@ def _analyse(path, digest, pilot, domain="airline"):
                  "unavailable": unavailable},
         "episodes": {"total": len(episodes), "refused": [row for row in episodes if row["kind"] != "ALLOW"]},
         "deployable": not unresolved,
+        "findings": [{"severity": f.severity, "code": f.code, "subject": f.subject, "message": f.message} for f in found
+                     if f.code != "sentence-not-covered"],
+        "uncovered": [f.message for f in found if f.code == "sentence-not-covered"],
         "evidence": (recorded.get("pilot") or {}).get("evidence", True),
     }
 

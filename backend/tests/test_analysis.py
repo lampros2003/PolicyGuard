@@ -1,0 +1,137 @@
+import pytest
+
+from policyguard import register_domain
+from policyguard.analysis import analyse, errors
+from policyguard.consensus import consensus
+from policyguard.models import PolicyDraft, SourceDocument, use_domain
+
+TEXT = ("Clerks may ship an order only when it is paid. Orders above 500 units must never ship without a manager. "
+        "A cancelled order cannot be shipped. Clerks should be friendly.")
+SOURCE = SourceDocument.from_bytes("shop", TEXT.encode())
+TRUE = {"op": "eq", "left": {"literal": True}, "right": {"literal": True}}
+
+
+@pytest.fixture(autouse=True)
+def shop():
+    register_domain("shop", {"order.paid": ("bool", "The order is paid."), "order.units": ("int", "Units in the order."),
+                             "order.limit": ("int", "The clerk's own unit limit."),
+                             "manager.present": ("bool", "A manager signed off."),
+                             "order.status": ("str", "Order status.", ["open", "cancelled"])},
+                    {"ship": "Ship an order.", "refund": "Refund an order."})
+    with use_domain("shop"):
+        yield
+
+
+def compare(fact, op, value):
+    return {"op": op, "left": {"fact": fact}, "right": {"literal": value}}
+
+
+def draft(*rules, covered=TEXT):
+    start = TEXT.index(covered)
+    span = {"document_id": "shop", "document_sha256": SOURCE.sha256, "start": start, "end": start + len(covered), "quote": covered}
+    clause_ids = dict.fromkeys(rule[4] if len(rule) > 4 else rule[0] for rule in rules)
+    tools = sorted({tool for rule in rules for tool in rule[3]})
+    return PolicyDraft.model_validate({"change_rationale": None, "clauses": [
+        {"clause_id": clause, "source": span, "mechanisms": ["AUTHORIZATION"], "disposition": "SUPPORTED",
+         "affected_tools": tools, "scope_known": True, "clarification": None} for clause in clause_ids],
+        "rules": [{"rule_id": rule[0], "clause_id": rule[4] if len(rule) > 4 else rule[0], "source": span, "tools": rule[3],
+                   "kind": rule[1], "when": rule[2] if rule[1] != "requirement" else rule[2][0],
+                   "requirement": rule[2][1] if rule[1] == "requirement" else None} for rule in rules]})
+
+
+def codes(findings):
+    return sorted((finding.severity, finding.code, finding.subject) for finding in findings
+                  if finding.code != "sentence-not-covered")
+
+
+GOOD = [("pay", "permission", compare("order.paid", "eq", True), ["ship"]),
+        ("big", "requirement", (compare("order.units", "gt", 500), compare("manager.present", "eq", True)), ["ship"]),
+        ("gone", "prohibition", compare("order.status", "eq", "cancelled"), ["ship"])]
+
+
+def test_a_sound_draft_has_no_findings_and_untouched_policy_text_is_pointed_out():
+    assert codes(analyse(draft(*GOOD), SOURCE)) == []
+    partial = [finding for finding in analyse(draft(*GOOD, covered="Clerks may ship an order only when it is paid."), SOURCE)
+               if finding.code == "sentence-not-covered"]
+    assert len(partial) == 2 and all(finding.severity == "warning" for finding in partial)
+    assert any("must never ship without a manager" in finding.message for finding in partial)
+    assert not any("friendly" in finding.message for finding in partial)
+
+
+def test_a_rule_that_can_never_apply_is_an_error():
+    dead = {"op": "all", "operands": [compare("order.units", "gt", 500), compare("order.units", "lt", 100)]}
+    found = analyse(draft(*GOOD, ("dead", "prohibition", dead, ["ship"])), SOURCE)
+    assert ("error", "rule-never-fires", "dead") in codes(found)
+    assert "false for every possible input" in errors(found)[0].message
+
+
+def test_a_value_the_fact_never_takes_is_an_error_naming_its_values():
+    found = analyse(draft(*GOOD[:2], ("gone", "prohibition", compare("order.status", "eq", "Cancelled"), ["ship"])), SOURCE)
+    assert ("error", "value-not-in-vocabulary", "gone") in codes(found) and ("error", "rule-never-fires", "gone") in codes(found)
+    assert "'open', 'cancelled'" in next(f.message for f in found if f.code == "value-not-in-vocabulary")
+    given = {"op": "not", "operand": compare("order.status", "eq", "")}
+    idiom = analyse(draft(*GOOD, ("named", "requirement", (compare("order.paid", "eq", True), given), ["ship"])), SOURCE)
+    assert ("error", "value-not-in-vocabulary", "named") in codes(idiom) and ("error", "rule-never-fires", "named") not in codes(idiom)
+
+
+def test_defective_rules_are_quarantined_and_an_empty_or_unread_draft_is_a_defect():
+    from policyguard.analysis import defects, quarantine
+
+    dead = ("gone", "prohibition", compare("order.status", "eq", "Cancelled"), ["ship"])
+    broken = draft(*GOOD[:2], dead, ("refund", "permission", TRUE, ["refund"]))
+    cleaned = quarantine(broken, analyse(broken, SOURCE))
+    assert [rule.rule_id for rule in cleaned.rules] == ["pay", "big", "refund"]
+    clause = next(clause for clause in cleaned.clauses if clause.clause_id == "gone")
+    assert clause.disposition == "NEEDS_CLARIFICATION" and "rule-never-fires" in clause.clarification
+    assert quarantine(draft(*GOOD), analyse(draft(*GOOD), SOURCE)) == draft(*GOOD)
+    unread = draft(GOOD[0], covered="Clerks should be friendly.")
+    assert [finding.code for finding in defects(analyse(unread, SOURCE))] == ["policy-mostly-unread"]
+
+
+def test_rules_that_contradict_each_other_are_an_error_but_an_outright_ban_is_not():
+    clash = draft(GOOD[0], ("unpaid", "prohibition", compare("order.paid", "eq", True), ["ship"]))
+    assert ("error", "tool-never-allowed", "ship") in codes(analyse(clash, SOURCE))
+    banned = draft(("base", "permission", TRUE, ["ship", "refund"]), ("ban", "prohibition", TRUE, ["refund"]),
+                   ("gone", "prohibition", compare("order.status", "eq", "cancelled"), ["ship"]))
+    assert not errors(analyse(banned, SOURCE))
+
+
+def test_a_requirement_that_can_never_hold_is_an_error_but_one_guarded_by_its_own_negation_is_fine():
+    never = {"op": "all", "operands": [compare("order.units", "gt", 5), compare("order.units", "lt", 3)]}
+    found = analyse(draft(GOOD[0], ("big", "requirement", (compare("order.paid", "eq", True), never), ["ship"])), SOURCE)
+    assert ("error", "requirement-never-holds", "big") in codes(found)
+    guarded = ({"op": "all", "operands": [compare("order.units", "gt", 500), compare("manager.present", "eq", False)]},
+               compare("manager.present", "eq", True))
+    assert not errors(analyse(draft(GOOD[0], ("big", "requirement", guarded, ["ship"])), SOURCE))
+
+
+def test_a_restriction_written_as_a_narrower_permission_is_reported_as_changing_nothing():
+    shadowed = draft(("base", "permission", TRUE, ["ship"]), ("pay", "permission", compare("order.paid", "eq", True), ["ship"]),
+                     ("gone", "prohibition", compare("order.status", "eq", "cancelled"), ["ship"]))
+    found = analyse(shadowed, SOURCE)
+    assert ("warning", "rule-has-no-effect", "pay") in codes(found) and ("warning", "clause-not-enforced", "pay") in codes(found)
+    assert "base" in next(f.message for f in found if f.subject == "pay" and f.code == "rule-has-no-effect")
+    assert not errors(found)
+
+
+def test_a_requirement_that_is_always_met_and_facts_compared_with_each_other():
+    over_limit = {"op": "gt", "left": {"fact": "order.units"}, "right": {"fact": "order.limit"}}
+    assert codes(analyse(draft(GOOD[0], ("limit", "prohibition", over_limit, ["ship"])), SOURCE)) == []
+    always = (compare("order.paid", "eq", True), compare("order.paid", "eq", True))
+    assert ("warning", "requirement-always-met", "big") in codes(analyse(draft(GOOD[0], ("big", "requirement", always, ["ship"])), SOURCE))
+
+
+def test_consensus_picks_the_draft_that_decides_like_the_majority_and_reports_where_they_differ():
+    usual = draft(*GOOD)
+    twin = draft(GOOD[0], ("big", "prohibition", {"op": "all", "operands": [
+        compare("order.units", "gt", 500), compare("manager.present", "eq", False)]}, ["ship"]), GOOD[2])
+    odd = draft(("pay", "permission", TRUE, ["ship"]), GOOD[2])
+    chosen = consensus([odd, usual, usual], SOURCE)
+    assert chosen["index"] == 1 and chosen["agreements"][0] < chosen["agreements"][1] == 1.0
+    assert set(chosen["contested"]) == {"ship"} and chosen["contested"]["ship"]["examples"][0]["decisions"]
+    # REQUIRE and BLOCK readings of the same sentence disagree only where a manager is missing
+    split = consensus([usual, twin], SOURCE)
+    assert all(example["facts"]["manager.present"] is False and example["facts"]["order.units"] > 500
+               for example in split["contested"]["ship"]["examples"])
+    with pytest.raises(ValueError, match="at least two"):
+        consensus([usual], SOURCE)

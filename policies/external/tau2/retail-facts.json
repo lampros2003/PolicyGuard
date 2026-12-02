@@ -1,0 +1,262 @@
+{
+ "provenance": "The tau2 retail vocabulary as declared bindings: ten of its eleven facts read the proposed call, the benchmark database and the session. items.same_product_available_variant and the amount due on an item swap are computed in code.",
+ "facts": {
+  "user.authenticated": {
+   "type": "bool",
+   "meaning": "The user's identity was located via email, or via name plus zip code, earlier in this conversation.",
+   "from": {
+    "session": "authenticated"
+   }
+  },
+  "target.owned_by_authenticated_user": {
+   "type": "bool",
+   "meaning": "The profile or order the call acts on belongs to the authenticated user.",
+   "from": {
+    "eq": [
+     {
+      "first": [
+       {
+        "get": {
+         "get": {
+          "state": "orders"
+         },
+         "key": {
+          "arg": "order_id"
+         }
+        },
+        "key": "user_id"
+       },
+       {
+        "arg": "user_id"
+       }
+      ]
+     },
+     {
+      "session": "authenticated_user"
+     }
+    ]
+   }
+  },
+  "confirmation.explicit_yes": {
+   "type": "bool",
+   "meaning": "After the agent listed this exact action's details, the user replied with an explicit yes.",
+   "from": {
+    "session": "explicit_yes"
+   }
+  },
+  "order.status": {
+   "type": "str",
+   "meaning": "Current order status: 'pending', 'pending (item modified)', 'processed', 'delivered', 'cancelled', 'return requested' or 'exchange requested'.",
+   "values": [
+    "pending",
+    "pending (item modified)",
+    "processed",
+    "delivered",
+    "cancelled",
+    "return requested",
+    "exchange requested"
+   ],
+   "from": {
+    "get": {
+     "get": {
+      "state": "orders"
+     },
+     "key": {
+      "arg": "order_id"
+     }
+    },
+    "key": "status"
+   }
+  },
+  "cancel.reason": {
+   "type": "str",
+   "meaning": "Cancellation reason in the call: 'no longer needed', 'ordered by mistake' or 'other'.",
+   "values": [
+    "no longer needed",
+    "ordered by mistake",
+    "other"
+   ],
+   "tools": [
+    "cancel_pending_order"
+   ],
+   "from": {
+    "arg": "reason"
+   }
+  },
+  "payment.is_original": {
+   "type": "bool",
+   "meaning": "The payment method named in the call is the order's original payment method.",
+   "from": {
+    "eq": [
+     {
+      "arg": "payment_method_id"
+     },
+     {
+      "get": {
+       "get": {
+        "get": {
+         "get": {
+          "state": "orders"
+         },
+         "key": {
+          "arg": "order_id"
+         }
+        },
+        "key": "payment_history"
+       },
+       "key": 0
+      },
+      "key": "payment_method_id"
+     }
+    ]
+   }
+  },
+  "payment.is_gift_card": {
+   "type": "bool",
+   "meaning": "The payment method named in the call is a gift card.",
+   "from": {
+    "eq": [
+     {
+      "get": {
+       "get": {
+        "get": {
+         "get": {
+          "state": "users"
+         },
+         "key": {
+          "first": [
+           {
+            "get": {
+             "get": {
+              "state": "orders"
+             },
+             "key": {
+              "arg": "order_id"
+             }
+            },
+            "key": "user_id"
+           },
+           {
+            "arg": "user_id"
+           }
+          ]
+         }
+        },
+        "key": "payment_methods"
+       },
+       "key": {
+        "arg": "payment_method_id"
+       }
+      },
+      "key": "source"
+     },
+     {
+      "const": "gift_card"
+     }
+    ]
+   }
+  },
+  "payment.in_user_profile": {
+   "type": "bool",
+   "meaning": "The payment method named in the call already exists in the user's profile.",
+   "from": {
+    "in": [
+     {
+      "arg": "payment_method_id"
+     },
+     {
+      "get": {
+       "get": {
+        "state": "users"
+       },
+       "key": {
+        "first": [
+         {
+          "get": {
+           "get": {
+            "state": "orders"
+           },
+           "key": {
+            "arg": "order_id"
+           }
+          },
+          "key": "user_id"
+         },
+         {
+          "arg": "user_id"
+         }
+        ]
+       }
+      },
+      "key": "payment_methods"
+     }
+    ]
+   }
+  },
+  "payment.gift_card_balance_cents": {
+   "type": "int",
+   "meaning": "Balance of the named gift card in cents; absent when the method is not a gift card.",
+   "from": {
+    "scale": {
+     "get": {
+      "get": {
+       "get": {
+        "get": {
+         "state": "users"
+        },
+        "key": {
+         "first": [
+          {
+           "get": {
+            "get": {
+             "state": "orders"
+            },
+            "key": {
+             "arg": "order_id"
+            }
+           },
+           "key": "user_id"
+          },
+          {
+           "arg": "user_id"
+          }
+         ]
+        }
+       },
+       "key": "payment_methods"
+      },
+      "key": {
+       "arg": "payment_method_id"
+      }
+     },
+     "key": "balance"
+    },
+    "by": 100
+   }
+  },
+  "payment.amount_due_cents": {
+   "type": "int",
+   "meaning": "Amount in cents the named method must cover: the order total for a payment change, or the price difference the user pays for an item change/exchange (0 when the user receives money).",
+   "tools": [
+    "modify_pending_order_payment"
+   ],
+   "from": {
+    "scale": {
+     "sum": {
+      "get": {
+       "get": {
+        "state": "orders"
+       },
+       "key": {
+        "arg": "order_id"
+       }
+      },
+      "key": "items"
+     },
+     "field": "price"
+    },
+    "by": 100
+   }
+  }
+ }
+}

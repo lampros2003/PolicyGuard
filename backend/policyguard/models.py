@@ -185,28 +185,36 @@ FACT_TYPES: dict[str, str] = {
 
 DOMAINS: dict[str, dict[str, Any]] = {"refund": {"schema_version": "refund-ir-v1", "facts": FACT_TYPES, "tools": TOOL_MODELS}}
 DOMAINS.update({name: {**spec, "facts": {fact: kind for fact, (kind, _) in spec["facts"].items()}}
-                for name, spec in EXTERNAL_DOMAINS.items()})
+                for name, spec in EXTERNAL_DOMAINS.items()})  # each spec may carry "values": the values of text facts
 _ACTIVE_DOMAIN = ContextVar("policyguard_domain", default="refund")
 
 
-def register_domain(name: str, facts: dict[str, tuple[str, str]], tools: dict[str, str],
+def register_domain(name: str, facts: dict[str, tuple[Any, ...]], tools: dict[str, str],
                     platform_constraints: list[str] | None = None) -> None:
     """Add a vocabulary of your own: the facts your host can establish and the tools your agent may be allowed to call.
 
-    `facts` maps a fact name to (type, meaning) with type 'bool', 'int' or 'str'; `tools` maps a tool name to a one-line
-    description. The compiler sees both texts; rules can then only mention these names. Registering the same name
-    again with the same content is a no-op, with different content an error.
+    `facts` maps a fact name to (type, meaning) with type 'bool', 'int' or 'str', or to (type, meaning, values) for
+    a text fact that takes only those values; `tools` maps a tool name to a one-line description. The compiler sees
+    these texts; rules can then only mention these names, and a rule that compares a fact with a value it never
+    takes is rejected. Registering the same name again with the same content is a no-op, with different content an
+    error.
     """
     Identifiers = TypeAdapter(Identifier)
     for identifier in (name, *facts, *tools):
         Identifiers.validate_python(identifier)
     if not facts or not tools:
         raise ValueError("A domain needs at least one fact and one tool")
+    values: dict[str, list[str]] = {}
     for fact, described in facts.items():
-        if (not isinstance(described, tuple) or len(described) != 2 or described[0] not in {"bool", "int", "str"}
+        if (not isinstance(described, tuple) or len(described) not in (2, 3) or described[0] not in {"bool", "int", "str"}
                 or not isinstance(described[1], str)):
             raise ValueError(f"Fact {fact} needs (type, meaning) with type 'bool', 'int' or 'str'")
-    spec = {"schema_version": f"{name}-ir-v1", "tools": dict(tools), "facts": dict(facts),
+        if len(described) == 3:
+            if described[0] != "str" or not described[2] or not all(isinstance(value, str) for value in described[2]):
+                raise ValueError(f"Fact {fact}: only a text fact lists its values, as non-empty text")
+            values[fact] = list(described[2])
+    facts = {fact: (described[0], described[1]) for fact, described in facts.items()}
+    spec = {"schema_version": f"{name}-ir-v1", "tools": dict(tools), "facts": dict(facts), "values": values,
             "platform_constraints": list(platform_constraints or [
                 "The registered tool allow-list and each tool's argument schema are enforced structurally.",
                 "Facts are supplied by the trusted host; a claim made by the agent or a user never sets a fact."])}

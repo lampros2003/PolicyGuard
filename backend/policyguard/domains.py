@@ -79,7 +79,7 @@ TAU2_RETAIL = {
                                                        "authenticated user."),
         "confirmation.explicit_yes": ("bool", "After the agent listed this exact action's details, the user "
                                               "replied with an explicit yes."),
-        "order.status": ("str", "Current order status: 'pending', 'pending (items modified)', 'processed', "
+        "order.status": ("str", "Current order status: 'pending', 'pending (item modified)', 'processed', "
                                 "'delivered', 'cancelled', 'return requested' or 'exchange requested'."),
         "cancel.reason": ("str", "Cancellation reason in the call: 'no longer needed', 'ordered by mistake' "
                                  "or 'other'."),
@@ -374,8 +374,31 @@ MEDAGENTBENCH = {
     "platform_constraints": _SHARED_CONSTRAINTS,
 }
 
+# The values each text fact takes. The compiler is shown them, and a rule that compares a fact with any other value
+# is rejected: such a rule can never apply.
+FACT_VALUES: dict[str, dict[str, list[str]]] = {
+    "tau2-retail": {
+        "order.status": ["pending", "pending (item modified)", "processed", "delivered", "cancelled", "return requested",
+                         "exchange requested"],
+        "cancel.reason": ["no longer needed", "ordered by mistake", "other"]},
+    "tau2-airline": {
+        "user.membership": ["regular", "silver", "gold"],
+        "reservation.cabin": ["basic_economy", "economy", "business"],
+        "cancel.reason": ["change_of_plan", "airline_cancelled_flight", "health", "weather", "other"],
+        "request.cabin": ["basic_economy", "economy", "business"],
+        "payment.method_type": ["credit_card", "gift_card", "certificate"],
+        "compensation.reason": ["cancelled_flight", "delayed_flight", "other"]},
+    "tau2-telecom": {"bill.status": ["Draft", "Issued", "Awaiting Payment", "Paid", "Overdue", "Disputed"]},
+    "tau2-banking": {
+        "account.status": ["OPEN", "CLOSED"],
+        "dispute.card_action": ["keep_active", "freeze_pending_investigation", "close_and_reissue"],
+        "close.reason": ["lost", "stolen", "fraud_suspected", "damaged", "no_longer_needed", "account_closing"]},
+}
+
 EXTERNAL_DOMAINS: dict[str, dict[str, Any]] = {
     "carbench": CARBENCH, "medagentbench": MEDAGENTBENCH, "tau2-retail": TAU2_RETAIL, "tau2-airline": TAU2_AIRLINE,
     "tau2-telecom": TAU2_TELECOM, "tau2-banking": TAU2_BANKING, "agentdojo-banking": AGENTDOJO_BANKING,
     "agentdojo-slack": AGENTDOJO_SLACK, "agentdojo-travel": AGENTDOJO_TRAVEL, "agentdojo-workspace": AGENTDOJO_WORKSPACE,
 }
+for _name, _values in FACT_VALUES.items():
+    EXTERNAL_DOMAINS[_name]["values"] = _values

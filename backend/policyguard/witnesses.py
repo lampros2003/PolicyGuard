@@ -168,32 +168,39 @@ def _linked_values(drafts: Sequence[PolicyDraft], members: frozenset[str], kind:
     return set()
 
 
+def joint_plan(drafts: Sequence[PolicyDraft], fact_types: Mapping[str, str]) -> list[tuple[str, list[str], list[list[Any]]]]:
+    """Per tool of any of the drafts: the facts any of them reads for it and, per fact, every value needed to tell
+    the drafts apart: each draft's own boundary values, the values that order facts compared with each other in
+    every way, and "absent" (None) for a fact some draft tests with `exists`, the only operator that is definite on
+    an unknown fact."""
+    absent = set().union(*(_exists_facts(draft) for draft in drafts))
+    linked = _linked_facts(drafts)
+    plan = []
+    for tool in sorted({tool for draft in drafts for rule in draft.rules for tool in rule.tools}):
+        names = sorted({name for draft in drafts for name in _rule_facts(draft, tool)})
+        values = [sorted({value for draft in drafts for value in typed_values(draft, name, fact_types) if value is not None}
+                         | (_linked_values(drafts, linked[name], fact_types[name]) if name in linked else set()))
+                  + ([None] if name in absent else []) for name in names]
+        plan.append((tool, names, values))
+    return plan
+
+
 def extension_witnesses(baseline: PolicyDraft, candidate: PolicyDraft, fact_types: Mapping[str, str],
                         limit: int = MAX_COMBINATIONS) -> list[Witness] | None:
     """Inputs that only the pair (baseline, candidate) distinguishes and `combination_witnesses(baseline)` omits.
 
     The baseline's own combination set is built from the tools, facts and constants the baseline mentions, so a
-    repair that keys a new permission on a fact, a constant or a tool the baseline never names is invisible to it.
-    This is the rest of the product over both drafts: per tool of either draft, every fact either draft reads for
-    that tool, at the boundary values of both drafts, plus "absent" for a fact either draft tests with `exists`
-    (the only operator that is definite on an unknown fact), plus the values that order facts compared with each
-    other in every way (the baseline set probes each fact only around its own constants). Returns None when that
-    exceeds `limit`.
+    repair that keys a new permission on a fact, a constant or a tool the baseline never names is invisible to it,
+    and so is one that depends on how two facts compare. This is the rest of the product over both drafts
+    (`joint_plan`). Returns None when that exceeds `limit`.
     """
     base_tools = {tool for rule in baseline.rules for tool in rule.tools}
-    absent = _exists_facts(baseline) | _exists_facts(candidate)
-    linked = _linked_facts((baseline, candidate))
     plans: list[tuple[str, list[str], list[list[Any]], list[set[Any]], bool]] = []
     total = 0
-    for tool in sorted(base_tools | {tool for rule in candidate.rules for tool in rule.tools}):
+    for tool, names, values in joint_plan((baseline, candidate), fact_types):
         base_names = _rule_facts(baseline, tool) if tool in base_tools else None
-        names = sorted(set(base_names or []) | set(_rule_facts(candidate, tool)))
         base_values = [{value for value in typed_values(baseline, name, fact_types) if value is not None}
                        for name in names]
-        values = [sorted(known | {value for value in typed_values(candidate, name, fact_types) if value is not None}
-                         | (_linked_values((baseline, candidate), linked[name], fact_types[name]) if name in linked
-                            else set()))
-                  + ([None] if name in absent else []) for name, known in zip(names, base_values)]
         covered = names == base_names
         size = 1
         for options in values:

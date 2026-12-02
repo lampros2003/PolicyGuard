@@ -1,4 +1,5 @@
 
+import http.client
 import json
 import os
 import time
@@ -135,7 +136,7 @@ class HttpTransport:
             except (OSError, AttributeError, ValueError):
                 pass
             raise ProviderRefusal(f"PROVIDER_HTTP_ERROR: status {error.code}{detail}") from None
-        except (urllib.error.URLError, TimeoutError, OSError) as error:
+        except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as error:
             raise ProviderRefusal(f"PROVIDER_UNREACHABLE: {type(error).__name__}") from None
         except (UnicodeDecodeError, json.JSONDecodeError):
             raise ProviderRefusal("PROVIDER_MALFORMED_RESPONSE") from None
@@ -223,4 +224,4 @@ def run_live_attempt(runs, identifier, agent, reservation, transport, findings=N
         runs.interrupt(identifier, call["attempt_id"], _telemetry(transport, started, "ERROR", rejected))
         raise
     return runs.complete(identifier, call["attempt_id"], raw_output, usage,
-                         telemetry=_telemetry(transport, started, "OK", rejected))
+                         telemetry=_telemetry(transport, started, "OK", rejected), strict=True)

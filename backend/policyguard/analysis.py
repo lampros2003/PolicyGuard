@@ -1,0 +1,273 @@
+"""Static analysis of a rule draft: defects that can be shown without a model, a label or a test case.
+
+A draft is a finite object. Every rule reads a handful of typed facts and compares them with constants or with each
+other, so the inputs that matter are finitely many (`witnesses.joint_plan`), and questions such as "can this rule ever
+fire?" or "does this rule ever change a decision?" have exact answers. The compiler gets those answers back as
+findings it must fix, and a reviewer sees them next to the rule.
+
+Errors are defects for certain: the draft does not do what its own text says. Warnings are places to look.
+"""
+
+import itertools
+import re
+from collections import Counter
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from .models import (DOMAINS, Compare, Constant, Exists, Expression, Fact, Junction, Negation, PolicyDraft, RuleIR,
+                     SourceDocument, active_domain, fact_types)
+from .reference import describe, expression_value
+from .witnesses import joint_plan
+
+MAX_INPUTS_PER_TOOL = 120_000
+NORMATIVE = re.compile(r"\b(must|shall|may only|only if|only when|only for|only to|never|cannot|can ?not|can't|may not|"
+                       r"should not|not allowed|not permitted|prohibited|forbidden|requires?|required|unless|at most|"
+                       r"at least|no more than|before (?:taking|any|you)|do not|don't)\b", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class Finding:
+    severity: str  # "error" or "warning"
+    code: str
+    subject: str
+    message: str
+
+    def text(self) -> str:
+        return f"{self.severity.upper()} {self.code} [{self.subject}]: {self.message}"
+
+
+def _nodes(expression: Expression) -> Iterator[Expression]:
+    yield expression
+    if isinstance(expression, Junction):
+        for child in expression.operands:
+            yield from _nodes(child)
+    elif isinstance(expression, Negation):
+        yield from _nodes(expression.operand)
+
+
+def _facts_of(expressions: Sequence[Expression]) -> list[str]:
+    found: set[str] = set()
+    for expression in expressions:
+        for node in _nodes(expression):
+            if isinstance(node, Compare):
+                found.update(side.fact for side in (node.left, node.right) if isinstance(side, Fact))
+            elif isinstance(node, Exists):
+                found.add(node.operand.fact)
+    return sorted(found)
+
+
+def _assignments(names: Sequence[str], values: dict[str, list[Any]]) -> Iterator[dict[str, Any]]:
+    for combination in itertools.product(*(values[name] for name in names)):
+        yield {name: value for name, value in zip(names, combination) if value is not None}
+
+
+def _combine(counts: Counter[str]) -> str:
+    """The decision for a multiset of rule outcomes: the combination order of ir_template.rego."""
+    if counts["BLOCK"]:
+        return "BLOCK"
+    if counts["ERROR"] or counts["UNKNOWN"]:
+        return "ESCALATE"
+    if not counts["PERMIT"]:
+        return "BLOCK"
+    return "REQUIRE" if counts["REQUIRE"] else "ALLOW"
+
+
+def _outcome(rule: RuleIR, facts: dict[str, Any]) -> str:
+    when = expression_value(rule.when, facts)
+    if when in {"ERROR", "UNKNOWN"}:
+        return when
+    if when == "FALSE":
+        return "IRRELEVANT"
+    if rule.kind == "permission":
+        return "PERMIT"
+    if rule.kind == "prohibition":
+        return "BLOCK"
+    assert rule.requirement is not None
+    return {"TRUE": "SATISFIED", "FALSE": "REQUIRE", "UNKNOWN": "UNKNOWN", "ERROR": "ERROR"}[
+        expression_value(rule.requirement, facts)]
+
+
+def _literals(draft: PolicyDraft, allowed: dict[str, list[str]]) -> Iterator[Finding]:
+    for rule in draft.rules:
+        for node in _nodes(rule.when) if rule.requirement is None else (*_nodes(rule.when), *_nodes(rule.requirement)):
+            if not isinstance(node, Compare):
+                continue
+            for fact, literal in ((node.left, node.right), (node.right, node.left)):
+                if (isinstance(fact, Fact) and isinstance(literal, Constant) and fact.fact in allowed
+                        and literal.literal not in allowed[fact.fact]):
+                    yield Finding("error", "value-not-in-vocabulary", rule.rule_id,
+                                  f"{fact.fact} is compared with {literal.literal!r}, which it never takes, so that "
+                                  f"comparison is always false. Its values are: {', '.join(map(repr, allowed[fact.fact]))}.")
+
+
+def _rules(draft: PolicyDraft, values: dict[str, list[Any]]) -> Iterator[Finding]:
+    for rule in draft.rules:
+        names = _facts_of([rule.when] if rule.requirement is None else [rule.when, rule.requirement])
+        size = 1
+        for name in names:
+            size *= len(values[name])
+        if size > MAX_INPUTS_PER_TOOL:
+            continue
+        fires = unmet = holds = 0
+        for facts in _assignments(names, values):
+            outcome = _outcome(rule, facts)
+            fires += outcome in {"PERMIT", "BLOCK", "SATISFIED", "REQUIRE"}
+            unmet += outcome == "REQUIRE"
+            holds += rule.requirement is not None and expression_value(rule.requirement, facts) == "TRUE"
+        if not fires:
+            yield Finding("error", "rule-never-fires", rule.rule_id,
+                          f"its condition `{describe(rule.when)}` is false for every possible input, so this "
+                          f"{rule.kind} never applies.")
+        elif rule.kind == "requirement" and not holds:
+            yield Finding("error", "requirement-never-holds", rule.rule_id,
+                          f"`{describe(rule.requirement)}` is false for every possible input, so the call can never "
+                          "proceed when this rule applies. Correct the requirement, or write a prohibition.")
+        elif rule.kind == "requirement" and not unmet:
+            yield Finding("warning", "requirement-always-met", rule.rule_id,
+                          f"whenever it applies, `{describe(rule.requirement)}` already holds, so it never asks for anything.")
+
+
+def _plan(draft: PolicyDraft) -> list[tuple[str, list[str], list[list[Any]]]]:
+    """`joint_plan` for one draft, with a text fact ranging over exactly its listed values where the vocabulary has them."""
+    listed: dict[str, list[str]] = DOMAINS[active_domain()].get("values", {})
+    return [(tool, names, [[*listed[name], *([None] if None in choice else [])] if name in listed else choice
+                           for name, choice in zip(names, options)])
+            for tool, names, options in joint_plan((draft,), fact_types())]
+
+
+def _tools(draft: PolicyDraft) -> Iterator[Finding]:
+    effective: set[str] = set()
+    partial: set[str] = set()
+    for tool, names, options in _plan(draft):
+        rules = [rule for rule in draft.rules if tool in rule.tools]
+        size = 1
+        for choice in options:
+            size *= len(choice)
+        if size > MAX_INPUTS_PER_TOOL:
+            partial.update(rule.rule_id for rule in rules)
+            continue
+        changes = dict.fromkeys((rule.rule_id for rule in rules), False)
+        allowed = False
+        blocks = Counter[str]()
+        for facts in _assignments(names, dict(zip(names, options))):
+            outcomes = [_outcome(rule, facts) for rule in rules]
+            counts = Counter(outcomes)
+            decision = _combine(counts)
+            allowed = allowed or decision == "ALLOW"
+            blocks.update(rule.rule_id for rule, outcome in zip(rules, outcomes) if outcome == "BLOCK")
+            for rule, outcome in zip(rules, outcomes):
+                if not changes[rule.rule_id] and outcome != "IRRELEVANT" and outcome != "SATISFIED":
+                    counts[outcome] -= 1
+                    changes[rule.rule_id] = _combine(counts) != decision
+                    counts[outcome] += 1
+        effective.update(rule_id for rule_id, changed in changes.items() if changed)
+        banned = [rule_id for rule_id, count in blocks.items() if count == size]
+        if not allowed and not banned and any(rule.kind == "permission" for rule in rules):
+            yield Finding("error", "tool-never-allowed", tool,
+                          "it has a permission and no rule bans it outright, yet no input is ever allowed: its rules "
+                          "contradict each other.")
+        for rule in rules:
+            if not changes[rule.rule_id] and len(rule.tools) == 1:
+                yield from _no_effect(rule, rules, tool)
+    for rule in draft.rules:
+        if len(rule.tools) > 1 and rule.rule_id not in effective and rule.rule_id not in partial:
+            yield from _no_effect(rule, [other for other in draft.rules if set(other.tools) & set(rule.tools)], ", ".join(rule.tools))
+    by_clause: dict[str, list[RuleIR]] = {}
+    for rule in draft.rules:
+        by_clause.setdefault(rule.clause_id, []).append(rule)
+    for clause_id, rules in by_clause.items():
+        if all(rule.rule_id not in effective and rule.rule_id not in partial for rule in rules):
+            yield Finding("warning", "clause-not-enforced", clause_id,
+                          "none of its rules ever changes a decision, so the draft behaves as if this clause were not "
+                          "there. If the clause restricts something, write it as a prohibition or a requirement: a "
+                          "narrower permission is overridden by any broader one.")
+
+
+def _no_effect(rule: RuleIR, rules: Sequence[RuleIR], where: str) -> Iterator[Finding]:
+    broader = [other.rule_id for other in rules if other.kind == "permission" and other.rule_id != rule.rule_id]
+    hint = (f" Another permission ({', '.join(broader)}) already allows everything it allows."
+            if rule.kind == "permission" and broader else "")
+    yield Finding("warning", "rule-has-no-effect", rule.rule_id,
+                  f"removing it changes no decision for {where}.{hint}")
+
+
+def _coverage(draft: PolicyDraft, source: SourceDocument) -> Iterator[Finding]:
+    covered = [False] * len(source.text)
+    for clause in draft.clauses:
+        for position in range(clause.source.start, min(clause.source.end, len(covered))):
+            covered[position] = True
+    missed, normative = [], 0
+    for match in re.finditer(r"[^\n.!?;]+[.!?;]?", source.text):
+        sentence = match.group()
+        stripped = sentence.strip(" \t-*#>|")
+        if len(stripped) < 25 or stripped.startswith("#") or not NORMATIVE.search(stripped):
+            continue
+        normative += 1
+        if sum(covered[match.start():match.end()]) < 0.5 * len(sentence.strip()):
+            missed.append(Finding("warning", "sentence-not-covered", f"chars {match.start()}-{match.end()}",
+                                  f"no clause quotes this sentence: \"{' '.join(stripped.split())[:200]}\""))
+    if not draft.rules:
+        yield Finding("error", "no-rules", "draft", "the draft has no rule at all, so it allows nothing and enforces "
+                      "nothing. Every clause that permits or restricts a tool call needs its rule.")
+    elif normative >= 3 and len(missed) > normative / 2:
+        yield Finding("warning", "policy-mostly-unread", "draft",
+                      f"only {normative - len(missed)} of the policy's {normative} sentences that state a rule are quoted "
+                      "by a clause. Inventory every normative sentence, including those to mark NON_NORMATIVE.")
+    yield from missed
+
+
+def analyse(draft: PolicyDraft, source: SourceDocument) -> list[Finding]:
+    """Every finding for one draft, errors first. Call it inside `use_domain(...)` for the draft's domain."""
+    domain = DOMAINS[active_domain()]
+    plan = _plan(draft)
+    values: dict[str, list[Any]] = {}
+    for _, names, options in plan:
+        for name, choice in zip(names, options):
+            values[name] = sorted(set(values.get(name, [])) | {value for value in choice if value is not None}) + (
+                [None] if None in choice or None in values.get(name, []) else [])
+    findings = [*_literals(draft, domain.get("values", {})), *_rules(draft, values), *_tools(draft),
+                *_coverage(draft, source)]
+    unique = list(dict.fromkeys(findings))
+    return sorted(unique, key=lambda finding: finding.severity != "error")
+
+
+def errors(findings: Sequence[Finding]) -> list[Finding]:
+    return [finding for finding in findings if finding.severity == "error"]
+
+
+RULE_DEFECTS = {"rule-never-fires", "requirement-never-holds"}
+DRAFT_DEFECTS = {"no-rules", "policy-mostly-unread"}
+
+
+def defects(findings: Sequence[Finding]) -> list[Finding]:
+    """What a compiler must fix before its draft is accepted: every error, and a policy it mostly did not read."""
+    return [finding for finding in findings if finding.severity == "error" or finding.code in DRAFT_DEFECTS]
+
+
+def quarantine(draft: PolicyDraft, findings: Sequence[Finding]) -> PolicyDraft:
+    """The draft without the restrictions that are defective for certain. A prohibition or requirement that can
+    never apply is a restriction silently lost, so it is removed and, when its clause has no other rule, the clause
+    is marked for clarification: its tools then escalate until a reviewer writes the rule. A permission that can
+    never apply only fails to allow, which is already safe, so it stays."""
+    restricting = {rule.rule_id for rule in draft.rules if rule.kind != "permission"}
+    defective = {finding.subject: finding for finding in findings
+                 if finding.code in RULE_DEFECTS and finding.subject in restricting}
+    if not defective:
+        return draft
+    payload = draft.model_dump(mode="json")
+    payload["rules"] = [rule for rule in payload["rules"] if rule["rule_id"] not in defective]
+    ruled = {rule["clause_id"] for rule in payload["rules"]}
+    for clause in payload["clauses"]:
+        dropped = [rule for rule in draft.rules if rule.clause_id == clause["clause_id"] and rule.rule_id in defective]
+        if dropped and clause["clause_id"] not in ruled:
+            note = "; ".join(f"{rule.rule_id}: {defective[rule.rule_id].code}" for rule in dropped)
+            clause.update(disposition="NEEDS_CLARIFICATION", scope_known=True,
+                          clarification=(f"Host: static analysis rejected its rule(s) ({note}); its tools are "
+                                         "quarantined until a reviewer writes the rule.")[:2000])
+    return PolicyDraft.model_validate(payload)
+
+
+def feedback(findings: Sequence[Finding], limit: int = 40) -> list[str]:
+    """Findings as the lines the compiler is shown: every error, then the warnings, bounded."""
+    return [finding.text()[:1900] for finding in findings][:limit]

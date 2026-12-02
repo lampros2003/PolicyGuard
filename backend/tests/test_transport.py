@@ -428,3 +428,26 @@ def test_json_mode_asks_the_provider_for_a_json_object(monkeypatch):
     body = opener.calls[0]["body"]
     assert body["response_format"] == {"type": "json_object"} and "tools" not in body
     assert "JSON" in body["messages"][0]["content"]
+
+
+def test_a_response_cut_short_is_a_provider_failure_not_a_crash(monkeypatch):
+    import http.client
+
+    from policyguard.transport import HttpTransport, ProviderRefusal
+
+    class Truncated:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            raise http.client.IncompleteRead(b"{", 10)
+
+    monkeypatch.setenv("POLICYGUARD_API_KEY", "k")
+    transport = HttpTransport("https://example.invalid", "m", {"label": "t", "input_microusd_per_million": 1,
+                                                               "output_microusd_per_million": 1},
+                              opener=lambda request, timeout: Truncated())
+    with pytest.raises(ProviderRefusal, match="PROVIDER_UNREACHABLE: IncompleteRead"):
+        transport.send({"instructions": "x", "context": {}, "output_schema": {}}, 10)

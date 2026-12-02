@@ -1,0 +1,185 @@
+import enum
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from policyguard import Bindings, Guard, check_bindings, domain_from_tools
+from policyguard.facts import MISSING, argument_bindings, evaluate
+from policyguard.models import SourceDocument
+
+from test_web import OPA
+
+TOOLS = [{"type": "function", "function": {"name": "refund_order", "description": "Refund an order.", "parameters": {
+             "type": "object", "properties": {
+                 "order_id": {"type": "string", "description": "The order."},
+                 "amount": {"type": "number", "description": "Amount to refund in EUR."},
+                 "reason": {"type": "string", "enum": ["damaged", "late", "other"]},
+                 "items": {"type": "array", "items": {"type": "string"}},
+                 "notify": {"type": "boolean"}, "options": {"type": "object"}}}}},
+         {"name": "close_ticket", "parameters": {"type": "object", "properties": {
+             "order_id": {"type": "string"}, "reason": {"type": "integer", "description": "Reason code."}}}}]
+
+
+class Status(enum.Enum):
+    OPEN = "open"
+    SHIPPED = "shipped"
+
+
+def state():
+    return {"orders": {"o1": SimpleNamespace(status=Status.SHIPPED, user_id="u1", total=120.5, lines=[
+                {"sku": "a", "state": "ok"}, {"sku": "b", "state": "damaged"}, {"sku": "c", "state": "damaged"}])},
+            "users": {"u1": {"tier": "gold", "cards": {"c9": {}}}}}
+
+
+def test_argument_facts_come_straight_from_tool_schemas():
+    described, bindings = argument_bindings(TOOLS)
+    assert described == {"refund_order": "Refund an order.", "close_ticket": "The close_ticket tool."}
+    assert bindings.vocabulary()["amount_x100"][0] == "int" and bindings.vocabulary()["items.count"][0] == "int"
+    assert bindings.facts["order_id"].tools == ["refund_order", "close_ticket"]
+    assert bindings.facts["refund_order.reason"].values == ["damaged", "late", "other"]
+    assert bindings.facts["close_ticket.reason"].type == "int" and "options" not in bindings.facts
+    facts = bindings.compute("refund_order", {"order_id": "o1", "amount": 19.99, "reason": "late", "items": ["a", "b"],
+                                              "notify": True})
+    assert facts == {"order_id": "o1", "amount_x100": 1999, "refund_order.reason": "late", "items.count": 2, "notify": True}
+    assert bindings.compute("close_ticket", {"order_id": "o1", "reason": "late"}) == {"order_id": "o1"}
+
+
+LOOKUPS = {"facts": {
+    "order.status": {"type": "str", "meaning": "Status of the order named in the call.", "values": ["open", "shipped"],
+                     "from": {"get": {"get": {"state": "orders"}, "key": {"arg": "order_id"}}, "key": "status"}},
+    "order.mine": {"type": "bool", "meaning": "The order belongs to the signed-in user.",
+                   "from": {"eq": [{"get": {"get": {"state": "orders"}, "key": {"arg": "order_id"}}, "key": "user_id"},
+                                   {"session": "user_id"}]}},
+    "order.total_x100": {"type": "int", "meaning": "Order total in cents.",
+                         "from": {"scale": {"get": {"get": {"state": "orders"}, "key": {"arg": "order_id"}}, "key": "total"}, "by": 100}},
+    "order.damaged_lines": {"type": "int", "meaning": "Lines reported damaged.", "tools": ["refund_order"],
+                            "from": {"count": {"get": {"get": {"state": "orders"}, "key": {"arg": "order_id"}}, "key": "lines"},
+                                     "where": "state", "is": {"const": "damaged"}}},
+    "user.gold_with_card": {"type": "bool", "meaning": "A gold user paying with a card on file.",
+                            "from": {"all": [{"eq": [{"get": {"get": {"state": "users"}, "key": {"session": "user_id"}}, "key": "tier"},
+                                                     {"const": "gold"}]},
+                                             {"in": [{"arg": "card"}, {"get": {"get": {"state": "users"}, "key": {"session": "user_id"}},
+                                                                       "key": "cards"}]}]}}}}
+
+
+def test_bindings_read_state_by_argument_and_leave_out_what_does_not_resolve():
+    bindings = Bindings.model_validate(LOOKUPS)
+    facts = bindings.compute("refund_order", {"order_id": "o1", "card": "c9"}, state(), {"user_id": "u1"})
+    assert facts == {"order.status": "shipped", "order.mine": True, "order.total_x100": 12050, "order.damaged_lines": 2,
+                     "user.gold_with_card": True}
+    assert bindings.compute("close_ticket", {"order_id": "o1", "card": "zz"}, state(), {"user_id": "u1"}) == {
+        "order.status": "shipped", "order.mine": True, "order.total_x100": 12050, "user.gold_with_card": False}
+    assert bindings.compute("refund_order", {"order_id": "nope"}, state(), {"user_id": "u1"}) == {}
+    assert bindings.compute("refund_order", {"order_id": "o1"}, state(), None) == {
+        "order.status": "shipped", "order.total_x100": 12050, "order.damaged_lines": 2}
+    assert bindings.compute("refund_order", {"order_id": "o1"}, None, None) == {}
+
+
+def test_the_expression_language_only_reads():
+    assert evaluate({"get": {"state": "orders"}, "key": "__class__"}, {"args": {}, "state": state(), "session": {}}) is MISSING
+    assert evaluate({"get": {"const": "text"}, "key": "upper"}, {"args": {}, "state": None, "session": {}}) is MISSING
+    assert evaluate({"lt": [{"const": "a"}, {"const": 2}]}, {"args": {}, "state": None, "session": {}}) is MISSING
+    for bad in ({"call": "os.system"}, {"get": {"arg": "a"}}, {"eq": [{"arg": "a"}]}, {"arg": ""}, {"const": 1.5},
+                {"scale": {"arg": "a"}, "by": 1.5}, {"count": {"arg": "a"}, "where": "x"}, {"arg": "a", "extra": 1}, "arg"):
+        with pytest.raises(ValueError):
+            Bindings.model_validate({"facts": {"f": {"type": "int", "meaning": "x", "from": bad}}})
+    deep = {"arg": "a"}
+    for _ in range(20):
+        deep = {"not": deep}
+    with pytest.raises(ValueError, match="depth"):
+        Bindings.model_validate({"facts": {"f": {"type": "bool", "meaning": "x", "from": deep}}})
+    with pytest.raises(ValueError, match="text fact"):
+        Bindings.model_validate({"facts": {"f": {"type": "int", "meaning": "x", "values": ["1"], "from": {"arg": "a"}}}})
+
+
+def test_checking_bindings_on_examples_shows_the_ones_that_never_resolve_or_leave_their_values():
+    broken = json.loads(json.dumps(LOOKUPS))
+    broken["facts"]["order.status"]["from"]["key"] = "state_name"
+    broken["facts"]["order.total_x100"]["values"] = None
+    broken["facts"]["user.tier"] = {"type": "str", "meaning": "Tier.", "values": ["silver"],
+                                    "from": {"get": {"get": {"state": "users"}, "key": {"session": "user_id"}}, "key": "tier"}}
+    examples = [{"tool": "refund_order", "arguments": {"order_id": "o1"}, "state": state(), "session": {"user_id": "u1"}},
+                {"tool": "close_ticket", "arguments": {"order_id": "o1"}, "state": state(), "session": {"user_id": "u1"}}]
+    report = check_bindings(Bindings.model_validate(broken), examples)
+    assert not report["order.status"]["ok"] and report["order.mine"]["ok"]
+    assert report["order.damaged_lines"] == {"applicable": 1, "resolved": 1, "values": [2], "ok": True, "outside_values": [],
+                                             "by_tool": {"refund_order": [1, 1]}, "never_for": []}
+    partial = Bindings.model_validate({"facts": {"reason": {"type": "str", "meaning": "Reason.", "from": {"arg": "reason"}}}})
+    seen = check_bindings(partial, [{"tool": "refund_order", "arguments": {"reason": "late"}},
+                                    {"tool": "close_ticket", "arguments": {"reason": 3}}])
+    assert seen["reason"]["never_for"] == ["close_ticket"] and seen["reason"]["by_tool"]["refund_order"] == [1, 1]
+    assert report["user.tier"]["outside_values"] == ["gold"]
+
+
+def test_a_policy_over_call_arguments_needs_no_host_code(tmp_path):
+    policy = "Refunds above EUR 100 are never allowed. A refund needs a listed reason."
+    bindings = domain_from_tools("shop-tools", TOOLS, Bindings.model_validate({"facts": {
+        "order.status": LOOKUPS["facts"]["order.status"]}}))
+    source = SourceDocument.from_bytes("shop-tools", policy.encode())
+    span = lambda quote: {"document_id": "shop-tools", "document_sha256": source.sha256, "start": policy.index(quote),
+                          "end": policy.index(quote) + len(quote), "quote": quote}
+    cap, reason = span("Refunds above EUR 100 are never allowed."), span("A refund needs a listed reason.")
+    clause = lambda clause_id, where: {"clause_id": clause_id, "source": where, "mechanisms": ["AUTHORIZATION"],
+                                       "disposition": "SUPPORTED", "affected_tools": ["refund_order"], "scope_known": True,
+                                       "clarification": None}
+    rule = lambda rule_id, clause_id, where, kind, when: {"rule_id": rule_id, "clause_id": clause_id, "source": where,
+                                                          "tools": ["refund_order"], "kind": kind, "when": when, "requirement": None}
+    (tmp_path / "policy.md").write_bytes(policy.encode())
+    (tmp_path / "rules.json").write_text(json.dumps({"document_id": "shop-tools", "draft": {"change_rationale": None,
+        "clauses": [clause("cap", cap), clause("reason", reason)], "rules": [
+            rule("permit", "reason", reason, "permission", {"op": "any", "operands": [
+                {"op": "eq", "left": {"fact": "refund_order.reason"}, "right": {"literal": value}} for value in ("damaged", "late")]}),
+            rule("cap", "cap", cap, "prohibition", {"op": "gt", "left": {"fact": "amount_x100"}, "right": {"literal": 10000}}),
+            rule("shipped", "cap", cap, "prohibition", {"op": "eq", "left": {"fact": "order.status"}, "right": {"literal": "open"}})]}}),
+        encoding="utf-8")
+    guard = Guard.load("shop-tools", tmp_path / "rules.json", tmp_path / "policy.md", OPA, bindings=bindings)
+    call = lambda **arguments: guard.decide_call("refund_order", {"order_id": "o1", **arguments}, state())["kind"]
+    assert call(amount=99.5, reason="late") == "ALLOW"
+    assert call(amount=100.01, reason="late") == "BLOCK"
+    assert call(amount=20, reason="other") == "BLOCK"
+    assert call(reason="late") == "ESCALATE"
+    assert guard.decide_call("refund_order", {"order_id": "missing", "amount": 5, "reason": "late"}, state())["kind"] == "ESCALATE"
+    with pytest.raises(ValueError, match="no bindings"):
+        Guard.load("shop-tools", tmp_path / "rules.json", tmp_path / "policy.md", OPA).decide_call("refund_order", {})
+
+
+def test_drafted_bindings_are_repaired_in_spelling_checked_on_examples_and_rejected_ones_go_back_once():
+    from policyguard.fact_authoring import draft_bindings
+
+    first = {"facts": {
+        "order.status": {"type": "str", "meaning": "Status.", "from": {"state": "orders", "key": {"arg": "order_id"}}},
+        "order.mine": {"type": "bool", "meaning": "Mine.", "from": {"eq": {"left": {"get": {"get": {"state": "orders"},
+                       "key": {"arg": "order_id"}}, "key": "user_id"}, "right": {"session": "user_id"}}}},
+        "order.total_x100": {"type": "str", "meaning": "Total.", "from": {"arg": "order_id"}},
+        "user.tier": {"type": "str", "meaning": "Tier.", "from": {"get": {"state": "users"}, "key": "tier"}},
+        "made.up": {"type": "bool", "meaning": "x", "from": {"arg": "a"}},
+        "order.lines": {"type": "int", "meaning": "Lines.", "from": {"call": "len(orders)"}}}}
+    second = {"facts": {
+        "order.status": {"type": "str", "meaning": "Status.", "from": LOOKUPS["facts"]["order.status"]["from"]},
+        "user.tier": {"type": "str", "meaning": "Tier.",
+                      "from": {"get": {"get": {"state": "users"}, "key": {"session": "user_id"}}, "key": "tier"}},
+        "order.total_x100": {"type": "int", "meaning": "Total.", "from": LOOKUPS["facts"]["order.total_x100"]["from"]}}}
+    outputs, packets = [first, second], []
+
+    class Fake:
+        def send(self, packet, max_tokens):
+            packets.append(packet)
+            return json.dumps(outputs.pop(0)), {"tokens": 100, "cost_microusd": 3}
+
+    vocabulary = {"order.status": ("str", "Status."), "order.mine": ("bool", "Mine."), "order.total_x100": ("int", "Total."),
+                  "user.tier": ("str", "Tier."), "order.lines": ("int", "Lines.")}
+    examples = lambda: [{"tool": "refund_order", "arguments": {"order_id": "o1"}, "state": state(), "session": {"user_id": "u1"}}]
+    bindings, report = draft_bindings(Fake(), TOOLS, {"orders": "map of id to order"}, {"user_id": "str"}, vocabulary=vocabulary,
+                                      examples=examples)
+    assert report["rounds"] == 2 and report["usage"] == {"tokens": 200, "cost_microusd": 6}
+    assert report["accepted"] == ["order.mine", "order.status", "order.total_x100", "user.tier"]
+    assert set(report["rejected"]) == {"order.lines", "made.up"}
+    assert "Unknown binding operator" in report["rejected"]["order.lines"]
+    rejected_first = packets[1]["context"]["feedback"]["rejected"]
+    assert "never resolved" in rejected_first["user.tier"] and "vocabulary says int" in rejected_first["order.total_x100"]
+    assert "not a fact of the vocabulary" in rejected_first["made.up"] and packets[1]["context"]["feedback"]["accepted"] == ["order.mine"]
+    assert bindings.compute("refund_order", {"order_id": "o1"}, state(), {"user_id": "u1"}) == {
+        "order.status": "shipped", "order.mine": True, "order.total_x100": 12050, "user.tier": "gold"}
+    with pytest.raises(ValueError, match="either"):
+        draft_bindings(Fake(), TOOLS, {}, {})

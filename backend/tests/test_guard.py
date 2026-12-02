@@ -116,3 +116,41 @@ def test_the_command_line_compiles_for_and_decides_with_a_vocabulary_file(guard,
     compiled = Guard.from_bundle("vault", tmp_path / "bundle", OPA)
     assert compiled.draft_hash == guard.draft_hash
     assert compiled.allows("open_vault", {"keys.present": 3, "clock.after_closing": False})
+
+
+def test_the_command_line_lints_a_draft_and_decides_from_call_arguments(tmp_path, monkeypatch, capsys):
+    from policyguard import cli
+
+    schemas = [{"name": "wire", "description": "Send money.", "parameters": {"type": "object", "properties": {
+        "amount": {"type": "number"}, "currency": {"type": "string", "enum": ["EUR", "USD"]}}}}]
+    (tmp_path / "domain.json").write_text(json.dumps({"name": "wires", "tool_schemas": schemas}), encoding="utf-8")
+    policy = "Wires above 1000 are never allowed. Only EUR wires are allowed."
+    source = SourceDocument.from_bytes("wires", policy.encode())
+    where = lambda quote: {"document_id": "wires", "document_sha256": source.sha256, "start": policy.index(quote),
+                           "end": policy.index(quote) + len(quote), "quote": quote}
+    cap, eur = where("Wires above 1000 are never allowed."), where("Only EUR wires are allowed.")
+    clause = lambda name, span: {"clause_id": name, "source": span, "mechanisms": ["AUTHORIZATION"], "disposition": "SUPPORTED",
+                                 "affected_tools": ["wire"], "scope_known": True, "clarification": None}
+    rule = lambda name, span, kind, when: {"rule_id": name, "clause_id": name, "source": span, "tools": ["wire"], "kind": kind,
+                                           "when": when, "requirement": None}
+    compare = lambda fact, op, value: {"op": op, "left": {"fact": fact}, "right": {"literal": value}}
+    draft = {"document_id": "wires", "draft": {"change_rationale": None, "clauses": [clause("eur", eur), clause("cap", cap)], "rules": [
+        rule("eur", eur, "permission", compare("currency", "eq", "EUR")),
+        rule("cap", cap, "prohibition", compare("currency", "eq", "GBP"))]}}
+    (tmp_path / "policy.md").write_bytes(policy.encode())
+    (tmp_path / "rules.json").write_text(json.dumps(draft), encoding="utf-8")
+    base = ["--domain-file", str(tmp_path / "domain.json"), "--draft", str(tmp_path / "rules.json"), "--policy", str(tmp_path / "policy.md")]
+    monkeypatch.setattr("sys.argv", ["policyguard", "lint", *base])
+    cli.main()
+    linted = json.loads(capsys.readouterr().out)
+    assert linted["errors"] == 2 and {finding["code"] for finding in linted["findings"]} >= {"value-not-in-vocabulary", "rule-never-fires"}
+
+    draft["draft"]["rules"][1]["when"] = compare("amount_x100", "gt", 100000)
+    (tmp_path / "rules.json").write_text(json.dumps(draft), encoding="utf-8")
+    for arguments, expected in (({"amount": 999.5, "currency": "EUR"}, "ALLOW"), ({"amount": 1000.01, "currency": "EUR"}, "BLOCK"),
+                                ({"amount": 5, "currency": "USD"}, "BLOCK"), ({"currency": "EUR"}, "ESCALATE")):
+        (tmp_path / "call.json").write_text(json.dumps(arguments), encoding="utf-8")
+        monkeypatch.setattr("sys.argv", ["policyguard", "decide", *base, "--tool", "wire", "--arguments", str(tmp_path / "call.json"),
+                                         "--opa", str(OPA)])
+        cli.main()
+        assert json.loads(capsys.readouterr().out)["kind"] == expected, arguments

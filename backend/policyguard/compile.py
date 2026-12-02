@@ -3,20 +3,27 @@
 import json
 from pathlib import Path
 
+from .analysis import analyse, feedback
 from .authoring import AuthoringRuns
+from .consensus import consensus
 from .lowering import save_lowered
 from .models import PolicyDraft, SourceDocument, use_domain
 from .review import compatible
-from .transport import CONFIG_KEYS, HttpTransport, live_attempt_from_config
+from .transport import CONFIG_KEYS, HttpTransport, ProviderRefusal, live_attempt_from_config
 from .witnesses import development_finding_texts
 
 
-def compile_policy(source_bytes, document_id, config, database, output, transport=None, domain="refund"):
+def compile_policy(source_bytes, document_id, config, database, output, transport=None, domain="refund", samples=1):
     """Run the authoring pipeline on one policy document and write the bundle to `output`.
 
     The bundle holds `draft.json`, `source.json`, `source.md`, the generated `policy.rego` and a manifest. It is
     unreviewed and activates nothing: a refund-domain bundle is imported and reviewed in the web application, any
     other domain's bundle is loaded with `Guard.from_bundle`.
+
+    With `samples` above 1 the policy is compiled that many times and the draft whose decisions agree most with the
+    majority is delivered (`consensus.json` in the bundle says how much the drafts agreed and where they differ). A
+    compiler's output varies from run to run; this removes the unlucky ones without any labels. With one sample the
+    draft gets one repair pass over what static analysis and the challenger found.
     """
     if Path(database).exists() or Path(output).exists():
         raise ValueError("Choose fresh database and output paths")
@@ -28,6 +35,8 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
         raise ValueError("Reservation needs positive tokens and cost_microusd")
     if set(config) - CONFIG_KEYS:
         raise ValueError(f"Unknown provider config keys: {sorted(set(config) - CONFIG_KEYS)}")
+    if type(samples) is not int or not 1 <= samples <= 9:
+        raise ValueError("samples is between 1 and 9")
     if transport is None:
         transport = HttpTransport(config["base_url"], config["model"], config["rates"],
                                   key_env=config.get("key_env", "POLICYGUARD_API_KEY"),
@@ -35,27 +44,66 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
                                   timeout=config.get("timeout", 60.0), extra_body=config.get("extra_body"),
                                   structured=config.get("structured"))
     source = SourceDocument.from_bytes(document_id, source_bytes)
-    Path(database).parent.mkdir(parents=True, exist_ok=True)
-    runs = AuthoringRuns(database)
-    run_id = runs.create({"source": source.model_dump(), "model": config["model"], "domain": domain,
-                          "max_calls": 3, "max_tokens": 3 * reservation["tokens"],
-                          "max_cost_microusd": 3 * reservation["cost_microusd"],
-                          "treatment": "C3_CHALLENGE"})
-    for agent in ("challenger", "compiler"):
-        result = live_attempt_from_config(runs, run_id, agent, config, transport=transport)
-        if result["status"] != "CONTRACT_VALID":
-            raise ValueError(f"{agent} {result['status']}: {result['error']}")
+    database = Path(database)
+    database.parent.mkdir(parents=True, exist_ok=True)
+    settings = {"source": source.model_dump(), "model": config["model"], "domain": domain,
+                "max_calls": 3, "max_tokens": 3 * reservation["tokens"],
+                "max_cost_microusd": 3 * reservation["cost_microusd"], "treatment": "C3_CHALLENGE"}
+    candidates, failures, challenge = [], [], None
+    for index in range(samples):
+        runs = AuthoringRuns(database if index == 0 else database.with_name(f"{database.stem}.s{index}{database.suffix}"))
+        run_id = runs.create(settings)
+        try:
+            if challenge is None:
+                result = live_attempt_from_config(runs, run_id, "challenger", config, transport=transport)
+            else:
+                call = runs.reserve(run_id, "challenger", reservation)
+                result = runs.complete(run_id, call["attempt_id"], challenge, {"tokens": 0, "cost_microusd": 0})
+            if result["status"] != "CONTRACT_VALID":
+                raise ValueError(f"challenger {result['status']}: {result['error']}")
+            challenge = runs.inspect(run_id)["attempts"][0]["raw_output"]
+            result = live_attempt_from_config(runs, run_id, "compiler", config, transport=transport)
+            if result["status"] != "CONTRACT_VALID":
+                raise ValueError(f"compiler {result['status']}: {result['error']}")
+        except (ValueError, ProviderRefusal) as exc:
+            if samples == 1:
+                raise
+            failures.append(f"sample {index}: {exc}"[:300])
+            continue
+        candidates.append((runs, run_id))
+    if not candidates:
+        raise ValueError("No sample produced a valid draft: " + " | ".join(failures))
+    report = None
+    if len(candidates) > 1:
+        with use_domain(domain):
+            drafts = [PolicyDraft.model_validate_json(runs.inspect(run_id)["attempts"][1]["artifact_json"])
+                      for runs, run_id in candidates]
+            report = consensus(drafts, source)
+        runs, run_id = candidates[report["index"]]
+    else:
+        runs, run_id = candidates[0]
     attempts = runs.inspect(run_id)["attempts"]
-    findings = development_finding_texts(json.loads(attempts[1]["regression_json"])["challenge_findings"])
     selected = attempts[1]
-    if findings:
-        result = live_attempt_from_config(runs, run_id, "repair", config, transport=transport, findings=findings)
-        if result["status"] == "CONTRACT_VALID":
-            selected = runs.inspect(run_id)["attempts"][-1]
+    if samples == 1:
+        regression = json.loads(attempts[1]["regression_json"])
+        findings = [*(regression.get("analysis") or []), *development_finding_texts(regression["challenge_findings"])][:64]
+        if findings:
+            result = live_attempt_from_config(runs, run_id, "repair", config, transport=transport, findings=findings)
+            if result["status"] == "CONTRACT_VALID":
+                selected = runs.inspect(run_id)["attempts"][-1]
     with use_domain(domain):
         draft = PolicyDraft.model_validate_json(selected["artifact_json"])
         if domain == "refund":
             compatible(draft)
         manifest = save_lowered(draft, source, Path(output))
+        remaining = feedback(analyse(draft, source))
     (Path(output) / "source.md").write_bytes(source_bytes)
-    return {**manifest, "domain": domain, "run_id": run_id, "selected_attempt": selected["id"], "output": str(output)}
+    (Path(output) / "analysis.json").write_text(json.dumps(remaining, indent=1) + "\n", encoding="utf-8")
+    if report is not None:
+        (Path(output) / "consensus.json").write_text(json.dumps(
+            {"samples": samples, "completed": len(candidates), "failed": failures, "chosen": report["index"],
+             "agreements": report["agreements"], "inputs": report["inputs"], "contested": report["contested"]},
+            indent=1) + "\n", encoding="utf-8")
+    return {**manifest, "domain": domain, "run_id": run_id, "selected_attempt": selected["id"], "output": str(output),
+            "samples": samples, "completed": len(candidates),
+            "agreement": report["agreement"] if report else None, "findings": len(remaining)}

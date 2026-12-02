@@ -99,6 +99,18 @@
  {% endif %}
 </div>
 
+{% if a.findings or a.uncovered %}
+<details class="card" data-static-findings="{{ a.findings | length }}" {% if a.findings | selectattr("severity", "equalto", "error") | list %}open{% endif %}>
+ <summary>Static analysis: {{ a.findings | selectattr("severity", "equalto", "error") | list | length }} defect(s),
+  {{ a.findings | selectattr("severity", "equalto", "warning") | list | length }} to look at{% if a.uncovered %}, {{ a.uncovered | length }} policy sentence(s) no clause quotes{% endif %}</summary>
+ <p class="muted small">Shown without a model or a test: a defect is certain, the rest are places to look.</p>
+ <ul class="findings">
+ {% for f in a.findings %}<li>{{ badge("BLOCK" if f.severity == "error" else "REQUIRE", f.code) }} <code>{{ f.subject }}</code> {{ f.message }}</li>{% endfor %}
+ {% for text in a.uncovered[:8] %}<li class="muted">{{ text }}</li>{% endfor %}
+ </ul>
+</details>
+{% endif %}
+
 {% for c in flagged %}
 <div class="alert bad" data-clause="{{ c.id }}">
  <div class="alert-icon" aria-hidden="true">!</div>
