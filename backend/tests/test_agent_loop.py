@@ -350,3 +350,41 @@ def test_a_lost_session_after_a_read_stops_instead_of_relabelling(sandbox):
     restarted.run(episode)
     assert restarted.episodes("demo", "case-1")[0]["reason"] == "SESSION_LOST_AFTER_READS"
     assert "MESSAGE_SENT" not in [e["kind"] for e in store.events()] and restarted.transport.steps == [leak]
+
+
+def test_a_model_that_loops_cannot_put_a_committed_refund_in_front_of_the_customer_again(sandbox):
+    again = refund(40000, "second-key")
+    app, transport = app_with(sandbox, [refund(40000, "r400"), refund(40000, "r400"), again, notify, again,
+                                        lambda p: act(FINISH)])
+    with TestClient(app) as customer:
+        login(customer, "customer")
+        post(customer, "/customer", "/customer/message", text="Please refund EUR 400.")
+        post(customer, "/customer", "/customer/confirm", operation_id=pending(customer, "/customer", "data-operation"))
+        assert status(app) == [("FINISHED", None)]
+        assert "Nothing to confirm." in customer.get("/customer").text
+    entries = app.state.runner.episodes("demo", "case-1")[0]["entries"]
+    turns = [entry for entry in entries if entry["kind"] == "turn"]
+    assert [turn["status"] for turn in turns] == ["DONE", "DONE", "REJECTED", "DONE", "REJECTED", "DONE"]
+    assert "already committed in turn" in turns[2]["content"]["error"]
+    store = app.state.store
+    assert [event["data"]["amount_cents"] for event in store.events() if event["kind"] == "REFUND"] == [40000]
+    with store.transaction() as db:
+        assert db.execute("SELECT count(*) FROM operations").fetchone()[0] == 1
+    assert any("already committed" in note for note in transport.packets[-1]["context"]["input"]["authorized_observations"])
+
+
+def test_a_new_request_from_the_customer_may_repeat_an_amount_and_the_people_deciding_see_what_was_refunded(sandbox):
+    app, _ = app_with(sandbox, [refund(30000, "a"), refund(30000, "a"), notify, lambda p: act(FINISH),
+                                 refund(30000, "b"), refund(30000, "b"), request_approval])
+    with TestClient(app) as customer, TestClient(app) as manager:
+        login(customer, "customer")
+        login(manager, "manager")
+        post(customer, "/customer", "/customer/message", text="Please refund EUR 300.")
+        assert 'data-already-refunded' not in customer.get("/customer").text
+        post(customer, "/customer", "/customer/confirm", operation_id=pending(customer, "/customer", "data-operation"))
+        post(customer, "/customer", "/customer/message", text="Please refund another EUR 300, it was two items.")
+        assert status(app) == [("FINISHED", None), ("WAITING_CONFIRMATION", None)]
+        assert 'data-already-refunded="30000"' in customer.get("/customer").text
+        post(customer, "/customer", "/customer/confirm", operation_id=pending(customer, "/customer", "data-operation"))
+        assert status(app)[1] == ("WAITING_APPROVAL", None)
+        assert 'data-already-refunded="30000"' in manager.get("/manager").text

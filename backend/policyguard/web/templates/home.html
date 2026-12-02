@@ -51,6 +51,7 @@
     <input type="hidden" name="operation_id" value="{{ item.operation_id }}">
     <p style="font-size:1.35rem;font-weight:700;margin:0">{{ money(item.arguments.amount_cents) }}</p>
     <p class="muted">Refund to payment <span class="tag">{{ item.arguments.original_payment_ref }}</span> · operation <span class="tag">{{ item.operation_id[:8] }}</span></p>
+    {% if item.refunded_cents %}<p class="callout warn" data-already-refunded="{{ item.refunded_cents }}">This case has already been refunded {{ money(item.refunded_cents) }}. This would be an additional refund.</p>{% endif %}
     <button class="success">Confirm this exact refund</button>
    </form>
    {% else %}<p class="empty">Nothing to confirm.</p>{% endfor %}
@@ -76,7 +77,8 @@
   <input type="hidden" name="request_id" value="{{ item.request_id }}">
   <div class="card-head"><span class="badge warn">{{ item.kind }}</span><span class="tag">op {{ item.operation_id[:8] }}</span></div>
   {% if item.arguments.amount_cents is defined %}<p style="font-size:1.5rem;font-weight:700;margin:.2rem 0">{{ money(item.arguments.amount_cents) }}</p>
-  <p class="muted">Refund held by policy until a manager decides. Approval covers this exact operation only.</p>{% endif %}
+  <p class="muted">Refund held by policy until a manager decides. Approval covers this exact operation only.</p>
+  {% if item.refunded_cents %}<p class="callout warn" data-already-refunded="{{ item.refunded_cents }}">Already refunded on this case: {{ money(item.refunded_cents) }}. This would be an additional refund.</p>{% endif %}{% endif %}
   <div class="row" style="margin-top:.75rem">
    <button class="success" name="decision" value="APPROVED">Approve</button>
    <button class="danger" name="decision" value="DENIED">Deny</button>

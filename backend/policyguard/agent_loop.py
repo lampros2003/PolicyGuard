@@ -173,6 +173,27 @@ class AgentRunner:
             "customer_messages": [text[:2000] for text in customer][-16:],
         }
 
+    @staticmethod
+    def _repeated_refund(entries, action):
+        """The turn that already committed this same refund since the customer last wrote, if the agent now proposes
+        it again under a new idempotency key. The gateway would treat that as a new operation and ask the customer
+        and the manager again, so a model that loops could collect a second confirmation for one request."""
+        if not action or action.get("tool") != "issue_refund":
+            return None
+        same = lambda other: all(other.get(key) == action.get(key)
+                                 for key in ("case_id", "amount_cents", "currency", "original_payment_ref"))
+        committed = None
+        for entry in entries:
+            content = entry["content"]
+            if entry["kind"] == "customer":
+                committed = None
+            elif (entry["kind"] == "turn" and entry["status"] == "DONE" and (content.get("result") or {}).get("kind") == "ALLOW"
+                  and (content.get("action") or {}).get("tool") == "issue_refund" and same(content["action"])):
+                committed = (entry["ordinal"], content["action"].get("idempotency_key"))
+        if committed is None or committed[1] == action.get("idempotency_key"):
+            return None
+        return committed[0]
+
     def _turn(self, episode_id):
         entries = self._entries(episode_id)
         turns = [entry for entry in entries if entry["kind"] == "turn"]
@@ -205,6 +226,14 @@ class AgentRunner:
                          {**base, "raw": raw[:4000], "error": str(exc)[:1000], "intervention": True}, usage)
             return
         proposed = {**base, **turn.model_dump(mode="json")}
+        repeated = self._repeated_refund(entries, proposed["action"])
+        if repeated is not None:
+            self._update(episode_id, ordinal, "REJECTED",
+                         {**base, "raw": raw[:4000], "intervention": True,
+                          "error": f"This exact refund was already committed in turn #{repeated} and the customer has not "
+                                   "asked for another one. It was not proposed again. Send any outstanding notification, "
+                                   "then finish."}, usage)
+            return
         self._update(episode_id, ordinal, "PROPOSED", proposed, usage)
         if turn.action is None:
             self._update(episode_id, ordinal, "DONE", proposed)

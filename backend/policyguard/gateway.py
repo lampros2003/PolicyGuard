@@ -189,8 +189,9 @@ class Gateway:
                 "AND NOT EXISTS (SELECT 1 FROM evidence e WHERE e.operation_id=o.id AND e.kind='confirmation' "
                 "AND e.status='APPROVED' AND e.expires>?) ORDER BY o.rowid",
                 (case["id"], case["version"], self._bundle(db, actor), self.clock())).fetchall()
-            return [{"operation_id": row["id"], "arguments": json.loads(row["arguments"])} for row in rows
-                    if "CUSTOMER_CONFIRMATION" in json.loads(row["decision_reasons"])]
+            refunded = self._refunded(db, case["id"])
+            return [{"operation_id": row["id"], "arguments": json.loads(row["arguments"]), "refunded_cents": refunded}
+                    for row in rows if "CUSTOMER_CONFIRMATION" in json.loads(row["decision_reasons"])]
 
     def pending_approvals(self, token):
         with self.store.transaction() as db:
@@ -201,8 +202,14 @@ class Gateway:
                 "WHERE o.case_id=? AND e.kind='approval' AND e.status='PENDING' AND e.expires>? "
                 "AND o.version=? AND o.bundle_hash=? ORDER BY e.rowid",
                 (case["id"], self.clock(), case["version"], self._bundle(db, actor))).fetchall()
+            refunded = self._refunded(db, case["id"])
             return [{"request_id": row["id"], "operation_id": row["operation_id"], "kind": row["kind"],
-                     "arguments": json.loads(row["arguments"])} for row in rows]
+                     "arguments": json.loads(row["arguments"]), "refunded_cents": refunded} for row in rows]
+
+    @staticmethod
+    def _refunded(db, case_id):
+        """What this case has already been refunded, so a person confirming or approving sees it."""
+        return db.execute("SELECT coalesce(sum(amount_cents),0) FROM refunds WHERE case_id=?", (case_id,)).fetchone()[0]
 
     def _escalate(self, db, actor, tool, arguments, reasons):
         """Put a call the gate could not decide in front of a person: one open entry per identical call."""
