@@ -503,7 +503,7 @@ def test_an_unresolved_clause_goes_back_and_a_worse_or_lost_later_answer_never_r
     result, transport, unresolved = attempt("fixed", [two, one, draft])
     assert result["status"] == "CONTRACT_VALID" and len(transport.packets) == 3 and unresolved == []
     sent_back = transport.packets[1]["context"]["contract_feedback"]["validation_errors"]
-    assert "clause-unresolved [P02]" in sent_back and "clause-unresolved [P03]" in sent_back and "NON_NORMATIVE" in sent_back
+    assert "clause-unresolved [P02]" in sent_back and "clause-unresolved [P03]" in sent_back and "a reviewer decides" in sent_back
 
     result, transport, unresolved = attempt("worse", [one, two, draft])
     assert result["status"] == "CONTRACT_VALID" and len(transport.packets) == 2 and unresolved == ["P02"], \
@@ -512,11 +512,15 @@ def test_an_unresolved_clause_goes_back_and_a_worse_or_lost_later_answer_never_r
     result, transport, unresolved = attempt("invalid", [one, {"clauses": "nonsense"}])
     assert result["status"] == "CONTRACT_VALID" and unresolved == ["P02"]
 
-    result, transport, unresolved = attempt("lost", [one, ProviderRefusal("PROVIDER_UNREACHABLE: reset")])
-    assert result["status"] == "CONTRACT_VALID" and unresolved == ["P02"]
+    lost = ProviderRefusal("PROVIDER_UNREACHABLE: reset")
+    result, transport, unresolved = attempt("lost", [one, lost, lost])
+    assert result["status"] == "CONTRACT_VALID" and unresolved == ["P02"] and len(transport.packets) == 3
+
+    result, transport, unresolved = attempt("lost-once", [one, lost, draft])
+    assert result["status"] == "CONTRACT_VALID" and unresolved == [], "a call the provider lost is sent again"
 
     with pytest.raises(ProviderRefusal):
-        attempt("down", [ProviderRefusal("PROVIDER_UNREACHABLE: reset")])
+        attempt("down", [lost, lost, lost])
 
 
 def test_a_draft_sent_back_is_corrected_by_a_patch_that_cannot_lose_what_was_right(run_case):
@@ -547,9 +551,24 @@ def test_a_draft_sent_back_is_corrected_by_a_patch_that_cannot_lose_what_was_rig
     assert json.loads(row["raw_output"])["rules"] == kept["rules"] or len(json.loads(row["raw_output"])["rules"]) == len(draft["rules"])
 
     silenced = {**clause, "disposition": "NON_NORMATIVE", "mechanisms": ["NON_NORMATIVE"], "affected_tools": []}
-    result, _, kept, _ = attempt("silenced", [one, {"patch": {"clauses": [silenced]}}])
-    assert result["status"] == "CONTRACT_VALID" and "P02" not in {rule["clause_id"] for rule in kept["rules"]}
-    assert len(kept["rules"]) == len(draft["rules"]) - 1 and len(kept["clauses"]) == len(draft["clauses"])
+    result, transport, kept, _ = attempt("silenced", [one, {"patch": {"clauses": [silenced], "remove_clauses": ["P02"]}}])
+    assert result["status"] == "CONTRACT_VALID" and len(transport.packets) == 2
+    assert next(c for c in kept["clauses"] if c["clause_id"] == "P02")["disposition"] == "UNSUPPORTED", \
+        "a correction cannot dismiss a clause the compiler left unresolved"
+    restricting = next(c for c in draft["clauses"] if c["clause_id"] == "P03")
+    lifted = merge_patch(draft, {"patch": {"clauses": [{**restricting, "disposition": "NON_NORMATIVE"}], "remove_clauses": ["P04"]}})
+    assert lifted == draft, "nor one that has a prohibition or a requirement"
+    polite = {**clause, "clause_id": "P09", "disposition": "UNSUPPORTED", "affected_tools": ["send_message", "finish"],
+              "source": {**clause["source"], "quote": "You must be polite at all times."}}
+    open_draft = {**draft, "clauses": [*draft["clauses"], polite]}
+    freed = merge_patch(open_draft, {"patch": {"clauses": [{**polite, "disposition": "NON_NORMATIVE", "affected_tools": []}]}})
+    assert freed["clauses"][-1]["disposition"] == "NON_NORMATIVE", "a sentence that restricts no tool can be dismissed"
+    fewer = merge_patch(open_draft, {"patch": {"clauses": [{**polite, "affected_tools": ["finish"]}]}})
+    assert fewer["clauses"][-1]["affected_tools"] == ["finish", "send_message"], "an unresolved clause keeps its tools"
+    assert merge_patch(open_draft, {"patch": {"remove_clauses": ["P09"]}}) == open_draft
+    permitting = next(c for c in draft["clauses"] if c["clause_id"] == "P01")
+    narrowed = merge_patch(draft, {"patch": {"clauses": [{**permitting, "disposition": "NON_NORMATIVE"}]}})
+    assert "P01" not in {rule["clause_id"] for rule in narrowed["rules"]} and len(narrowed["rules"]) == len(draft["rules"]) - 1
 
     cut = ProviderRefusal("PROVIDER_OUTPUT_TRUNCATED: the answer was cut off")
     cut.usage = {"tokens": 7, "cost_microusd": 1}
@@ -567,9 +586,9 @@ def test_a_draft_sent_back_is_corrected_by_a_patch_that_cannot_lose_what_was_rig
     with pytest.raises(ProviderRefusal, match="TRUNCATED"):
         attempt("cut-always", [first_cut, first_cut, first_cut])
 
-    merged = merge_patch(draft, {"patch": {"remove_rules": ["P03"], "remove_clauses": ["P05"], "rules": ["junk", {"no": "id"}],
+    merged = merge_patch(draft, {"patch": {"remove_rules": ["P03"], "remove_clauses": ["P01"], "rules": ["junk", {"no": "id"}],
                                            "clauses": "junk"}})
-    assert [rule["rule_id"] for rule in merged["rules"]] == ["P01", "P02", "P04"]
-    assert [clause["clause_id"] for clause in merged["clauses"]] == ["P01", "P02", "P03", "P04"]
+    assert [rule["rule_id"] for rule in merged["rules"]] == ["P02", "P04", "P05"]
+    assert [clause["clause_id"] for clause in merged["clauses"]] == ["P02", "P03", "P04", "P05"]
     assert merge_patch(draft, {"clauses": [], "rules": []}) == {"clauses": [], "rules": []}, "an answer without a patch replaces"
     assert patchable(draft) and not patchable({**draft, "rules": [*draft["rules"], draft["rules"][0]]}) and not patchable("text")

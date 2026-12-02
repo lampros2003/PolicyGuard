@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, field_validator
 
-from .agents import digest, load_agents, prepare, prepare_authoring, validate_draft, validate_output
+from .agents import digest, load_agents, merge_patch, prepare, prepare_authoring, validate_draft, validate_output
 from .analysis import DRAFT_DEFECTS, analyse, defects, feedback, quarantine, shortfalls
 from .models import DOMAINS, ChallengeSet, PolicyDraft, RepairInput, SourceDocument, StrictModel, fact_types, use_domain
 from .reference import checked_draft
@@ -108,6 +108,17 @@ class AuthoringRuns:
         """Why this output would be sent back for another try, or None."""
         return self.review(identifier, agent, raw_output)["error"]
 
+    def merged(self, identifier, previous, answer):
+        """The text of the draft `previous` (parsed) with the model's patch `answer` (text) applied, under the run's
+        vocabulary; the answer itself when it is not a patch."""
+        with self.store.transaction() as db:
+            config, _ = self._load(db, identifier)
+        try:
+            with use_domain(config.domain):
+                return json.dumps(merge_patch(previous, json.loads(answer)), ensure_ascii=False, separators=(",", ":"))
+        except (ValueError, RecursionError, TypeError, KeyError, AttributeError):
+            return answer
+
     def review(self, identifier, agent, raw_output):
         """How an output stands before it is recorded. `error` is what to send back while tries remain: contract
         problems, and for a draft what static analysis shows. `acceptable` says whether it could be recorded as it
@@ -150,7 +161,8 @@ class AuthoringRuns:
             else:
                 refused = [finding for finding in found if mode == "strict" and finding.code in DRAFT_DEFECTS]
             if refused:
-                unread = [finding for finding in everything if finding.code == "sentence-not-covered"][:12]
+                unread = [finding for finding in everything
+                          if finding.code in {"sentence-not-covered", "restriction-dismissed"}][:16]
                 raise ValueError(f"{len(refused)} problem(s) found by static analysis, fix all: "
                                  + " || ".join(feedback([*refused, *(unread if mode == "feedback" else [])])))
             if found:

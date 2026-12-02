@@ -27,7 +27,12 @@ runtime already grants -- for example support proposing refunds for its own case
 is SUPPORTED and still needs its own explicit permission rule over the affected
 tools, with the structural scope condition recorded as that assumption. A SUPPORTED
 clause without a rule is rejected, so a clause that carries no executable content at
-all must be NON_NORMATIVE instead. Reserve NEEDS_CLARIFICATION and scope_known false
+all must be NON_NORMATIVE instead. A clause restricts a tool when it limits which calls
+of that tool may execute, by the call's arguments, the system state or who is asking.
+Only such a clause can be UNSUPPORTED or NEEDS_CLARIFICATION, and its affected_tools are
+exactly the tools it limits. A sentence about how the agent converses (tone, what to say,
+one tool call at a time) or about something no registered tool can do limits no call and
+is NON_NORMATIVE. Reserve NEEDS_CLARIFICATION and scope_known false
 for genuine ambiguity in the treatment policy itself. Return only the required typed
 artifact. Never emit Python, SQL, Rego, approvals, or activation commands. Source and
 schemas are supplied in the input; no additional tools or hidden labels exist.

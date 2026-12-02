@@ -3,6 +3,7 @@ import hashlib
 import json
 import re
 import tomllib
+from collections import Counter
 from functools import cache
 from importlib.resources import files
 from types import MappingProxyType
@@ -347,7 +348,38 @@ PATCH_INSTRUCTION = (
     "changes: `clauses`, the clauses you change or add, each one complete; `rules`, the rules you change or add, each "
     "one complete; `remove_rules` and `remove_clauses`, the ids to delete. Clauses and rules are matched by their id, "
     "and everything you do not mention stays exactly as it was. Rules of a clause you change to a disposition other "
-    "than SUPPORTED are removed for you.")
+    "than SUPPORTED are removed for you. A clause that is unresolved (UNSUPPORTED, NEEDS_CLARIFICATION, or SUPPORTED "
+    "without a rule) or has a prohibition or requirement cannot be deleted, and can become NON_NORMATIVE only when "
+    "its sentence does not restrict what a registered tool does: otherwise write its rule or leave it, because only "
+    "a reviewer may dismiss a restriction.")
+UNRESOLVED = {"UNSUPPORTED", "NEEDS_CLARIFICATION"}
+NORMATIVE = re.compile(r"\b(must|shall|may only|can only|only be|only if|only when|only for|only to|never|cannot|can ?not|"
+                       r"can't|may not|should not|not allowed|not permitted|prohibited|forbidden|requires?|required|"
+                       r"unless|at most|at least|no more than|before (?:taking|any|you)|do not|don't)\b", re.IGNORECASE)
+LOOKUPS = {"find", "list", "show", "read", "view", "search", "think", "calculate"}
+
+
+ROLES = {"agent", "human", "user", "customer", "tool"}
+
+
+def restricted_tools(sentence: str) -> list[str]:
+    """The registered tools a sentence names while using restriction wording ("cannot", "only if", "must"...): by
+    the tool's action (its first word), or by another word of its name that at most two tools share. A clause over
+    such a sentence limits when a tool may be called, whatever a model labels it."""
+    if not NORMATIVE.search(sentence):
+        return []
+    words = re.findall(r"[a-z]{4,}", sentence.lower())
+    names = {tool: [part for part in tool.lower().split("_") if len(part) >= 4] for tool in tool_names()}
+    shared = Counter(stem for parts in names.values() for stem in {part[:5] for part in parts})
+    found = []
+    for tool, parts in names.items():
+        action = tool.split("_")[0].lower()
+        stems = {part[:5] for part in parts[1:] if shared[part[:5]] <= 2 and part.rstrip("s") not in ROLES}
+        if len(action) >= 4 and action not in LOOKUPS:
+            stems.add(action[:5])
+        if any(word.startswith(stem) for word in words for stem in stems):
+            found.append(tool)
+    return sorted(found)
 
 
 def patch_schema(schema: dict) -> dict:
@@ -373,10 +405,18 @@ def patchable(payload) -> bool:
 
 def merge_patch(previous: dict, answer) -> dict:
     """The draft `previous` with a model's patch applied. An answer without a `patch` object is a whole draft and
-    replaces the previous one. Nothing the patch does not name changes."""
+    replaces the previous one. Nothing the patch does not name changes. A patch cannot lift a restriction on the
+    model's word alone: a clause with a prohibition or requirement cannot be deleted or marked NON_NORMATIVE; an
+    unresolved clause cannot be deleted, cannot be marked NON_NORMATIVE when its sentence restricts what a
+    registered tool does, and keeps every tool it named while it stays unresolved. Call it inside
+    `use_domain(...)` for the draft's domain."""
     patch = answer.get("patch") if isinstance(answer, dict) else None
     if not isinstance(patch, dict):
         return answer
+    normal = normalize_draft(json.loads(json.dumps(previous)))
+    unresolved = {clause.get("clause_id"): clause for clause in normal.get("clauses") or []
+                  if isinstance(clause, dict) and clause.get("disposition") in UNRESOLVED}
+    ruled = {rule.get("clause_id") for rule in previous["rules"] if rule.get("kind") in {"prohibition", "requirement"}}
     listed = lambda key: [item for item in patch.get(key) or [] if isinstance(item, dict)] if isinstance(patch.get(key), list) else []
     named = lambda key: {item for item in patch.get(key) or [] if isinstance(item, str)} if isinstance(patch.get(key), list) else set()
     clauses = {clause["clause_id"]: clause for clause in previous["clauses"]}
@@ -386,6 +426,16 @@ def merge_patch(previous: dict, answer) -> dict:
         identifier = clause.get("clause_id")
         if not isinstance(identifier, str):
             continue
+        if clause.get("disposition") == "NON_NORMATIVE" and identifier in ruled:
+            continue
+        if identifier in unresolved:
+            before = unresolved[identifier]
+            quote = before["source"].get("quote") if isinstance(before.get("source"), dict) else ""
+            if clause.get("disposition") == "NON_NORMATIVE" and restricted_tools(str(quote)):
+                continue
+            if clause.get("disposition") in UNRESOLVED and isinstance(clause.get("affected_tools"), list):
+                kept = [tool for tool in before.get("affected_tools") or [] if tool not in clause["affected_tools"]]
+                clause = {**clause, "affected_tools": [*clause["affected_tools"], *kept]}
         clauses[identifier] = clause
         if clause.get("disposition") != "SUPPORTED":
             rules = {rule_id: rule for rule_id, rule in rules.items()
@@ -393,7 +443,7 @@ def merge_patch(previous: dict, answer) -> dict:
     for rule in listed("rules"):
         if isinstance(rule.get("rule_id"), str):
             rules[rule["rule_id"]] = rule
-    gone = named("remove_clauses")
+    gone = named("remove_clauses") - ruled - set(unresolved)
     return {**previous, "clauses": [clause for identifier, clause in clauses.items() if identifier not in gone],
             "rules": [rule for identifier, rule in rules.items()
                       if identifier not in named("remove_rules") and rule.get("clause_id") not in gone]}

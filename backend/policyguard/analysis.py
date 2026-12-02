@@ -15,6 +15,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from .agents import NORMATIVE, restricted_tools
 from .domains import EXTERNAL_DOMAINS
 from .models import (DOMAINS, Compare, Constant, Exists, Expression, Fact, Junction, Negation, PolicyClause, PolicyDraft,
                      RuleIR, SourceDocument, active_domain, fact_types)
@@ -22,9 +23,6 @@ from .reference import describe, expression_value
 from .witnesses import joint_plan
 
 MAX_INPUTS_PER_TOOL = 120_000
-NORMATIVE = re.compile(r"\b(must|shall|may only|only if|only when|only for|only to|never|cannot|can ?not|can't|may not|"
-                       r"should not|not allowed|not permitted|prohibited|forbidden|requires?|required|unless|at most|"
-                       r"at least|no more than|before (?:taking|any|you)|do not|don't)\b", re.IGNORECASE)
 ALWAYS = '{"op": "eq", "left": {"literal": true}, "right": {"literal": true}}'
 WORD = re.compile(r"[a-z]{4,}")
 COMMON = {word[:5] for word in (
@@ -257,8 +255,7 @@ def _quarantine(draft: PolicyDraft) -> Iterator[Finding]:
         yield Finding("error", "all-tools-quarantined", "draft",
                       f"every tool the draft has rules for is quarantined by unresolved clause(s) {', '.join(blame[:8])}, "
                       "so no call can ever be allowed. Give each unresolved clause only the tools it really restricts "
-                      "(scope_known true), write its rule if the vocabulary can express it, or mark it NON_NORMATIVE "
-                      "when no tool-call decision depends on it.")
+                      "(scope_known true) and write its rule where the registered facts can express it.")
     else:
         for tool in sorted(ruled & held.keys()):
             yield Finding("warning", "tool-quarantined", tool,
@@ -266,15 +263,22 @@ def _quarantine(draft: PolicyDraft) -> Iterator[Finding]:
     for clause in draft.clauses:
         if (clause.disposition in {"UNSUPPORTED", "NEEDS_CLARIFICATION"} or not clause.scope_known) and clause.affected_tools:
             related = _related_facts(clause)
-            hint = (f"Registered facts that may express it: {'; '.join(related)}. If they do, write the rule and mark "
-                    "the clause SUPPORTED. " if related else "")
+            hint = f"Registered facts that may express it: {'; '.join(related)}. " if related else ""
             yield Finding("warning", "clause-unresolved", clause.clause_id,
                           f"{clause.disposition} keeps {', '.join(clause.affected_tools)} from ever being allowed. Its "
                           f"note: \"{' '.join((clause.clarification or '').split())[:300]}\" Check it again. {hint}"
-                          "If it depends on something no fact about a tool call can show (what the user wants or needs, "
-                          "how the agent talks, an action no registered tool performs), it restricts no tool-call "
-                          "decision: mark it NON_NORMATIVE with no affected tools. If it is SUPPORTED, it needs its "
-                          "rule. Keep it unresolved only when a restriction on these tools truly cannot be written.")
+                          "If the registered facts can express what it restricts, write the rule and mark the clause "
+                          "SUPPORTED, naming only the tools it restricts. If it is about what the user wants or how the "
+                          "agent talks, and restricts nothing a tool does, mark it NON_NORMATIVE. Otherwise leave it as "
+                          "it is: a reviewer decides, and a correction cannot dismiss a restriction on a tool.")
+    for clause in draft.clauses:
+        named = restricted_tools(clause.source.quote) if clause.disposition == "NON_NORMATIVE" else []
+        if named:
+            yield Finding("warning", "restriction-dismissed", clause.clause_id,
+                          f"is marked NON_NORMATIVE, yet its sentence has restriction wording and names what "
+                          f"{', '.join(named[:4])} do: \"{' '.join(clause.source.quote.split())[:200]}\" If it limits "
+                          "when such a call may be made, it needs its rule, or UNSUPPORTED when no registered fact "
+                          "expresses it.")
 
 
 def _stems(text: str) -> set[str]:

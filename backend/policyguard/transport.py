@@ -7,7 +7,7 @@ import urllib.error
 import urllib.request
 from typing import Protocol
 
-from .agents import PATCH_INSTRUCTION, merge_patch, patch_schema, patchable
+from .agents import PATCH_INSTRUCTION, patch_schema, patchable
 
 
 DEFAULT_KEY_ENV = "POLICYGUARD_API_KEY"
@@ -219,8 +219,9 @@ def run_live_attempt(runs, identifier, agent, reservation, transport, findings=N
 
     Each answer is reviewed before it is recorded. While tries remain, an answer with problems goes back to the model
     with those problems listed. For a draft the model then answers with a patch, only the clauses and rules that
-    change, which is merged into its previous answer: what was right cannot be lost and the answer stays short. The
-    best answer that could be recorded is kept: a later try that is worse, invalid or cut off never replaces it.
+    change, which is merged into its previous answer: what was right cannot be lost and the answer stays short. A
+    call the provider lost or cut off costs one try and is sent again. The best answer that could be recorded is
+    kept: a later try that is worse, invalid or lost never replaces it.
     """
     if contract_retries not in (0, 1, 2, 3):
         raise ValueError("contract_retries must be between 0 and 3")
@@ -241,13 +242,11 @@ def run_live_attempt(runs, identifier, agent, reservation, transport, findings=N
                 rejected.append({"output": None, "error": str(refusal), "usage": spent})
                 if spent:
                     usage = {key: usage[key] + spent[key] for key in usage}
-                    if not any(usage[key] + spent[key] > reservation[key] for key in usage):
-                        continue  # a cut-off answer is a lost try, and the same request may fit the next time
-                if raw_output is None:
-                    raise
-                break
+                    if any(usage[key] + spent[key] > reservation[key] for key in usage):
+                        break
+                continue  # a lost or cut-off answer costs a try; the same request is sent again
             usage = {key: usage[key] + spent[key] for key in usage}
-            raw_output = _merged(base, answer) if base is not None else answer
+            raw_output = runs.merged(identifier, base, answer) if base is not None else answer
             if not contract_retries:
                 break
             review = runs.review(identifier, agent, raw_output)
@@ -285,11 +284,3 @@ def _patch_base(raw_output):
     except (ValueError, RecursionError):
         return None
     return payload if patchable(payload) else None
-
-
-def _merged(base, answer):
-    """The previous draft with the model's patch applied, as text; the answer itself when it is not a patch."""
-    try:
-        return json.dumps(merge_patch(base, json.loads(answer)), ensure_ascii=False, separators=(",", ":"))
-    except (ValueError, RecursionError, TypeError, KeyError, AttributeError):
-        return answer

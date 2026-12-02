@@ -179,5 +179,20 @@ def test_an_unresolved_clause_goes_back_with_the_facts_that_may_express_it_but_i
     found = analyse(PolicyDraft.model_validate(payload), SOURCE)
     unresolved = next(finding for finding in found if finding.code == "clause-unresolved")
     assert unresolved.subject == "vague" and "order.status (Order status.)" in unresolved.message
-    assert "NON_NORMATIVE" in unresolved.message and "refund" in unresolved.message
+    assert "a reviewer decides" in unresolved.message and "refund" in unresolved.message
     assert not defects(found) and [finding.code for finding in shortfalls(found)] == ["clause-unresolved"]
+
+
+def test_restriction_wording_that_names_a_tools_action_and_is_marked_non_normative_is_pointed_out():
+    payload = draft(*GOOD).model_dump(mode="json")
+    for sentence, name in (("A cancelled order cannot be shipped.", "dismissed"), ("Clerks should be friendly.", "manner"),
+                           ("Clerks may ship an order only when it is paid.", "kept")):
+        start = TEXT.index(sentence)
+        payload["clauses"].append({**payload["clauses"][0], "clause_id": name, "affected_tools": [],
+                                   "disposition": "SUPPORTED" if name == "kept" else "NON_NORMATIVE",
+                                   "source": {**payload["clauses"][0]["source"], "start": start, "end": start + len(sentence),
+                                              "quote": sentence}})
+    payload["rules"].append({**payload["rules"][0], "rule_id": "kept", "clause_id": "kept"})
+    found = [finding for finding in analyse(PolicyDraft.model_validate(payload), SOURCE) if finding.code == "restriction-dismissed"]
+    assert [(finding.severity, finding.subject) for finding in found] == [("warning", "dismissed")]
+    assert "ship" in found[0].message and "cannot be shipped" in found[0].message
