@@ -4,8 +4,9 @@ import rego.v1
 
 # Developer-owned total functions. TRUE/FALSE/UNKNOWN are distinct from ERROR.
 fact_value(key) := object.get(input.facts, key, {"state": "UNKNOWN", "value": null})
-exists_value(key) := "TRUE" if key in object.keys(input.facts)
-else := "FALSE"
+
+# A fact exists when the host established it: one it left out or reported as unknown does not, a mistyped one is an error.
+exists_value(key) := {"KNOWN": "TRUE", "UNKNOWN": "FALSE", "ERROR": "ERROR"}[fact_value(key).state]
 
 truth(value) := "TRUE" if value == true
 else := "FALSE"

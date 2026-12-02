@@ -1,18 +1,17 @@
 
 import json
 from functools import lru_cache
-from pathlib import Path
 
 from ..models import PolicyDraft, SourceDocument, fact_types, load_recorded_draft, use_domain
+from ..paths import POLICIES
 from ..policy import fired_rules
 from ..reference import checked_draft, decide, evaluate_reference
 from ..review import TOOL_FACTS
-from ..witnesses import combination_witnesses, new_false_permits, run_witnesses
+from ..witnesses import combination_witnesses, extension_witnesses, new_false_permits, run_witnesses
 
-ROOT = Path(__file__).resolve().parents[3]
-PLANTED = ROOT / "policies/supportops/v1/planted-p04-draft.json"
-REPAIR_EXAMPLE = ROOT / "backend/tests/fixtures/airline_s3_c3_relaxation.json"
-AIRLINE_SOURCE = ROOT / "policies/external/tau2/airline_policy.md"
+PLANTED = POLICIES / "supportops/v1/planted-p04-draft.json"
+REPAIR_EXAMPLE = POLICIES / "examples/airline-s3-c3-relaxation.json"
+AIRLINE_SOURCE = POLICIES / "external/tau2/airline_policy.md"
 ORDERING = ("lt", "le", "gt", "ge")
 BASELINE = {"payment.is_original": True, "confirmation.valid_for_operation": True,
             "approval.valid_for_operation": False, "action.amount_cents": 10000,
@@ -84,9 +83,11 @@ def held_repair_report():
         c1, c3 = (PolicyDraft.model_validate(recorded[key]) for key in ("c1_draft", "c3_draft"))
         combinations = combination_witnesses(c1, fact_types())
         regressions = new_false_permits(run_witnesses(c1, source, combinations), run_witnesses(c3, source, combinations))
+        extension = extension_witnesses(c1, c3, fact_types()) or []
+        beyond = new_false_permits(run_witnesses(c1, source, extension), run_witnesses(c3, source, extension))
         before = checked_draft(c1, source)
         groups = {}
-        for regression in regressions:
+        for regression in regressions + beyond:
             witness = regression["witness"]
             stopped = tuple(fired_rules(decide(*before, witness["tool"], witness["facts"])))
             group = groups.setdefault((witness["tool"], stopped), [])
@@ -104,7 +105,8 @@ def held_repair_report():
                          "after": b and b.model_dump(mode="json", include={"kind", "tools", "when", "requirement"})})
     changes = {row["rule_id"]: row["change"] for row in diff}
     return {"provenance": recorded["provenance"], "combinations": len(combinations),
-            "new_permits": len(regressions), "gate": "HELD: NEEDS_REVIEW" if regressions else "PASS",
+            "new_permits": len(regressions), "extension_inputs": len(extension), "extension_permits": len(beyond),
+            "gate": "HELD: NEEDS_REVIEW" if regressions or beyond else "PASS",
             "rationale": c3.change_rationale,
             "groups": [{"tool": tool, "count": len(examples), "examples": examples[:3],
                         "stopped_by": [{"rule_id": rule_id, "in_c3": changes.get(rule_id, "unchanged")} for rule_id in stopped]}

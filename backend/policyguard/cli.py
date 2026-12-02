@@ -2,12 +2,12 @@
 
 import argparse
 import json
-import os
 import subprocess
 from pathlib import Path
 
 from .agents import load_agents, prepare, prepare_authoring, validate_output
 from .models import PolicyDraft, SourceDocument, TOOL_MODELS
+from .paths import OPA, POLICIES
 
 
 def demo():
@@ -38,8 +38,7 @@ def main():
     authoring.add_argument("--database", type=Path, required=True)
     authoring.add_argument("--input", type=Path, required=True, help="JSON keyword arguments for the selected operation")
     refund = commands.add_parser("refund-demo", help="Run scripted local refunds against real OPA")
-    refund.add_argument("--opa", type=Path, default=Path(".tools") / (
-        "opa_windows_amd64.exe" if os.name == "nt" else "opa_linux_amd64_static"))
+    refund.add_argument("--opa", type=Path, default=OPA)
     serve = commands.add_parser("serve", help="Run the synthetic web demo on loopback with a fresh database")
     serve.add_argument("--database", type=Path, required=True, help="Must not exist yet")
     serve.add_argument("--port", type=int, default=8000)
@@ -57,8 +56,7 @@ def main():
         else:
             command.add_argument("--facts", type=Path, required=True)
             command.add_argument("--tool", choices=list(TOOL_MODELS), required=True)
-            command.add_argument("--opa", type=Path, default=Path(".tools") / (
-                "opa_windows_amd64.exe" if os.name == "nt" else "opa_linux_amd64_static"))
+            command.add_argument("--opa", type=Path, default=OPA)
     packet = commands.add_parser("prepare", help="Print an offline invocation packet")
     packet.add_argument("agent", choices=list(load_agents()))
     inputs = packet.add_mutually_exclusive_group(required=True)
@@ -99,7 +97,7 @@ def main():
                 from .agent_loop import ScriptedTransport, refund_demo_script
                 transport = ScriptedTransport(refund_demo_script())
                 options = {"reservation_microusd": 10, "max_output_tokens": 500, "cap_microusd": 10_000}
-            policy_text = (Path("policies") / "supportops" / "v1" / "policy.md").read_text(encoding="utf-8")
+            policy_text = (POLICIES / "supportops" / "v1" / "policy.md").read_text(encoding="utf-8")
             app, passwords = demo_app(args.database, args.opa, transport, policy_text, options)
             print("Demo accounts: " + ", ".join(f"{a}={p}" for a, p in passwords.items()), file=sys.stderr)
             uvicorn.run(app, host="127.0.0.1", port=args.port)

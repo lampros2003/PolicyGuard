@@ -32,7 +32,7 @@ def expression_value(expression, facts):
         return "KNOWN", value
 
     if isinstance(expression, Exists):
-        return "TRUE" if expression.operand.fact in facts else "FALSE"
+        return {"KNOWN": "TRUE", "UNKNOWN": "FALSE", "ERROR": "ERROR"}[operand(expression.operand)[0]]
     if isinstance(expression, Compare):
         a, left = operand(expression.left)
         b, right = operand(expression.right)

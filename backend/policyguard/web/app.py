@@ -23,6 +23,7 @@ from ..gateway import Gateway
 from ..lowering import lower
 from ..reference import describe
 from ..models import PolicyDraft, SourceDocument
+from ..paths import DOCS
 from ..review import DraftReview, compatible
 from ..policy import OpaPolicy
 from ..store import Store
@@ -30,9 +31,9 @@ from ..store import Store
 TEMPLATES = Jinja2Templates(Path(__file__).parent / "templates")
 STATIC = Path(__file__).parent / "static"
 TEMPLATES.env.filters["describe"] = describe
-RESULTS = review_view.ROOT / "docs" / "results.json"
-TAU2_RESULTS = review_view.ROOT / "docs" / "tau2_results.json"
-EPISODES = review_view.ROOT / "docs" / "episodes"
+RESULTS = DOCS / "results.json"
+TAU2_RESULTS = DOCS / "tau2_results.json"
+EPISODES = DOCS / "episodes"
 EPISODE_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,120}$")
 HOMES = {"customer": "/customer", "support": "/support", "manager": "/manager", "policy_admin": "/admin"}
 LOGIN_ACTORS = ("customer", "support", "manager", "admin")

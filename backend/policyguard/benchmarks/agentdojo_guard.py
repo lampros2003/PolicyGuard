@@ -6,9 +6,9 @@ from pathlib import Path
 
 from ..lowering import evaluate_lowered
 from ..models import load_recorded_draft, use_domain
+from ..paths import ROOT
 from ..policy import guard_decision
 
-ROOT = Path(__file__).resolve().parents[3]
 FOLDER = ROOT / "policies/external/agentdojo"
 DOMAIN = "agentdojo-banking"
 POLICY = FOLDER / "banking_policy.md"

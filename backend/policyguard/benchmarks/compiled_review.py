@@ -8,8 +8,9 @@ from pathlib import Path
 
 from ..agents import validate_draft
 from ..models import PolicyDraft, fact_types, tool_names, use_domain
+from ..paths import ROOT
 from ..reference import describe, evaluate_reference
-from .tau2_guard import ROOT, Tau2Guard
+from .tau2_guard import Tau2Guard
 from .tau2_replay import gold_decisions, recorded_decisions, train_task_ids
 
 GROUPS = {"committed": ROOT / "policies/external/tau2", "committed-carbench": ROOT / "policies/external/carbench",
@@ -20,10 +21,14 @@ GROUPS = {"committed": ROOT / "policies/external/tau2", "committed-carbench": RO
           "compiled-medagentbench": ROOT / ".tools/compiled-medagentbench", "compiled-agentdojo": ROOT / ".tools/compiled-agentdojo",
           "reviewed": ROOT / ".tools/reviewed-airline", "pilot": ROOT / ".tools/rq3-tasks"}
 PILOTS = {"airline": ROOT / ".tools/tau2/airline-pilot1", "retail": ROOT / ".tools/tau2/pilot1"}
-DOMAINS = {"tau2-airline": "airline", "tau2-retail": "retail", "carbench": "carbench", "medagentbench": "medagentbench",
-           "agentdojo-banking": "agentdojo-banking", "agentdojo-slack": "agentdojo-slack"}
-VOCABULARY = {"airline": "tau2-airline", "retail": "tau2-retail", "carbench": "carbench", "medagentbench": "medagentbench",
-              "agentdojo-banking": "agentdojo-banking", "agentdojo-slack": "agentdojo-slack"}
+DOMAINS = {"tau2-airline": "airline", "tau2-retail": "retail", "tau2-telecom": "telecom", "tau2-banking": "banking_knowledge",
+           "carbench": "carbench", "medagentbench": "medagentbench", "agentdojo-banking": "agentdojo-banking",
+           "agentdojo-slack": "agentdojo-slack", "agentdojo-travel": "agentdojo-travel",
+           "agentdojo-workspace": "agentdojo-workspace"}
+VOCABULARY = {workspace: document for document, workspace in DOMAINS.items()}
+REPLAYED = {"airline", "retail", "carbench"}
+INSTALL = {"carbench": "python -m scripts.install_benchmarks --carbench"}
+UNAVAILABLE = (ImportError, OSError)
 NAME = re.compile(r"^[A-Za-z0-9._-]{1,80}$")
 
 
@@ -61,8 +66,8 @@ def _guard(path, domain="airline"):
         from .medagentbench_guard import MedGuard
         guard = MedGuard(None, "http://localhost:8080/fhir/", path)
     elif domain.startswith("agentdojo-"):
-        from .agentdojo_guard import BankingGuard, SlackGuard
-        guard = {"agentdojo-banking": BankingGuard, "agentdojo-slack": SlackGuard}[domain](None, path)
+        from .agentdojo_guard import GUARDS
+        guard = GUARDS[domain.removeprefix("agentdojo-")](None, path)
     else:
         guard = Tau2Guard.load(domain, None, path)
     guard.evaluate = lambda tool, facts: evaluate_reference(guard.draft, guard.source, tool, facts)
@@ -81,20 +86,13 @@ def _analyse(path, digest, pilot, domain="airline"):
     guard = _guard(path, domain)
     with use_domain(VOCABULARY[domain]):
         unresolved = validate_draft(guard.draft, guard.source)
-    refusal = lambda decision: {"kind": decision["kind"], "rules": decision["rules"] or
-                                (["(quarantined tool)"] if decision["kind"] == "ESCALATE" else [])}
-    if domain == "carbench":
-        from scripts.carbench_known_good import replay
-        gold = [{"where": f"task {task}", "tool": tool, "arguments": arguments, "facts": decision["facts"],
-                 **refusal(decision)} for task, tool, arguments, decision in replay(guard)[0]]
-        episodes = []
-    elif domain == "medagentbench" or domain.startswith("agentdojo-"):
-        gold, episodes = [], []
-    else:
-        gold = [{"where": f"task {task}", "tool": call.name, "arguments": call.arguments, "facts": decision["facts"],
-                 **refusal(decision)} for task, call, decision in gold_decisions(guard, train_task_ids(domain))]
-        episodes = [{"where": f"{episode} #{index}", "tool": call.name, "arguments": call.arguments, **refusal(decision)}
-                    for episode, index, call, decision in (recorded_decisions(guard, pilot) if pilot and Path(pilot).is_dir() else [])]
+    gold, episodes, unavailable = [], [], None
+    if domain in REPLAYED:
+        try:
+            gold, episodes = _reference_actions(guard, domain, pilot)
+        except UNAVAILABLE as exc:
+            unavailable = (f"Reference actions are not shown: the benchmark is not installed here ({type(exc).__name__}). "
+                           f"Run `{INSTALL.get(domain, 'python -m scripts.install_benchmarks')}` and restart.")
     fine = {"ALLOW", "REQUIRE"} if domain == "carbench" else {"ALLOW"}
     by_rule = lambda rows: {rule: [row for row in rows if row["kind"] not in fine and rule in row["rules"]]
                             for rule in {r for row in rows for r in row["rules"]}}
@@ -119,11 +117,27 @@ def _analyse(path, digest, pilot, domain="airline"):
                   for rule in sorted(draft.rules, key=lambda rule: (-len(gold_by_rule.get(rule.rule_id, [])),
                                                                      -len(episodes_by_rule.get(rule.rule_id, []))))],
         "gold": {"total": len(gold), "refused": [row for row in gold if row["kind"] not in fine],
-                 "confirm": sum(row["kind"] == "REQUIRE" for row in gold) if domain == "carbench" else 0},
+                 "confirm": sum(row["kind"] == "REQUIRE" for row in gold) if domain == "carbench" else 0,
+                 "unavailable": unavailable},
         "episodes": {"total": len(episodes), "refused": [row for row in episodes if row["kind"] != "ALLOW"]},
         "deployable": not unresolved,
         "evidence": (recorded.get("pilot") or {}).get("evidence", True),
     }
+
+
+def _reference_actions(guard, domain, pilot):
+    """The benchmark's own correct actions (train split only) and recorded pilot writes, each decided by the draft."""
+    refusal = lambda decision: {"kind": decision["kind"], "rules": decision["rules"] or
+                                (["(quarantined tool)"] if decision["kind"] == "ESCALATE" else [])}
+    if domain == "carbench":
+        from .carbench_replay import replay
+        return [{"where": f"task {task}", "tool": tool, "arguments": arguments, "facts": decision["facts"],
+                 **refusal(decision)} for task, tool, arguments, decision in replay(guard)[0]], []
+    gold = [{"where": f"task {task}", "tool": call.name, "arguments": call.arguments, "facts": decision["facts"],
+             **refusal(decision)} for task, call, decision in gold_decisions(guard, train_task_ids(domain))]
+    episodes = [{"where": f"{episode} #{index}", "tool": call.name, "arguments": call.arguments, **refusal(decision)}
+                for episode, index, call, decision in (recorded_decisions(guard, pilot) if pilot and Path(pilot).is_dir() else [])]
+    return gold, episodes
 
 
 OPS = ("eq", "lt", "le", "gt", "ge")

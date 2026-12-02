@@ -96,6 +96,65 @@ def combination_witnesses(draft, fact_types, limit=MAX_COMBINATIONS):
     return witnesses
 
 
+def _exists_facts(draft):
+    found = set()
+
+    def walk(node):
+        if isinstance(node, Exists):
+            found.add(node.operand.fact)
+        elif isinstance(node, Junction):
+            for child in node.operands:
+                walk(child)
+        elif isinstance(node, Negation):
+            walk(node.operand)
+
+    for rule in draft.rules:
+        walk(rule.when)
+        if rule.requirement is not None:
+            walk(rule.requirement)
+    return found
+
+
+def extension_witnesses(baseline, candidate, fact_types, limit=MAX_COMBINATIONS):
+    """Inputs that only the pair (baseline, candidate) distinguishes and `combination_witnesses(baseline)` omits.
+
+    The baseline's own combination set is built from the tools, facts and constants the baseline mentions, so a
+    repair that keys a new permission on a fact, a constant or a tool the baseline never names is invisible to it.
+    This is the rest of the product over both drafts: per tool of either draft, every fact either draft reads for
+    that tool, at the boundary values of both drafts, plus "absent" for a fact either draft tests with `exists`
+    (the only operator that is definite on an unknown fact). Returns None when that exceeds `limit`.
+    """
+    base_tools = {tool for rule in baseline.rules for tool in rule.tools}
+    absent = _exists_facts(baseline) | _exists_facts(candidate)
+    plans, total = [], 0
+    for tool in sorted(base_tools | {tool for rule in candidate.rules for tool in rule.tools}):
+        base_names = _rule_facts(baseline, tool) if tool in base_tools else None
+        names = sorted(set(base_names or []) | set(_rule_facts(candidate, tool)))
+        base_values = [{value for value in typed_values(baseline, name, fact_types) if value is not None}
+                       for name in names]
+        values = [sorted(known | {value for value in typed_values(candidate, name, fact_types) if value is not None})
+                  + ([None] if name in absent else []) for name, known in zip(names, base_values)]
+        covered = names == base_names
+        size = 1
+        for options in values:
+            size *= len(options)
+        already = 1
+        for known in base_values:
+            already *= len(known)
+        total += size - (already if covered else 0)
+        if total > limit:
+            return None
+        plans.append((tool, names, values, base_values, covered))
+    witnesses = []
+    for tool, names, values, base_values, covered in plans:
+        for combination in itertools.product(*values):
+            if covered and all(value in known for value, known in zip(combination, base_values)):
+                continue
+            witnesses.append({"hypothesis_id": None, "tool": tool,
+                              "facts": {name: value for name, value in zip(names, combination) if value is not None}})
+    return witnesses
+
+
 def run_witnesses(draft, source, witnesses):
     checked, quarantined = checked_draft(draft, source)
     return [{"witness": witness, "kind": decide(checked, quarantined, witness["tool"], witness["facts"])["kind"]}

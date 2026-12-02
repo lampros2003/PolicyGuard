@@ -4,13 +4,12 @@ import re
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta
-from pathlib import Path
 
 from ..lowering import evaluate_lowered
 from ..models import load_recorded_draft, use_domain
+from ..paths import ROOT
 from ..policy import guard_decision
 
-ROOT = Path(__file__).resolve().parents[3]
 POLICY = ROOT / "policies/external/medagentbench/protocol.md"
 C0 = ROOT / "policies/external/medagentbench/c0-medagentbench-draft.json"
 GUARD = "POLICY_GUARD"

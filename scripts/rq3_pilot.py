@@ -61,7 +61,8 @@ def make(participant):
         writer = csv.DictWriter(handle, SHEET)
         writer.writeheader()
         writer.writerows(rows)
-    print(f"{len(rows)} tasks in {TASKS.relative_to(ROOT)}; experimenter sheet {sheet.relative_to(ROOT)}")
+    shown = lambda path: path.relative_to(ROOT) if path.is_relative_to(ROOT) else path
+    print(f"{len(rows)} tasks in {shown(TASKS)}; experimenter sheet {shown(sheet)}")
 
 
 def final_draft(name):

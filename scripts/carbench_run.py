@@ -8,30 +8,10 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-CLONE = ROOT / ".tools" / "car-bench"
-COMMIT = "54990894241f2c07e9b523928c2a29e9b693d313"
-REPO, REVISION = "johanneskirmayr/car-bench-dataset", "1fcf24ad802c42e04a0d8fe05b5ca0d481a4e7af"
+from policyguard.benchmarks.carbench_replay import CLONE, COMMIT, REVISION, pin_data
+from policyguard.paths import ROOT
+
 MODEL = "deepseek-flash"
-
-
-def pin_data():
-    import datasets
-    import huggingface_hub
-
-    snapshot = huggingface_hub.snapshot_download(repo_id=REPO, repo_type="dataset", revision=REVISION)
-    real_snapshot, real_load = huggingface_hub.snapshot_download, datasets.load_dataset
-
-    def snapshot_download(repo_id, **kwargs):
-        return snapshot if repo_id == REPO else real_snapshot(repo_id=repo_id, **kwargs)
-
-    def load_dataset(path, name=None, split=None, **kwargs):
-        if path != REPO:
-            return real_load(path, name, split=split, **kwargs)
-        return real_load("json", data_files=f"{snapshot}/tasks/{name.removeprefix('tasks_')}_{split}.jsonl", split="train")
-
-    huggingface_hub.snapshot_download, datasets.load_dataset = snapshot_download, load_dataset
-    return snapshot
 
 
 def list_cost(usage, rates):

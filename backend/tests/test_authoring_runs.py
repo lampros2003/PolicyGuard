@@ -40,6 +40,15 @@ def finish(runs, identifier, agent, output, findings=None):
     return call
 
 
+def test_a_run_can_be_declared_for_every_registered_domain():
+    from typing import get_args
+
+    from policyguard.authoring import RunConfig
+    from policyguard.models import DOMAINS
+
+    assert set(get_args(RunConfig.model_fields["domain"].annotation)) == set(DOMAINS)
+
+
 def test_compile_policy_writes_importable_bundle_without_activation(run_case, tmp_path):
     from scripts.compile_policy import compile_policy
 
@@ -308,7 +317,7 @@ def test_reservation_write_failure_leaves_no_debit(run_case):
 
 def test_recorded_live_relaxation_is_rejected_by_the_persisted_gate(run_case):
     runs = run_case[0]
-    recorded = json.loads((ROOT / "backend/tests/fixtures/airline_s3_c3_relaxation.json").read_text("utf-8"))
+    recorded = json.loads((ROOT / "policies/examples/airline-s3-c3-relaxation.json").read_text("utf-8"))
     source = SourceDocument.from_bytes(
         "tau2-airline", (ROOT / "policies/external/tau2/airline_policy.md").read_bytes())
     identifier = runs.create({"source": source.model_dump(), "model": "offline-fixture", "domain": "tau2-airline",
@@ -319,6 +328,55 @@ def test_recorded_live_relaxation_is_rejected_by_the_persisted_gate(run_case):
     assert baseline["combination_coverage"] == "FULL" and len(baseline["combination_kinds"]) == 7612
     call = runs.reserve(identifier, "repair", RESERVATION, ["Development finding"])
     result = runs.complete(identifier, call["attempt_id"], json.dumps(recorded["c3_draft"]), USAGE)
-    assert result["status"] == "NEEDS_REVIEW" and "Repair introduces 25 new false permit" in result["error"]
-    assert json.loads(runs.inspect(identifier)["attempts"][2]["regression_json"])["relaxed_tools"] == {
-        "cancel_reservation": 9, "update_reservation_flights": 15, "update_reservation_passengers": 1}
+    assert result["status"] == "NEEDS_REVIEW"
+    assert ("Repair introduces 105 new false permit(s) (25 against the persisted regression set, 80 on inputs only "
+            "the repair distinguishes)") in result["error"]
+    report = json.loads(runs.inspect(identifier)["attempts"][2]["regression_json"])
+    assert report["combination_new_false_permit_count"] == 25
+    assert report["extension"] == {"coverage": "FULL", "witness_count": 12032, "new_false_permit_count": 80,
+                                   "relaxed_tools": {"cancel_reservation": 57, "update_reservation_flights": 23}}
+    assert report["relaxed_tools"] == {"cancel_reservation": 66, "update_reservation_flights": 38,
+                                       "update_reservation_passengers": 1}
+
+
+def _repair_gate(run_case, change):
+    runs, _, config, challenge, draft = run_case
+    identifier = runs.create(config)
+    finish(runs, identifier, "challenger", challenge)
+    finish(runs, identifier, "compiler", draft)
+    repair = json.loads(json.dumps(draft))
+    change(repair)
+    repair["change_rationale"] = "Relaxation the compiler's own combination set cannot see (fixture)."
+    call = runs.reserve(identifier, "repair", RESERVATION, ["Development finding"])
+    result = runs.complete(identifier, call["attempt_id"], json.dumps(repair), USAGE)
+    return result, json.loads(runs.inspect(identifier)["attempts"][2]["regression_json"])
+
+
+def test_repair_that_relaxes_through_a_fact_the_compiler_never_read_is_held(run_case):
+    def unless_disclosure_authorized(repair):
+        rule = next(rule for rule in repair["rules"] if rule["rule_id"] == "P02")
+        rule["when"] = {"op": "all", "operands": [rule["when"], {
+            "op": "eq", "left": {"fact": "disclosure.authorized"}, "right": {"literal": False}}]}
+
+    result, report = _repair_gate(run_case, unless_disclosure_authorized)
+    assert result["status"] == "NEEDS_REVIEW" and "on inputs only the repair distinguishes" in result["error"]
+    assert report["combination_new_false_permit_count"] == 0 and report["extension"]["new_false_permit_count"] > 0
+    assert all(row["witness"]["facts"]["disclosure.authorized"] is True for row in report["new_false_permits"])
+
+
+def test_repair_that_permits_a_tool_the_compiler_never_named_is_held(run_case):
+    def also_send_messages(repair):
+        repair["clauses"][0]["affected_tools"].append("send_message")
+        repair["rules"][0]["tools"].append("send_message")
+
+    result, report = _repair_gate(run_case, also_send_messages)
+    assert result["status"] == "NEEDS_REVIEW" and report["relaxed_tools"] == {"send_message": 1}
+
+
+def test_repair_whose_additions_exceed_the_extension_cap_is_held(run_case, monkeypatch):
+    import policyguard.authoring as authoring_module
+
+    monkeypatch.setattr(authoring_module, "extension_witnesses", lambda *args: None)
+    result, report = _repair_gate(run_case, lambda repair: None)
+    assert result["status"] == "NEEDS_REVIEW" and "the repair adds" in result["error"]
+    assert report["extension"]["coverage"] == "EXCEEDED" and report["new_false_permit_count"] == 0
