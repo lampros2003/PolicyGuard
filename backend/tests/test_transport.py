@@ -462,3 +462,15 @@ def test_a_response_cut_short_is_a_provider_failure_not_a_crash(monkeypatch):
                               opener=lambda request, timeout: Truncated())
     with pytest.raises(ProviderRefusal, match="PROVIDER_UNREACHABLE: IncompleteRead"):
         transport.send({"instructions": "x", "context": {}, "output_schema": {}}, 10)
+
+
+def test_an_answer_cut_off_by_the_output_limit_is_named_as_such_with_its_usage(monkeypatch):
+    monkeypatch.setenv(KEY_ENV, CREDENTIAL)
+    payload = {"choices": [{"finish_reason": "length", "message": {"content": '{"clauses": [{"clause_id": "c'}}],
+               "usage": {"prompt_tokens": 1_000_000, "completion_tokens": 2_000_000}}
+    with pytest.raises(ProviderRefusal, match="PROVIDER_OUTPUT_TRUNCATED.*2000000 tokens.*max_output_tokens") as refusal:
+        transport(FakeOpener(payload=payload)).send(PACKET, 64)
+    assert refusal.value.usage == {"tokens": 3_000_000, "cost_microusd": 3_500_000}
+    opener = FakeOpener(payload={**payload, "choices": [{"finish_reason": "stop", "message": {"content": "{}"}}]})
+    transport(opener).send(PACKET, 64)
+    assert "compactly" in opener.calls[0]["body"]["messages"][0]["content"]

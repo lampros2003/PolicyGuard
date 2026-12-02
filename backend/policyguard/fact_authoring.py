@@ -91,16 +91,20 @@ def _normal(node: Any) -> Any:
 
 
 def _accept(raw: str, vocabulary: Mapping[str, tuple[Any, ...]] | None,
-            examples: Callable[[], Iterable[Mapping[str, Any]]] | None) -> tuple[dict[str, Binding], dict[str, str]]:
-    """The bindings that parse, have the requested type and resolve on the examples; and why each other one was dropped."""
+            examples: Callable[[], Iterable[Mapping[str, Any]]] | None,
+            ) -> tuple[dict[str, Binding], dict[str, str], dict[str, str], dict[str, int]]:
+    """The bindings that parse, have the requested type and resolve on the examples; why each other one was dropped;
+    what is incomplete about a kept one (tools it never resolves for); and on how many examples each kept one resolved."""
     try:
         proposed = json.loads(raw)["facts"]
         if not isinstance(proposed, dict):
             raise ValueError("facts must be an object")
     except (ValueError, KeyError, TypeError) as exc:
-        return {}, {"(output)": f"not a JSON object with facts: {exc}"[:300]}
+        return {}, {"(output)": f"not a JSON object with facts: {exc}"[:300]}, {}, {}
     kept: dict[str, Binding] = {}
     dropped: dict[str, str] = {}
+    incomplete: dict[str, str] = {}
+    resolved: dict[str, int] = {}
     for name, spec in proposed.items():
         if vocabulary is not None and name not in vocabulary:
             dropped[name] = "not a fact of the vocabulary"
@@ -119,6 +123,7 @@ def _accept(raw: str, vocabulary: Mapping[str, tuple[Any, ...]] | None,
     if kept and examples is not None:
         report = check_bindings(Bindings(facts=kept), list(examples()))
         for name, row in report.items():
+            resolved[name] = row["resolved"]
             if row["applicable"] and not row["resolved"]:
                 dropped[name] = (f"never resolved on {row['applicable']} real calls: a field, key or argument it reads "
                                  "does not exist as written, or its type differs from the declared one")
@@ -126,10 +131,18 @@ def _accept(raw: str, vocabulary: Mapping[str, tuple[Any, ...]] | None,
             elif row["outside_values"]:
                 dropped[name] = f"real calls gave values outside its listed values: {row['outside_values'][:6]}"
                 del kept[name]
+            elif row["never_for"]:
+                incomplete[name] = _partial(row)
     for name in vocabulary or {}:
         if name not in kept and name not in dropped:
             dropped[name] = "left out"
-    return kept, dropped
+    return kept, dropped, incomplete, resolved
+
+
+def _partial(row: Mapping[str, Any]) -> str:
+    return (f"resolved on {row['resolved']} of {row['applicable']} real calls and never for {', '.join(row['never_for'])}: "
+            "those tools name the argument differently or reach the record another way. Cover them with "
+            '{"first": [...]}, one operand per way, or set `tools` to the tools the fact is meant for')
 
 
 def draft_bindings(transport: Any, tools: Iterable[Mapping[str, Any]], state_schema: Any, session_fields: Mapping[str, str],
@@ -156,10 +169,13 @@ def draft_bindings(transport: Any, tools: Iterable[Mapping[str, Any]], state_sch
         if bindings is not None:
             drafts.append(bindings)
     usage = {key: sum(report["usage"][key] for report in reports) for key in ("tokens", "cost_microusd")}
-    chosen, agreement = agree_bindings(drafts, list(examples()))
+    rows = list(examples())
+    chosen, agreement = agree_bindings(drafts, rows)
     kept = sorted(chosen.facts) if chosen else []
+    checked = check_bindings(chosen, rows) if chosen else {}
     return chosen, {"accepted": kept, "rejected": {name: "no draft gave a binding that passed" for name in vocabulary
                                                    if name not in kept},
+                    "incomplete": {name: _partial(row) for name, row in checked.items() if row["never_for"]},
                     "rounds": sum(report["rounds"] for report in reports), "usage": usage, "samples": samples,
                     "agreement": agreement}
 
@@ -204,21 +220,30 @@ def _draft_once(transport: Any, tools: list[Mapping[str, Any]], state_schema: An
     request = packet(tools, state_schema, session_fields, vocabulary, policy)
     kept: dict[str, Binding] = {}
     dropped: dict[str, str] = {}
+    incomplete: dict[str, str] = {}
+    resolved: dict[str, int] = {}
     usage = {"tokens": 0, "cost_microusd": 0}
     rounds = 0
     for attempt in range(retries + 1):
         raw, spent = transport.send(request, max_tokens)
         rounds += 1
         usage = {key: usage[key] + spent[key] for key in usage}
-        accepted, rejected = _accept(raw, vocabulary, examples)
-        kept.update(accepted)
+        accepted, rejected, partial, counts = _accept(raw, vocabulary, examples)
+        for name, binding in accepted.items():
+            if name not in kept or counts.get(name, 0) > resolved.get(name, 0):  # a second answer must resolve more often
+                kept[name] = binding
+                resolved[name] = counts.get(name, 0)
+                incomplete.pop(name, None)
+                if name in partial:
+                    incomplete[name] = partial[name]
         rejected = {name: dropped[name] if reason == "left out" and name in dropped else reason
                     for name, reason in rejected.items()}
         dropped = {name: reason for name, reason in {**dropped, **rejected}.items() if name not in kept}
-        if not dropped or attempt == retries:
+        if not (dropped or incomplete) or attempt == retries:
             break
         request = {**request, "context": {**request["context"], "feedback": {
-            "accepted": sorted(kept), "rejected": dropped,
-            "instruction": "Return only the rejected facts, corrected. Leave out any that this language cannot express."}}}
-    return (Bindings(facts=kept) if kept else None), {"accepted": sorted(kept), "rejected": dropped, "rounds": rounds,
-                                                      "usage": usage}
+            "accepted": sorted(set(kept) - set(incomplete)), "rejected": dict(dropped), "incomplete": dict(incomplete),
+            "instruction": "Return only the rejected facts, corrected, and the incomplete facts, extended. Leave out "
+                           "any that this language cannot express."}}}
+    return (Bindings(facts=kept) if kept else None), {"accepted": sorted(kept), "rejected": dropped,
+                                                      "incomplete": incomplete, "rounds": rounds, "usage": usage}

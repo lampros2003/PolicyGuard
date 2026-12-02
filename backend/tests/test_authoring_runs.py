@@ -517,3 +517,59 @@ def test_an_unresolved_clause_goes_back_and_a_worse_or_lost_later_answer_never_r
 
     with pytest.raises(ProviderRefusal):
         attempt("down", [ProviderRefusal("PROVIDER_UNREACHABLE: reset")])
+
+
+def test_a_draft_sent_back_is_corrected_by_a_patch_that_cannot_lose_what_was_right(run_case):
+    from policyguard.agents import merge_patch, patchable
+    from policyguard.transport import ProviderRefusal, live_attempt_from_config
+
+    _, path, config, challenge, draft = run_case
+    one = _unresolved(draft, "P02")
+    clause = next(clause for clause in draft["clauses"] if clause["clause_id"] == "P02")
+    rule = next(rule for rule in draft["rules"] if rule["clause_id"] == "P02")
+
+    def attempt(name, outputs):
+        runs = AuthoringRuns(path.with_name(f"{name}.sqlite3"))
+        identifier = runs.create(config)
+        finish(runs, identifier, "challenger", challenge)
+        transport = Scripted(outputs)
+        result = live_attempt_from_config(runs, identifier, "compiler", {**SMALL, "contract_retries": 2}, transport)
+        row = runs.inspect(identifier)["attempts"][1]
+        return result, transport, json.loads(row["artifact_json"]), row
+
+    result, transport, kept, row = attempt("patched", [one, {"patch": {"clauses": [clause], "rules": [rule]}}])
+    assert result["status"] == "CONTRACT_VALID" and len(transport.packets) == 2
+    assert sorted(rule["rule_id"] for rule in kept["rules"]) == sorted(rule["rule_id"] for rule in draft["rules"])
+    assert {clause["disposition"] for clause in kept["clauses"]} == {"SUPPORTED"}
+    asked = transport.packets[1]
+    assert "only what" in asked["context"]["contract_feedback"]["instruction"] and "patch" in asked["output_schema"]["properties"]
+    assert asked["output_schema"]["properties"]["patch"]["properties"]["rules"] == transport.packets[0]["output_schema"]["properties"]["rules"]
+    assert json.loads(row["raw_output"])["rules"] == kept["rules"] or len(json.loads(row["raw_output"])["rules"]) == len(draft["rules"])
+
+    silenced = {**clause, "disposition": "NON_NORMATIVE", "mechanisms": ["NON_NORMATIVE"], "affected_tools": []}
+    result, _, kept, _ = attempt("silenced", [one, {"patch": {"clauses": [silenced]}}])
+    assert result["status"] == "CONTRACT_VALID" and "P02" not in {rule["clause_id"] for rule in kept["rules"]}
+    assert len(kept["rules"]) == len(draft["rules"]) - 1 and len(kept["clauses"]) == len(draft["clauses"])
+
+    cut = ProviderRefusal("PROVIDER_OUTPUT_TRUNCATED: the answer was cut off")
+    cut.usage = {"tokens": 7, "cost_microusd": 1}
+    result, transport, kept, row = attempt("cut", [one, cut, cut])
+    assert result["status"] == "CONTRACT_VALID" and json.loads(row["usage_json"]) == {"tokens": 24, "cost_microusd": 3}
+    assert "TRUNCATED" in json.loads(row["telemetry_json"])["contract_rejections"][1]["error"]
+    assert transport.packets[1] == transport.packets[2], "a cut-off answer is asked for again, unchanged"
+    assert [clause["clause_id"] for clause in kept["clauses"] if clause["disposition"] == "UNSUPPORTED"] == ["P02"]
+
+    first_cut = ProviderRefusal("PROVIDER_OUTPUT_TRUNCATED: the answer was cut off")
+    first_cut.usage = {"tokens": 7, "cost_microusd": 1}
+    result, transport, kept, row = attempt("cut-first", [first_cut, draft])
+    assert result["status"] == "CONTRACT_VALID" and len(transport.packets) == 2 and transport.packets[0] == transport.packets[1]
+    assert json.loads(row["usage_json"]) == {"tokens": 17, "cost_microusd": 2}
+    with pytest.raises(ProviderRefusal, match="TRUNCATED"):
+        attempt("cut-always", [first_cut, first_cut, first_cut])
+
+    merged = merge_patch(draft, {"patch": {"remove_rules": ["P03"], "remove_clauses": ["P05"], "rules": ["junk", {"no": "id"}],
+                                           "clauses": "junk"}})
+    assert [rule["rule_id"] for rule in merged["rules"]] == ["P01", "P02", "P04"]
+    assert [clause["clause_id"] for clause in merged["clauses"]] == ["P01", "P02", "P03", "P04"]
+    assert merge_patch(draft, {"clauses": [], "rules": []}) == {"clauses": [], "rules": []}, "an answer without a patch replaces"
+    assert patchable(draft) and not patchable({**draft, "rules": [*draft["rules"], draft["rules"][0]]}) and not patchable("text")

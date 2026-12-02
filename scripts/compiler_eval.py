@@ -51,7 +51,9 @@ def sample(index, source, domain, config, out, challenge):
             return {**row, "error": f"challenger {result['status']}: {result['error']}"[:400]}
         result = live_attempt_from_config(runs, run_id, "compiler", config)
     except (ProviderRefusal, ValueError) as exc:
-        return {**row, "error": str(exc)[:400]}
+        done = runs.inspect(run_id)["attempts"]
+        kept = {"challenge": done[0]["raw_output"]} if done and done[0]["status"] == "CONTRACT_VALID" else {}
+        return {**row, **kept, "error": str(exc)[:400]}
     attempts = runs.inspect(run_id)["attempts"]
     compiler = attempts[1]
     telemetry = json.loads(compiler["telemetry_json"] or "{}")
@@ -87,13 +89,14 @@ def main():
     config = json.loads(args.config.read_text(encoding="utf-8"))
     args.out.mkdir(parents=True)
 
-    first = sample(0, source, domain, config, args.out, None)
-    challenge = first.pop("challenge", None)
-    rows = [first]
-    if challenge is not None and args.samples > 1:
+    rows, challenge = [], None
+    while challenge is None and len(rows) < args.samples:  # the challenger runs live until it has answered once
+        rows.append(sample(len(rows), source, domain, config, args.out, None))
+        challenge = rows[-1].pop("challenge", None)
+    if challenge is not None and args.samples > len(rows):
         with ThreadPoolExecutor(max_workers=args.workers) as pool:
             rows += list(pool.map(lambda index: sample(index, source, domain, config, args.out, challenge),
-                                  range(1, args.samples)))
+                                  range(len(rows), args.samples)))
     with use_domain(domain):
         drafts = {row["sample"]: PolicyDraft.model_validate(row["draft"]) for row in rows if "draft" in row}
     for row in rows:

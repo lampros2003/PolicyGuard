@@ -213,3 +213,35 @@ def test_several_fact_drafts_keep_per_fact_the_binding_the_majority_computes_and
     assert agree_bindings([], examples) == (None, {})
     with pytest.raises(ValueError, match="Several samples"):
         draft_bindings(Fake(), TOOLS, {}, {}, policy="Refund only your own orders.", samples=2)
+
+
+def test_a_binding_that_never_resolves_for_one_tool_goes_back_and_is_replaced_only_by_one_that_resolves_more():
+    from policyguard.fact_authoring import draft_bindings
+
+    order = lambda argument: {"get": {"get": {"state": "orders"}, "key": {"arg": argument}}, "key": "status"}
+    narrow = {"facts": {"order.status": {"type": "str", "meaning": "Status.", "from": order("order_id")}}}
+    wide = {"facts": {"order.status": {"type": "str", "meaning": "Status.", "from": {"first": [order("order_id"), order("ticket_order")]}}}}
+    other = {"facts": {"order.status": {"type": "str", "meaning": "Status.", "from": order("ticket_order")}}}
+    examples = lambda: [{"tool": "refund_order", "arguments": {"order_id": "o1"}, "state": state(), "session": {}},
+                        {"tool": "refund_order", "arguments": {"order_id": "o1"}, "state": state(), "session": {}},
+                        {"tool": "close_ticket", "arguments": {"ticket_order": "o1"}, "state": state(), "session": {}}]
+
+    def drafted(*outputs):
+        outputs, packets = list(outputs), []
+
+        class Fake:
+            def send(self, packet, max_tokens):
+                packets.append(packet)
+                return json.dumps(outputs.pop(0)), {"tokens": 10, "cost_microusd": 1}
+
+        bindings, report = draft_bindings(Fake(), TOOLS, {"orders": "map"}, {}, vocabulary={"order.status": ("str", "Status.")},
+                                          examples=examples)
+        return bindings.facts["order.status"].source, report, packets
+
+    source, report, packets = drafted(narrow, wide)
+    assert source == wide["facts"]["order.status"]["from"] and not report["incomplete"] and report["rounds"] == 2
+    sent = packets[1]["context"]["feedback"]
+    assert "never for close_ticket" in sent["incomplete"]["order.status"] and sent["accepted"] == [] and not sent["rejected"]
+    source, report, _ = drafted(narrow, other)
+    assert source == narrow["facts"]["order.status"]["from"], "the second answer resolves less often, so the first stays"
+    assert "never for close_ticket" in report["incomplete"]["order.status"] and report["accepted"] == ["order.status"]

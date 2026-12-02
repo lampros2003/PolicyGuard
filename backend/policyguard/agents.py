@@ -342,6 +342,63 @@ def normalize_draft(payload):
     return payload
 
 
+PATCH_INSTRUCTION = (
+    "Your previous output has the problems listed. Do not repeat it. Reply with {\"patch\": {...}} holding only what "
+    "changes: `clauses`, the clauses you change or add, each one complete; `rules`, the rules you change or add, each "
+    "one complete; `remove_rules` and `remove_clauses`, the ids to delete. Clauses and rules are matched by their id, "
+    "and everything you do not mention stays exactly as it was. Rules of a clause you change to a disposition other "
+    "than SUPPORTED are removed for you.")
+
+
+def patch_schema(schema: dict) -> dict:
+    """The schema of a patch to a draft, built from the draft's own schema."""
+    properties = schema.get("properties", {})
+    ids = {"type": "array", "items": {"type": "string"}}
+    return {"type": "object", "required": ["patch"], "$defs": schema.get("$defs", {}), "properties": {"patch": {
+        "type": "object", "properties": {"clauses": properties.get("clauses", {"type": "array"}),
+                                         "rules": properties.get("rules", {"type": "array"}),
+                                         "remove_rules": ids, "remove_clauses": ids}}}}
+
+
+def patchable(payload) -> bool:
+    """Whether a draft payload can take a patch: every clause and rule is an object with its own distinct id."""
+    if not isinstance(payload, dict) or not isinstance(payload.get("clauses"), list) or not isinstance(payload.get("rules"), list):
+        return False
+    for items, key in ((payload["clauses"], "clause_id"), (payload["rules"], "rule_id")):
+        ids = [item.get(key) if isinstance(item, dict) else None for item in items]
+        if any(not isinstance(identifier, str) for identifier in ids) or len(set(ids)) != len(ids):
+            return False
+    return bool(payload["clauses"])
+
+
+def merge_patch(previous: dict, answer) -> dict:
+    """The draft `previous` with a model's patch applied. An answer without a `patch` object is a whole draft and
+    replaces the previous one. Nothing the patch does not name changes."""
+    patch = answer.get("patch") if isinstance(answer, dict) else None
+    if not isinstance(patch, dict):
+        return answer
+    listed = lambda key: [item for item in patch.get(key) or [] if isinstance(item, dict)] if isinstance(patch.get(key), list) else []
+    named = lambda key: {item for item in patch.get(key) or [] if isinstance(item, str)} if isinstance(patch.get(key), list) else set()
+    clauses = {clause["clause_id"]: clause for clause in previous["clauses"]}
+    rules = {rule["rule_id"]: rule for rule in previous["rules"]}
+    restated = {rule.get("rule_id") for rule in listed("rules")}
+    for clause in listed("clauses"):
+        identifier = clause.get("clause_id")
+        if not isinstance(identifier, str):
+            continue
+        clauses[identifier] = clause
+        if clause.get("disposition") != "SUPPORTED":
+            rules = {rule_id: rule for rule_id, rule in rules.items()
+                     if rule.get("clause_id") != identifier or rule_id in restated}
+    for rule in listed("rules"):
+        if isinstance(rule.get("rule_id"), str):
+            rules[rule["rule_id"]] = rule
+    gone = named("remove_clauses")
+    return {**previous, "clauses": [clause for identifier, clause in clauses.items() if identifier not in gone],
+            "rules": [rule for identifier, rule in rules.items()
+                      if identifier not in named("remove_rules") and rule.get("clause_id") not in gone]}
+
+
 def validate_output(agent_id: str, payload: dict, source: SourceDocument | None = None):
     spec = load_agents()[agent_id]
     if source is not None and spec.output_kind in {"PolicyDraft", "ChallengeSet"}:
