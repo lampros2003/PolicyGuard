@@ -59,7 +59,7 @@ def create_app(store, policy, clock, transport, passwords, secret_key, policy_te
     app.add_middleware(SessionMiddleware, secret_key=secret_key, same_site="strict", max_age=3600)
     app.state.store, app.state.clock, app.state.transport = store, clock, transport
     app.state.gateway = Gateway(store, policy, clock=clock)
-    app.state.review = review = DraftReview(store, policy.executable, clock)
+    app.state.review = review = DraftReview(store, policy.backend, clock)
     app.state.runner = runner = transport and AgentRunner(
         store, app.state.gateway, transport, policy_text, clock=clock, **(agent_options or DEFAULT_OPTIONS))
 
@@ -377,7 +377,7 @@ def create_app(store, policy, clock, transport, passwords, secret_key, policy_te
 
 
 def demo_app(database: Path, opa: Path, transport=None, policy_text="", agent_options=None):
-    policy = OpaPolicy(opa)
+    policy = OpaPolicy(opa, server=True)
     store = Store(database)
     store.seed_demo(policy.bundle_hash, time.time())
     resources = seed_disclosure_demo(store, time.time())

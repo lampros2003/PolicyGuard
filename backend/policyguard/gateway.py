@@ -115,7 +115,8 @@ class Gateway:
         if op is not None:
             return op["id"]
         operation_id = new_id()
-        db.execute("INSERT INTO operations VALUES (?,?,?,?,?,?,?,?)",
+        db.execute("INSERT INTO operations(id,digest,actor_id,case_id,version,bundle_hash,arguments,kind) "
+                   "VALUES (?,?,?,?,?,?,?,?)",
                    (operation_id, operation_digest, actor["id"], case["id"], case["version"],
                     bundle, json.dumps(arguments), kind))
         self.store.event(db, "OPERATION", actor["id"],
@@ -182,21 +183,14 @@ class Gateway:
             if actor["id"] != case["customer_id"]:
                 return []
             rows = db.execute(
-                "SELECT o.id,o.arguments FROM operations o WHERE o.case_id=? AND o.kind='refund' "
-                "AND o.version=? AND o.bundle_hash=? "
+                "SELECT o.id,o.arguments,o.decision_reasons FROM operations o WHERE o.case_id=? AND o.kind='refund' "
+                "AND o.version=? AND o.bundle_hash=? AND o.decision_kind='REQUIRE' "
                 "AND NOT EXISTS (SELECT 1 FROM refunds r WHERE r.operation_id=o.id) "
                 "AND NOT EXISTS (SELECT 1 FROM evidence e WHERE e.operation_id=o.id AND e.kind='confirmation' "
                 "AND e.status='APPROVED' AND e.expires>?) ORDER BY o.rowid",
                 (case["id"], case["version"], self._bundle(db, actor), self.clock())).fetchall()
-            # ponytail: scans DECISION events to exclude blocked operations; index by operation if needed.
-            latest = {}
-            for (data,) in db.execute("SELECT data FROM events WHERE kind='DECISION' ORDER BY sequence"):
-                decision = json.loads(data)
-                if decision.get("operation_id"):
-                    latest[decision["operation_id"]] = decision
             return [{"operation_id": row["id"], "arguments": json.loads(row["arguments"])} for row in rows
-                    if latest.get(row["id"], {}).get("kind") == "REQUIRE"
-                    and "CUSTOMER_CONFIRMATION" in latest[row["id"]]["reasons"]]
+                    if "CUSTOMER_CONFIRMATION" in json.loads(row["decision_reasons"])]
 
     def pending_approvals(self, token):
         with self.store.transaction() as db:
@@ -472,6 +466,8 @@ class Gateway:
         result = decision.model_dump()
         if call.operation_id:
             result["operation_id"] = call.operation_id
+            db.execute("UPDATE operations SET decision_kind=?,decision_reasons=? WHERE id=?",
+                       (decision.kind, json.dumps(decision.reasons), call.operation_id))
         if decision.kind == "ESCALATE":
             result["escalation_id"] = self._escalate(db, actor, action.tool, arguments, decision.reasons)
         extra = {} if observed is None else {"observed": Decision.model_validate(observed).model_dump(),

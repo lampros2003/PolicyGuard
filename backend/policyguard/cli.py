@@ -109,11 +109,11 @@ def main():
         elif args.command == "decide":
             from .guard import Guard
             if args.draft.is_dir():
-                guard = Guard.from_bundle(domain, args.draft, args.opa)
+                guard = Guard.from_bundle(domain, args.draft, args.opa, server=False)
             elif args.policy is None:
                 raise ValueError("--policy is required with a draft file")
             else:
-                guard = Guard.load(domain, args.draft, args.policy, args.opa)
+                guard = Guard.load(domain, args.draft, args.policy, args.opa, server=False)
             decision = guard.decide(args.tool, json.loads(args.facts.read_text(encoding="utf-8")))
             output = {**decision, "feedback": None if decision["kind"] == "ALLOW" else guard.feedback(decision)}
         elif args.command == "demo":

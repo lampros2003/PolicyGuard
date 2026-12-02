@@ -20,12 +20,12 @@ PASSWORDS = {actor: f"pw-{actor}" for actor in LOGIN_ACTORS}
 ROLE_OF = {"customer": "customer", "support": "support", "manager": "manager", "admin": "policy_admin"}
 
 
-@pytest.fixture
-def app():
+@pytest.fixture(params=["process", "server"])
+def app(request):
     if not OPA.is_file():
         pytest.fail("Install pinned OPA first: uv run python scripts/install_opa.py")
     with tempfile.TemporaryDirectory(prefix="policyguard-web-") as directory:
-        policy = OpaPolicy(OPA)
+        policy = OpaPolicy(OPA, server=request.param == "server")
         store = Store(Path(directory) / "web.sqlite3")
         store.seed_demo(policy.bundle_hash, 1000)
         yield create_app(store, policy, lambda: 1000, None, PASSWORDS, "test-secret")

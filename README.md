@@ -12,7 +12,8 @@ enforces those rules on every tool call the agent proposes.
   need from state it trusts: the database, the session, the user's own message.
 - **Open Policy Agent decides.** The rules are generated as Rego from a fixed template and
   [OPA](https://www.openpolicyagent.org/) returns ALLOW, REQUIRE (a prerequisite is missing), BLOCK or ESCALATE. Only
-  ALLOW executes; anything unknown or failing is never allowed.
+  ALLOW executes; anything unknown or failing is never allowed. A long-lived, token-protected OPA server keeps a
+  decision at about two milliseconds.
 - **People stay in control.** A reviewer checks, edits and activates rules in the web application. Customer
   confirmations and manager approvals are bound to one exact operation, expire, and are consumed once. Escalated
   calls wait in a manager's queue.

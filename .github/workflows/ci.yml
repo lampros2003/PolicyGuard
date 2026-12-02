@@ -44,3 +44,22 @@ jobs:
 
       - name: Tests
         run: uv run --locked python -m pytest -q -rs
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install the locked environment
+        run: uv sync --extra dev --locked
+
+      - name: Install the pinned OPA binary
+        run: uv run --locked python scripts/install_opa.py
+
+      - name: Tests
+        run: uv run --locked python -m pytest -q -rs

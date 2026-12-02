@@ -26,8 +26,7 @@ class AgentRunner:
         self.reservation, self.max_output_tokens, self.cap = reservation_microusd, max_output_tokens, cap_microusd
         self.mode = "LIVE" if isinstance(transport, HttpTransport) else "SCRIPTED"
         self._tokens = {}
-        # ponytail: one global lock serializes all episodes; per-episode locks if several must run at once.
-        self._lock = threading.Lock()
+        self._locks, self._locks_guard = {}, threading.Lock()
 
 
     def _append(self, db, episode_id, kind, status, content, reserved=0):
@@ -104,7 +103,9 @@ class AgentRunner:
 
 
     def run(self, episode_id):
-        with self._lock:
+        with self._locks_guard:
+            lock = self._locks.setdefault(episode_id, threading.Lock())
+        with lock:
             for entry in self._entries(episode_id):
                 if entry["kind"] == "turn" and entry["status"] in ("SENT", "PROPOSED"):
                     self._update(episode_id, entry["ordinal"], "UNKNOWN", entry["content"])

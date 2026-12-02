@@ -1,8 +1,16 @@
 
+import atexit
 import hashlib
+import http.client
 import json
 import os
+import secrets
+import shutil
+import socket
 import subprocess
+import tempfile
+import threading
+import time
 from collections.abc import Callable, Mapping
 from importlib.resources import files
 from pathlib import Path
@@ -13,7 +21,7 @@ from pydantic import Field
 from .models import Digest, StrictModel
 
 
-ENGINE_ERRORS = (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError)
+ENGINE_ERRORS = (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, http.client.HTTPException)
 FIRING = frozenset({"BLOCK", "REQUIRE", "UNKNOWN", "ERROR"})
 
 
@@ -72,20 +80,166 @@ def run_opa(executable: str | Path, path: str | Path, payload: Mapping[str, Any]
     return expressions[0]["value"]
 
 
+class OpaServer:
+    """One long-lived `opa run --server`: a decision costs a local HTTP request instead of starting a process.
+
+    The server listens on loopback only and refuses every request that lacks the random token generated here, so no
+    other local process can read, replace or query the policies. It is started on first use, restarted once if it
+    dies, and stopped when the interpreter exits. Only Rego generated in this process is ever loaded into it.
+    """
+
+    MAX_MODULES = 256
+
+    def __init__(self, executable: str | Path, timeout: float = 3.0, startup: float = 10.0) -> None:
+        self.executable = Path(executable).resolve()
+        self.timeout, self.startup = timeout, startup
+        self.artifacts: dict[Any, Any] = {}
+        self._lock = threading.RLock()
+        self._process: subprocess.Popen[bytes] | None = None
+        self._folder: str | None = None
+        self._port = 0
+        self._token = ""
+        self._modules: dict[str, str] = {}
+        self._registered = False
+
+    @property
+    def pid(self) -> int | None:
+        return self._process.pid if self._process is not None and self._process.poll() is None else None
+
+    def _http(self, method: str, path: str, body: bytes | None = None, kind: str = "application/json") -> tuple[int, bytes]:
+        connection = http.client.HTTPConnection("127.0.0.1", self._port, timeout=self.timeout)
+        try:
+            connection.request(method, path, body=body, headers={"Authorization": f"Bearer {self._token}",
+                                                                 "Content-Type": kind})
+            response = connection.getresponse()
+            return response.status, response.read()
+        finally:
+            connection.close()
+
+    def _start(self) -> None:
+        self._stop()
+        self._folder = tempfile.mkdtemp(prefix="policyguard-opa-")
+        self._token = secrets.token_urlsafe(32)
+        authz = Path(self._folder) / "authz.rego"
+        authz.write_text("package system.authz\n\nimport rego.v1\n\ndefault allow := false\n\n"
+                         f'allow if input.identity == "{self._token}"\n', encoding="utf-8", newline="\n")
+        for _ in range(3):
+            with socket.socket() as probe:
+                probe.bind(("127.0.0.1", 0))
+                self._port = probe.getsockname()[1]
+            self._process = subprocess.Popen(
+                [str(self.executable), "run", "--server", "--addr", f"127.0.0.1:{self._port}", "--authentication=token",
+                 "--authorization=basic", "--log-level=error", "--skip-version-check", str(authz)],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0)
+            deadline = time.monotonic() + self.startup
+            while time.monotonic() < deadline and self._process.poll() is None:
+                try:
+                    if self._http("GET", "/health")[0] == 200:
+                        if not self._registered:
+                            atexit.register(self.close)
+                            self._registered = True
+                        return
+                except OSError:
+                    pass
+                time.sleep(0.01)
+            self._kill()
+        raise OSError("The OPA server did not start")
+
+    def _kill(self) -> None:
+        if self._process is not None:
+            if self._process.poll() is None:
+                self._process.terminate()
+                try:
+                    self._process.wait(2)
+                except subprocess.TimeoutExpired:
+                    self._process.kill()
+                    self._process.wait(2)
+            self._process = None
+
+    def _stop(self) -> None:
+        self._kill()
+        self._modules.clear()
+        if self._folder is not None:
+            shutil.rmtree(self._folder, ignore_errors=True)
+            self._folder = None
+
+    def close(self) -> None:
+        with self._lock:
+            self._stop()
+
+    def _ensure(self, module: str, rego: str) -> None:
+        with self._lock:
+            if self._process is None or self._process.poll() is not None:
+                self._start()
+            if self._modules.get(module) == rego:
+                return
+            status, raw = self._http("PUT", f"/v1/policies/{module}", rego.encode("utf-8"), "text/plain")
+            if status != 200:
+                raise ValueError(f"OPA refused the policy: {raw[:200]!r}")
+            self._modules.pop(module, None)
+            self._modules[module] = rego
+            while len(self._modules) > self.MAX_MODULES:
+                oldest = next(iter(self._modules))
+                self._http("DELETE", f"/v1/policies/{oldest}")
+                del self._modules[oldest]
+
+    def query(self, module: str, rego: str, path: str, payload: Mapping[str, Any]) -> Any:
+        """The value of `data.<path>` for `payload`, with `rego` loaded as `module` (loading is done once)."""
+        body = json.dumps({"input": payload}, allow_nan=False).encode("utf-8")
+        for attempt in (0, 1):
+            try:
+                self._ensure(module, rego)
+                status, raw = self._http("POST", f"/v1/data/{path}?strict-builtin-errors=true", body)
+                break
+            except ConnectionError:
+                if attempt:
+                    raise
+                self.close()
+        answer = json.loads(raw)
+        if status != 200 or not isinstance(answer, dict) or "result" not in answer:
+            raise ValueError("Missing or refused OPA result")
+        return answer["result"]
+
+
+_SERVERS: dict[str, OpaServer] = {}
+_SERVERS_LOCK = threading.Lock()
+
+
+def opa_server(executable: str | Path, timeout: float = 3.0) -> OpaServer:
+    """The shared server for this OPA binary (one per process)."""
+    key = str(Path(executable).resolve())
+    with _SERVERS_LOCK:
+        if key not in _SERVERS:
+            _SERVERS[key] = OpaServer(key, timeout)
+        return _SERVERS[key]
+
+
 class OpaPolicy:
-    def __init__(self, executable: Path, timeout: float = 3.0) -> None:
-        self.executable = executable.resolve()
+    """The hand-written refund policy. `server=True` (or an OpaServer) decides through the long-lived engine."""
+
+    def __init__(self, executable: Path | OpaServer, timeout: float = 3.0, server: bool = False) -> None:
+        self.server: OpaServer | None = (executable if isinstance(executable, OpaServer)
+                                         else opa_server(executable, timeout) if server else None)
+        self.executable = executable.executable if isinstance(executable, OpaServer) else executable.resolve()
         self.timeout = timeout
         self.path = Path(str(files("policyguard").joinpath("refund.rego")))
         self.bundle_hash = hashlib.sha256(self.path.read_bytes()).hexdigest()
+        self.rego = self.path.read_text(encoding="utf-8")
+
+    @property
+    def backend(self) -> "Path | OpaServer":
+        """What decides: the server when there is one, else the binary to run per decision."""
+        return self.server or self.executable
 
     def evaluate(self, facts: Snapshot) -> Decision:
         try:
             if (facts.bundle_hash != self.bundle_hash
                     or hashlib.sha256(self.path.read_bytes()).hexdigest() != self.bundle_hash):
                 raise ValueError("Policy artifact mismatch")
-            decision = Decision.model_validate(run_opa(
-                self.executable, self.path, facts.model_dump(), "data.policyguard.decision", self.timeout))
+            decision = Decision.model_validate(
+                self.server.query("refund-floor", self.rego, "policyguard/decision", facts.model_dump()) if self.server
+                else run_opa(self.executable, self.path, facts.model_dump(), "data.policyguard.decision", self.timeout))
             if decision.bundle_hash != facts.bundle_hash:
                 raise ValueError("OPA bundle mismatch")
             return decision

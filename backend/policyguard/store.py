@@ -33,7 +33,8 @@ CREATE TABLE IF NOT EXISTS operations (
  id TEXT PRIMARY KEY, digest TEXT UNIQUE NOT NULL, actor_id TEXT NOT NULL REFERENCES actors(id),
  case_id TEXT NOT NULL REFERENCES cases(id), version INTEGER NOT NULL,
  bundle_hash TEXT NOT NULL, arguments TEXT NOT NULL,
- kind TEXT NOT NULL DEFAULT 'refund' CHECK(kind IN ('refund','partner_delivery')));
+ kind TEXT NOT NULL DEFAULT 'refund' CHECK(kind IN ('refund','partner_delivery')),
+ decision_kind TEXT, decision_reasons TEXT);
 CREATE TABLE IF NOT EXISTS evidence (
  id TEXT PRIMARY KEY, operation_id TEXT NOT NULL REFERENCES operations(id),
  kind TEXT NOT NULL CHECK(kind IN ('confirmation','approval')),
@@ -111,10 +112,11 @@ class Store:
                 db.execute("ALTER TABLE actors ADD COLUMN max_sensitivity INTEGER NOT NULL DEFAULT 1")
             except sqlite3.OperationalError:
                 pass
-            try:
-                db.execute("ALTER TABLE operations ADD COLUMN kind TEXT NOT NULL DEFAULT 'refund'")
-            except sqlite3.OperationalError:
-                pass
+            for column in ("kind TEXT NOT NULL DEFAULT 'refund'", "decision_kind TEXT", "decision_reasons TEXT"):
+                try:
+                    db.execute(f"ALTER TABLE operations ADD COLUMN {column}")
+                except sqlite3.OperationalError:
+                    pass
 
     def connect(self):
         db = sqlite3.connect(self.path, timeout=5, isolation_level=None)
