@@ -355,7 +355,8 @@ PATCH_INSTRUCTION = (
 UNRESOLVED = {"UNSUPPORTED", "NEEDS_CLARIFICATION"}
 NORMATIVE = re.compile(r"\b(must|shall|may only|can only|only be|only if|only when|only for|only to|never|cannot|can ?not|"
                        r"can't|may not|should not|not allowed|not permitted|prohibited|forbidden|requires?|required|"
-                       r"unless|at most|at least|no more than|before (?:taking|any|you)|do not|don't)\b", re.IGNORECASE)
+                       r"unless|at most|at least|no more than|before (?:taking|any|you)|do not|don't|needs? to|"
+                       r"ha(?:s|ve) to)\b", re.IGNORECASE)
 LOOKUPS = {"find", "list", "show", "read", "view", "search", "think", "calculate"}
 
 
