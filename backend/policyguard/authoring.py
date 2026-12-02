@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from pydantic import Field, field_validator
 
 from .agents import digest, load_agents, merge_patch, prepare, prepare_authoring, validate_draft, validate_output
-from .analysis import DRAFT_DEFECTS, analyse, defects, feedback, quarantine, shortfalls
+from .analysis import DRAFT_DEFECTS, analyse, defects, feedback, quarantine, shortfalls, tighten
 from .models import DOMAINS, ChallengeSet, PolicyDraft, RepairInput, SourceDocument, StrictModel, fact_types, use_domain
 from .reference import checked_draft
 from .store import Store
@@ -155,6 +155,11 @@ class AuthoringRuns:
         if agent in {"compiler", "repair"}:
             checked_draft(artifact, config.source)
             everything = analyse(artifact, config.source)
+            tightened = tighten(artifact, everything, config.source)
+            if tightened is not artifact:
+                artifact = tightened
+                checked_draft(artifact, config.source)
+                everything = analyse(artifact, config.source)
             found = defects(everything)
             if mode == "feedback":
                 refused = shortfalls(everything)

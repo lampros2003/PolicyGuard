@@ -196,3 +196,53 @@ def test_restriction_wording_that_names_a_tools_action_and_is_marked_non_normati
     found = [finding for finding in analyse(PolicyDraft.model_validate(payload), SOURCE) if finding.code == "restriction-dismissed"]
     assert [(finding.severity, finding.subject) for finding in found] == [("warning", "dismissed")]
     assert "ship" in found[0].message and "cannot be shipped" in found[0].message
+
+
+def test_a_restriction_written_as_a_permission_gets_the_prohibition_of_the_opposite_case():
+    from policyguard.analysis import tighten
+    from policyguard.reference import evaluate_reference
+
+    base = ("base", "permission", TRUE, ["ship"])
+    paid = ("paid", "permission", compare("order.paid", "eq", True), ["ship"])
+    lost = draft(base, paid)
+    found = analyse(lost, SOURCE)
+    assert ("warning", "restriction-as-permission", "paid") in codes(found)
+    decide = lambda candidate, facts: evaluate_reference(candidate, SOURCE, "ship", facts)["kind"]
+    assert decide(lost, {"order.paid": False}) == "ALLOW", "the sentence says only when paid, yet the unpaid order ships"
+
+    fixed = tighten(lost, found, SOURCE)
+    added = fixed.rules[-1]
+    assert (added.rule_id, added.kind, added.clause_id, added.tools) == ("paid.only", "prohibition", "paid", ["ship"])
+    assert [rule.kind for rule in fixed.rules[:2]] == ["permission", "permission"], "permissions stay as written"
+    assert [decide(fixed, {"order.paid": value}) for value in (False, True, None)] == ["BLOCK", "ALLOW", "ESCALATE"]
+    assert "Host" in next(clause for clause in fixed.clauses if clause.clause_id == "paid").clarification
+    again = analyse(fixed, SOURCE)
+    assert not [finding for finding in again if finding.code == "restriction-as-permission" or finding.severity == "error"]
+    assert tighten(fixed, again, SOURCE) is fixed, "nothing is added twice"
+
+    open_order = ("open", "permission", compare("order.status", "eq", "open"), ["ship"])
+    either = draft(paid, open_order)
+    found = analyse(either, SOURCE)
+    assert {("warning", "restriction-as-permission", "paid"), ("warning", "restriction-as-permission", "open")} <= set(codes(found)), \
+        "neither permission is overridden outright, yet each lets through what the other's sentence restricts"
+    both = tighten(either, found, SOURCE)
+    assert decide(both, {"order.paid": True, "order.status": "cancelled"}) == "BLOCK"
+    assert decide(both, {"order.paid": True, "order.status": "open"}) == "ALLOW"
+
+    alternatives = draft(base, paid, ("small", "permission", compare("order.units", "le", 500), ["ship"], "paid"))
+    one = tighten(alternatives, analyse(alternatives, SOURCE), SOURCE)
+    assert one.rules[-1].rule_id == "paid.only" and len(one.rules) == 4, "permissions of one clause are alternatives"
+    assert decide(one, {"order.paid": False, "order.units": 5}) == "ALLOW"
+    assert decide(one, {"order.paid": False, "order.units": 900}) == "BLOCK"
+
+    for untouched, why in (
+            (draft(base, paid, covered="Clerks should be friendly."), "a sentence without restriction wording"),
+            (draft(base, paid, ("unpaid", "prohibition", compare("order.paid", "eq", False), ["ship"], "paid")),
+             "a clause that already restricts the tool on the same fact"),
+            (draft(paid), "a permission that is the only way to allow the call"),
+            (draft(base, ("paid", "permission", TRUE, ["ship"])), "an unconditional grant")):
+        assert "restriction-as-permission" not in {finding.code for finding in analyse(untouched, SOURCE)}, why
+    status = {"op": "any", "operands": [compare("order.status", "eq", "open"), compare("order.status", "eq", "cancelled"),
+                                         {"op": "not", "operand": {"op": "exists", "operand": {"fact": "order.status"}}}]}
+    always = draft(base, ("known", "permission", status, ["ship"]))
+    assert tighten(always, analyse(always, SOURCE), SOURCE) is always, "a prohibition that could never apply is not added"

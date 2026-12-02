@@ -592,3 +592,17 @@ def test_a_draft_sent_back_is_corrected_by_a_patch_that_cannot_lose_what_was_rig
     assert [clause["clause_id"] for clause in merged["clauses"]] == ["P02", "P03", "P04", "P05"]
     assert merge_patch(draft, {"clauses": [], "rules": []}) == {"clauses": [], "rules": []}, "an answer without a patch replaces"
     assert patchable(draft) and not patchable({**draft, "rules": [*draft["rules"], draft["rules"][0]]}) and not patchable("text")
+
+
+def test_a_restriction_the_compiler_wrote_as_a_permission_is_stored_with_its_prohibition(run_case):
+    runs, _, config, challenge, draft = run_case
+    within = {"op": "le", "left": {"fact": "action.amount_cents"}, "right": {"fact": "refund.remaining_cents"}}
+    loose = {**draft, "rules": [{**rule, "kind": "permission", "when": within} if rule["rule_id"] == "P03" else rule
+                                for rule in draft["rules"]]}
+    identifier = runs.create(config)
+    finish(runs, identifier, "challenger", challenge)
+    finish(runs, identifier, "compiler", loose)
+    kept = json.loads(runs.inspect(identifier)["attempts"][1]["artifact_json"])
+    added = next(rule for rule in kept["rules"] if rule["rule_id"] == "P03.only")
+    assert added["kind"] == "prohibition" and added["when"] == {"op": "not", "operand": within}
+    assert added["clause_id"] == "P03" and "Host" in next(c for c in kept["clauses"] if c["clause_id"] == "P03")["clarification"]

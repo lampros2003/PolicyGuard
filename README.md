@@ -11,8 +11,9 @@ enforces those rules on every tool call the agent proposes.
 - **Drafts are checked without a model.** Static analysis shows, for certain, a rule that can never apply, a value a
   fact never takes, a tool no call can ever be allowed for, rules that contradict each other and a policy left
   unread. The compiler gets these back to fix, with the facts that may express a clause it left open; the best of
-  its answers is kept, and a restriction that still cannot apply is quarantined. Compiling several times and
-  keeping the draft that decides like the majority removes the unlucky runs.
+  its answers is kept, and a restriction that still cannot apply is quarantined. A restriction the compiler wrote
+  as a permission ("only if paid" as "permitted when paid") is enforced: the opposite case is blocked as well.
+  Compiling several times and keeping the draft that decides like the majority removes the unlucky runs.
 - **Facts come from your system, not from the agent.** Facts are derived from your tool schemas (every argument of a
   call) or declared as data: a read-only expression over the call, your state and the session. A model can draft
   those declarations; each one is run on real calls before it is kept, and of several drafts the one that computes
