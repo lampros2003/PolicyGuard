@@ -135,3 +135,17 @@ def test_consensus_picks_the_draft_that_decides_like_the_majority_and_reports_wh
                for example in split["contested"]["ship"]["examples"])
     with pytest.raises(ValueError, match="at least two"):
         consensus([usual], SOURCE)
+
+
+def test_an_unresolved_clause_scoped_to_every_tool_leaves_nothing_allowed_and_is_a_defect():
+    from policyguard.analysis import defects
+
+    payload = draft(*GOOD, ("refund", "permission", TRUE, ["refund"])).model_dump(mode="json")
+    vague = {**payload["clauses"][0], "clause_id": "vague", "disposition": "UNSUPPORTED", "clarification": "No fact for it.",
+             "affected_tools": ["refund"]}
+    payload["clauses"].append(vague)
+    partly = analyse(PolicyDraft.model_validate(payload), SOURCE)
+    assert ("warning", "tool-quarantined", "refund") in codes(partly) and not defects(partly)
+    vague["affected_tools"] = ["refund", "ship"]
+    wholly = analyse(PolicyDraft.model_validate(payload), SOURCE)
+    assert [finding.code for finding in defects(wholly)] == ["all-tools-quarantined"] and "vague" in wholly[0].message

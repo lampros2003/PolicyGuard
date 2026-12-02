@@ -8,8 +8,13 @@ enforces those rules on every tool call the agent proposes.
 - **A written policy becomes rules.** A compiler pipeline (challenger, compiler, repair) drafts rules in a small typed
   language. Every rule quotes the policy sentence it applies, and a regression gate compares each repair with the
   previous draft and holds it for a person when a call became allowed.
-- **Facts come from your system, not from the agent.** For each proposed call, your code supplies the facts the rules
-  need from state it trusts: the database, the session, the user's own message.
+- **Drafts are checked without a model.** Static analysis shows, for certain, a rule that can never apply, a value a
+  fact never takes, rules that contradict each other and a policy left unread; the compiler gets these back to fix,
+  and a restriction that still cannot apply is quarantined. Compiling several times and keeping the draft that
+  decides like the majority removes the unlucky runs.
+- **Facts come from your system, not from the agent.** Facts are derived from your tool schemas (every argument of a
+  call) or declared as data: a read-only expression over the call, your state and the session. A model can draft
+  those declarations; each one is run on real calls before it is kept.
 - **Open Policy Agent decides.** The rules are generated as Rego from a fixed template and
   [OPA](https://www.openpolicyagent.org/) returns ALLOW, REQUIRE (a prerequisite is missing), BLOCK or ESCALATE. Only
   ALLOW executes; anything unknown or failing is never allowed. A long-lived, token-protected OPA server keeps a
@@ -40,12 +45,26 @@ else:
     reply_to_agent(guard.feedback(decision))   # names the rule and quotes the policy sentence
 ```
 
+Without writing any fact code: take the vocabulary from the tool schemas your agent already has, and let the guard
+compute the facts from each proposed call.
+
+```python
+from policyguard import Bindings, Guard, domain_from_tools
+
+bindings = domain_from_tools("shop", tool_schemas, more=Bindings.load("state-facts.json"))  # arguments + declared lookups
+guard = Guard.load("shop", "rules.json", "policy.md", bindings=bindings)
+guard.decide_call("refund_order", {"order_id": "o1", "amount": 120.0}, state=database, session={"user_id": "u1"})
+```
+
 The same from the command line, with the vocabulary in a JSON file:
 
 ```bash
 policyguard compile --domain-file vault.json --source policy.md --document-id vault \
-    --config model.json --database runs.sqlite3 --output bundle/
+    --config model.json --database runs.sqlite3 --output bundle/ --samples 3
+policyguard lint --domain-file vault.json --draft bundle/
 policyguard decide --domain-file vault.json --draft bundle/ --tool open_vault --facts facts.json
+policyguard draft-facts --tools tools.json --state-schema state.json --policy policy.md \
+    --config model.json --examples calls.json --output state-facts.json
 ```
 
 ## Install

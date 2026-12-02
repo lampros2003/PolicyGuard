@@ -217,6 +217,28 @@ def _coverage(draft: PolicyDraft, source: SourceDocument) -> Iterator[Finding]:
     yield from missed
 
 
+def _quarantine(draft: PolicyDraft) -> Iterator[Finding]:
+    """An unresolved clause quarantines its tools: they escalate until a reviewer resolves it. One such clause
+    scoped to every tool leaves a draft that refuses everything."""
+    ruled = {tool for rule in draft.rules for tool in rule.tools}
+    held: dict[str, list[str]] = {}
+    for clause in draft.clauses:
+        if clause.disposition in {"UNSUPPORTED", "NEEDS_CLARIFICATION"} or not clause.scope_known:
+            for tool in clause.affected_tools:
+                held.setdefault(tool, []).append(clause.clause_id)
+    if ruled and ruled <= held.keys():
+        blame = sorted({clause_id for tool in ruled for clause_id in held[tool]})
+        yield Finding("error", "all-tools-quarantined", "draft",
+                      f"every tool the draft has rules for is quarantined by unresolved clause(s) {', '.join(blame[:8])}, "
+                      "so no call can ever be allowed. Give each unresolved clause only the tools it really restricts "
+                      "(scope_known true), write its rule if the vocabulary can express it, or mark it NON_NORMATIVE "
+                      "when no tool-call decision depends on it.")
+    else:
+        for tool in sorted(ruled & held.keys()):
+            yield Finding("warning", "tool-quarantined", tool,
+                          f"always escalates until a reviewer resolves clause(s) {', '.join(held[tool][:6])}.")
+
+
 def analyse(draft: PolicyDraft, source: SourceDocument) -> list[Finding]:
     """Every finding for one draft, errors first. Call it inside `use_domain(...)` for the draft's domain."""
     domain = DOMAINS[active_domain()]
@@ -226,8 +248,8 @@ def analyse(draft: PolicyDraft, source: SourceDocument) -> list[Finding]:
         for name, choice in zip(names, options):
             values[name] = sorted(set(values.get(name, [])) | {value for value in choice if value is not None}) + (
                 [None] if None in choice or None in values.get(name, []) else [])
-    findings = [*_literals(draft, domain.get("values", {})), *_rules(draft, values), *_tools(draft),
-                *_coverage(draft, source)]
+    findings = [*_quarantine(draft), *_literals(draft, domain.get("values", {})), *_rules(draft, values),
+                *_tools(draft), *_coverage(draft, source)]
     unique = list(dict.fromkeys(findings))
     return sorted(unique, key=lambda finding: finding.severity != "error")
 
@@ -237,7 +259,7 @@ def errors(findings: Sequence[Finding]) -> list[Finding]:
 
 
 RULE_DEFECTS = {"rule-never-fires", "requirement-never-holds"}
-DRAFT_DEFECTS = {"no-rules", "policy-mostly-unread"}
+DRAFT_DEFECTS = {"no-rules", "policy-mostly-unread", "all-tools-quarantined"}
 
 
 def defects(findings: Sequence[Finding]) -> list[Finding]:
