@@ -81,11 +81,23 @@ def test_bad_fact_types_are_errors(value):
     assert parity(draft_for(expression), {"action.amount_cents": value}, "ERROR")["kind"] == "ESCALATE"
 
 
-def test_exists_checks_presence_not_authority_or_freshness():
+def test_exists_checks_that_the_host_established_the_fact_not_its_value():
     draft = draft_for({"op": "exists", "operand": {"fact": "approval.valid_for_operation"}})
-    parity(draft, {}, "REQUIRE")
-    for value in (None, False, "untrusted"):
+    for value in (True, False):
         parity(draft, {"approval.valid_for_operation": value}, "SATISFIED")
+    parity(draft, {}, "REQUIRE")
+    parity(draft, {"approval.valid_for_operation": None}, "REQUIRE")
+    assert parity(draft, {"approval.valid_for_operation": "untrusted"}, "ERROR")["kind"] == "ESCALATE"
+
+
+def test_an_unknown_fact_cannot_satisfy_a_permission_through_exists():
+    known = {"op": "exists", "operand": {"fact": "action.amount_cents"}}
+    draft = draft_for(known, kind="permission", permission=False)
+    assert parity(draft, {"action.amount_cents": 0})["kind"] == "ALLOW"
+    for facts in ({}, {"action.amount_cents": None}):
+        assert parity(draft, facts)["kind"] == "BLOCK"
+    assert parity(draft_for({"op": "not", "operand": known}, kind="permission", permission=False),
+                  {"action.amount_cents": None})["kind"] == "ALLOW"
 
 
 def test_errors_are_not_hidden_by_boolean_short_circuit():
@@ -170,7 +182,8 @@ def test_artifact_is_deterministic_immutable_and_unreviewed():
             save_lowered(draft, SOURCE, output)
 
 
-EXPRESSIONS = st.recursive(st.sampled_from([A, B, TRUE]), lambda child: st.one_of(
+KNOWN_A = {"op": "exists", "operand": {"fact": "approval.valid_for_operation"}}
+EXPRESSIONS = st.recursive(st.sampled_from([A, B, TRUE, KNOWN_A]), lambda child: st.one_of(
     child.map(lambda value: {"op": "not", "operand": value}),
     st.tuples(st.sampled_from(["all", "any"]), st.lists(child, min_size=1, max_size=3)).map(
         lambda pair: {"op": pair[0], "operands": pair[1]})), max_leaves=8)

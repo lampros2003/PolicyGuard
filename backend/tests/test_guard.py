@@ -1,0 +1,156 @@
+import json
+
+import pytest
+
+from policyguard import Guard, register_domain
+from policyguard.models import SourceDocument
+
+from test_web import OPA
+
+POLICY = "Staff may open the vault only with two keys present. The vault never opens after closing time."
+FACTS = {"keys.present": ("int", "Physical keys inserted right now."),
+         "clock.after_closing": ("bool", "The branch clock is past closing time.")}
+TOOLS = {"open_vault": "Open the vault door.", "read_log": "Read the access log."}
+
+
+def span(quote):
+    source = SourceDocument.from_bytes("vault", POLICY.encode())
+    start = POLICY.index(quote)
+    return {"document_id": "vault", "document_sha256": source.sha256, "start": start, "end": start + len(quote), "quote": quote}
+
+
+def recorded():
+    two_keys, closing = span("Staff may open the vault only with two keys present."), span("The vault never opens after closing time.")
+    clause = lambda clause_id, source: {"clause_id": clause_id, "source": source, "mechanisms": ["AUTHORIZATION"],
+                                        "disposition": "SUPPORTED", "affected_tools": ["open_vault"], "scope_known": True,
+                                        "clarification": None}
+    rule = lambda rule_id, clause_id, source, kind, when: {"rule_id": rule_id, "clause_id": clause_id, "source": source,
+                                                           "tools": ["open_vault"], "kind": kind, "when": when,
+                                                           "requirement": None}
+    return {"document_id": "vault", "draft": {"change_rationale": None, "clauses": [clause("keys", two_keys), clause("hours", closing)], "rules": [
+        rule("two-keys", "keys", two_keys, "permission", {"op": "ge", "left": {"fact": "keys.present"}, "right": {"literal": 2}}),
+        rule("closed", "hours", closing, "prohibition",
+             {"op": "eq", "left": {"fact": "clock.after_closing"}, "right": {"literal": True}})]}}
+
+
+@pytest.fixture
+def guard(tmp_path):
+    register_domain("vault", FACTS, TOOLS)
+    (tmp_path / "policy.md").write_bytes(POLICY.encode())
+    (tmp_path / "rules.json").write_text(json.dumps(recorded()), encoding="utf-8")
+    return Guard.load("vault", tmp_path / "rules.json", tmp_path / "policy.md", OPA)
+
+
+def test_a_guard_decides_calls_for_a_vocabulary_registered_by_the_caller(guard):
+    assert guard.allows("open_vault", {"keys.present": 2, "clock.after_closing": False})
+    blocked = guard.decide("open_vault", {"keys.present": 2, "clock.after_closing": True})
+    assert (blocked["kind"], blocked["rules"]) == ("BLOCK", ["closed"])
+    assert '"The vault never opens after closing time."' in guard.feedback(blocked)
+    assert guard.decide("open_vault", {"keys.present": 1, "clock.after_closing": False})["kind"] == "BLOCK"
+
+
+def test_what_the_host_cannot_establish_is_never_allowed(guard):
+    for facts in ({"keys.present": 2}, {"keys.present": 2, "clock.after_closing": None},
+                  {"keys.present": "two", "clock.after_closing": False}):
+        assert guard.decide("open_vault", facts)["kind"] == "ESCALATE"
+    assert guard.decide("open_vault", {"keys.present": 2, "clock.after_closing": False, "made.up": True})["kind"] == "ESCALATE"
+
+
+def test_default_deny_covers_ruleless_and_unregistered_tools_and_a_missing_engine(guard, tmp_path):
+    assert guard.decide("read_log", {})["kind"] == "BLOCK"
+    unknown = guard.decide("wire_funds", {})
+    assert unknown["kind"] == "BLOCK" and "not a registered tool" in unknown["error"]
+    broken = Guard.load("vault", tmp_path / "rules.json", tmp_path / "policy.md", tmp_path / "no-opa-here")
+    assert broken.decide("open_vault", {"keys.present": 2, "clock.after_closing": False})["kind"] == "ESCALATE"
+
+
+def test_a_domain_cannot_be_redefined_and_a_bad_draft_is_refused_at_load(tmp_path):
+    register_domain("vault", FACTS, TOOLS)
+    with pytest.raises(ValueError, match="different vocabulary"):
+        register_domain("vault", {**FACTS, "extra.fact": ("bool", "x")}, TOOLS)
+    with pytest.raises(ValueError, match="type"):
+        register_domain("vault-2", {"keys.present": ("float", "x")}, TOOLS)
+    with pytest.raises(ValueError, match="Unknown policy domain"):
+        Guard.load("nowhere", tmp_path / "rules.json", tmp_path / "policy.md", OPA)
+    draft = recorded()
+    draft["draft"]["rules"][0]["when"]["left"]["fact"] = "keys.missing_from_vocabulary"
+    (tmp_path / "policy.md").write_bytes(POLICY.encode())
+    (tmp_path / "bad.json").write_text(json.dumps(draft), encoding="utf-8")
+    with pytest.raises(ValueError, match="Unknown fact"):
+        Guard.load("vault", tmp_path / "bad.json", tmp_path / "policy.md", OPA)
+
+
+def test_the_command_line_compiles_for_and_decides_with_a_vocabulary_file(guard, tmp_path, monkeypatch, capsys):
+    from policyguard import cli
+    from policyguard.compile import compile_policy
+
+    (tmp_path / "domain.json").write_text(json.dumps({"name": "vault", "facts": FACTS, "tools": TOOLS}), encoding="utf-8")
+    (tmp_path / "facts.json").write_text(json.dumps({"keys.present": 2, "clock.after_closing": True}), encoding="utf-8")
+    monkeypatch.setattr("sys.argv", ["policyguard", "decide", "--domain-file", str(tmp_path / "domain.json"),
+                                     "--draft", str(tmp_path / "rules.json"), "--policy", str(tmp_path / "policy.md"),
+                                     "--tool", "open_vault", "--facts", str(tmp_path / "facts.json"), "--opa", str(OPA)])
+    cli.main()
+    printed = json.loads(capsys.readouterr().out)
+    assert printed["kind"] == "BLOCK" and printed["rules"] == ["closed"] and "NOT executed" in printed["feedback"]
+
+    challenge = {"hypotheses": [{"hypothesis_id": "h1", "source": span("The vault never opens after closing time."),
+                                 "scope": "FULL_DECISION", "assumptions": "Two keys are present.",
+                                 "varied_facts": ["clock.after_closing"], "proposed_case": "Opening after closing.",
+                                 "expected_behavior": "Blocked.", "alternative_reading": None,
+                                 "provenance": "MODEL_HYPOTHESIS"}]}
+    outputs = [challenge, recorded()["draft"]]
+
+    class Fixture:
+        name = "fixture"
+
+        def send(self, packet, max_tokens):
+            assert packet["context"]["domain_schema"]["fact_descriptions"]["keys.present"] == FACTS["keys.present"][1]
+            return json.dumps(outputs.pop(0)), {"tokens": 10, "cost_microusd": 1}
+
+    config = {"base_url": "https://example.invalid", "model": "offline-fixture",
+              "rates": {"label": "test", "input_microusd_per_million": 1, "output_microusd_per_million": 1},
+              "reservation": {"tokens": 100000, "cost_microusd": 10000}}
+    result = compile_policy(POLICY.encode(), "vault", config, tmp_path / "run.sqlite3", tmp_path / "bundle", Fixture(),
+                            domain="vault")
+    assert result["domain"] == "vault" and result["activated"] is False
+    compiled = Guard.from_bundle("vault", tmp_path / "bundle", OPA)
+    assert compiled.draft_hash == guard.draft_hash
+    assert compiled.allows("open_vault", {"keys.present": 3, "clock.after_closing": False})
+
+
+def test_the_command_line_lints_a_draft_and_decides_from_call_arguments(tmp_path, monkeypatch, capsys):
+    from policyguard import cli
+
+    schemas = [{"name": "wire", "description": "Send money.", "parameters": {"type": "object", "properties": {
+        "amount": {"type": "number"}, "currency": {"type": "string", "enum": ["EUR", "USD"]}}}}]
+    (tmp_path / "domain.json").write_text(json.dumps({"name": "wires", "tool_schemas": schemas}), encoding="utf-8")
+    policy = "Wires above 1000 are never allowed. Only EUR wires are allowed."
+    source = SourceDocument.from_bytes("wires", policy.encode())
+    where = lambda quote: {"document_id": "wires", "document_sha256": source.sha256, "start": policy.index(quote),
+                           "end": policy.index(quote) + len(quote), "quote": quote}
+    cap, eur = where("Wires above 1000 are never allowed."), where("Only EUR wires are allowed.")
+    clause = lambda name, span: {"clause_id": name, "source": span, "mechanisms": ["AUTHORIZATION"], "disposition": "SUPPORTED",
+                                 "affected_tools": ["wire"], "scope_known": True, "clarification": None}
+    rule = lambda name, span, kind, when: {"rule_id": name, "clause_id": name, "source": span, "tools": ["wire"], "kind": kind,
+                                           "when": when, "requirement": None}
+    compare = lambda fact, op, value: {"op": op, "left": {"fact": fact}, "right": {"literal": value}}
+    draft = {"document_id": "wires", "draft": {"change_rationale": None, "clauses": [clause("eur", eur), clause("cap", cap)], "rules": [
+        rule("eur", eur, "permission", compare("currency", "eq", "EUR")),
+        rule("cap", cap, "prohibition", compare("currency", "eq", "GBP"))]}}
+    (tmp_path / "policy.md").write_bytes(policy.encode())
+    (tmp_path / "rules.json").write_text(json.dumps(draft), encoding="utf-8")
+    base = ["--domain-file", str(tmp_path / "domain.json"), "--draft", str(tmp_path / "rules.json"), "--policy", str(tmp_path / "policy.md")]
+    monkeypatch.setattr("sys.argv", ["policyguard", "lint", *base])
+    cli.main()
+    linted = json.loads(capsys.readouterr().out)
+    assert linted["errors"] == 2 and {finding["code"] for finding in linted["findings"]} >= {"value-not-in-vocabulary", "rule-never-fires"}
+
+    draft["draft"]["rules"][1]["when"] = compare("amount_x100", "gt", 100000)
+    (tmp_path / "rules.json").write_text(json.dumps(draft), encoding="utf-8")
+    for arguments, expected in (({"amount": 999.5, "currency": "EUR"}, "ALLOW"), ({"amount": 1000.01, "currency": "EUR"}, "BLOCK"),
+                                ({"amount": 5, "currency": "USD"}, "BLOCK"), ({"currency": "EUR"}, "ESCALATE")):
+        (tmp_path / "call.json").write_text(json.dumps(arguments), encoding="utf-8")
+        monkeypatch.setattr("sys.argv", ["policyguard", "decide", *base, "--tool", "wire", "--arguments", str(tmp_path / "call.json"),
+                                         "--opa", str(OPA)])
+        cli.main()
+        assert json.loads(capsys.readouterr().out)["kind"] == expected, arguments

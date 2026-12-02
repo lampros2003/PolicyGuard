@@ -23,6 +23,7 @@ from ..gateway import Gateway
 from ..lowering import lower
 from ..reference import describe
 from ..models import PolicyDraft, SourceDocument
+from ..paths import DOCS
 from ..review import DraftReview, compatible
 from ..policy import OpaPolicy
 from ..store import Store
@@ -30,14 +31,15 @@ from ..store import Store
 TEMPLATES = Jinja2Templates(Path(__file__).parent / "templates")
 STATIC = Path(__file__).parent / "static"
 TEMPLATES.env.filters["describe"] = describe
-RESULTS = review_view.ROOT / "docs" / "results.json"
-TAU2_RESULTS = review_view.ROOT / "docs" / "tau2_results.json"
-EPISODES = review_view.ROOT / "docs" / "episodes"
+RESULTS = DOCS / "results.json"
+TAU2_RESULTS = DOCS / "tau2_results.json"
+EPISODES = DOCS / "episodes"
 EPISODE_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,120}$")
 HOMES = {"customer": "/customer", "support": "/support", "manager": "/manager", "policy_admin": "/admin"}
 LOGIN_ACTORS = ("customer", "support", "manager", "admin")
 _RUNTIME = ("OPERATION", "DECISION", "CONFIRMATION", "APPROVAL_REQUEST", "APPROVAL_APPROVED",
-            "APPROVAL_DENIED", "APPROVAL_REVOKED", "REFUND", "NOTIFICATION", "MESSAGE_SENT", "FAILURE", "FINISH")
+            "APPROVAL_DENIED", "APPROVAL_REVOKED", "REFUND", "NOTIFICATION", "MESSAGE_SENT", "FAILURE", "FINISH",
+            "ESCALATION", "ESCALATION_RESOLVED")
 TIMELINE_KINDS = {"customer": ("CONFIRMATION", "REFUND", "NOTIFICATION"),
                   "manager": _RUNTIME, "support": _RUNTIME, "policy_admin": None}
 
@@ -57,7 +59,7 @@ def create_app(store, policy, clock, transport, passwords, secret_key, policy_te
     app.add_middleware(SessionMiddleware, secret_key=secret_key, same_site="strict", max_age=3600)
     app.state.store, app.state.clock, app.state.transport = store, clock, transport
     app.state.gateway = Gateway(store, policy, clock=clock)
-    app.state.review = review = DraftReview(store, policy.executable, clock)
+    app.state.review = review = DraftReview(store, policy.backend, clock)
     app.state.runner = runner = transport and AgentRunner(
         store, app.state.gateway, transport, policy_text, clock=clock, **(agent_options or DEFAULT_OPTIONS))
 
@@ -129,7 +131,7 @@ def create_app(store, policy, clock, transport, passwords, secret_key, policy_te
         if row["role"] == "customer":
             context.update(confirmations=gateway.pending_confirmations(token), inbox=store.inbox(row["id"]))
         elif row["role"] == "manager":
-            context.update(approvals=gateway.pending_approvals(token))
+            context.update(approvals=gateway.pending_approvals(token), escalations=gateway.open_escalations(token))
         elif row["role"] == "support" and demo_resources:
             context.update(disclosure=request.session.get("disclosure", []))
         elif row["role"] == "policy_admin":
@@ -217,6 +219,14 @@ def create_app(store, policy, clock, transport, passwords, secret_key, policy_te
             raise HTTPException(400, "Decision must be APPROVED or DENIED")
         return control(request, row, lambda token: gateway.approval_decision(token, request_id, decision), tasks,
                        "WAITING_APPROVAL", f"The manager recorded {decision} for approval request {request_id}.")
+
+    @app.post("/manager/escalation")
+    async def resolve(request: Request, tasks: BackgroundTasks, row=Depends(role("manager"))):
+        form = await request.form()
+        escalation_id, note = str(form.get("escalation_id", "")), str(form.get("note", "")).strip()
+        return control(request, row, lambda token: gateway.resolve_escalation(token, escalation_id, note), tasks,
+                       "WAITING_ESCALATION", f"A manager handled escalation {escalation_id}: {note[:500]} "
+                                             "Nothing was granted: propose the call again if it is still needed.")
 
     @app.get("/results")
     async def results(request: Request, row=Depends(current)):
@@ -367,7 +377,7 @@ def create_app(store, policy, clock, transport, passwords, secret_key, policy_te
 
 
 def demo_app(database: Path, opa: Path, transport=None, policy_text="", agent_options=None):
-    policy = OpaPolicy(opa)
+    policy = OpaPolicy(opa, server=True)
     store = Store(database)
     store.seed_demo(policy.bundle_hash, time.time())
     resources = seed_disclosure_demo(store, time.time())

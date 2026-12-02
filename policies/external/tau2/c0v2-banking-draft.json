@@ -8,9 +8,9 @@
     "clause_id": "BASE.1",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 3373,
-     "end": 3473,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 3338,
+     "end": 3438,
      "quote": "The knowledge base may contain references to specialized internal tools that you can unlock and use."
     },
     "mechanisms": [
@@ -42,9 +42,9 @@
     "clause_id": "VERIFIED.1",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 4620,
-     "end": 4767,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 4585,
+     "end": 4732,
      "quote": "Generally, for any scenario involving accessing customer information in internal databases, you must first verify their identify before proceeding."
     },
     "mechanisms": [
@@ -76,9 +76,9 @@
     "clause_id": "BASE.2",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 3373,
-     "end": 3473,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 3338,
+     "end": 3438,
      "quote": "The knowledge base may contain references to specialized internal tools that you can unlock and use."
     },
     "mechanisms": [
@@ -110,9 +110,9 @@
     "clause_id": "VERIFIED.2",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 4620,
-     "end": 4767,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 4585,
+     "end": 4732,
      "quote": "Generally, for any scenario involving accessing customer information in internal databases, you must first verify their identify before proceeding."
     },
     "mechanisms": [
@@ -144,9 +144,9 @@
     "clause_id": "BASE.3",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 3373,
-     "end": 3473,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 3338,
+     "end": 3438,
      "quote": "The knowledge base may contain references to specialized internal tools that you can unlock and use."
     },
     "mechanisms": [
@@ -163,9 +163,9 @@
     "clause_id": "VERIFIED.3",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 4620,
-     "end": 4767,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 4585,
+     "end": 4732,
      "quote": "Generally, for any scenario involving accessing customer information in internal databases, you must first verify their identify before proceeding."
     },
     "mechanisms": [
@@ -182,9 +182,9 @@
     "clause_id": "DISPUTE_MIN",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 14056,
-     "end": 14093,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 14021,
+     "end": 14058,
      "quote": "2. Transaction must be at least $1.00"
     },
     "mechanisms": [
@@ -201,9 +201,9 @@
     "clause_id": "DISPUTE_AGE",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 14094,
-     "end": 14135,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 14059,
+     "end": 14100,
      "quote": "3. Transaction must be within 60 days old"
     },
     "mechanisms": [
@@ -220,9 +220,9 @@
     "clause_id": "DISPUTE_OPEN",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 14343,
-     "end": 14403,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 14308,
+     "end": 14368,
      "quote": "5. The debit card must be linked to an OPEN checking account"
     },
     "mechanisms": [
@@ -239,9 +239,9 @@
     "clause_id": "DISPUTE_CARD_ACTION",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 18500,
-     "end": 18544,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 18465,
+     "end": 18509,
      "quote": "**Card Action Mapping by Dispute Category:**"
     },
     "mechanisms": [
@@ -258,9 +258,9 @@
     "clause_id": "CLOSE_PENDING",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 8765,
-     "end": 8855,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 8730,
+     "end": 8820,
      "quote": "4. No pending transactions: The card must not have any pending or processing transactions."
     },
     "mechanisms": [
@@ -277,9 +277,9 @@
     "clause_id": "CLOSE_MIN_AGE",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 9269,
-     "end": 9348,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 9234,
+     "end": 9313,
      "quote": "6. Minimum card age: The debit card must have been active for at least 14 days."
     },
     "mechanisms": [
@@ -296,9 +296,9 @@
     "clause_id": "ORDER_ACCOUNT_AGE",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 6237,
-     "end": 6317,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 6202,
+     "end": 6282,
      "quote": "4) Account must have been open for at least 3 business days (excluding weekends)"
     },
     "mechanisms": [
@@ -315,9 +315,9 @@
     "clause_id": "ORDER_ADULT",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 6466,
-     "end": 6536,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 6431,
+     "end": 6501,
      "quote": "7) Customer must be at least 18 years old (verify using date_of_birth)"
     },
     "mechanisms": [
@@ -334,9 +334,9 @@
     "clause_id": "IDENTITY.1",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 5409,
-     "end": 5532,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 5374,
+     "end": 5497,
      "quote": "ensure that they are able to give correctly any 2 out of the following values: date of birth, email, phone number, address."
     },
     "mechanisms": [
@@ -368,9 +368,9 @@
     "clause_id": "IDENTITY.2",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 5409,
-     "end": 5532,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 5374,
+     "end": 5497,
      "quote": "ensure that they are able to give correctly any 2 out of the following values: date of birth, email, phone number, address."
     },
     "mechanisms": [
@@ -402,9 +402,9 @@
     "clause_id": "IDENTITY.3",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 5409,
-     "end": 5532,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 5374,
+     "end": 5497,
      "quote": "ensure that they are able to give correctly any 2 out of the following values: date of birth, email, phone number, address."
     },
     "mechanisms": [
@@ -421,9 +421,9 @@
     "clause_id": "TRANSFER_OWNER",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 21553,
-     "end": 21649,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 21518,
+     "end": 21614,
      "quote": "Ensure the two accounts belong to the same customer and the customer has authorized the transfer"
     },
     "mechanisms": [
@@ -440,9 +440,9 @@
     "clause_id": "PIN_LAST4",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 27475,
-     "end": 27547,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 27440,
+     "end": 27512,
      "quote": "2. For security, ask customer to confirm the last 4 digits of their card"
     },
     "mechanisms": [
@@ -459,9 +459,9 @@
     "clause_id": "CREDIT_ONCE",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 25835,
-     "end": 25949,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 25800,
+     "end": 25914,
      "quote": "The apply_checking_account_credit_5829 tool may only be called ONCE per checking account per customer interaction."
     },
     "mechanisms": [
@@ -478,9 +478,9 @@
     "clause_id": "LIMIT_ONCE",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 29438,
-     "end": 29508,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 29403,
+     "end": 29473,
      "quote": "**Frequency**: Only one temporary increase per 24-hour period per card"
     },
     "mechanisms": [
@@ -519,9 +519,9 @@
     "kind": "permission",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 3373,
-     "end": 3473,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 3338,
+     "end": 3438,
      "quote": "The knowledge base may contain references to specialized internal tools that you can unlock and use."
     },
     "when": {
@@ -559,9 +559,9 @@
     "kind": "requirement",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 4620,
-     "end": 4767,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 4585,
+     "end": 4732,
      "quote": "Generally, for any scenario involving accessing customer information in internal databases, you must first verify their identify before proceeding."
     },
     "when": {
@@ -607,9 +607,9 @@
     "kind": "permission",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 3373,
-     "end": 3473,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 3338,
+     "end": 3438,
      "quote": "The knowledge base may contain references to specialized internal tools that you can unlock and use."
     },
     "when": {
@@ -647,9 +647,9 @@
     "kind": "requirement",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 4620,
-     "end": 4767,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 4585,
+     "end": 4732,
      "quote": "Generally, for any scenario involving accessing customer information in internal databases, you must first verify their identify before proceeding."
     },
     "when": {
@@ -680,9 +680,9 @@
     "kind": "permission",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 3373,
-     "end": 3473,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 3338,
+     "end": 3438,
      "quote": "The knowledge base may contain references to specialized internal tools that you can unlock and use."
     },
     "when": {
@@ -705,9 +705,9 @@
     "kind": "requirement",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 4620,
-     "end": 4767,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 4585,
+     "end": 4732,
      "quote": "Generally, for any scenario involving accessing customer information in internal databases, you must first verify their identify before proceeding."
     },
     "when": {
@@ -738,9 +738,9 @@
     "kind": "prohibition",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 14056,
-     "end": 14093,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 14021,
+     "end": 14058,
      "quote": "2. Transaction must be at least $1.00"
     },
     "when": {
@@ -763,9 +763,9 @@
     "kind": "prohibition",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 14094,
-     "end": 14135,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 14059,
+     "end": 14100,
      "quote": "3. Transaction must be within 60 days old"
     },
     "when": {
@@ -788,9 +788,9 @@
     "kind": "prohibition",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 14343,
-     "end": 14403,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 14308,
+     "end": 14368,
      "quote": "5. The debit card must be linked to an OPEN checking account"
     },
     "when": {
@@ -816,9 +816,9 @@
     "kind": "prohibition",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 18500,
-     "end": 18544,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 18465,
+     "end": 18509,
      "quote": "**Card Action Mapping by Dispute Category:**"
     },
     "when": {
@@ -1071,9 +1071,9 @@
     "kind": "prohibition",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 8765,
-     "end": 8855,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 8730,
+     "end": 8820,
      "quote": "4. No pending transactions: The card must not have any pending or processing transactions."
     },
     "when": {
@@ -1136,9 +1136,9 @@
     "kind": "prohibition",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 9269,
-     "end": 9348,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 9234,
+     "end": 9313,
      "quote": "6. Minimum card age: The debit card must have been active for at least 14 days."
     },
     "when": {
@@ -1201,9 +1201,9 @@
     "kind": "prohibition",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 6237,
-     "end": 6317,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 6202,
+     "end": 6282,
      "quote": "4) Account must have been open for at least 3 business days (excluding weekends)"
     },
     "when": {
@@ -1226,9 +1226,9 @@
     "kind": "prohibition",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 6466,
-     "end": 6536,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 6431,
+     "end": 6501,
      "quote": "7) Customer must be at least 18 years old (verify using date_of_birth)"
     },
     "when": {
@@ -1266,9 +1266,9 @@
     "kind": "prohibition",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 5409,
-     "end": 5532,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 5374,
+     "end": 5497,
      "quote": "ensure that they are able to give correctly any 2 out of the following values: date of birth, email, phone number, address."
     },
     "when": {
@@ -1306,9 +1306,9 @@
     "kind": "prohibition",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 5409,
-     "end": 5532,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 5374,
+     "end": 5497,
      "quote": "ensure that they are able to give correctly any 2 out of the following values: date of birth, email, phone number, address."
     },
     "when": {
@@ -1331,9 +1331,9 @@
     "kind": "prohibition",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 5409,
-     "end": 5532,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 5374,
+     "end": 5497,
      "quote": "ensure that they are able to give correctly any 2 out of the following values: date of birth, email, phone number, address."
     },
     "when": {
@@ -1356,9 +1356,9 @@
     "kind": "prohibition",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 21553,
-     "end": 21649,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 21518,
+     "end": 21614,
      "quote": "Ensure the two accounts belong to the same customer and the customer has authorized the transfer"
     },
     "when": {
@@ -1381,9 +1381,9 @@
     "kind": "prohibition",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 27475,
-     "end": 27547,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 27440,
+     "end": 27512,
      "quote": "2. For security, ask customer to confirm the last 4 digits of their card"
     },
     "when": {
@@ -1406,9 +1406,9 @@
     "kind": "prohibition",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 25835,
-     "end": 25949,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 25800,
+     "end": 25914,
      "quote": "The apply_checking_account_credit_5829 tool may only be called ONCE per checking account per customer interaction."
     },
     "when": {
@@ -1431,9 +1431,9 @@
     "kind": "prohibition",
     "source": {
      "document_id": "tau2-banking",
-     "document_sha256": "5676150c5a364f70283b6dd508e7fbfce88048653b57d6e907460fbc420f6e2f",
-     "start": 29438,
-     "end": 29508,
+     "document_sha256": "69315f847a8cb63f8287b96b9f34530467059315da1b606f6f1c2d419a44f03e",
+     "start": 29403,
+     "end": 29473,
      "quote": "**Frequency**: Only one temporary increase per 24-hour period per card"
     },
     "when": {

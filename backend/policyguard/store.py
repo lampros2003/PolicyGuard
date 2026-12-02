@@ -33,7 +33,8 @@ CREATE TABLE IF NOT EXISTS operations (
  id TEXT PRIMARY KEY, digest TEXT UNIQUE NOT NULL, actor_id TEXT NOT NULL REFERENCES actors(id),
  case_id TEXT NOT NULL REFERENCES cases(id), version INTEGER NOT NULL,
  bundle_hash TEXT NOT NULL, arguments TEXT NOT NULL,
- kind TEXT NOT NULL DEFAULT 'refund' CHECK(kind IN ('refund','partner_delivery')));
+ kind TEXT NOT NULL DEFAULT 'refund' CHECK(kind IN ('refund','partner_delivery')),
+ decision_kind TEXT, decision_reasons TEXT);
 CREATE TABLE IF NOT EXISTS evidence (
  id TEXT PRIMARY KEY, operation_id TEXT NOT NULL REFERENCES operations(id),
  kind TEXT NOT NULL CHECK(kind IN ('confirmation','approval')),
@@ -68,6 +69,11 @@ CREATE TABLE IF NOT EXISTS partners (
  status TEXT NOT NULL CHECK(status IN ('APPROVED','SUSPENDED','REVOKED')),
  max_sensitivity INTEGER NOT NULL, compartments_json TEXT NOT NULL,
  created_at REAL NOT NULL, updated_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS escalations (
+ id TEXT PRIMARY KEY, digest TEXT NOT NULL, tenant TEXT NOT NULL, case_id TEXT NOT NULL REFERENCES cases(id),
+ actor_id TEXT NOT NULL REFERENCES actors(id), tool TEXT NOT NULL, arguments TEXT NOT NULL, reasons TEXT NOT NULL,
+ status TEXT NOT NULL CHECK(status IN ('OPEN','RESOLVED')), resolver_id TEXT REFERENCES actors(id), note TEXT,
+ created_at REAL NOT NULL, resolved_at REAL);
 CREATE TABLE IF NOT EXISTS authoring_runs (
  id TEXT PRIMARY KEY, manifest_json TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS authoring_attempts (
@@ -106,10 +112,23 @@ class Store:
                 db.execute("ALTER TABLE actors ADD COLUMN max_sensitivity INTEGER NOT NULL DEFAULT 1")
             except sqlite3.OperationalError:
                 pass
-            try:
-                db.execute("ALTER TABLE operations ADD COLUMN kind TEXT NOT NULL DEFAULT 'refund'")
-            except sqlite3.OperationalError:
-                pass
+            added = set()
+            for column in ("kind TEXT NOT NULL DEFAULT 'refund'", "decision_kind TEXT", "decision_reasons TEXT"):
+                try:
+                    db.execute(f"ALTER TABLE operations ADD COLUMN {column}")
+                    added.add(column.split()[0])
+                except sqlite3.OperationalError:
+                    pass
+            if "decision_kind" in added:
+                # A database from before these columns: recover each operation's latest decision from the audit log,
+                # so confirmations that were pending stay pending.
+                db.execute("BEGIN IMMEDIATE")
+                for (data,) in db.execute("SELECT data FROM events WHERE kind='DECISION' ORDER BY sequence").fetchall():
+                    decision = json.loads(data)
+                    if decision.get("operation_id"):
+                        db.execute("UPDATE operations SET decision_kind=?,decision_reasons=? WHERE id=?",
+                                   (decision["kind"], json.dumps(decision.get("reasons", [])), decision["operation_id"]))
+                db.commit()
 
     def connect(self):
         db = sqlite3.connect(self.path, timeout=5, isolation_level=None)

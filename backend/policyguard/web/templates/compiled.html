@@ -1,9 +1,11 @@
 {% extends "base.html" %}
 {% from "macros.html" import badge %}
 {% block title %}{{ analysis.name if analysis else "Compiled drafts" }}{% endblock %}
-{% set domain_names = {"airline": "τ²-bench airline", "retail": "τ²-bench retail", "carbench": "CAR-bench",
+{% set domain_names = {"airline": "τ²-bench airline", "retail": "τ²-bench retail", "telecom": "τ²-bench telecom",
+                       "banking_knowledge": "τ²-bench banking", "carbench": "CAR-bench",
                        "medagentbench": "MedAgentBench", "agentdojo-banking": "AgentDojo banking",
-                       "agentdojo-slack": "AgentDojo slack"} %}
+                       "agentdojo-slack": "AgentDojo slack", "agentdojo-travel": "AgentDojo travel",
+                       "agentdojo-workspace": "AgentDojo workspace"} %}
 {% macro kind_badge(kind) -%}
 <span class="badge kind-{{ kind }}">{{ kind }}</span>
 {%- endmacro %}
@@ -82,6 +84,7 @@
  <div class="head-actions"><button type="button" class="secondary" data-dialog="dlg-add">+ Add rule</button></div>
 </header>
 {% if error %}<p class="callout error" role="alert">{{ error }}</p>{% endif %}
+{% if ev and a.gold.unavailable %}<p class="callout plain" role="status" data-reference="unavailable">{{ a.gold.unavailable }}</p>{% endif %}
 
 <div class="metrics" data-draft="{{ a.name }}" data-evidence="{{ 'shown' if ev else 'hidden' }}">
  <div class="metric"><span class="label">Rules</span><span class="value">{{ a.rules | length }}</span><span class="sub">{{ a.clauses | length }} clauses from the policy</span></div>
@@ -95,6 +98,18 @@
   <span class="value">{{ a.episodes.refused | length }}<span class="of"> / {{ a.episodes.total }}</span></span><span class="sub">judge each: some were real violations</span></div>{% endif %}
  {% endif %}
 </div>
+
+{% if a.findings or a.uncovered %}
+<details class="card" data-static-findings="{{ a.findings | length }}" {% if a.findings | selectattr("severity", "equalto", "error") | list %}open{% endif %}>
+ <summary>Static analysis: {{ a.findings | selectattr("severity", "equalto", "error") | list | length }} defect(s),
+  {{ a.findings | selectattr("severity", "equalto", "warning") | list | length }} to look at{% if a.uncovered %}, {{ a.uncovered | length }} policy sentence(s) no clause quotes{% endif %}</summary>
+ <p class="muted small">Shown without a model or a test: a defect is certain, the rest are places to look.</p>
+ <ul class="findings">
+ {% for f in a.findings %}<li>{{ badge("BLOCK" if f.severity == "error" else "REQUIRE", f.code) }} <code>{{ f.subject }}</code> {{ f.message }}</li>{% endfor %}
+ {% for text in a.uncovered[:8] %}<li class="muted">{{ text }}</li>{% endfor %}
+ </ul>
+</details>
+{% endif %}
 
 {% for c in flagged %}
 <div class="alert bad" data-clause="{{ c.id }}">

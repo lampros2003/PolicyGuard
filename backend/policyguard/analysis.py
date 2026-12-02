@@ -1,0 +1,455 @@
+"""Static analysis of a rule draft: defects that can be shown without a model, a label or a test case.
+
+A draft is a finite object. Every rule reads a handful of typed facts and compares them with constants or with each
+other, so the inputs that matter are finitely many (`witnesses.joint_plan`), and questions such as "can this rule ever
+fire?" or "does this rule ever change a decision?" have exact answers. The compiler gets those answers back as
+findings it must fix, and a reviewer sees them next to the rule.
+
+Errors are defects for certain: the draft does not do what its own text says. Warnings are places to look.
+"""
+
+import itertools
+import re
+from collections import Counter
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from .agents import NORMATIVE, restricted_tools
+from .domains import EXTERNAL_DOMAINS
+from .models import (DOMAINS, Compare, Constant, Exists, Expression, Fact, Junction, Negation, PolicyClause, PolicyDraft,
+                     RuleIR, SourceDocument, active_domain, fact_types)
+from .reference import describe, expression_value
+from .witnesses import joint_plan
+
+MAX_INPUTS_PER_TOOL = 120_000
+ALWAYS = '{"op": "eq", "left": {"literal": true}, "right": {"literal": true}}'
+WORD = re.compile(r"[a-z]{4,}")
+COMMON = {word[:5] for word in (
+    "that this with from have must will they their there which when then than what whether does should cannot only "
+    "user users agent agents policy registered fact facts tool tools call calls clause rule rules expressed express "
+    "indicates indicate captures capture beyond before after because cannot could would these those into such each "
+    "every other same more most some true false value values current being been also make made need needs").split()}
+
+
+@dataclass(frozen=True)
+class Finding:
+    severity: str  # "error" or "warning"
+    code: str
+    subject: str
+    message: str
+
+    def text(self) -> str:
+        return f"{self.severity.upper()} {self.code} [{self.subject}]: {self.message}"
+
+
+def _nodes(expression: Expression) -> Iterator[Expression]:
+    yield expression
+    if isinstance(expression, Junction):
+        for child in expression.operands:
+            yield from _nodes(child)
+    elif isinstance(expression, Negation):
+        yield from _nodes(expression.operand)
+
+
+def _facts_of(expressions: Sequence[Expression]) -> list[str]:
+    found: set[str] = set()
+    for expression in expressions:
+        for node in _nodes(expression):
+            if isinstance(node, Compare):
+                found.update(side.fact for side in (node.left, node.right) if isinstance(side, Fact))
+            elif isinstance(node, Exists):
+                found.add(node.operand.fact)
+    return sorted(found)
+
+
+def _assignments(names: Sequence[str], values: dict[str, list[Any]]) -> Iterator[dict[str, Any]]:
+    for combination in itertools.product(*(values[name] for name in names)):
+        yield {name: value for name, value in zip(names, combination) if value is not None}
+
+
+def _combine(counts: Counter[str]) -> str:
+    """The decision for a multiset of rule outcomes: the combination order of ir_template.rego."""
+    if counts["BLOCK"]:
+        return "BLOCK"
+    if counts["ERROR"] or counts["UNKNOWN"]:
+        return "ESCALATE"
+    if not counts["PERMIT"]:
+        return "BLOCK"
+    return "REQUIRE" if counts["REQUIRE"] else "ALLOW"
+
+
+def _outcome(rule: RuleIR, facts: dict[str, Any]) -> str:
+    when = expression_value(rule.when, facts)
+    if when in {"ERROR", "UNKNOWN"}:
+        return when
+    if when == "FALSE":
+        return "IRRELEVANT"
+    if rule.kind == "permission":
+        return "PERMIT"
+    if rule.kind == "prohibition":
+        return "BLOCK"
+    assert rule.requirement is not None
+    return {"TRUE": "SATISFIED", "FALSE": "REQUIRE", "UNKNOWN": "UNKNOWN", "ERROR": "ERROR"}[
+        expression_value(rule.requirement, facts)]
+
+
+def _literals(draft: PolicyDraft, allowed: dict[str, list[str]]) -> Iterator[Finding]:
+    for rule in draft.rules:
+        for node in _nodes(rule.when) if rule.requirement is None else (*_nodes(rule.when), *_nodes(rule.requirement)):
+            if not isinstance(node, Compare):
+                continue
+            for fact, literal in ((node.left, node.right), (node.right, node.left)):
+                if (isinstance(fact, Fact) and isinstance(literal, Constant) and fact.fact in allowed
+                        and literal.literal not in allowed[fact.fact]):
+                    yield Finding("error", "value-not-in-vocabulary", rule.rule_id,
+                                  f"{fact.fact} is compared with {literal.literal!r}, which it never takes, so that "
+                                  f"comparison is always false. Its values are: {', '.join(map(repr, allowed[fact.fact]))}.")
+
+
+def _rules(draft: PolicyDraft, values: dict[str, list[Any]]) -> Iterator[Finding]:
+    for rule in draft.rules:
+        names = _facts_of([rule.when] if rule.requirement is None else [rule.when, rule.requirement])
+        size = 1
+        for name in names:
+            size *= len(values[name])
+        if size > MAX_INPUTS_PER_TOOL:
+            continue
+        fires = unmet = holds = 0
+        for facts in _assignments(names, values):
+            outcome = _outcome(rule, facts)
+            fires += outcome in {"PERMIT", "BLOCK", "SATISFIED", "REQUIRE"}
+            unmet += outcome == "REQUIRE"
+            holds += rule.requirement is not None and expression_value(rule.requirement, facts) == "TRUE"
+        if not fires:
+            yield Finding("error", "rule-never-fires", rule.rule_id,
+                          f"its condition `{describe(rule.when)}` is false for every possible input, so this "
+                          f"{rule.kind} never applies.")
+        elif rule.kind == "requirement" and not holds:
+            yield Finding("error", "requirement-never-holds", rule.rule_id,
+                          f"`{describe(rule.requirement)}` is false for every possible input, so the call can never "
+                          "proceed when this rule applies. Correct the requirement, or write a prohibition.")
+        elif rule.kind == "requirement" and not unmet:
+            yield Finding("warning", "requirement-always-met", rule.rule_id,
+                          f"whenever it applies, `{describe(rule.requirement)}` already holds, so it never asks for anything.")
+
+
+def _plan(draft: PolicyDraft) -> list[tuple[str, list[str], list[list[Any]]]]:
+    """`joint_plan` for one draft, with a text fact ranging over exactly its listed values where the vocabulary has them."""
+    listed: dict[str, list[str]] = DOMAINS[active_domain()].get("values", {})
+    return [(tool, names, [[*listed[name], *([None] if None in choice else [])] if name in listed else choice
+                           for name, choice in zip(names, options)])
+            for tool, names, options in joint_plan((draft,), fact_types())]
+
+
+Leak = tuple[str, tuple[str, ...], tuple[str, ...]]
+
+
+def _tools(draft: PolicyDraft, leaks: list[Leak] | None = None) -> Iterator[Finding]:
+    """Findings from deciding every input of every tool. `leaks`, when given, receives each restriction written as a
+    permission: (clause, tools, its permission rules)."""
+    effective: set[str] = set()
+    partial: set[str] = set()
+    quotes = {clause.clause_id: clause.source.quote for clause in draft.clauses}
+    leaking: dict[tuple[str, tuple[str, ...]], list[str]] = {}
+    for tool, names, options in _plan(draft):
+        rules = [rule for rule in draft.rules if tool in rule.tools]
+        size = 1
+        for choice in options:
+            size *= len(choice)
+        permitted = any(rule.kind == "permission" for rule in rules)
+        if size > MAX_INPUTS_PER_TOOL or not permitted:
+            partial.update(rule.rule_id for rule in rules)
+            if not permitted and not any(_always(rule, names, options, size) for rule in rules if rule.kind == "prohibition"):
+                yield Finding("error", "tool-without-permission", tool,
+                              f"it has {len(rules)} rule(s) and no permission, so every call is BLOCKed and its rules "
+                              "change nothing: a call is allowed only when a permission applies and no prohibition "
+                              "does. Unless the policy forbids this tool outright, add a rule of kind permission for "
+                              f"it (`when` {ALWAYS} if the policy sets no condition) under the clause that describes "
+                              "or grants the action.")
+            continue
+        changes = dict.fromkeys((rule.rule_id for rule in rules), False)
+        allowed = False
+        blocks = Counter[str]()
+        grants: dict[str, list[int]] = {}
+        for position, rule in enumerate(rules):
+            if rule.kind == "permission" and NORMATIVE.search(quotes.get(rule.clause_id, "")):
+                grants.setdefault(rule.clause_id, []).append(position)
+        grants = {clause: found for clause, found in grants.items()
+                  if _unrestricted(tool, [rules[position] for position in found], rules)}
+        escaped: set[str] = set()
+        for facts in _assignments(names, dict(zip(names, options))):
+            outcomes = [_outcome(rule, facts) for rule in rules]
+            counts = Counter(outcomes)
+            decision = _combine(counts)
+            allowed = allowed or decision == "ALLOW"
+            if decision == "ALLOW" and len(escaped) < len(grants):
+                escaped.update(clause for clause, found in grants.items()
+                               if not any(outcomes[position] == "PERMIT" for position in found))
+            blocks.update(rule.rule_id for rule, outcome in zip(rules, outcomes) if outcome == "BLOCK")
+            for rule, outcome in zip(rules, outcomes):
+                if not changes[rule.rule_id] and outcome != "IRRELEVANT" and outcome != "SATISFIED":
+                    counts[outcome] -= 1
+                    changes[rule.rule_id] = _combine(counts) != decision
+                    counts[outcome] += 1
+        effective.update(rule_id for rule_id, changed in changes.items() if changed)
+        for clause in escaped:
+            leaking.setdefault((clause, tuple(rules[position].rule_id for position in grants[clause])), []).append(tool)
+        banned = [rule_id for rule_id, count in blocks.items() if count == size]
+        if not allowed and not banned:
+            yield Finding("error", "tool-never-allowed", tool,
+                          "it has a permission and no rule bans it outright, yet no input is ever allowed: its rules "
+                          "contradict each other.")
+        for rule in rules:
+            if not changes[rule.rule_id] and len(rule.tools) == 1:
+                yield from _no_effect(rule, rules, tool)
+    for rule in draft.rules:
+        if len(rule.tools) > 1 and rule.rule_id not in effective and rule.rule_id not in partial:
+            yield from _no_effect(rule, [other for other in draft.rules if set(other.tools) & set(rule.tools)], ", ".join(rule.tools))
+    for (clause_id, granted), tools in leaking.items():
+        if leaks is not None:
+            leaks.append((clause_id, tuple(tools), granted))
+        yield Finding("warning", "restriction-as-permission", clause_id,
+                      f"its sentence restricts, yet {', '.join(tools)} can be allowed when none of its permissions "
+                      f"({', '.join(granted)}) applies, because another permission allows the call: a permission "
+                      "never restricts. The compiler also blocks those calls.")
+    by_clause: dict[str, list[RuleIR]] = {}
+    for rule in draft.rules:
+        by_clause.setdefault(rule.clause_id, []).append(rule)
+    for clause_id, rules in by_clause.items():
+        if all(rule.rule_id not in effective and rule.rule_id not in partial for rule in rules):
+            yield Finding("warning", "clause-not-enforced", clause_id,
+                          "none of its rules ever changes a decision, so the draft behaves as if this clause were not "
+                          "there. If the clause restricts something, write it as a prohibition or a requirement: a "
+                          "narrower permission is overridden by any broader one.")
+
+
+def _unrestricted(tool: str, granted: Sequence[RuleIR], rules: Sequence[RuleIR]) -> bool:
+    """Whether a clause's permissions for a tool are all conditional and the clause does not also restrict the tool
+    on one of the facts they test: then the clause relies on those permissions alone to restrict."""
+    facts = set(_facts_of([rule.when for rule in granted]))
+    return all(_facts_of([rule.when]) for rule in granted) and not any(
+        other.clause_id == granted[0].clause_id and other.kind != "permission" and tool in other.tools
+        and facts.intersection(_facts_of([other.when] if other.requirement is None else [other.when, other.requirement]))
+        for other in rules)
+
+
+def _always(rule: RuleIR, names: Sequence[str], options: Sequence[list[Any]], size: int) -> bool:
+    """Whether the rule's condition holds for every input of its tool (always for a constant condition; otherwise
+    by enumeration when the input space is small enough)."""
+    if not _facts_of([rule.when]):
+        return expression_value(rule.when, {}) == "TRUE"
+    if size > MAX_INPUTS_PER_TOOL:
+        return False
+    return all(expression_value(rule.when, facts) == "TRUE" for facts in _assignments(names, dict(zip(names, options))))
+
+
+def _no_effect(rule: RuleIR, rules: Sequence[RuleIR], where: str) -> Iterator[Finding]:
+    broader = [other.rule_id for other in rules if other.kind == "permission" and other.rule_id != rule.rule_id]
+    hint = (f" Another permission ({', '.join(broader)}) already allows everything it allows."
+            if rule.kind == "permission" and broader else "")
+    yield Finding("warning", "rule-has-no-effect", rule.rule_id,
+                  f"removing it changes no decision for {where}.{hint}")
+
+
+def _coverage(draft: PolicyDraft, source: SourceDocument) -> Iterator[Finding]:
+    covered = [False] * len(source.text)
+    for clause in draft.clauses:
+        for position in range(clause.source.start, min(clause.source.end, len(covered))):
+            covered[position] = True
+    missed, normative = [], 0
+    for match in re.finditer(r"[^\n.!?;]+[.!?;]?", source.text):
+        sentence = match.group()
+        stripped = sentence.strip(" \t-*#>|")
+        if len(stripped) < 25 or stripped.startswith("#") or not NORMATIVE.search(stripped):
+            continue
+        normative += 1
+        if sum(covered[match.start():match.end()]) < 0.5 * len(sentence.strip()):
+            missed.append(Finding("warning", "sentence-not-covered", f"chars {match.start()}-{match.end()}",
+                                  f"no clause quotes this sentence: \"{' '.join(stripped.split())[:200]}\""))
+    if not draft.rules:
+        yield Finding("error", "no-rules", "draft", "the draft has no rule at all, so it allows nothing and enforces "
+                      "nothing. Every clause that permits or restricts a tool call needs its rule.")
+    elif normative >= 3 and len(missed) > normative / 2:
+        yield Finding("warning", "policy-mostly-unread", "draft",
+                      f"only {normative - len(missed)} of the policy's {normative} sentences that state a rule are quoted "
+                      "by a clause. Inventory every normative sentence, including those to mark NON_NORMATIVE.")
+    yield from missed
+
+
+def _quarantine(draft: PolicyDraft) -> Iterator[Finding]:
+    """An unresolved clause quarantines its tools: they escalate until a reviewer resolves it. One such clause
+    scoped to every tool leaves a draft that refuses everything."""
+    ruled = {tool for rule in draft.rules for tool in rule.tools}
+    held: dict[str, list[str]] = {}
+    for clause in draft.clauses:
+        if clause.disposition in {"UNSUPPORTED", "NEEDS_CLARIFICATION"} or not clause.scope_known:
+            for tool in clause.affected_tools:
+                held.setdefault(tool, []).append(clause.clause_id)
+    if ruled and ruled <= held.keys():
+        blame = sorted({clause_id for tool in ruled for clause_id in held[tool]})
+        yield Finding("error", "all-tools-quarantined", "draft",
+                      f"every tool the draft has rules for is quarantined by unresolved clause(s) {', '.join(blame[:8])}, "
+                      "so no call can ever be allowed. Give each unresolved clause only the tools it really restricts "
+                      "(scope_known true) and write its rule where the registered facts can express it.")
+    else:
+        for tool in sorted(ruled & held.keys()):
+            yield Finding("warning", "tool-quarantined", tool,
+                          f"always escalates until a reviewer resolves clause(s) {', '.join(held[tool][:6])}.")
+    for clause in draft.clauses:
+        if (clause.disposition in {"UNSUPPORTED", "NEEDS_CLARIFICATION"} or not clause.scope_known) and clause.affected_tools:
+            related = _related_facts(clause)
+            hint = f"Registered facts that may express it: {'; '.join(related)}. " if related else ""
+            yield Finding("warning", "clause-unresolved", clause.clause_id,
+                          f"{clause.disposition} keeps {', '.join(clause.affected_tools)} from ever being allowed. Its "
+                          f"note: \"{' '.join((clause.clarification or '').split())[:300]}\" Check it again. {hint}"
+                          "If the registered facts can express what it restricts, write the rule and mark the clause "
+                          "SUPPORTED, naming only the tools it restricts. If it is about what the user wants or how the "
+                          "agent talks, and restricts nothing a tool does, mark it NON_NORMATIVE. Otherwise leave it as "
+                          "it is: a reviewer decides, and a correction cannot dismiss a restriction on a tool.")
+    for clause in draft.clauses:
+        named = restricted_tools(clause.source.quote) if clause.disposition == "NON_NORMATIVE" else []
+        if named:
+            yield Finding("warning", "restriction-dismissed", clause.clause_id,
+                          f"is marked NON_NORMATIVE, yet its sentence has restriction wording and names what "
+                          f"{', '.join(named[:4])} do: \"{' '.join(clause.source.quote.split())[:200]}\" If it limits "
+                          "when such a call may be made, it needs its rule, or UNSUPPORTED when no registered fact "
+                          "expresses it.")
+
+
+def _stems(text: str) -> set[str]:
+    return {word[:5] for word in WORD.findall(text.lower())} - COMMON
+
+
+def _related_facts(clause: PolicyClause, limit: int = 6) -> list[str]:
+    """Registered facts whose name or meaning shares words with the clause, most shared first: a hint, not a claim."""
+    described: dict[str, tuple[str, str]] = EXTERNAL_DOMAINS.get(active_domain(), {}).get("facts", {})
+    wanted = _stems(f"{clause.source.quote} {clause.clarification or ''}")
+    scored = [(len(wanted & _stems(f"{name.replace('.', ' ').replace('_', ' ')} {meaning}")), name, meaning)
+              for name, (_, meaning) in described.items()]
+    best = sorted((row for row in scored if row[0] >= 2), key=lambda row: (-row[0], row[1]))[:limit]
+    return [f"{name} ({' '.join(meaning.split())[:110]})" for _, name, meaning in best]
+
+
+def analyse(draft: PolicyDraft, source: SourceDocument) -> list[Finding]:
+    """Every finding for one draft, errors first. Call it inside `use_domain(...)` for the draft's domain."""
+    domain = DOMAINS[active_domain()]
+    plan = _plan(draft)
+    values: dict[str, list[Any]] = {}
+    for _, names, options in plan:
+        for name, choice in zip(names, options):
+            seen = values.get(name, [])
+            values[name] = sorted({value for value in (*seen, *choice) if value is not None},
+                                  key=lambda value: (type(value).__name__, value)) + (
+                [None] if None in choice or None in seen else [])
+    findings = [*_quarantine(draft), *_literals(draft, domain.get("values", {})), *_rules(draft, values),
+                *_tools(draft), *_coverage(draft, source)]
+    ruled = {tool for rule in draft.rules for tool in rule.tools}
+    quarantined = {finding.subject for finding in findings if finding.code == "tool-quarantined"}
+    dead = quarantined | {finding.subject for finding in findings
+                          if finding.code in {"tool-without-permission", "tool-never-allowed"}}
+    if ruled and ruled <= dead and not ruled <= quarantined:
+        findings.append(Finding("error", "no-tool-allowed", "draft",
+                                "no call of any tool can ever be allowed by this draft. Give every tool the policy "
+                                "lets the agent use its base permission, and resolve the clauses that quarantine tools."))
+    unique = list(dict.fromkeys(findings))
+    return sorted(unique, key=lambda finding: finding.severity != "error")
+
+
+def errors(findings: Sequence[Finding]) -> list[Finding]:
+    return [finding for finding in findings if finding.severity == "error"]
+
+
+RULE_DEFECTS = {"rule-never-fires", "requirement-never-holds"}
+DRAFT_DEFECTS = {"no-rules", "policy-mostly-unread", "all-tools-quarantined", "no-tool-allowed"}
+WORTH_ANOTHER_TRY = {"clause-unresolved"}
+
+
+def defects(findings: Sequence[Finding]) -> list[Finding]:
+    """What is wrong for certain: every error, and a policy the compiler mostly did not read."""
+    return [finding for finding in findings if finding.severity == "error" or finding.code in DRAFT_DEFECTS]
+
+
+def shortfalls(findings: Sequence[Finding]) -> list[Finding]:
+    """What the compiler is sent back to fix while it has tries left: the defects, and every unresolved clause, which
+    may be a real gap in the vocabulary or a rule the compiler did not see how to write."""
+    return [finding for finding in findings if finding.severity == "error" or finding.code in DRAFT_DEFECTS | WORTH_ANOTHER_TRY]
+
+
+def quarantine(draft: PolicyDraft, findings: Sequence[Finding]) -> PolicyDraft:
+    """The draft without the restrictions that are defective for certain. A prohibition or requirement that can
+    never apply is a restriction silently lost, so it is removed and, when its clause has no other rule, the clause
+    is marked for clarification: its tools then escalate until a reviewer writes the rule. A permission that can
+    never apply only fails to allow, which is already safe, so it stays."""
+    restricting = {rule.rule_id for rule in draft.rules if rule.kind != "permission"}
+    defective = {finding.subject: finding for finding in findings
+                 if finding.code in RULE_DEFECTS and finding.subject in restricting}
+    if not defective:
+        return draft
+    payload = draft.model_dump(mode="json")
+    payload["rules"] = [rule for rule in payload["rules"] if rule["rule_id"] not in defective]
+    ruled = {rule["clause_id"] for rule in payload["rules"]}
+    for clause in payload["clauses"]:
+        dropped = [rule for rule in draft.rules if rule.clause_id == clause["clause_id"] and rule.rule_id in defective]
+        if dropped and clause["clause_id"] not in ruled:
+            note = "; ".join(f"{rule.rule_id}: {defective[rule.rule_id].code}" for rule in dropped)
+            clause.update(disposition="NEEDS_CLARIFICATION", scope_known=True,
+                          clarification=(f"Host: static analysis rejected its rule(s) ({note}); its tools are "
+                                         "quarantined until a reviewer writes the rule.")[:2000])
+    return PolicyDraft.model_validate(payload)
+
+
+def tighten(draft: PolicyDraft, findings: Sequence[Finding], source: SourceDocument) -> PolicyDraft:
+    """The draft with every restriction that was written as a permission enforced. "Only if C" written as a
+    permission for C restricts nothing where another permission also allows the call, so a prohibition of the
+    opposite case is added under the same clause (`not C`, or `not any(C1, C2...)` for a clause with several
+    permissions), and the clause says so. Permissions stay as they are, so this only takes ALLOWs away where the
+    clause's own condition does not hold. A prohibition that could never apply, or that would leave a tool no call
+    is allowed for, is not added."""
+    if not any(finding.code == "restriction-as-permission" for finding in findings):
+        return draft
+    leaks: list[Leak] = []
+    list(_tools(draft, leaks))
+    known = {finding.subject for finding in findings if finding.severity == "error"}
+    written = {rule["rule_id"]: rule for rule in draft.model_dump(mode="json")["rules"]}
+    added: dict[str, dict[str, Any]] = {}
+    for clause_id, tools, granted in leaks:
+        name = next(name for name in (f"{clause_id}.only{'' if count == 1 else count}" for count in range(1, len(leaks) + 2))
+                    if name not in written and name not in added)
+        conditions = [written[rule_id]["when"] for rule_id in granted]
+        added[name] = {**written[granted[0]], "rule_id": name, "kind": "prohibition", "tools": list(tools), "requirement": None,
+                       "when": {"op": "not", "operand": conditions[0] if len(conditions) == 1
+                                else {"op": "any", "operands": conditions}}}
+
+    def build(chosen: set[str]) -> PolicyDraft:
+        payload = draft.model_dump(mode="json")
+        payload["rules"] += [rule for name, rule in added.items() if name in chosen]
+        noted = {rule["clause_id"] for name, rule in added.items() if name in chosen}
+        for clause in payload["clauses"]:
+            if clause["clause_id"] in noted and not clause.get("clarification"):
+                clause["clarification"] = ("Host: this restriction was written as a permission, which another permission "
+                                           "overrides, so the opposite case is also blocked.")
+        return PolicyDraft.model_validate(payload)
+
+    chosen = set(added)
+    for _ in range(3):
+        if not chosen:
+            return draft
+        try:
+            candidate = build(chosen)
+        except ValueError:
+            chosen = {name for name in chosen if len(name) <= 128 and len(added[name]["tools"]) <= 16}
+            try:
+                candidate = build(chosen)
+            except ValueError:
+                return draft
+        broken = {finding.subject for finding in analyse(candidate, source) if finding.severity == "error"} - known
+        if not broken:
+            return candidate
+        chosen = {name for name in chosen if name not in broken and not broken.intersection(added[name]["tools"])}
+    return draft
+
+
+def feedback(findings: Sequence[Finding], limit: int = 40) -> list[str]:
+    """Findings as the lines the compiler is shown: every error, then the warnings, bounded."""
+    return [finding.text()[:1900] for finding in findings][:limit]

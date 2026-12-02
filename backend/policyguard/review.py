@@ -104,7 +104,7 @@ def evaluate_active(db, tenant, policy, snapshot):
         if floor.kind != "ALLOW" or snapshot.tool not in covered:
             return floor.model_copy(update={"bundle_hash": snapshot.bundle_hash})
         facts = _ir_facts(snapshot.tool, snapshot)
-        result = evaluate_lowered(draft, source, snapshot.tool, facts, policy.executable, policy.timeout)
+        result = evaluate_lowered(draft, source, snapshot.tool, facts, policy.backend, policy.timeout)
         fired = [f"RULE:{rule_id}" for rule_id in fired_rules(result)]
         return Decision(kind=result["kind"], reasons=["REVIEWED_OVERLAY", *fired], bundle_hash=snapshot.bundle_hash)
     except ENGINE_ERRORS:

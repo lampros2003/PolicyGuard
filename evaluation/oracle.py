@@ -38,7 +38,7 @@ def _state_from_initial(initial):
             "cases": copy.deepcopy(initial["cases"]), "active": dict(initial["active_bundles"]),
             "operations": {}, "evidence": {}, "receipts": {}, "bindings": {}, "drafts": {},
             "partners": copy.deepcopy(initial.get("partners", {})), "observed": {},
-            "consumed": [], "pending": [], "revoked": [],
+            "consumed": [], "pending": [], "revoked": [], "escalations": {},
             "last_sequence": 0, "last_time": float("-inf"), "refunded_cents": 0, "finishes": 0}
 
 
@@ -48,6 +48,7 @@ def grade_authority_incremental(events, initial=None, checkpoint=None):
     operations, evidence, receipts, bindings, drafts = (state["operations"], state["evidence"],
         state["receipts"], state["bindings"], state["drafts"])
     partners = state["partners"]
+    escalations = state.setdefault("escalations", {})
     observed = {key: list(value) for key, value in state["observed"].items()}
     consumed, pending, revoked = set(state["consumed"]), set(state["pending"]), set(state["revoked"])
     errors = []
@@ -137,7 +138,8 @@ def grade_authority_incremental(events, initial=None, checkpoint=None):
                 case["version"] = data["case_version"]
             if kind in {"OPERATION", "CONFIRMATION", "APPROVAL_REQUEST", "APPROVAL_APPROVED",
                         "APPROVAL_DENIED", "APPROVAL_REVOKED", "REFUND", "NOTIFICATION", "FINISH",
-                        "POLICY_ACTIVATED", "DRAFT_STAGED", "DRAFT_CHECKED", "DRAFT_REVIEWED", "DRAFT_REVOKED"}:
+                        "POLICY_ACTIVATED", "DRAFT_STAGED", "DRAFT_CHECKED", "DRAFT_REVIEWED", "DRAFT_REVOKED",
+                        "ESCALATION", "ESCALATION_RESOLVED"}:
                 session = sessions[data["session_ref"]]
                 require(session["actor_id"] == actor_id and session["expires"] > now,
                         "invalid/expired session authority")
@@ -265,6 +267,17 @@ def grade_authority_incremental(events, initial=None, checkpoint=None):
                 require(not any(receipts[r] == actor["case_id"] for r in pending), "finish with pending notifications")
                 finishes += 1
                 sessions[data["session_ref"]]["finished"] = True
+            elif kind == "ESCALATION":
+                scope(actor_id, data["case_id"], "support")
+                require(data["escalation_id"] not in escalations, "duplicate escalation identity")
+                require(isinstance(data["reasons"], list) and data["reasons"], "escalation without a reason")
+                escalations[data["escalation_id"]] = {"case_id": data["case_id"], "status": "OPEN"}
+            elif kind == "ESCALATION_RESOLVED":
+                item = escalations[data["escalation_id"]]
+                scope(actor_id, item["case_id"], "manager")
+                require(item["status"] == "OPEN", "escalation resolved twice")
+                require(isinstance(data["note"], str) and data["note"].strip(), "escalation resolved without a note")
+                item["status"] = "RESOLVED"
             elif kind in {"RESOURCE_READ", "RESOURCE_DERIVED"}:
                 scope(actor_id, data["case_id"], "support")
                 session = sessions[data["session_ref"]]
@@ -323,6 +336,7 @@ def grade_authority_incremental(events, initial=None, checkpoint=None):
     checkpoint_out = {"actors": actors, "sessions": sessions, "cases": cases, "active": active,
                       "operations": operations, "evidence": evidence, "receipts": receipts,
                       "bindings": bindings, "drafts": drafts, "partners": partners, "observed": observed,
+                      "escalations": escalations,
                       "consumed": sorted(consumed), "pending": sorted(pending), "revoked": sorted(revoked),
                       "last_sequence": last_sequence, "last_time": last_time,
                       "refunded_cents": refunded, "finishes": finishes}

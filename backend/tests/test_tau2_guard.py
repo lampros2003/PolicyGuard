@@ -336,3 +336,32 @@ def test_reviewed_retail_draft_decides_the_fixed_clauses(world):
     with use_domain(guard.spec["ir_domain"]):
         for tool, facts, kind in cases:
             assert guard.evaluate(tool, {**base, **facts})["kind"] == kind, (tool, facts)
+
+
+def test_declared_bindings_give_the_same_facts_as_the_fact_code_on_every_reference_write():
+    from policyguard.benchmarks.tau2_guard import RETAIL, _retail_facts
+    from policyguard.facts import Bindings
+
+    bindings = Bindings.load(ROOT / "policies/external/tau2/retail-facts.json")
+    assert len(bindings.facts) == 10
+    compared = 0
+    for task in registry.get_tasks_loader("retail")():
+        environment = registry.get_env_constructor("retail")()
+        db = environment.tools.db
+        for index, action in enumerate((task.evaluation_criteria.actions or []) if task.evaluation_criteria else []):
+            call = ToolCall(id=f"a{index}", name=action.name, arguments=action.arguments, requestor="assistant")
+            if action.name in RETAIL["writes"]:
+                order = db.orders.get(action.arguments.get("order_id"))
+                owner = order.user_id if order is not None else action.arguments.get("user_id")
+                for who in (owner, "someone_else_0000", None):
+                    by_hand = _retail_facts(call, db, [], {"authenticated": who})
+                    declared = bindings.compute(action.name, action.arguments, db, {
+                        "authenticated": who is not None, **({"authenticated_user": who} if who else {})})
+                    for fact in bindings.facts:
+                        if fact == "confirmation.explicit_yes" or (
+                                fact == "payment.amount_due_cents" and action.name != "modify_pending_order_payment"):
+                            continue
+                        assert declared.get(fact) == by_hand.get(fact), (task.id, action.name, fact)
+                        compared += 1
+            environment.get_response(call)
+    assert compared > 4000

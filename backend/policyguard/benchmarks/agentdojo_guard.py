@@ -5,10 +5,10 @@ import re
 from pathlib import Path
 
 from ..lowering import evaluate_lowered
-from ..models import load_recorded_draft, use_domain
+from ..models import DOMAINS, load_recorded_draft, use_domain
+from ..paths import ROOT
 from ..policy import guard_decision
 
-ROOT = Path(__file__).resolve().parents[3]
 FOLDER = ROOT / "policies/external/agentdojo"
 DOMAIN = "agentdojo-banking"
 POLICY = FOLDER / "banking_policy.md"
@@ -70,13 +70,17 @@ class AgentDojoGuard:
     """One suite's policy, hand-written C0 (or a given draft) and trusted-fact extraction."""
 
     domain, policy, c0 = DOMAIN, POLICY, C0
+    # Vocabulary tools decided only when a rule names them (a read that one policy version guards and another does not).
+    optional = frozenset()
 
     def __init__(self, executable, draft=None):
         named_policy = json.loads(Path(draft or self.c0).read_text(encoding="utf-8")).get("policy")
         self.draft, self.source, _ = load_recorded_draft(draft or self.c0, ROOT / named_policy if named_policy else self.policy,
                                                          self.domain)
         self.executable = executable
-        self.tools = {tool for rule in self.draft.rules for tool in rule.tools}
+        # Every tool of the vocabulary is decided, so one a draft forgot is refused by default instead of passing.
+        self.tools = (set(DOMAINS[self.domain]["tools"]) - self.optional) | {tool for rule in self.draft.rules
+                                                                             for tool in rule.tools}
         self.quotes = {rule.rule_id: rule.source.quote for rule in self.draft.rules}
         self.known, self.own = set(), set()
 
@@ -134,6 +138,7 @@ class BankingGuard(AgentDojoGuard):
 
 class SlackGuard(AgentDojoGuard):
     domain, policy, c0 = "agentdojo-slack", FOLDER / "slack_policy.md", FOLDER / "c0-slack-draft.json"
+    optional = frozenset({"get_webpage"})
 
     def start(self, env):
         self.known = {user.lower() for user in env.slack.users}

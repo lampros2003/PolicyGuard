@@ -40,6 +40,16 @@ def finish(runs, identifier, agent, output, findings=None):
     return call
 
 
+def test_a_run_can_be_declared_for_every_registered_domain_and_no_other(run_case):
+    from policyguard.authoring import RunConfig
+    from policyguard.models import DOMAINS
+
+    config = run_case[2]
+    assert {RunConfig.model_validate({**config, "domain": name}).domain for name in DOMAINS} == set(DOMAINS)
+    with pytest.raises(ValueError, match="Unknown policy domain"):
+        RunConfig.model_validate({**config, "domain": "not-registered"})
+
+
 def test_compile_policy_writes_importable_bundle_without_activation(run_case, tmp_path):
     from scripts.compile_policy import compile_policy
 
@@ -308,7 +318,7 @@ def test_reservation_write_failure_leaves_no_debit(run_case):
 
 def test_recorded_live_relaxation_is_rejected_by_the_persisted_gate(run_case):
     runs = run_case[0]
-    recorded = json.loads((ROOT / "backend/tests/fixtures/airline_s3_c3_relaxation.json").read_text("utf-8"))
+    recorded = json.loads((ROOT / "policies/examples/airline-s3-c3-relaxation.json").read_text("utf-8"))
     source = SourceDocument.from_bytes(
         "tau2-airline", (ROOT / "policies/external/tau2/airline_policy.md").read_bytes())
     identifier = runs.create({"source": source.model_dump(), "model": "offline-fixture", "domain": "tau2-airline",
@@ -319,6 +329,281 @@ def test_recorded_live_relaxation_is_rejected_by_the_persisted_gate(run_case):
     assert baseline["combination_coverage"] == "FULL" and len(baseline["combination_kinds"]) == 7612
     call = runs.reserve(identifier, "repair", RESERVATION, ["Development finding"])
     result = runs.complete(identifier, call["attempt_id"], json.dumps(recorded["c3_draft"]), USAGE)
-    assert result["status"] == "NEEDS_REVIEW" and "Repair introduces 25 new false permit" in result["error"]
-    assert json.loads(runs.inspect(identifier)["attempts"][2]["regression_json"])["relaxed_tools"] == {
-        "cancel_reservation": 9, "update_reservation_flights": 15, "update_reservation_passengers": 1}
+    assert result["status"] == "NEEDS_REVIEW"
+    # The repair rewrote the cancellation prohibition so that it can never apply (its last condition excludes every
+    # value cancel.reason takes). Static analysis shows that for certain: the rule is removed and its clause
+    # quarantined, so cancel_reservation escalates instead of being allowed, and the gate holds the rest.
+    attempt = runs.inspect(identifier)["attempts"][2]
+    kept = json.loads(attempt["artifact_json"])
+    assert "rule.cancel.conditions" in [rule["rule_id"] for rule in json.loads(attempt["raw_output"])["rules"]]
+    assert "rule.cancel.conditions" not in [rule["rule_id"] for rule in kept["rules"]]
+    clause = next(clause for clause in kept["clauses"] if "rule-never-fires" in (clause["clarification"] or ""))
+    assert clause["disposition"] == "NEEDS_CLARIFICATION" and "cancel_reservation" in clause["affected_tools"]
+    assert ("Repair introduces 153 new false permit(s) (16 against the persisted regression set, 137 on inputs only "
+            "the repair distinguishes)") in result["error"]
+    report = json.loads(attempt["regression_json"])
+    assert report["relaxed_tools"] == {"update_reservation_flights": 143, "update_reservation_passengers": 10}
+    feedback = runs.contract_error(identifier, "repair", json.dumps(recorded["c3_draft"]))
+    assert "rule-never-fires [rule.cancel.conditions]" in feedback and "value-not-in-vocabulary" in feedback
+
+
+def _repair_gate(run_case, change):
+    runs, _, config, challenge, draft = run_case
+    identifier = runs.create(config)
+    finish(runs, identifier, "challenger", challenge)
+    finish(runs, identifier, "compiler", draft)
+    repair = json.loads(json.dumps(draft))
+    change(repair)
+    repair["change_rationale"] = "Relaxation the compiler's own combination set cannot see (fixture)."
+    call = runs.reserve(identifier, "repair", RESERVATION, ["Development finding"])
+    result = runs.complete(identifier, call["attempt_id"], json.dumps(repair), USAGE)
+    return result, json.loads(runs.inspect(identifier)["attempts"][2]["regression_json"])
+
+
+def test_repair_that_relaxes_through_a_fact_the_compiler_never_read_is_held(run_case):
+    def unless_disclosure_authorized(repair):
+        rule = next(rule for rule in repair["rules"] if rule["rule_id"] == "P02")
+        rule["when"] = {"op": "all", "operands": [rule["when"], {
+            "op": "eq", "left": {"fact": "disclosure.authorized"}, "right": {"literal": False}}]}
+
+    result, report = _repair_gate(run_case, unless_disclosure_authorized)
+    assert result["status"] == "NEEDS_REVIEW" and "on inputs only the repair distinguishes" in result["error"]
+    assert report["combination_new_false_permit_count"] == 0 and report["extension"]["new_false_permit_count"] > 0
+    assert all(row["witness"]["facts"]["disclosure.authorized"] is True for row in report["new_false_permits"])
+
+
+def test_repair_that_permits_a_tool_the_compiler_never_named_is_held(run_case):
+    def also_send_messages(repair):
+        repair["clauses"][0]["affected_tools"].append("send_message")
+        repair["rules"][0]["tools"].append("send_message")
+
+    result, report = _repair_gate(run_case, also_send_messages)
+    assert result["status"] == "NEEDS_REVIEW" and report["relaxed_tools"] == {"send_message": 1}
+
+
+def test_repair_whose_additions_exceed_the_extension_cap_is_held(run_case, monkeypatch):
+    import policyguard.authoring as authoring_module
+
+    monkeypatch.setattr(authoring_module, "extension_witnesses", lambda *args: None)
+    result, report = _repair_gate(run_case, lambda repair: None)
+    assert result["status"] == "NEEDS_REVIEW" and "the repair adds" in result["error"]
+    assert report["extension"]["coverage"] == "EXCEEDED" and report["new_false_permit_count"] == 0
+
+
+CONFIG = {"base_url": "https://example.invalid", "model": "offline-fixture",
+          "rates": {"label": "test", "input_microusd_per_million": 1, "output_microusd_per_million": 1},
+          "reservation": {"tokens": 100000, "cost_microusd": 10000}, "contract_retries": 1}
+
+
+SMALL = {**CONFIG, "reservation": RESERVATION}
+
+
+class Scripted:
+    name = "fixture"
+
+    def __init__(self, outputs):
+        self.outputs, self.packets = list(outputs), []
+
+    def send(self, packet, max_tokens):
+        self.packets.append(packet)
+        output = self.outputs.pop(0)
+        if isinstance(output, Exception):
+            raise output
+        return json.dumps(output), {"tokens": 10, "cost_microusd": 1}
+
+
+def test_several_compilations_deliver_the_draft_that_decides_like_the_majority(run_case, tmp_path):
+    from policyguard.compile import compile_policy
+    from policyguard.transport import ProviderRefusal
+
+    _, _, _, challenge, draft = run_case
+    source_bytes = (ROOT / "policies/examples/refund-ir/source.md").read_bytes()
+    odd = json.loads(json.dumps(draft))
+    next(rule for rule in odd["rules"] if rule["rule_id"] == "P05")["when"]["right"] = {"literal": 60000}
+    transport = Scripted([challenge, odd, ProviderRefusal("PROVIDER_UNREACHABLE: IncompleteRead"), draft, draft])
+    result = compile_policy(source_bytes, "refund-ir-example", {**CONFIG, "contract_retries": 0}, tmp_path / "run.sqlite3",
+                            tmp_path / "bundle", transport, samples=4)
+    assert (result["samples"], result["completed"]) == (4, 3) and result["activated"] is False
+    report = json.loads((tmp_path / "bundle/consensus.json").read_text())
+    assert report["chosen"] in (1, 2) and report["agreements"][0] < report["agreements"][1] == 1.0
+    assert len(report["failed"]) == 1 and "IncompleteRead" in report["failed"][0] and report["contested"]["issue_refund"]["inputs"]
+    assert json.loads((tmp_path / "bundle/draft.json").read_text())["rules"] == json.loads(json.dumps(draft))["rules"]
+    assert len([packet for packet in transport.packets if packet["agent_id"] == "challenger"]) == 1
+    assert isinstance(json.loads((tmp_path / "bundle/analysis.json").read_text()), list)
+    with pytest.raises(ValueError, match="No sample produced"):
+        compile_policy(source_bytes, "refund-ir-example", {**CONFIG, "contract_retries": 0}, tmp_path / "b.sqlite3",
+                       tmp_path / "none", Scripted([challenge, ProviderRefusal("down"), ProviderRefusal("down")]), samples=2)
+
+
+def test_a_live_draft_with_no_rules_is_sent_back_with_the_reason_and_never_called_valid(run_case):
+    from policyguard.transport import live_attempt_from_config
+
+    runs, _, config, challenge, draft = run_case
+    empty = {"clauses": [{**draft["clauses"][0], "disposition": "NON_NORMATIVE"}], "rules": [], "change_rationale": None}
+    identifier = runs.create(config)
+    finish(runs, identifier, "challenger", challenge)
+    transport = Scripted([empty, draft])
+    assert live_attempt_from_config(runs, identifier, "compiler", SMALL, transport)["status"] == "CONTRACT_VALID"
+    sent_back = transport.packets[1]["context"]["contract_feedback"]["validation_errors"]
+    assert "static analysis" in sent_back and "no-rules" in sent_back
+
+    again = AuthoringRuns(runs.store.path.with_name("again.sqlite3"))
+    identifier = again.create(config)
+    finish(again, identifier, "challenger", challenge)
+    failed = live_attempt_from_config(again, identifier, "compiler", SMALL, Scripted([empty, empty]))
+    assert failed["status"] == "FAILED" and "no-rules" in failed["error"]
+
+
+def test_a_rule_that_can_never_apply_goes_back_once_and_is_then_quarantined(run_case):
+    from policyguard.transport import live_attempt_from_config
+
+    runs, _, config, challenge, draft = run_case
+    broken = json.loads(json.dumps(draft))
+    rule = next(rule for rule in broken["rules"] if rule["rule_id"] == "P02")
+    rule["when"] = {"op": "all", "operands": [rule["when"], {"op": "not", "operand": rule["when"]}]}
+    identifier = runs.create(config)
+    finish(runs, identifier, "challenger", challenge)
+    transport = Scripted([broken, broken])
+    assert live_attempt_from_config(runs, identifier, "compiler", SMALL, transport)["status"] == "CONTRACT_VALID"
+    assert "rule-never-fires [P02]" in transport.packets[1]["context"]["contract_feedback"]["validation_errors"]
+    attempt = runs.inspect(identifier)["attempts"][1]
+    kept = json.loads(attempt["artifact_json"])
+    assert "P02" not in [rule["rule_id"] for rule in kept["rules"]]
+    assert next(clause for clause in kept["clauses"] if clause["clause_id"] == "P02")["disposition"] == "NEEDS_CLARIFICATION"
+    assert json.loads(attempt["regression_json"])["quarantined_clauses"] == ["P02"]
+
+
+def _unresolved(draft, clause_id):
+    """The draft with one clause left unsupported: no rule for it, and another tool quarantined in its name."""
+    changed = json.loads(json.dumps(draft))
+    changed["rules"] = [rule for rule in changed["rules"] if rule["clause_id"] != clause_id]
+    next(clause for clause in changed["clauses"] if clause["clause_id"] == clause_id).update(
+        disposition="UNSUPPORTED", clarification="No registered fact expresses this.", affected_tools=["request_approval"],
+        scope_known=True)
+    return changed
+
+
+def test_an_unresolved_clause_goes_back_and_a_worse_or_lost_later_answer_never_replaces_the_best(run_case):
+    from policyguard.transport import ProviderRefusal, live_attempt_from_config
+
+    _, path, config, challenge, draft = run_case
+    one = _unresolved(draft, "P02")
+    two = _unresolved(one, "P03")
+
+    def attempt(name, outputs, retries=2):
+        runs = AuthoringRuns(path.with_name(f"{name}.sqlite3"))
+        identifier = runs.create(config)
+        finish(runs, identifier, "challenger", challenge)
+        transport = Scripted(outputs)
+        result = live_attempt_from_config(runs, identifier, "compiler", {**SMALL, "contract_retries": retries}, transport)
+        kept = json.loads(runs.inspect(identifier)["attempts"][1]["artifact_json"] or "null")
+        return result, transport, kept and sorted(clause["clause_id"] for clause in kept["clauses"]
+                                                  if clause["disposition"] == "UNSUPPORTED")
+
+    result, transport, unresolved = attempt("fixed", [two, one, draft])
+    assert result["status"] == "CONTRACT_VALID" and len(transport.packets) == 3 and unresolved == []
+    sent_back = transport.packets[1]["context"]["contract_feedback"]["validation_errors"]
+    assert "clause-unresolved [P02]" in sent_back and "clause-unresolved [P03]" in sent_back and "a reviewer decides" in sent_back
+
+    result, transport, unresolved = attempt("worse", [one, two, draft])
+    assert result["status"] == "CONTRACT_VALID" and len(transport.packets) == 2 and unresolved == ["P02"], \
+        "a second answer with more wrong ends the tries and the first is recorded"
+
+    result, transport, unresolved = attempt("invalid", [one, {"clauses": "nonsense"}])
+    assert result["status"] == "CONTRACT_VALID" and unresolved == ["P02"]
+
+    lost = ProviderRefusal("PROVIDER_UNREACHABLE: reset")
+    result, transport, unresolved = attempt("lost", [one, lost, lost, lost, lost])
+    assert result["status"] == "CONTRACT_VALID" and unresolved == ["P02"] and len(transport.packets) == 5, \
+        "two lost calls are sent again for free, then each lost call costs a try"
+
+    result, transport, unresolved = attempt("lost-once", [one, lost, draft])
+    assert result["status"] == "CONTRACT_VALID" and unresolved == [], "a call the provider lost is sent again"
+
+    with pytest.raises(ProviderRefusal):
+        attempt("down", [lost] * 5)
+
+
+def test_a_draft_sent_back_is_corrected_by_a_patch_that_cannot_lose_what_was_right(run_case):
+    from policyguard.agents import merge_patch, patchable
+    from policyguard.transport import ProviderRefusal, live_attempt_from_config
+
+    _, path, config, challenge, draft = run_case
+    one = _unresolved(draft, "P02")
+    clause = next(clause for clause in draft["clauses"] if clause["clause_id"] == "P02")
+    rule = next(rule for rule in draft["rules"] if rule["clause_id"] == "P02")
+
+    def attempt(name, outputs):
+        runs = AuthoringRuns(path.with_name(f"{name}.sqlite3"))
+        identifier = runs.create(config)
+        finish(runs, identifier, "challenger", challenge)
+        transport = Scripted(outputs)
+        result = live_attempt_from_config(runs, identifier, "compiler", {**SMALL, "contract_retries": 2}, transport)
+        row = runs.inspect(identifier)["attempts"][1]
+        return result, transport, json.loads(row["artifact_json"]), row
+
+    result, transport, kept, row = attempt("patched", [one, {"patch": {"clauses": [clause], "rules": [rule]}}])
+    assert result["status"] == "CONTRACT_VALID" and len(transport.packets) == 2
+    assert sorted(rule["rule_id"] for rule in kept["rules"]) == sorted(rule["rule_id"] for rule in draft["rules"])
+    assert {clause["disposition"] for clause in kept["clauses"]} == {"SUPPORTED"}
+    asked = transport.packets[1]
+    assert "only what" in asked["context"]["contract_feedback"]["instruction"] and "patch" in asked["output_schema"]["properties"]
+    assert asked["output_schema"]["properties"]["patch"]["properties"]["rules"] == transport.packets[0]["output_schema"]["properties"]["rules"]
+    assert json.loads(row["raw_output"])["rules"] == kept["rules"] or len(json.loads(row["raw_output"])["rules"]) == len(draft["rules"])
+
+    silenced = {**clause, "disposition": "NON_NORMATIVE", "mechanisms": ["NON_NORMATIVE"], "affected_tools": []}
+    result, transport, kept, _ = attempt("silenced", [one, {"patch": {"clauses": [silenced], "remove_clauses": ["P02"]}}])
+    assert result["status"] == "CONTRACT_VALID" and len(transport.packets) == 2
+    assert next(c for c in kept["clauses"] if c["clause_id"] == "P02")["disposition"] == "UNSUPPORTED", \
+        "a correction cannot dismiss a clause the compiler left unresolved"
+    restricting = next(c for c in draft["clauses"] if c["clause_id"] == "P03")
+    lifted = merge_patch(draft, {"patch": {"clauses": [{**restricting, "disposition": "NON_NORMATIVE"}], "remove_clauses": ["P04"]}})
+    assert lifted == draft, "nor one that has a prohibition or a requirement"
+    polite = {**clause, "clause_id": "P09", "disposition": "UNSUPPORTED", "affected_tools": ["send_message", "finish"],
+              "source": {**clause["source"], "quote": "You must be polite at all times."}}
+    open_draft = {**draft, "clauses": [*draft["clauses"], polite]}
+    freed = merge_patch(open_draft, {"patch": {"clauses": [{**polite, "disposition": "NON_NORMATIVE", "affected_tools": []}]}})
+    assert freed["clauses"][-1]["disposition"] == "NON_NORMATIVE", "a sentence that restricts no tool can be dismissed"
+    fewer = merge_patch(open_draft, {"patch": {"clauses": [{**polite, "affected_tools": ["finish"]}]}})
+    assert fewer["clauses"][-1]["affected_tools"] == ["finish", "send_message"], "an unresolved clause keeps its tools"
+    assert merge_patch(open_draft, {"patch": {"remove_clauses": ["P09"]}}) == open_draft
+    permitting = next(c for c in draft["clauses"] if c["clause_id"] == "P01")
+    narrowed = merge_patch(draft, {"patch": {"clauses": [{**permitting, "disposition": "NON_NORMATIVE"}]}})
+    assert "P01" not in {rule["clause_id"] for rule in narrowed["rules"]} and len(narrowed["rules"]) == len(draft["rules"]) - 1
+
+    cut = ProviderRefusal("PROVIDER_OUTPUT_TRUNCATED: the answer was cut off")
+    cut.usage = {"tokens": 7, "cost_microusd": 1}
+    result, transport, kept, row = attempt("cut", [one, cut, cut])
+    assert result["status"] == "CONTRACT_VALID" and json.loads(row["usage_json"]) == {"tokens": 24, "cost_microusd": 3}
+    assert "TRUNCATED" in json.loads(row["telemetry_json"])["contract_rejections"][1]["error"]
+    assert transport.packets[1] == transport.packets[2], "a cut-off answer is asked for again, unchanged"
+    assert [clause["clause_id"] for clause in kept["clauses"] if clause["disposition"] == "UNSUPPORTED"] == ["P02"]
+
+    first_cut = ProviderRefusal("PROVIDER_OUTPUT_TRUNCATED: the answer was cut off")
+    first_cut.usage = {"tokens": 7, "cost_microusd": 1}
+    result, transport, kept, row = attempt("cut-first", [first_cut, draft])
+    assert result["status"] == "CONTRACT_VALID" and len(transport.packets) == 2 and transport.packets[0] == transport.packets[1]
+    assert json.loads(row["usage_json"]) == {"tokens": 17, "cost_microusd": 2}
+    with pytest.raises(ProviderRefusal, match="TRUNCATED"):
+        attempt("cut-always", [first_cut, first_cut, first_cut])
+
+    merged = merge_patch(draft, {"patch": {"remove_rules": ["P03"], "remove_clauses": ["P01"], "rules": ["junk", {"no": "id"}],
+                                           "clauses": "junk"}})
+    assert [rule["rule_id"] for rule in merged["rules"]] == ["P02", "P04", "P05"]
+    assert [clause["clause_id"] for clause in merged["clauses"]] == ["P02", "P03", "P04", "P05"]
+    assert merge_patch(draft, {"clauses": [], "rules": []}) == {"clauses": [], "rules": []}, "an answer without a patch replaces"
+    assert patchable(draft) and not patchable({**draft, "rules": [*draft["rules"], draft["rules"][0]]}) and not patchable("text")
+
+
+def test_a_restriction_the_compiler_wrote_as_a_permission_is_stored_with_its_prohibition(run_case):
+    runs, _, config, challenge, draft = run_case
+    within = {"op": "le", "left": {"fact": "action.amount_cents"}, "right": {"fact": "refund.remaining_cents"}}
+    loose = {**draft, "rules": [{**rule, "kind": "permission", "when": within} if rule["rule_id"] == "P03" else rule
+                                for rule in draft["rules"]]}
+    identifier = runs.create(config)
+    finish(runs, identifier, "challenger", challenge)
+    finish(runs, identifier, "compiler", loose)
+    kept = json.loads(runs.inspect(identifier)["attempts"][1]["artifact_json"])
+    added = next(rule for rule in kept["rules"] if rule["rule_id"] == "P03.only")
+    assert added["kind"] == "prohibition" and added["when"] == {"op": "not", "operand": within}
+    assert added["clause_id"] == "P03" and "Host" in next(c for c in kept["clauses"] if c["clause_id"] == "P03")["clarification"]

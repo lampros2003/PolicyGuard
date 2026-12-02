@@ -1,14 +1,13 @@
 
 import json
-from pathlib import Path
 
 from ..domains import CARBENCH_GUARDED
 from ..lowering import evaluate_lowered
 from ..models import load_recorded_draft, use_domain
+from ..paths import ROOT
 from ..policy import guard_decision
 from .tau2_guard import consents
 
-ROOT = Path(__file__).resolve().parents[3]
 POLICY, C0 = ROOT / "policies/external/carbench/wiki.md", ROOT / "policies/external/carbench/c0-carbench-draft.json"
 GUARD = "POLICY_GUARD"
 EDITS = {"navigation_add_one_waypoint", "navigation_replace_one_waypoint", "navigation_replace_final_destination",

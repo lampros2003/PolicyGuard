@@ -4,14 +4,15 @@ import json
 import uuid
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
-from .agents import digest, load_agents, prepare, prepare_authoring, validate_draft, validate_output
-from .models import ChallengeSet, PolicyDraft, RepairInput, SourceDocument, StrictModel, fact_types, use_domain
+from .agents import digest, load_agents, merge_patch, prepare, prepare_authoring, validate_draft, validate_output
+from .analysis import DRAFT_DEFECTS, analyse, defects, feedback, quarantine, shortfalls, tighten
+from .models import DOMAINS, ChallengeSet, PolicyDraft, RepairInput, SourceDocument, StrictModel, fact_types, use_domain
 from .reference import checked_draft
 from .store import Store
 from .witnesses import (challenge_summary, combination_witnesses, declared_challenge_cases, disagreement_delta,
-                        generate_witnesses, new_false_permits, run_challenge_cases, run_witnesses)
+                        extension_witnesses, generate_witnesses, new_false_permits, run_challenge_cases, run_witnesses)
 
 
 class RunConfig(StrictModel):
@@ -21,8 +22,14 @@ class RunConfig(StrictModel):
     max_tokens: Annotated[int, Field(ge=1, le=10**9)]
     max_cost_microusd: Annotated[int, Field(ge=0, le=10**12)]
     treatment: Literal["UNSPECIFIED", "C2_SELF_REVIEW", "C3_CHALLENGE", "C4_KNOWN_GOOD"] = "UNSPECIFIED"
-    domain: Literal["refund", "tau2-retail", "tau2-airline", "tau2-telecom", "tau2-banking", "carbench",
-                    "medagentbench", "agentdojo-banking", "agentdojo-slack"] = "refund"
+    domain: Annotated[str, Field(min_length=1, max_length=128)] = "refund"
+
+    @field_validator("domain")
+    @classmethod
+    def registered(cls, value: str) -> str:
+        if value not in DOMAINS:
+            raise ValueError(f"Unknown policy domain: {value}")
+        return value
 
 
 class Usage(StrictModel):
@@ -39,6 +46,11 @@ def manifest(config):
             "repair_input_schema": RepairInput.model_json_schema(),
             "agents": {name: specs[name].model_dump() for name in ("challenger", "compiler", "repair")},
             "source_packets": packets}
+
+
+def _by_tool(regressions):
+    tools = sorted({row["witness"]["tool"] for row in regressions})
+    return {tool: sum(row["witness"]["tool"] == tool for row in regressions) for tool in tools}
 
 
 class AuthoringRuns:
@@ -93,22 +105,75 @@ class AuthoringRuns:
         return {"attempt_id": call, "packet": packet}
 
     def contract_error(self, identifier, agent, raw_output):
+        """Why this output would be sent back for another try, or None."""
+        return self.review(identifier, agent, raw_output)["error"]
+
+    def merged(self, identifier, previous, answer):
+        """The text of the draft `previous` (parsed) with the model's patch `answer` (text) applied, under the run's
+        vocabulary; the answer itself when it is not a patch."""
         with self.store.transaction() as db:
             config, _ = self._load(db, identifier)
         try:
             with use_domain(config.domain):
-                self._validated(config, agent, json.loads(raw_output))
+                return json.dumps(merge_patch(previous, json.loads(answer)), ensure_ascii=False, separators=(",", ":"))
+        except (ValueError, RecursionError, TypeError, KeyError, AttributeError):
+            return answer
+
+    def review(self, identifier, agent, raw_output):
+        """How an output stands before it is recorded. `error` is what to send back while tries remain: contract
+        problems, and for a draft what static analysis shows. `acceptable` says whether it could be recorded as it
+        is, and `shortfall` counts what is wrong with it, to keep the best of several answers."""
+        with self.store.transaction() as db:
+            config, _ = self._load(db, identifier)
+        try:
+            payload = json.loads(raw_output)
         except (ValueError, RecursionError) as exc:
-            return str(exc)[:8000]
-        return None
+            return {"error": f"Not JSON: {exc}"[:8000], "acceptable": False, "shortfall": None}
+        with use_domain(config.domain):
+            try:
+                self._validated(config, agent, payload, "feedback")
+                return {"error": None, "acceptable": True, "shortfall": 0}
+            except (ValueError, RecursionError) as exc:
+                error = str(exc)[:8000]
+            try:
+                artifact = validate_output(agent, payload, config.source)
+                self._validated(config, agent, payload, "strict")
+            except (ValueError, RecursionError):
+                return {"error": error, "acceptable": False, "shortfall": None}
+            found = shortfalls(analyse(artifact, config.source)) if agent in {"compiler", "repair"} else []
+            return {"error": error, "acceptable": True, "shortfall": len(found)}
 
     @staticmethod
-    def _validated(config, agent, payload):
+    def _validated(config, agent, payload, mode="final"):
+        """The validated artifact. For a draft, static analysis runs too: in "feedback" mode every defect and every
+        unresolved clause is an error to send back; in "strict" mode a draft that enforces or allows nothing, or left
+        most of the policy unread, is refused and defective rules are quarantined; in "final" mode defective rules
+        are quarantined."""
         artifact = validate_output(agent, payload, config.source)
         if agent == "repair" and not (artifact.change_rationale or "").strip():
             raise ValueError("Repair requires a change rationale")
         if agent in {"compiler", "repair"}:
             checked_draft(artifact, config.source)
+            everything = analyse(artifact, config.source)
+            tightened = tighten(artifact, everything, config.source)
+            if tightened is not artifact:
+                artifact = tightened
+                checked_draft(artifact, config.source)
+                everything = analyse(artifact, config.source)
+            found = defects(everything)
+            if mode == "feedback":
+                refused = shortfalls(everything)
+            else:
+                refused = [finding for finding in found if mode == "strict" and finding.code in DRAFT_DEFECTS]
+            if refused:
+                unread = [finding for finding in everything
+                          if finding.code in {"sentence-not-covered", "restriction-dismissed"}][:16]
+                raise ValueError(f"{len(refused)} problem(s) found by static analysis, fix all: "
+                                 + " || ".join(feedback([*refused, *(unread if mode == "feedback" else [])])))
+            if found:
+                artifact = quarantine(artifact, found)
+                validate_draft(artifact, config.source)
+                checked_draft(artifact, config.source)
         return artifact
 
     @staticmethod
@@ -124,6 +189,17 @@ class AuthoringRuns:
         return prepare_authoring(agent, config.source)
 
     @staticmethod
+    def _extension_report(source, compiled, draft):
+        witnesses = extension_witnesses(compiled, draft, fact_types())
+        if witnesses is None:
+            return {"coverage": "EXCEEDED", "witness_count": None, "new_false_permit_count": 0,
+                    "relaxed_tools": {}, "regressions": []}
+        regressions = new_false_permits(run_witnesses(compiled, source, witnesses),
+                                        run_witnesses(draft, source, witnesses))
+        return {"coverage": "FULL", "witness_count": len(witnesses), "new_false_permit_count": len(regressions),
+                "relaxed_tools": _by_tool(regressions), "regressions": regressions}
+
+    @staticmethod
     def _regression_report(source, attempts, agent, draft):
         compiler_row = attempts[1]
         if agent == "compiler":
@@ -133,7 +209,7 @@ class AuthoringRuns:
             combination_coverage = "EXCEEDED" if combinations is None else "FULL"
             combination_kinds = ([row["kind"] for row in run_witnesses(draft, source, combinations)]
                                  if combinations is not None else None)
-            combination_regressions = []
+            combination_regressions, extension = [], None
             cases = declared_challenge_cases(hypotheses)
             baseline, baseline_findings = None, None
             coverage = "FULL" if cases else "NO_DECLARED_CASES"
@@ -143,36 +219,40 @@ class AuthoringRuns:
             if not witnesses:
                 raise ValueError("Repair gate has no witnesses to check; baseline coverage is empty")
             combination_coverage = baseline_report.get("combination_coverage", "BASELINE_PREDATES_COMBINATIONS")
-            combination_kinds, combination_regressions = None, []
+            combination_kinds, combination_regressions, extension = None, [], None
             if combination_coverage == "FULL":
                 combination_kinds = baseline_report["combination_kinds"]
-                combinations = combination_witnesses(
-                    PolicyDraft.model_validate_json(compiler_row["artifact_json"]), fact_types())
+                compiled = PolicyDraft.model_validate_json(compiler_row["artifact_json"])
+                combinations = combination_witnesses(compiled, fact_types())
                 if combinations is None or len(combinations) != len(combination_kinds):
                     raise ValueError("Regenerated combination set does not match the persisted baseline")
                 combination_regressions = new_false_permits(
                     [{"witness": witness, "kind": kind} for witness, kind in zip(combinations, combination_kinds)],
                     run_witnesses(draft, source, combinations))
+                extension = AuthoringRuns._extension_report(source, compiled, draft)
             cases = baseline_report.get("challenge_cases")
             baseline_findings = baseline_report.get("challenge_findings")
             coverage = (("FULL" if cases else "NO_DECLARED_CASES") if cases is not None
                         else "BASELINE_PREDATES_CHALLENGE_CASES")
             cases, baseline_findings = cases or [], baseline_findings or []
         results = run_witnesses(draft, source, witnesses)
-        regressions = (new_false_permits(baseline, results) if baseline is not None else []) + combination_regressions
+        regressions = ((new_false_permits(baseline, results) if baseline is not None else []) + combination_regressions
+                       + (extension.pop("regressions") if extension else []))
         findings = run_challenge_cases(draft, source, cases)
-        return {"quarantined_clauses": validate_draft(draft, source),
+        return {"quarantined_clauses": validate_draft(draft, source), "analysis": feedback(analyse(draft, source)),
                 "witnesses": witnesses, "witness_count": len(witnesses), "results": results,
                 "combination_coverage": combination_coverage, "combination_kinds": combination_kinds,
+                "combination_new_false_permit_count": len(combination_regressions), "extension": extension,
                 "new_false_permit_count": len(regressions), "new_false_permits": regressions[:100],
-                "relaxed_tools": {tool: sum(row["witness"]["tool"] == tool for row in regressions)
-                                  for tool in sorted({row["witness"]["tool"] for row in regressions})},
+                "relaxed_tools": _by_tool(regressions),
                 "challenge_cases": cases, "challenge_findings": findings,
                 "challenge_summary": {**challenge_summary(findings), "coverage": coverage},
                 "disagreement_delta": (disagreement_delta(baseline_findings, findings)
                                        if agent == "repair" else {"new": [], "resolved": []})}
 
-    def complete(self, identifier, attempt_id, raw_output, usage, telemetry=None):
+    def complete(self, identifier, attempt_id, raw_output, usage, telemetry=None, strict=False):
+        """Record an attempt's output. `strict` (used for live model output) also refuses a draft that static
+        analysis shows to be empty or to have left most of the policy unread, instead of calling it valid."""
         if not isinstance(raw_output, str):
             raise ValueError("Raw output must be text")
         with self.store.transaction() as db:
@@ -189,17 +269,24 @@ class AuthoringRuns:
                 if len(raw_bytes) > 1_000_000:
                     raise ValueError("Output exceeds 1 MB; only its hash is retained")
                 with use_domain(config.domain):
-                    artifact = self._validated(config, row["agent"], json.loads(raw_output))
+                    artifact = self._validated(config, row["agent"], json.loads(raw_output), "strict" if strict else "final")
                     if row["agent"] in {"compiler", "repair"}:
                         regression = self._regression_report(config.source, attempts, row["agent"], artifact)
                 if regression is not None and row["agent"] == "repair":
+                    extension = regression["extension"] or {}
                     if regression["new_false_permit_count"]:
-                        hold = (f"Repair introduces {regression['new_false_permit_count']} new false permit(s) "
-                                f"against the persisted regression set {regression['relaxed_tools']}; "
-                                "held for human review")
+                        total, beyond = regression["new_false_permit_count"], extension.get("new_false_permit_count", 0)
+                        where = ("against the persisted regression set" if not beyond else
+                                 f"({total - beyond} against the persisted regression set, {beyond} on inputs only "
+                                 "the repair distinguishes)")
+                        hold = (f"Repair introduces {total} new false permit(s) {where} "
+                                f"{regression['relaxed_tools']}; held for human review")
                     elif regression["combination_coverage"] != "FULL":
                         hold = (f"Repair gate lacks full combination coverage ({regression['combination_coverage']}); "
                                 "it cannot rule out a multi-fact relaxation; held for human review")
+                    elif extension.get("coverage") != "FULL":
+                        hold = ("Repair gate lacks full coverage of the tools, facts and constants the repair adds; "
+                                "it cannot rule out a relaxation there; held for human review")
             except (ValueError, RecursionError) as exc:
                 error = str(exc)[:2000]
             status = "FAILED" if error else "NEEDS_REVIEW" if hold else "CONTRACT_VALID"

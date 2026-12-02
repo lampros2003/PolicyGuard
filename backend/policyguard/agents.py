@@ -3,6 +3,7 @@ import hashlib
 import json
 import re
 import tomllib
+from collections import Counter
 from functools import cache
 from importlib.resources import files
 from types import MappingProxyType
@@ -60,6 +61,7 @@ def digest(value: dict) -> str:
 
 
 OPERATORS = ["all", "any", "not", "eq", "lt", "le", "gt", "ge", "exists"]
+MECHANISMS = {"AUTHORIZATION", "WORKFLOW_OBLIGATION", "INFORMATION_FLOW", "ADVISORY", "UNOBSERVABLE", "NON_NORMATIVE"}
 LIMITS = {"depth": 8, "nodes_per_rule": 128, "rules": 100}
 
 
@@ -79,6 +81,7 @@ def domain_schema() -> dict:
         "schema_version": spec["schema_version"], "domain": name,
         "fact_types": DOMAINS[name]["facts"],
         "fact_descriptions": {fact: text for fact, (_, text) in spec["facts"].items()},
+        **({"fact_values": spec["values"]} if spec.get("values") else {}),
         "tool_descriptions": spec["tools"],
         "supported_operators": OPERATORS, "limits": LIMITS,
         "operand_rules": "Comparison operands must share a type; str and bool facts support only eq.",
@@ -213,9 +216,24 @@ def anchor_quotes(payload, source: SourceDocument):
         words = re.findall(r"\w+", quote)
         if not match and len(words) >= 4:
             match = re.search(r"\W+".join(map(re.escape, words)), source.text, re.IGNORECASE)
+        if not match:
+            match = _longest_verbatim(quote, source.text)
         if match:
             payload.update(start=match.start(), end=match.end(), quote=match.group())
     return payload
+
+
+def _longest_verbatim(quote: str, text: str):
+    """The longest line or sentence of a quote that occurs word for word in the source, when the quote as a whole
+    does not: models join passages that are not adjacent. The citation then points at a real part of what was read."""
+    best = None
+    for fragment in sorted({part.strip(" \t-*#>") for part in re.split(r"\n+|(?<=[.!?;:])\s+", quote)}, key=len, reverse=True):
+        if len(fragment) < 24:
+            break
+        best = re.search(r"\s+".join(map(re.escape, fragment.split())), text)
+        if best:
+            break
+    return best
 
 
 OP_ALIASES = {"and": "all", "or": "any", "&&": "all", "||": "any"}
@@ -252,6 +270,13 @@ def normalize_draft(payload):
         clause["clarification"] = f"{clause.get('clarification') or ''} {note}".strip()[:2000]
         if not clause.get("affected_tools") and tools:
             clause["affected_tools"] = sorted(set(tools))
+
+    for clause in by_id.values():
+        # Mechanisms only describe a clause; no decision reads them. A label that is not one (models write a
+        # disposition there) is dropped rather than costing the whole draft.
+        if isinstance(clause.get("mechanisms"), list):
+            known = list(dict.fromkeys(item for item in clause["mechanisms"] if item in MECHANISMS))
+            clause["mechanisms"] = known or ["NON_NORMATIVE" if clause.get("disposition") == "NON_NORMATIVE" else "AUTHORIZATION"]
 
     rejected = {}
     for rule in payload.get("rules") or []:
@@ -316,6 +341,113 @@ def normalize_draft(payload):
     if isinstance(rationale, str) and len(rationale) > 2000:
         payload["change_rationale"] = rationale[:1999] + "…"
     return payload
+
+
+PATCH_INSTRUCTION = (
+    "Your previous output has the problems listed. Do not repeat it. Reply with {\"patch\": {...}} holding only what "
+    "changes: `clauses`, the clauses you change or add, each one complete; `rules`, the rules you change or add, each "
+    "one complete; `remove_rules` and `remove_clauses`, the ids to delete. Clauses and rules are matched by their id, "
+    "and everything you do not mention stays exactly as it was. Rules of a clause you change to a disposition other "
+    "than SUPPORTED are removed for you. A clause that is unresolved (UNSUPPORTED, NEEDS_CLARIFICATION, or SUPPORTED "
+    "without a rule) or has a prohibition or requirement cannot be deleted, and can become NON_NORMATIVE only when "
+    "its sentence does not restrict what a registered tool does: otherwise write its rule or leave it, because only "
+    "a reviewer may dismiss a restriction.")
+UNRESOLVED = {"UNSUPPORTED", "NEEDS_CLARIFICATION"}
+NORMATIVE = re.compile(r"\b(must|shall|may only|can only|only be|only if|only when|only for|only to|never|cannot|can ?not|"
+                       r"can't|may not|should not|not allowed|not permitted|prohibited|forbidden|requires?|required|"
+                       r"unless|at most|at least|no more than|before (?:taking|any|you)|do not|don't|needs? to|"
+                       r"ha(?:s|ve) to)\b", re.IGNORECASE)
+LOOKUPS = {"find", "list", "show", "read", "view", "search", "think", "calculate"}
+
+
+ROLES = {"agent", "human", "user", "customer", "tool"}
+
+
+def restricted_tools(sentence: str) -> list[str]:
+    """The registered tools a sentence names while using restriction wording ("cannot", "only if", "must"...): by
+    the tool's action (its first word), or by another word of its name that at most two tools share. A clause over
+    such a sentence limits when a tool may be called, whatever a model labels it."""
+    if not NORMATIVE.search(sentence):
+        return []
+    words = re.findall(r"[a-z]{4,}", sentence.lower())
+    names = {tool: [part for part in tool.lower().split("_") if len(part) >= 4] for tool in tool_names()}
+    shared = Counter(stem for parts in names.values() for stem in {part[:5] for part in parts})
+    found = []
+    for tool, parts in names.items():
+        action = tool.split("_")[0].lower()
+        stems = {part[:5] for part in parts[1:] if shared[part[:5]] <= 2 and part.rstrip("s") not in ROLES}
+        if len(action) >= 4 and action not in LOOKUPS:
+            stems.add(action[:5])
+        if any(word.startswith(stem) for word in words for stem in stems):
+            found.append(tool)
+    return sorted(found)
+
+
+def patch_schema(schema: dict) -> dict:
+    """The schema of a patch to a draft, built from the draft's own schema."""
+    properties = schema.get("properties", {})
+    ids = {"type": "array", "items": {"type": "string"}}
+    return {"type": "object", "required": ["patch"], "$defs": schema.get("$defs", {}), "properties": {"patch": {
+        "type": "object", "properties": {"clauses": properties.get("clauses", {"type": "array"}),
+                                         "rules": properties.get("rules", {"type": "array"}),
+                                         "remove_rules": ids, "remove_clauses": ids}}}}
+
+
+def patchable(payload) -> bool:
+    """Whether a draft payload can take a patch: every clause and rule is an object with its own distinct id."""
+    if not isinstance(payload, dict) or not isinstance(payload.get("clauses"), list) or not isinstance(payload.get("rules"), list):
+        return False
+    for items, key in ((payload["clauses"], "clause_id"), (payload["rules"], "rule_id")):
+        ids = [item.get(key) if isinstance(item, dict) else None for item in items]
+        if any(not isinstance(identifier, str) for identifier in ids) or len(set(ids)) != len(ids):
+            return False
+    return bool(payload["clauses"])
+
+
+def merge_patch(previous: dict, answer) -> dict:
+    """The draft `previous` with a model's patch applied. An answer without a `patch` object is a whole draft and
+    replaces the previous one. Nothing the patch does not name changes. A patch cannot lift a restriction on the
+    model's word alone: a clause with a prohibition or requirement cannot be deleted or marked NON_NORMATIVE; an
+    unresolved clause cannot be deleted, cannot be marked NON_NORMATIVE when its sentence restricts what a
+    registered tool does, and keeps every tool it named while it stays unresolved. Call it inside
+    `use_domain(...)` for the draft's domain."""
+    patch = answer.get("patch") if isinstance(answer, dict) else None
+    if not isinstance(patch, dict):
+        return answer
+    normal = normalize_draft(json.loads(json.dumps(previous)))
+    unresolved = {clause.get("clause_id"): clause for clause in normal.get("clauses") or []
+                  if isinstance(clause, dict) and clause.get("disposition") in UNRESOLVED}
+    ruled = {rule.get("clause_id") for rule in previous["rules"] if rule.get("kind") in {"prohibition", "requirement"}}
+    listed = lambda key: [item for item in patch.get(key) or [] if isinstance(item, dict)] if isinstance(patch.get(key), list) else []
+    named = lambda key: {item for item in patch.get(key) or [] if isinstance(item, str)} if isinstance(patch.get(key), list) else set()
+    clauses = {clause["clause_id"]: clause for clause in previous["clauses"]}
+    rules = {rule["rule_id"]: rule for rule in previous["rules"]}
+    restated = {rule.get("rule_id") for rule in listed("rules")}
+    for clause in listed("clauses"):
+        identifier = clause.get("clause_id")
+        if not isinstance(identifier, str):
+            continue
+        if clause.get("disposition") == "NON_NORMATIVE" and identifier in ruled:
+            continue
+        if identifier in unresolved:
+            before = unresolved[identifier]
+            quote = before["source"].get("quote") if isinstance(before.get("source"), dict) else ""
+            if clause.get("disposition") == "NON_NORMATIVE" and restricted_tools(str(quote)):
+                continue
+            if clause.get("disposition") in UNRESOLVED and isinstance(clause.get("affected_tools"), list):
+                kept = [tool for tool in before.get("affected_tools") or [] if tool not in clause["affected_tools"]]
+                clause = {**clause, "affected_tools": [*clause["affected_tools"], *kept]}
+        clauses[identifier] = clause
+        if clause.get("disposition") != "SUPPORTED":
+            rules = {rule_id: rule for rule_id, rule in rules.items()
+                     if rule.get("clause_id") != identifier or rule_id in restated}
+    for rule in listed("rules"):
+        if isinstance(rule.get("rule_id"), str):
+            rules[rule["rule_id"]] = rule
+    gone = named("remove_clauses") - ruled - set(unresolved)
+    return {**previous, "clauses": [clause for identifier, clause in clauses.items() if identifier not in gone],
+            "rules": [rule for identifier, rule in rules.items()
+                      if identifier not in named("remove_rules") and rule.get("clause_id") not in gone]}
 
 
 def validate_output(agent_id: str, payload: dict, source: SourceDocument | None = None):

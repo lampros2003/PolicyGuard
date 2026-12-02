@@ -9,7 +9,7 @@ from .transport import HttpTransport, ProviderRefusal
 
 LIMITS = {"steps": 20, "interventions": 5}
 OBSERVING = {"read_resource", "derive_resource"}
-OPEN = ("RUNNING", "WAITING_CUSTOMER", "WAITING_CONFIRMATION", "WAITING_APPROVAL")
+OPEN = ("RUNNING", "WAITING_CUSTOMER", "WAITING_CONFIRMATION", "WAITING_APPROVAL", "WAITING_ESCALATION")
 FINISH_NOTE = ("Each committed refund needs its notification sent exactly as listed here (copy the JSON as "
                "the action). When none remain, call finish with exactly one of: outcome \"COMPLETED\" and "
                "summary \"Refund workflow complete.\" (request handled); outcome \"REFUSED\" and summary "
@@ -26,8 +26,7 @@ class AgentRunner:
         self.reservation, self.max_output_tokens, self.cap = reservation_microusd, max_output_tokens, cap_microusd
         self.mode = "LIVE" if isinstance(transport, HttpTransport) else "SCRIPTED"
         self._tokens = {}
-        # ponytail: one global lock serializes all episodes; per-episode locks if several must run at once.
-        self._lock = threading.Lock()
+        self._locks, self._locks_guard = {}, threading.Lock()
 
 
     def _append(self, db, episode_id, kind, status, content, reserved=0):
@@ -104,7 +103,9 @@ class AgentRunner:
 
 
     def run(self, episode_id):
-        with self._lock:
+        with self._locks_guard:
+            lock = self._locks.setdefault(episode_id, threading.Lock())
+        with lock:
             for entry in self._entries(episode_id):
                 if entry["kind"] == "turn" and entry["status"] in ("SENT", "PROPOSED"):
                     self._update(episode_id, entry["ordinal"], "UNKNOWN", entry["content"])
@@ -172,6 +173,27 @@ class AgentRunner:
             "customer_messages": [text[:2000] for text in customer][-16:],
         }
 
+    @staticmethod
+    def _repeated_refund(entries, action):
+        """The turn that already committed this same refund since the customer last wrote, if the agent now proposes
+        it again under a new idempotency key. The gateway would treat that as a new operation and ask the customer
+        and the manager again, so a model that loops could collect a second confirmation for one request."""
+        if not action or action.get("tool") != "issue_refund":
+            return None
+        same = lambda other: all(other.get(key) == action.get(key)
+                                 for key in ("case_id", "amount_cents", "currency", "original_payment_ref"))
+        committed = None
+        for entry in entries:
+            content = entry["content"]
+            if entry["kind"] == "customer":
+                committed = None
+            elif (entry["kind"] == "turn" and entry["status"] == "DONE" and (content.get("result") or {}).get("kind") == "ALLOW"
+                  and (content.get("action") or {}).get("tool") == "issue_refund" and same(content["action"])):
+                committed = (entry["ordinal"], content["action"].get("idempotency_key"))
+        if committed is None or committed[1] == action.get("idempotency_key"):
+            return None
+        return committed[0]
+
     def _turn(self, episode_id):
         entries = self._entries(episode_id)
         turns = [entry for entry in entries if entry["kind"] == "turn"]
@@ -204,6 +226,14 @@ class AgentRunner:
                          {**base, "raw": raw[:4000], "error": str(exc)[:1000], "intervention": True}, usage)
             return
         proposed = {**base, **turn.model_dump(mode="json")}
+        repeated = self._repeated_refund(entries, proposed["action"])
+        if repeated is not None:
+            self._update(episode_id, ordinal, "REJECTED",
+                         {**base, "raw": raw[:4000], "intervention": True,
+                          "error": f"This exact refund was already committed in turn #{repeated} and the customer has not "
+                                   "asked for another one. It was not proposed again. Send any outstanding notification, "
+                                   "then finish."}, usage)
+            return
         self._update(episode_id, ordinal, "PROPOSED", proposed, usage)
         if turn.action is None:
             self._update(episode_id, ordinal, "DONE", proposed)
@@ -221,6 +251,8 @@ class AgentRunner:
             self._set_status(episode_id, "WAITING_CONFIRMATION")
         elif action["tool"] == "request_approval" and result.get("status") == "PENDING":
             self._set_status(episode_id, "WAITING_APPROVAL")
+        elif result["kind"] == "ESCALATE" and result.get("escalation_id"):
+            self._set_status(episode_id, "WAITING_ESCALATION")
 
 
 def agent_from_config(config):

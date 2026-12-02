@@ -8,10 +8,11 @@ from pathlib import Path
 from ..lowering import evaluate_lowered
 from ..domains import BANKING_WRITES
 from ..models import load_recorded_draft, use_domain
+from ..paths import ROOT, TOOLS
 from ..policy import guard_decision
 
-ROOT = Path(__file__).resolve().parents[3]
-os.environ.setdefault("TAU2_DATA_DIR", str(ROOT / ".tools" / "tau2-bench" / "data"))
+DATA = TOOLS / "tau2-bench" / "data"
+os.environ.setdefault("TAU2_DATA_DIR", str(DATA))
 GUARD = "POLICY_GUARD"
 CONSENT = re.compile(r"\b(yes|yeah|yep|yup|sure|ok(ay)?|confirm(ed)?|correct|go ahead|proceed|do it|that'?s fine|"
                      r"sounds good|please (book|cancel|change|update|add|modify|process|make|send|go|do))\b", re.IGNORECASE)

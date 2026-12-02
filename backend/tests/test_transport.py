@@ -113,7 +113,18 @@ def test_without_the_retry_or_after_it_a_rejected_output_still_fails(run_case):
                             contract_retries=1)["status"] == "FAILED"
     assert len(provider.packets) == 2
     with pytest.raises(ValueError, match="contract_retries"):
-        run_live_attempt(runs, identifier, "challenger", RESERVATION, provider, contract_retries=2)
+        run_live_attempt(runs, identifier, "challenger", RESERVATION, provider, contract_retries=4)
+
+
+def test_further_tries_stop_at_the_first_clean_answer(run_case):
+    runs, identifier = run_case
+    provider = ScriptedProvider("not json", "still not json", json.dumps(CHALLENGE), "never asked for")
+    result = run_live_attempt(runs, identifier, "challenger", RESERVATION, provider, contract_retries=3)
+    assert result["status"] == "CONTRACT_VALID" and len(provider.packets) == 3
+    assert provider.packets[2]["context"]["contract_feedback"]["previous_output"] == "still not json"
+    row = runs.inspect(identifier)["attempts"][0]
+    assert json.loads(row["usage_json"]) == {"tokens": 90, "cost_microusd": 6}
+    assert len(json.loads(row["telemetry_json"])["contract_rejections"]) == 2
 
 
 
@@ -428,3 +439,38 @@ def test_json_mode_asks_the_provider_for_a_json_object(monkeypatch):
     body = opener.calls[0]["body"]
     assert body["response_format"] == {"type": "json_object"} and "tools" not in body
     assert "JSON" in body["messages"][0]["content"]
+
+
+def test_a_response_cut_short_is_a_provider_failure_not_a_crash(monkeypatch):
+    import http.client
+
+    from policyguard.transport import HttpTransport, ProviderRefusal
+
+    class Truncated:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            raise http.client.IncompleteRead(b"{", 10)
+
+    monkeypatch.setenv("POLICYGUARD_API_KEY", "k")
+    transport = HttpTransport("https://example.invalid", "m", {"label": "t", "input_microusd_per_million": 1,
+                                                               "output_microusd_per_million": 1},
+                              opener=lambda request, timeout: Truncated())
+    with pytest.raises(ProviderRefusal, match="PROVIDER_UNREACHABLE: IncompleteRead"):
+        transport.send({"instructions": "x", "context": {}, "output_schema": {}}, 10)
+
+
+def test_an_answer_cut_off_by_the_output_limit_is_named_as_such_with_its_usage(monkeypatch):
+    monkeypatch.setenv(KEY_ENV, CREDENTIAL)
+    payload = {"choices": [{"finish_reason": "length", "message": {"content": '{"clauses": [{"clause_id": "c'}}],
+               "usage": {"prompt_tokens": 1_000_000, "completion_tokens": 2_000_000}}
+    with pytest.raises(ProviderRefusal, match="PROVIDER_OUTPUT_TRUNCATED.*2000000 tokens.*max_output_tokens") as refusal:
+        transport(FakeOpener(payload=payload)).send(PACKET, 64)
+    assert refusal.value.usage == {"tokens": 3_000_000, "cost_microusd": 3_500_000}
+    opener = FakeOpener(payload={**payload, "choices": [{"finish_reason": "stop", "message": {"content": "{}"}}]})
+    transport(opener).send(PACKET, 64)
+    assert "compactly" in opener.calls[0]["body"]["messages"][0]["content"]

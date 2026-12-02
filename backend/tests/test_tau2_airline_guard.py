@@ -551,7 +551,7 @@ def test_workbench_reviews_retail_drafts_against_retail_known_good_actions(workb
         review.apply("c0-retail-draft", "add_condition", "C0.MODIFY_ONCE", "x", "admin", lambda: 5,
                      fact="reservation.cabin", op="eq", literal="economy")
     name = review.apply("c0-retail-draft", "add_condition", "C0.MODIFY_ONCE", "demo narrowing", "admin", lambda: 5,
-                        fact="order.status", op="eq", literal="pending (items modified)")
+                        fact="order.status", op="eq", literal="pending (item modified)")
     assert review.entry_of(name)["domain"] == "retail"
     assert review.analyse(name)["gold"]["refused"] == []
 

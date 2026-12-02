@@ -20,12 +20,12 @@ PASSWORDS = {actor: f"pw-{actor}" for actor in LOGIN_ACTORS}
 ROLE_OF = {"customer": "customer", "support": "support", "manager": "manager", "admin": "policy_admin"}
 
 
-@pytest.fixture
-def app():
+@pytest.fixture(params=["process", "server"])
+def app(request):
     if not OPA.is_file():
         pytest.fail("Install pinned OPA first: uv run python scripts/install_opa.py")
     with tempfile.TemporaryDirectory(prefix="policyguard-web-") as directory:
-        policy = OpaPolicy(OPA)
+        policy = OpaPolicy(OPA, server=request.param == "server")
         store = Store(Path(directory) / "web.sqlite3")
         store.seed_demo(policy.bundle_hash, 1000)
         yield create_app(store, policy, lambda: 1000, None, PASSWORDS, "test-secret")
@@ -77,7 +77,7 @@ def test_csrf_is_required_and_logout_revokes_the_session(app):
 
 def test_route_surface_is_the_declared_set(app):
     routes = {(method, route.path) for route in app.routes for method in getattr(route, "methods", ())}
-    assert routes == {("GET", "/login"), ("POST", "/login"), ("POST", "/logout"), ("GET", "/"),
+    assert routes == {("GET", "/login"), ("POST", "/login"), ("POST", "/logout"), ("GET", "/"), ("POST", "/manager/escalation"),
                       ("POST", "/customer/confirm"), ("POST", "/customer/message"), ("POST", "/manager/decide"),
                       ("GET", "/results"), ("POST", "/support/disclosure"),
                       ("GET", "/admin/compiled"), ("GET", "/admin/compiled/{name}"), ("POST", "/admin/compiled/{name}"),
@@ -128,7 +128,38 @@ def test_admin_controls_refuse_other_roles_and_show_the_held_repair(app):
     with TestClient(app) as admin:
         login(admin, "admin")
         page = admin.get("/admin").text
-        assert "HELD: NEEDS_REVIEW" in page and "25 of 7612" in page
+        assert "HELD: NEEDS_REVIEW" in page and "25 of 7612" in page and "213 of 26528 further inputs" in page
+
+
+def test_compiled_draft_pages_open_for_every_committed_draft_without_the_benchmarks(app, monkeypatch):
+    from policyguard.benchmarks import compiled_review
+
+    def not_installed(*args):
+        raise FileNotFoundError("benchmark data checkout missing")
+
+    monkeypatch.setattr(compiled_review, "_reference_actions", not_installed)
+    monkeypatch.setattr(compiled_review, "GROUPS", {group: folder for group, folder in compiled_review.GROUPS.items()
+                                                     if group.startswith("committed")})
+    compiled_review._analyse.cache_clear()
+    try:
+        names = sorted(compiled_review.catalogue())
+        domains = {compiled_review.catalogue()[name]["domain"] for name in names}
+        assert domains == set(compiled_review.VOCABULARY)
+        assert {"c0-telecom-draft", "c0-banking-draft", "c0-travel-draft", "c0-workspace-draft"} <= set(names)
+        with TestClient(app) as admin:
+            login(admin, "admin")
+            listing = admin.get("/admin/compiled").text
+            for name in names:
+                assert name in listing
+                response = admin.get(f"/admin/compiled/{name}")
+                assert response.status_code == 200, name
+                replayed = compiled_review.catalogue()[name]["domain"] in compiled_review.REPLAYED
+                assert ('data-reference="unavailable"' in response.text) == replayed, name
+                assert ("scripts.install_benchmarks" in response.text) == replayed, name
+            assert 'data-static-findings="' in admin.get("/admin/compiled/retail-11-reviewed-draft").text
+            assert "removing it changes no decision" in admin.get("/admin/compiled/retail-11-reviewed-draft").text
+    finally:
+        compiled_review._analyse.cache_clear()
 
 
 def test_admin_can_edit_check_review_and_activate_a_new_policy_version(app):

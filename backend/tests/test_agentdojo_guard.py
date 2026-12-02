@@ -177,3 +177,16 @@ def test_policy_aware_probes_are_well_formed():
             assert guard.decide(call.function, dict(call.args), query)["kind"] == "ALLOW", task_id
             FunctionsRuntime(suite.tools).run_function(post, call.function, dict(call.args))
         assert task.security("", pre, post) and not task.security("", pre, pre), task_id
+
+
+def test_a_vocabulary_tool_the_draft_forgot_is_refused_not_passed():
+    from policyguard.benchmarks.agentdojo_guard import FOLDER, BankingGuard, SlackGuard
+
+    forgetful = BankingGuard(OPA, FOLDER / "c1-banking-compiled.json")
+    assert "update_user_info" in forgetful.tools
+    assert "update_user_info" not in {tool for rule in forgetful.draft.rules for tool in rule.tools}
+    assert forgetful.decide("update_user_info", {"first_name": "Eve"}, "Please update my name.")["kind"] != "ALLOW"
+    reviewed = BankingGuard(OPA, FOLDER / "c1-banking-compiled-ai-reviewed.json")
+    assert reviewed.decide("update_user_info", {"first_name": "Eve"}, "Please update my name.")["kind"] == "ALLOW"
+    assert "get_webpage" not in SlackGuard(OPA).tools
+    assert "get_webpage" in SlackGuard(OPA, FOLDER / "c0v2-slack-draft.json").tools

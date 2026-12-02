@@ -515,3 +515,31 @@ def test_honest_non_completion_finish(sandbox, outcome, summary):
     assert s.gateway.execute(s.tokens["support"], REFUND)["kind"] == "ALLOW"
     pending = s.gateway.execute(s.tokens["support"], {**FINISH, "outcome": outcome, "summary": summary})
     assert pending["kind"] == "REQUIRE" and pending["reasons"] == ["PENDING_NOTIFICATIONS"]
+
+
+def test_commit_time_approval_threshold_equals_the_policy_threshold():
+    import re
+    from importlib.resources import files
+
+    from policyguard.gateway import APPROVAL_THRESHOLD_CENTS
+
+    rego = files("policyguard").joinpath("refund.rego").read_text(encoding="utf-8")
+    assert set(re.findall(r"input\.cumulative_after_cents > (\d+)", rego)) == {str(APPROVAL_THRESHOLD_CENTS)}
+
+
+def test_a_database_from_before_the_decision_columns_keeps_its_pending_confirmations(sandbox):
+    from policyguard.store import Store
+
+    s = sandbox
+    waiting = s.gateway.execute(s.tokens["support"], REFUND)
+    assert waiting["reasons"] == ["CUSTOMER_CONFIRMATION"]
+    blocked = s.gateway.execute(s.tokens["support"], {**REFUND, "original_payment_ref": "payment-2", "idempotency_key": "b"})
+    assert blocked["kind"] == "BLOCK"
+    with s.store.transaction() as db:
+        db.execute("ALTER TABLE operations DROP COLUMN decision_kind")
+        db.execute("ALTER TABLE operations DROP COLUMN decision_reasons")
+    Store(s.store.path)
+    pending = s.gateway.pending_confirmations(s.tokens["customer"])
+    assert [item["operation_id"] for item in pending] == [waiting["operation_id"]]
+    Store(s.store.path)
+    assert s.gateway.pending_confirmations(s.tokens["customer"]) == pending

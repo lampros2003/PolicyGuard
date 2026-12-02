@@ -177,7 +177,7 @@ def test_exact_source_and_valid_draft():
 
 
 def test_preserve_utf8_and_line_endings():
-    raw = "EUR 500\r\n€500.01".encode("utf-8")
+    raw = "EUR 500\r\n€500.01".encode()
     document = SourceDocument.from_bytes("unicode", raw)
     assert document.text.encode("utf-8") == raw
     with pytest.raises(ValidationError, match="hash mismatch"):
@@ -207,6 +207,16 @@ def test_missing_and_repeated_rules_are_normalized_fail_closed():
     repeated = copy.deepcopy(DRAFT)
     repeated["rules"].append(copy.deepcopy(repeated["rules"][0]))
     assert [rule.rule_id for rule in validate_output("compiler", repeated, SOURCE).rules][-1] == DRAFT["rules"][0]["rule_id"] + "-2"
+
+
+def test_a_disposition_written_among_a_clauses_mechanisms_is_dropped_and_changes_nothing_else():
+    mislabelled = copy.deepcopy(DRAFT)
+    kept = mislabelled["clauses"][0]["mechanisms"]
+    mislabelled["clauses"][0]["mechanisms"] = ["UNSUPPORTED", *kept, kept[0]]
+    draft = validate_output("compiler", mislabelled, SOURCE)
+    assert draft.clauses[0].mechanisms == kept and draft.rules == validate_output("compiler", DRAFT, SOURCE).rules
+    mislabelled["clauses"][0]["mechanisms"] = ["NEEDS_CLARIFICATION"]
+    assert validate_output("compiler", mislabelled, SOURCE).clauses[0].mechanisms == ["AUTHORIZATION"]
 
 
 def test_expression_depth_is_bounded():
@@ -320,3 +330,19 @@ def test_evaluation_is_independent_of_production_decision_code():
     offenders = [path.name for path in (ROOT / "evaluation").rglob("*.py")
                  if "import policyguard" in (text := path.read_text(encoding="utf-8")) or "from policyguard" in text]
     assert offenders == []
+
+
+def test_a_quote_joined_from_separate_places_is_anchored_to_its_longest_verbatim_part():
+    from policyguard.agents import anchor_quotes
+    from policyguard.models import SourceDocument
+
+    text = ("# Refunds\n\n- A refund needs the customer's explicit confirmation first.\n- Small talk is fine.\n"
+            "- Refunds above EUR 500 need a manager's approval for that exact operation.\n")
+    source = SourceDocument.from_bytes("doc", text.encode())
+    joined = ("A refund needs the customer's explicit confirmation first. Refunds above EUR 500 need a manager's approval "
+              "for that exact operation.")
+    anchored = anchor_quotes({"quote": joined, "start": 0, "end": 5}, source)
+    assert anchored["quote"] == "Refunds above EUR 500 need a manager's approval for that exact operation."
+    assert text[anchored["start"]:anchored["end"]] == anchored["quote"] and anchored["document_sha256"] == source.sha256
+    invented = anchor_quotes({"quote": "Refunds are always free of charge for everyone.", "start": 0, "end": 5}, source)
+    assert invented["quote"] == "Refunds are always free of charge for everyone." and invented["end"] == 5

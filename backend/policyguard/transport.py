@@ -1,10 +1,13 @@
 
+import http.client
 import json
 import os
 import time
 import urllib.error
 import urllib.request
 from typing import Protocol
+
+from .agents import PATCH_INSTRUCTION, patch_schema, patchable
 
 
 DEFAULT_KEY_ENV = "POLICYGUARD_API_KEY"
@@ -102,8 +105,9 @@ class HttpTransport:
     def _messages(packet):
         context = json.dumps(packet.get("context", {}), sort_keys=True, ensure_ascii=True, allow_nan=False)
         schema = json.dumps(packet.get("output_schema", {}), sort_keys=True, ensure_ascii=True, allow_nan=False)
-        return [{"role": "system", "content": f"{packet['instructions']}\n\nReply with a single JSON object "
-                                              f"matching this schema:\n{schema}"},
+        return [{"role": "system", "content": f"{packet['instructions']}\n\nReply with a single JSON object, written "
+                                              "compactly (no indentation, no line breaks), matching this schema:\n"
+                                              f"{schema}"},
                 {"role": "user", "content": context}]
 
     def send(self, packet, max_tokens):
@@ -135,7 +139,7 @@ class HttpTransport:
             except (OSError, AttributeError, ValueError):
                 pass
             raise ProviderRefusal(f"PROVIDER_HTTP_ERROR: status {error.code}{detail}") from None
-        except (urllib.error.URLError, TimeoutError, OSError) as error:
+        except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as error:
             raise ProviderRefusal(f"PROVIDER_UNREACHABLE: {type(error).__name__}") from None
         except (UnicodeDecodeError, json.JSONDecodeError):
             raise ProviderRefusal("PROVIDER_MALFORMED_RESPONSE") from None
@@ -161,9 +165,17 @@ class HttpTransport:
             raise ProviderRefusal(f"PROVIDER_EMPTY_OUTPUT{note}")
         if any(type(value) is not int or value < 0 for value in (prompt, completion)):
             raise ProviderRefusal("PROVIDER_MALFORMED_USAGE")
+        if choice.get("finish_reason") == "length":
+            error = ProviderRefusal(f"PROVIDER_OUTPUT_TRUNCATED: the answer was cut off after {completion} tokens; "
+                                    "raise max_output_tokens (reasoning tokens count against it)")
+            error.usage = self._usage(prompt, completion)
+            raise error
+        return content, self._usage(prompt, completion)
+
+    def _usage(self, prompt, completion):
         cost = (prompt * self.rates["input_microusd_per_million"] // 1_000_000
                 + completion * self.rates["output_microusd_per_million"] // 1_000_000)
-        return content, {"tokens": prompt + completion, "cost_microusd": cost}
+        return {"tokens": prompt + completion, "cost_microusd": cost}
 
 
 def _telemetry(transport, started, outcome, rejected=()):
@@ -198,29 +210,84 @@ def live_attempt_from_config(runs, identifier, agent, config, transport=None, fi
                                   extra_body=config.get("extra_body"), structured=config.get("structured"))
     return run_live_attempt(runs, identifier, agent, reservation, transport, findings,
                             max_output_tokens=config.get("max_output_tokens"),
-                            contract_retries=config.get("contract_retries", 0))
+                            contract_retries=config.get("contract_retries", 2))
 
 
 def run_live_attempt(runs, identifier, agent, reservation, transport, findings=None, max_output_tokens=None,
                      contract_retries=0):
-    if contract_retries not in (0, 1):
-        raise ValueError("contract_retries must be 0 or 1")
+    """One reserved model call, with up to `contract_retries` further tries inside the same reservation.
+
+    Each answer is reviewed before it is recorded. While tries remain, an answer with problems goes back to the model
+    with those problems listed. For a draft the model then answers with a patch, only the clauses and rules that
+    change, which is merged into its previous answer: what was right cannot be lost and the answer stays short. A
+    call the provider lost is sent again, up to twice per attempt, without using up a try; a cut-off answer was paid
+    for and costs one. The best answer that could be recorded is kept: a later try that is worse, invalid or lost
+    never replaces it.
+    """
+    if contract_retries not in (0, 1, 2, 3):
+        raise ValueError("contract_retries must be between 0 and 3")
     call = runs.reserve(identifier, agent, reservation, findings)
     if max_output_tokens is None:
         max_output_tokens = reservation["tokens"]
     started, rejected = time.monotonic(), []
+    usage = {"tokens": 0, "cost_microusd": 0}
+    packet, best, raw_output, base, lost = call["packet"], None, None, None, None
+    patches = agent in {"compiler", "repair"} and getattr(transport, "structured", None) != "strict_tool"
+    tries, resends = contract_retries + 1, 2 if contract_retries else 0
     try:
-        raw_output, usage = transport.send(call["packet"], max_output_tokens)
-        error = runs.contract_error(identifier, agent, raw_output) if contract_retries else None
-        if error:
-            rejected.append({"output": raw_output, "error": error, "usage": usage})
-            packet = {**call["packet"], "context": {**call["packet"]["context"], "contract_feedback": {
-                "previous_output": raw_output, "validation_errors": error,
-                "instruction": "Your previous output failed validation. Return a complete corrected artifact."}}}
-            raw_output, retry_usage = transport.send(packet, max_output_tokens)
-            usage = {key: usage[key] + retry_usage[key] for key in ("tokens", "cost_microusd")}
+        while tries:
+            try:
+                answer, spent = transport.send(packet, max_output_tokens)
+            except ProviderRefusal as refusal:
+                lost = refusal
+                spent = getattr(refusal, "usage", None)  # set when the answer was cut off: the call was still paid for
+                rejected.append({"output": None, "error": str(refusal), "usage": spent})
+                if spent:
+                    usage = {key: usage[key] + spent[key] for key in usage}
+                    if any(usage[key] + spent[key] > reservation[key] for key in usage):
+                        break
+                if spent or not resends:
+                    tries -= 1
+                else:
+                    resends -= 1
+                continue  # the same request is sent again
+            tries -= 1
+            usage = {key: usage[key] + spent[key] for key in usage}
+            raw_output = runs.merged(identifier, base, answer) if base is not None else answer
+            if not contract_retries:
+                break
+            review = runs.review(identifier, agent, raw_output)
+            if review["error"] is None:
+                best = (0, raw_output)
+                break
+            rejected.append({"output": answer, "error": review["error"], "usage": spent})
+            if review["acceptable"] and (best is None or review["shortfall"] < best[0]):
+                best = (review["shortfall"], raw_output)
+            elif best is not None:
+                break
+            if any(usage[key] + spent[key] > reservation[key] for key in usage):
+                break  # another try of the same size would not fit the reservation
+            base = _patch_base(raw_output) if patches else None
+            feedback = {"previous_output": raw_output, "validation_errors": review["error"],
+                        "instruction": PATCH_INSTRUCTION if base is not None else
+                        "Your previous output has the problems listed. Return the complete corrected artifact, "
+                        "keeping everything that was right."}
+            packet = {**call["packet"], "context": {**call["packet"]["context"], "contract_feedback": feedback}}
+            if base is not None:
+                packet["output_schema"] = patch_schema(call["packet"].get("output_schema") or {})
+        if raw_output is None:
+            raise lost
     except Exception:
         runs.interrupt(identifier, call["attempt_id"], _telemetry(transport, started, "ERROR", rejected))
         raise
-    return runs.complete(identifier, call["attempt_id"], raw_output, usage,
-                         telemetry=_telemetry(transport, started, "OK", rejected))
+    return runs.complete(identifier, call["attempt_id"], best[1] if best else raw_output, usage,
+                         telemetry=_telemetry(transport, started, "OK", rejected), strict=True)
+
+
+def _patch_base(raw_output):
+    """The parsed draft a patch can be applied to, or None when the answer is not one."""
+    try:
+        payload = json.loads(raw_output)
+    except (ValueError, RecursionError):
+        return None
+    return payload if patchable(payload) else None

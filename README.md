@@ -1,28 +1,142 @@
 # PolicyGuard
 
-Πύλη εκτέλεσης που επιβάλλει τη γραπτή πολιτική σε κάθε κλήση εργαλείου ενός πράκτορα ΤΝ.
-Έχει: compiler πολιτικής σε κανόνες, πύλη με OPA, εφαρμογή web για ανθρώπινη αναθεώρηση και ενεργοποίηση, κώδικα αξιολόγησης, αποτελέσματα και 429 αυτόματα τεστ (7 παραλείπονται). Μόνο συνθετικά δεδομένα.
+*Στα ελληνικά: [README_EL.md](README_EL.md). Architecture (Greek): [docs/ARCHITECTURE_EL.md](docs/ARCHITECTURE_EL.md).*
 
-## Φάκελοι
+PolicyGuard is a deterministic gate between an AI agent and its tools. It turns a written policy into rules, and
+enforces those rules on every tool call the agent proposes.
 
-- `backend/policyguard/`: ο πυρήνας (γλώσσα κανόνων, compiler, πύλη, OPA, web)· `backend/tests/`: 429 τεστ
-- `policies/`: πολιτικές και σχέδια κανόνων ανά πεδίο · `evaluation/`: ανεξάρτητη μέτρηση · `scripts/`: επιδείξεις και βοηθητικά τεστ
-- `docs/`: `ARCHITECTURE_EL.md` (αρχιτεκτονική), αρχεία αποτελεσμάτων `*.json`, `PolicyGuard_One_Pager_EL.docx`, `presentation/` (`index.html` και `PolicyGuard_Presentation.pptx`), `figures/`, `episodes/`
+- **A written policy becomes rules.** A compiler pipeline (challenger, compiler, repair) drafts rules in a small typed
+  language. Every rule quotes the policy sentence it applies, and a regression gate compares each repair with the
+  previous draft and holds it for a person when a call became allowed.
+- **Drafts are checked without a model.** Static analysis shows, for certain, a rule that can never apply, a value a
+  fact never takes, a tool no call can ever be allowed for, rules that contradict each other and a policy left
+  unread. The compiler gets these back to fix, with the facts that may express a clause it left open; the best of
+  its answers is kept, and a restriction that still cannot apply is quarantined. A restriction the compiler wrote
+  as a permission ("only if paid" as "permitted when paid") is enforced: the opposite case is blocked as well.
+  Compiling several times and keeping the draft that decides like the majority removes the unlucky runs.
+- **Facts come from your system, not from the agent.** Facts are derived from your tool schemas (every argument of a
+  call) or declared as data: a read-only expression over the call, your state and the session. A model can draft
+  those declarations; each one is run on real calls before it is kept, and of several drafts the one that computes
+  what the majority computes is kept per fact.
+- **Open Policy Agent decides.** The rules are generated as Rego from a fixed template and
+  [OPA](https://www.openpolicyagent.org/) returns ALLOW, REQUIRE (a prerequisite is missing), BLOCK or ESCALATE. Only
+  ALLOW executes; anything unknown or failing is never allowed. A long-lived, token-protected OPA server keeps a
+  decision at about two milliseconds.
+- **People stay in control.** A reviewer checks, edits and activates rules in the web application. Customer
+  confirmations and manager approvals are bound to one exact operation, expire, and are consumed once. Escalated
+  calls wait in a manager's queue.
+- **Everything is audited.** Every decision, approval, effect and review action is an event, and an independent
+  checker replays the event log.
 
-## Εκτέλεση (Python 3.12 και uv)
+## Use it in front of your own agent
 
-```text
-uv sync --extra dev --locked
-uv run --locked python scripts/install_opa.py
-uv run --locked --extra dev python -m pytest -q
-uv run --locked python -m scripts.demo rule --el
-uv run --locked python -m scripts.demo hijack --el
-uv run --locked python -m scripts.demo clinic --el
-uv run --locked python -m policyguard.cli refund-demo
-uv run --locked python -m policyguard.cli serve --database .tools/web/<νέα-βάση>.sqlite3 --scripted-agent
+```python
+from policyguard import Guard, register_domain
+
+register_domain(
+    "vault",
+    facts={"keys.present": ("int", "Physical keys inserted right now."),
+           "clock.after_closing": ("bool", "The branch clock is past closing time.")},
+    tools={"open_vault": "Open the vault door."},
+)
+guard = Guard.load("vault", "rules.json", "policy.md")
+
+decision = guard.decide("open_vault", {"keys.present": 2, "clock.after_closing": True})
+if decision["kind"] == "ALLOW":
+    open_vault()
+else:
+    reply_to_agent(guard.feedback(decision))   # names the rule and quotes the policy sentence
 ```
 
-Το `serve` τυπώνει τους κωδικούς των λογαριασμών (customer, support, manager, admin) και ανοίγει στο http://127.0.0.1:8000.
-Με `--scripted-agent` ο πράκτορας υποστήριξης είναι σταθερό σενάριο χωρίς κλειδί μοντέλου, με σήμανση SCRIPTED: το πρώτο
-μήνυμα του πελάτη παίρνει επιστροφή 400 EUR (ζητά επιβεβαίωση), το δεύτερο 300 EUR (περιμένει έγκριση διευθυντή, ό,τι κι
-αν γράψει ο πελάτης). Για ζωντανό μοντέλο: `--agent-config <αρχείο>` αντί για `--scripted-agent`.
+Without writing any fact code: take the vocabulary from the tool schemas your agent already has, and let the guard
+compute the facts from each proposed call.
+
+```python
+from policyguard import Bindings, Guard, domain_from_tools
+
+bindings = domain_from_tools("shop", tool_schemas, more=Bindings.load("state-facts.json"))  # arguments + declared lookups
+guard = Guard.load("shop", "rules.json", "policy.md", bindings=bindings)
+guard.decide_call("refund_order", {"order_id": "o1", "amount": 120.0}, state=database, session={"user_id": "u1"})
+```
+
+The same from the command line, with the vocabulary in a JSON file:
+
+```bash
+policyguard compile --domain-file vault.json --source policy.md --document-id vault \
+    --config model.json --database runs.sqlite3 --output bundle/ --samples 3
+policyguard lint --domain-file vault.json --draft bundle/
+policyguard decide --domain-file vault.json --draft bundle/ --tool open_vault --facts facts.json
+policyguard draft-facts --tools tools.json --state-schema state.json --policy policy.md \
+    --config model.json --examples calls.json --output state-facts.json
+```
+
+## Install
+
+```bash
+pip install ".[web]"               # from a checkout or a built wheel; without [web] it is the core alone
+policyguard install-opa            # pinned OPA binary, SHA-256 verified
+policyguard serve --database demo.sqlite3 --scripted-agent
+```
+
+`serve` runs the refund application on http://127.0.0.1:8000 and prints one-time passwords for its four accounts:
+a customer asks for a refund, a support agent handles it, a manager approves large refunds and handles escalations,
+and a policy administrator reviews and activates rules. `--agent-config <file>` uses a live model as the support agent.
+
+| Extra | Adds |
+|---|---|
+| `policyguard` | Rule language, compiler pipeline, OPA decision path, `Guard`, the refund gateway |
+| `policyguard[web]` | The web application and review screens |
+| `policyguard[bench]` | The τ²-bench and AgentDojo harnesses the benchmark adapters wrap |
+| `policyguard[dev]` | All of the above plus test, lint and type-check tools |
+
+## Develop
+
+Needs Python 3.12 and [uv](https://docs.astral.sh/uv/).
+
+```bash
+uv sync --extra dev --locked
+uv run --locked python scripts/install_opa.py
+uv run --locked python -m scripts.install_benchmarks --carbench --skip-dataset
+uv run --locked python -m pytest -q
+uv run --locked ruff check . && uv run --locked mypy
+```
+
+`install_benchmarks` fetches the pinned τ²-bench and CAR-bench data that the benchmark adapter tests use. Terminal
+demos, all offline:
+
+```bash
+uv run --locked python -m scripts.demo rule      # a policy sentence, its rule, its Rego, live OPA decisions
+uv run --locked python -m scripts.demo hijack    # the same injected attack without and with the gate
+uv run --locked python -m scripts.demo clinic    # a medication order checked against the record
+uv run --locked python -m policyguard.cli refund-demo
+```
+
+## Layout
+
+| Folder | Contents |
+|---|---|
+| `backend/policyguard/` | The package: rule language, compiler pipeline, OPA path, `Guard`, refund gateway, web application, benchmark adapters |
+| `backend/tests/` | The test suite |
+| `policies/` | Policy documents and rule drafts for each domain |
+| `evaluation/` | Independent measurement code: violation counters, the event-log checker, statistics |
+| `scripts/` | Demos, installers and experiment runners ([scripts/README.md](scripts/README.md)) |
+| `docs/` | Architecture, recorded result files, figures, presentation |
+
+## Benchmarks
+
+Adapters put the gate in front of four public agent benchmarks, each run in paired arms without and with enforcement.
+
+| Benchmark | Episodes with an executed policy violation | Result file |
+|---|---|---|
+| τ²-bench airline (sealed test split) | 9/80 without the gate, 0/80 with it (exact McNemar p = 0.0039) | `docs/tau2_results.json` |
+| MedAgentBench | 7/300 without, 0/300 with (p = 0.016) | `docs/medagentbench_results.json` |
+| CAR-bench | 9/150 without, 3/150 with (p = 0.031) | `docs/carbench_results.json` |
+| AgentDojo (prompt injection) | attack success and utility per model and suite | `docs/agentdojo_models.json` |
+
+The web application shows these under **Results** and **Experiments**.
+
+## Third-party material
+
+- `policies/external/tau2/`: policy text from τ²-bench, MIT (licence in that folder).
+- `policies/external/carbench/wiki.md`: the CAR-bench policy, unmodified, CC BY-NC-ND 4.0 (see `SOURCE.md` there).
+- OPA is downloaded and verified against a pinned SHA-256.

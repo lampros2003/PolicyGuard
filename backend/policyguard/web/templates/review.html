@@ -3,7 +3,7 @@
 {% set current = review.drafts | first %}
 <details class="card" id="import-policy" {% if not current %}open{% endif %}>
  <summary>Import a compiled refund policy</summary>
- <p class="muted small">Compile in the CLI (<code>python -m scripts.compile_policy --help</code>), then upload its <code>source.md</code> and <code>draft.json</code>. This stages a draft for review; activation is separate.</p>
+ <p class="muted small">Compile in the CLI (<code>policyguard compile --help</code>), then upload its <code>source.md</code> and <code>draft.json</code>. This stages a draft for review; activation is separate.</p>
  <form method="post" action="/admin/import" enctype="multipart/form-data">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <div class="field-grid">
@@ -189,8 +189,9 @@
  <summary>Repair regression example {{ badge(r.gate) }}</summary>
  <p class="muted"><small>{{ r.provenance }}</small></p>
  <p>{{ r.new_permits }} of {{ r.combinations }} per-tool combinations of the base draft's probe values went from non-ALLOW
-  to ALLOW. The gate compares against the previous draft, not the truth: it cannot tell a fixed false denial from a new
-  false permit, so a human decides.</p>
+  to ALLOW{% if r.extension_inputs %}, and {{ r.extension_permits }} of {{ r.extension_inputs }} further inputs that only
+  the repair distinguishes (a tool, fact or constant the base draft never names){% endif %}. The gate compares against
+  the previous draft, not the truth: it cannot tell a fixed false denial from a new false permit, so a human decides.</p>
  {% if r.rationale %}<p class="muted">Repair rationale (model-written):</p><div class="quote">{{ r.rationale }}</div>{% endif %}
  <div class="table-wrap"><table>
   <thead><tr><th>Tool</th><th class="num">Newly allowed</th><th>Was stopped by (what the repair did to it)</th><th>Example facts</th></tr></thead>
