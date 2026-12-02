@@ -128,7 +128,7 @@ def test_admin_controls_refuse_other_roles_and_show_the_held_repair(app):
     with TestClient(app) as admin:
         login(admin, "admin")
         page = admin.get("/admin").text
-        assert "HELD: NEEDS_REVIEW" in page and "25 of 7612" in page and "80 of 12032 further inputs" in page
+        assert "HELD: NEEDS_REVIEW" in page and "25 of 7612" in page and "213 of 26528 further inputs" in page
 
 
 def test_compiled_draft_pages_open_for_every_committed_draft_without_the_benchmarks(app, monkeypatch):

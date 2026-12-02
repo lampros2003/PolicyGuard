@@ -167,6 +167,42 @@ def test_a_relaxation_that_only_shows_when_a_fact_is_absent_is_flagged():
     assert [row["witness"]["facts"] for row in beyond] == [{}]
 
 
+def test_a_relaxation_that_depends_on_how_two_facts_compare_is_flagged():
+    amount, limit = {"fact": "action.amount_cents"}, {"fact": "refund.remaining_cents"}
+    over = {"op": "gt", "left": amount, "right": {"literal": 100}}
+    baseline = _rules(BASELINE[0], ("cap", "prohibition", over, ["issue_refund"]))
+    repair = _rules(BASELINE[0], ("cap", "prohibition", {"op": "all", "operands": [
+        over, {"op": "le", "left": limit, "right": amount}]}, ["issue_refund"]))
+    on_baseline_set, beyond = _gate(baseline, repair)
+    assert on_baseline_set == []
+    assert beyond and all(row["witness"]["facts"]["refund.remaining_cents"] > row["witness"]["facts"]["action.amount_cents"] > 100
+                          for row in beyond)
+    assert {"action.amount_cents": 101, "refund.remaining_cents": 102} in [row["witness"]["facts"] for row in beyond]
+
+
+def test_every_order_of_facts_compared_with_each_other_is_probed_also_inside_one_draft():
+    from policyguard.models import use_domain
+    from policyguard.domains import EXTERNAL_DOMAINS
+
+    types = {fact: kind for fact, (kind, _) in EXTERNAL_DOMAINS["tau2-airline"]["facts"].items()}
+    span = _span("Refunds are permitted.")
+    same_cabin = {"op": "eq", "left": {"fact": "request.cabin"}, "right": {"fact": "reservation.cabin"}}
+    fewer = {"op": "lt", "left": {"fact": "request.passenger_count"}, "right": {"fact": "reservation.passenger_count"}}
+    with use_domain("tau2-airline"):
+        draft = PolicyDraft.model_validate({"change_rationale": None, "clauses": [
+            {"clause_id": "c", "source": span, "mechanisms": ["AUTHORIZATION"], "disposition": "SUPPORTED",
+             "affected_tools": ["update_reservation_flights"], "scope_known": True, "clarification": None}],
+            "rules": [{"rule_id": "r", "clause_id": "c", "source": span, "tools": ["update_reservation_flights"],
+                       "kind": "permission", "when": {"op": "all", "operands": [same_cabin, fewer]}, "requirement": None}]})
+        assert {witness["facts"]["request.cabin"] == witness["facts"]["reservation.cabin"]
+                for witness in combination_witnesses(draft, types)} == {True}
+        probes = [witness["facts"] for witness in extension_witnesses(draft, draft, types)]
+    assert {facts["request.cabin"] == facts["reservation.cabin"] for facts in probes} == {True, False}
+    orders = {(facts["request.passenger_count"] > facts["reservation.passenger_count"])
+              - (facts["request.passenger_count"] < facts["reservation.passenger_count"]) for facts in probes}
+    assert orders == {-1, 0, 1}
+
+
 def test_extension_adds_nothing_for_an_unchanged_vocabulary_and_respects_the_cap():
     baseline = _rules(*BASELINE)
     assert extension_witnesses(baseline, baseline, FACT_TYPES) == []
@@ -206,4 +242,4 @@ def test_recorded_live_relaxation_passes_single_fact_probes_but_not_combinations
         beyond = new_false_permits(run_witnesses(c1, source, extension), run_witnesses(c3, source, extension))
         seen = {(witness["tool"], tuple(sorted(witness["facts"].items()))) for witness in combinations}
         assert not any((witness["tool"], tuple(sorted(witness["facts"].items()))) in seen for witness in extension)
-        assert (len(extension), len(beyond)) == (12032, 80)
+        assert (len(extension), len(beyond)) == (26528, 213)

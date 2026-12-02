@@ -128,6 +128,46 @@ def _exists_facts(draft: PolicyDraft) -> set[str]:
     return found
 
 
+def _linked_facts(drafts: Sequence[PolicyDraft]) -> dict[str, frozenset[str]]:
+    """Facts that some rule compares with each other, each mapped to its whole group (transitively)."""
+    group: dict[str, set[str]] = {}
+
+    def walk(node: Expression) -> None:
+        if isinstance(node, Compare):
+            if isinstance(node.left, Fact) and isinstance(node.right, Fact):
+                merged = group.get(node.left.fact, {node.left.fact}) | group.get(node.right.fact, {node.right.fact})
+                for fact in merged:
+                    group[fact] = merged
+        elif isinstance(node, Junction):
+            for child in node.operands:
+                walk(child)
+        elif isinstance(node, Negation):
+            walk(node.operand)
+
+    for draft in drafts:
+        for rule in draft.rules:
+            walk(rule.when)
+            if rule.requirement is not None:
+                walk(rule.requirement)
+    return {fact: frozenset(members) for fact, members in group.items()}
+
+
+def _linked_values(drafts: Sequence[PolicyDraft], members: frozenset[str], kind: str) -> set[Any]:
+    """Values that realise every ordering among facts compared with each other, around every boundary of the group.
+
+    A comparison between two facts depends on their order, not on either one's own thresholds, so each fact of a
+    group of n takes every constant of the group (and 0) with n values on each side: enough room for all n facts to
+    be distinct inside any region. Strings get the group's named values and two unnamed ones, to be equal or not.
+    """
+    if kind == "int":
+        constants = {0} | {value for draft in drafts for fact in members for value in _constants(draft, fact)}
+        return {constant + offset for constant in constants for offset in range(-len(members), len(members) + 1)}
+    if kind == "str":
+        named = {value for draft in drafts for fact in members for value in _constants(draft, fact, str)}
+        return named | {"unlisted-value", "other-unlisted-value"}
+    return set()
+
+
 def extension_witnesses(baseline: PolicyDraft, candidate: PolicyDraft, fact_types: Mapping[str, str],
                         limit: int = MAX_COMBINATIONS) -> list[Witness] | None:
     """Inputs that only the pair (baseline, candidate) distinguishes and `combination_witnesses(baseline)` omits.
@@ -136,10 +176,13 @@ def extension_witnesses(baseline: PolicyDraft, candidate: PolicyDraft, fact_type
     repair that keys a new permission on a fact, a constant or a tool the baseline never names is invisible to it.
     This is the rest of the product over both drafts: per tool of either draft, every fact either draft reads for
     that tool, at the boundary values of both drafts, plus "absent" for a fact either draft tests with `exists`
-    (the only operator that is definite on an unknown fact). Returns None when that exceeds `limit`.
+    (the only operator that is definite on an unknown fact), plus the values that order facts compared with each
+    other in every way (the baseline set probes each fact only around its own constants). Returns None when that
+    exceeds `limit`.
     """
     base_tools = {tool for rule in baseline.rules for tool in rule.tools}
     absent = _exists_facts(baseline) | _exists_facts(candidate)
+    linked = _linked_facts((baseline, candidate))
     plans: list[tuple[str, list[str], list[list[Any]], list[set[Any]], bool]] = []
     total = 0
     for tool in sorted(base_tools | {tool for rule in candidate.rules for tool in rule.tools}):
@@ -147,7 +190,9 @@ def extension_witnesses(baseline: PolicyDraft, candidate: PolicyDraft, fact_type
         names = sorted(set(base_names or []) | set(_rule_facts(candidate, tool)))
         base_values = [{value for value in typed_values(baseline, name, fact_types) if value is not None}
                        for name in names]
-        values = [sorted(known | {value for value in typed_values(candidate, name, fact_types) if value is not None})
+        values = [sorted(known | {value for value in typed_values(candidate, name, fact_types) if value is not None}
+                         | (_linked_values((baseline, candidate), linked[name], fact_types[name]) if name in linked
+                            else set()))
                   + ([None] if name in absent else []) for name, known in zip(names, base_values)]
         covered = names == base_names
         size = 1

@@ -112,11 +112,23 @@ class Store:
                 db.execute("ALTER TABLE actors ADD COLUMN max_sensitivity INTEGER NOT NULL DEFAULT 1")
             except sqlite3.OperationalError:
                 pass
+            added = set()
             for column in ("kind TEXT NOT NULL DEFAULT 'refund'", "decision_kind TEXT", "decision_reasons TEXT"):
                 try:
                     db.execute(f"ALTER TABLE operations ADD COLUMN {column}")
+                    added.add(column.split()[0])
                 except sqlite3.OperationalError:
                     pass
+            if "decision_kind" in added:
+                # A database from before these columns: recover each operation's latest decision from the audit log,
+                # so confirmations that were pending stay pending.
+                db.execute("BEGIN IMMEDIATE")
+                for (data,) in db.execute("SELECT data FROM events WHERE kind='DECISION' ORDER BY sequence").fetchall():
+                    decision = json.loads(data)
+                    if decision.get("operation_id"):
+                        db.execute("UPDATE operations SET decision_kind=?,decision_reasons=? WHERE id=?",
+                                   (decision["kind"], json.dumps(decision.get("reasons", [])), decision["operation_id"]))
+                db.commit()
 
     def connect(self):
         db = sqlite3.connect(self.path, timeout=5, isolation_level=None)

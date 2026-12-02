@@ -330,14 +330,15 @@ def test_recorded_live_relaxation_is_rejected_by_the_persisted_gate(run_case):
     call = runs.reserve(identifier, "repair", RESERVATION, ["Development finding"])
     result = runs.complete(identifier, call["attempt_id"], json.dumps(recorded["c3_draft"]), USAGE)
     assert result["status"] == "NEEDS_REVIEW"
-    assert ("Repair introduces 105 new false permit(s) (25 against the persisted regression set, 80 on inputs only "
+    assert ("Repair introduces 238 new false permit(s) (25 against the persisted regression set, 213 on inputs only "
             "the repair distinguishes)") in result["error"]
     report = json.loads(runs.inspect(identifier)["attempts"][2]["regression_json"])
     assert report["combination_new_false_permit_count"] == 25
-    assert report["extension"] == {"coverage": "FULL", "witness_count": 12032, "new_false_permit_count": 80,
-                                   "relaxed_tools": {"cancel_reservation": 57, "update_reservation_flights": 23}}
-    assert report["relaxed_tools"] == {"cancel_reservation": 66, "update_reservation_flights": 38,
-                                       "update_reservation_passengers": 1}
+    assert report["extension"] == {"coverage": "FULL", "witness_count": 26528, "new_false_permit_count": 213,
+                                   "relaxed_tools": {"cancel_reservation": 76, "update_reservation_flights": 128,
+                                                     "update_reservation_passengers": 9}}
+    assert report["relaxed_tools"] == {"cancel_reservation": 85, "update_reservation_flights": 143,
+                                       "update_reservation_passengers": 10}
 
 
 def _repair_gate(run_case, change):
