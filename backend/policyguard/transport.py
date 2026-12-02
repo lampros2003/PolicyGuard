@@ -199,29 +199,53 @@ def live_attempt_from_config(runs, identifier, agent, config, transport=None, fi
                                   extra_body=config.get("extra_body"), structured=config.get("structured"))
     return run_live_attempt(runs, identifier, agent, reservation, transport, findings,
                             max_output_tokens=config.get("max_output_tokens"),
-                            contract_retries=config.get("contract_retries", 0))
+                            contract_retries=config.get("contract_retries", 2))
 
 
 def run_live_attempt(runs, identifier, agent, reservation, transport, findings=None, max_output_tokens=None,
                      contract_retries=0):
-    if contract_retries not in (0, 1):
-        raise ValueError("contract_retries must be 0 or 1")
+    """One reserved model call, with up to `contract_retries` further tries inside the same reservation.
+
+    Each answer is reviewed before it is recorded. While tries remain, an answer with problems goes back to the model
+    with those problems listed. The best answer that could be recorded is kept: a later try that is worse, invalid
+    or cut off by the provider never replaces it.
+    """
+    if contract_retries not in (0, 1, 2, 3):
+        raise ValueError("contract_retries must be between 0 and 3")
     call = runs.reserve(identifier, agent, reservation, findings)
     if max_output_tokens is None:
         max_output_tokens = reservation["tokens"]
     started, rejected = time.monotonic(), []
+    usage = {"tokens": 0, "cost_microusd": 0}
+    packet, best, raw_output = call["packet"], None, None
     try:
-        raw_output, usage = transport.send(call["packet"], max_output_tokens)
-        error = runs.contract_error(identifier, agent, raw_output) if contract_retries else None
-        if error:
-            rejected.append({"output": raw_output, "error": error, "usage": usage})
+        for _ in range(contract_retries + 1):
+            try:
+                raw_output, spent = transport.send(packet, max_output_tokens)
+            except ProviderRefusal:
+                if best is None:
+                    raise
+                break
+            usage = {key: usage[key] + spent[key] for key in usage}
+            if not contract_retries:
+                break
+            review = runs.review(identifier, agent, raw_output)
+            if review["error"] is None:
+                best = (0, raw_output)
+                break
+            rejected.append({"output": raw_output, "error": review["error"], "usage": spent})
+            if review["acceptable"] and (best is None or review["shortfall"] < best[0]):
+                best = (review["shortfall"], raw_output)
+            elif best is not None:
+                break
+            if any(usage[key] + spent[key] > reservation[key] for key in usage):
+                break  # another try of the same size would not fit the reservation
             packet = {**call["packet"], "context": {**call["packet"]["context"], "contract_feedback": {
-                "previous_output": raw_output, "validation_errors": error,
-                "instruction": "Your previous output failed validation. Return a complete corrected artifact."}}}
-            raw_output, retry_usage = transport.send(packet, max_output_tokens)
-            usage = {key: usage[key] + retry_usage[key] for key in ("tokens", "cost_microusd")}
+                "previous_output": raw_output, "validation_errors": review["error"],
+                "instruction": "Your previous output has the problems listed. Return the complete corrected artifact, "
+                               "keeping everything that was right."}}}
     except Exception:
         runs.interrupt(identifier, call["attempt_id"], _telemetry(transport, started, "ERROR", rejected))
         raise
-    return runs.complete(identifier, call["attempt_id"], raw_output, usage,
+    return runs.complete(identifier, call["attempt_id"], best[1] if best else raw_output, usage,
                          telemetry=_telemetry(transport, started, "OK", rejected), strict=True)

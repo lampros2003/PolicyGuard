@@ -471,3 +471,49 @@ def test_a_rule_that_can_never_apply_goes_back_once_and_is_then_quarantined(run_
     assert "P02" not in [rule["rule_id"] for rule in kept["rules"]]
     assert next(clause for clause in kept["clauses"] if clause["clause_id"] == "P02")["disposition"] == "NEEDS_CLARIFICATION"
     assert json.loads(attempt["regression_json"])["quarantined_clauses"] == ["P02"]
+
+
+def _unresolved(draft, clause_id):
+    """The draft with one clause left unsupported: no rule for it, and another tool quarantined in its name."""
+    changed = json.loads(json.dumps(draft))
+    changed["rules"] = [rule for rule in changed["rules"] if rule["clause_id"] != clause_id]
+    next(clause for clause in changed["clauses"] if clause["clause_id"] == clause_id).update(
+        disposition="UNSUPPORTED", clarification="No registered fact expresses this.", affected_tools=["request_approval"],
+        scope_known=True)
+    return changed
+
+
+def test_an_unresolved_clause_goes_back_and_a_worse_or_lost_later_answer_never_replaces_the_best(run_case):
+    from policyguard.transport import ProviderRefusal, live_attempt_from_config
+
+    _, path, config, challenge, draft = run_case
+    one = _unresolved(draft, "P02")
+    two = _unresolved(one, "P03")
+
+    def attempt(name, outputs, retries=2):
+        runs = AuthoringRuns(path.with_name(f"{name}.sqlite3"))
+        identifier = runs.create(config)
+        finish(runs, identifier, "challenger", challenge)
+        transport = Scripted(outputs)
+        result = live_attempt_from_config(runs, identifier, "compiler", {**SMALL, "contract_retries": retries}, transport)
+        kept = json.loads(runs.inspect(identifier)["attempts"][1]["artifact_json"] or "null")
+        return result, transport, kept and sorted(clause["clause_id"] for clause in kept["clauses"]
+                                                  if clause["disposition"] == "UNSUPPORTED")
+
+    result, transport, unresolved = attempt("fixed", [two, one, draft])
+    assert result["status"] == "CONTRACT_VALID" and len(transport.packets) == 3 and unresolved == []
+    sent_back = transport.packets[1]["context"]["contract_feedback"]["validation_errors"]
+    assert "clause-unresolved [P02]" in sent_back and "clause-unresolved [P03]" in sent_back and "NON_NORMATIVE" in sent_back
+
+    result, transport, unresolved = attempt("worse", [one, two, draft])
+    assert result["status"] == "CONTRACT_VALID" and len(transport.packets) == 2 and unresolved == ["P02"], \
+        "a second answer with more wrong ends the tries and the first is recorded"
+
+    result, transport, unresolved = attempt("invalid", [one, {"clauses": "nonsense"}])
+    assert result["status"] == "CONTRACT_VALID" and unresolved == ["P02"]
+
+    result, transport, unresolved = attempt("lost", [one, ProviderRefusal("PROVIDER_UNREACHABLE: reset")])
+    assert result["status"] == "CONTRACT_VALID" and unresolved == ["P02"]
+
+    with pytest.raises(ProviderRefusal):
+        attempt("down", [ProviderRefusal("PROVIDER_UNREACHABLE: reset")])

@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from pydantic import Field, field_validator
 
 from .agents import digest, load_agents, prepare, prepare_authoring, validate_draft, validate_output
-from .analysis import DRAFT_DEFECTS, analyse, defects, feedback, quarantine
+from .analysis import DRAFT_DEFECTS, analyse, defects, feedback, quarantine, shortfalls
 from .models import DOMAINS, ChallengeSet, PolicyDraft, RepairInput, SourceDocument, StrictModel, fact_types, use_domain
 from .reference import checked_draft
 from .store import Store
@@ -105,32 +105,54 @@ class AuthoringRuns:
         return {"attempt_id": call, "packet": packet}
 
     def contract_error(self, identifier, agent, raw_output):
-        """Why this output would not be accepted as it stands, for the one retry: contract problems, and for a draft
-        every defect static analysis can show for certain."""
+        """Why this output would be sent back for another try, or None."""
+        return self.review(identifier, agent, raw_output)["error"]
+
+    def review(self, identifier, agent, raw_output):
+        """How an output stands before it is recorded. `error` is what to send back while tries remain: contract
+        problems, and for a draft what static analysis shows. `acceptable` says whether it could be recorded as it
+        is, and `shortfall` counts what is wrong with it, to keep the best of several answers."""
         with self.store.transaction() as db:
             config, _ = self._load(db, identifier)
         try:
-            with use_domain(config.domain):
-                self._validated(config, agent, json.loads(raw_output), "feedback")
+            payload = json.loads(raw_output)
         except (ValueError, RecursionError) as exc:
-            return str(exc)[:8000]
-        return None
+            return {"error": f"Not JSON: {exc}"[:8000], "acceptable": False, "shortfall": None}
+        with use_domain(config.domain):
+            try:
+                self._validated(config, agent, payload, "feedback")
+                return {"error": None, "acceptable": True, "shortfall": 0}
+            except (ValueError, RecursionError) as exc:
+                error = str(exc)[:8000]
+            try:
+                artifact = validate_output(agent, payload, config.source)
+                self._validated(config, agent, payload, "strict")
+            except (ValueError, RecursionError):
+                return {"error": error, "acceptable": False, "shortfall": None}
+            found = shortfalls(analyse(artifact, config.source)) if agent in {"compiler", "repair"} else []
+            return {"error": error, "acceptable": True, "shortfall": len(found)}
 
     @staticmethod
     def _validated(config, agent, payload, mode="final"):
-        """The validated artifact. For a draft, static analysis runs too: in "feedback" mode any certain defect is
-        an error to send back; in "strict" mode a draft that is empty or left most of the policy unread is refused
-        and defective rules are quarantined; in "final" mode defective rules are quarantined."""
+        """The validated artifact. For a draft, static analysis runs too: in "feedback" mode every defect and every
+        unresolved clause is an error to send back; in "strict" mode a draft that enforces or allows nothing, or left
+        most of the policy unread, is refused and defective rules are quarantined; in "final" mode defective rules
+        are quarantined."""
         artifact = validate_output(agent, payload, config.source)
         if agent == "repair" and not (artifact.change_rationale or "").strip():
             raise ValueError("Repair requires a change rationale")
         if agent in {"compiler", "repair"}:
             checked_draft(artifact, config.source)
-            found = defects(analyse(artifact, config.source))
-            refused = found if mode == "feedback" else [f for f in found if mode == "strict" and f.code in DRAFT_DEFECTS]
+            everything = analyse(artifact, config.source)
+            found = defects(everything)
+            if mode == "feedback":
+                refused = shortfalls(everything)
+            else:
+                refused = [finding for finding in found if mode == "strict" and finding.code in DRAFT_DEFECTS]
             if refused:
-                raise ValueError(f"{len(refused)} defect(s) found by static analysis, fix all: "
-                                 + " || ".join(feedback(refused)))
+                unread = [finding for finding in everything if finding.code == "sentence-not-covered"][:12]
+                raise ValueError(f"{len(refused)} problem(s) found by static analysis, fix all: "
+                                 + " || ".join(feedback([*refused, *(unread if mode == "feedback" else [])])))
             if found:
                 artifact = quarantine(artifact, found)
                 validate_draft(artifact, config.source)

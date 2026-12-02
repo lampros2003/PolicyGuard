@@ -15,8 +15,9 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from .models import (DOMAINS, Compare, Constant, Exists, Expression, Fact, Junction, Negation, PolicyDraft, RuleIR,
-                     SourceDocument, active_domain, fact_types)
+from .domains import EXTERNAL_DOMAINS
+from .models import (DOMAINS, Compare, Constant, Exists, Expression, Fact, Junction, Negation, PolicyClause, PolicyDraft,
+                     RuleIR, SourceDocument, active_domain, fact_types)
 from .reference import describe, expression_value
 from .witnesses import joint_plan
 
@@ -24,6 +25,13 @@ MAX_INPUTS_PER_TOOL = 120_000
 NORMATIVE = re.compile(r"\b(must|shall|may only|only if|only when|only for|only to|never|cannot|can ?not|can't|may not|"
                        r"should not|not allowed|not permitted|prohibited|forbidden|requires?|required|unless|at most|"
                        r"at least|no more than|before (?:taking|any|you)|do not|don't)\b", re.IGNORECASE)
+ALWAYS = '{"op": "eq", "left": {"literal": true}, "right": {"literal": true}}'
+WORD = re.compile(r"[a-z]{4,}")
+COMMON = {word[:5] for word in (
+    "that this with from have must will they their there which when then than what whether does should cannot only "
+    "user users agent agents policy registered fact facts tool tools call calls clause rule rules expressed express "
+    "indicates indicate captures capture beyond before after because cannot could would these those into such each "
+    "every other same more most some true false value values current being been also make made need needs").split()}
 
 
 @dataclass(frozen=True)
@@ -144,8 +152,16 @@ def _tools(draft: PolicyDraft) -> Iterator[Finding]:
         size = 1
         for choice in options:
             size *= len(choice)
-        if size > MAX_INPUTS_PER_TOOL:
+        permitted = any(rule.kind == "permission" for rule in rules)
+        if size > MAX_INPUTS_PER_TOOL or not permitted:
             partial.update(rule.rule_id for rule in rules)
+            if not permitted and not any(_always(rule, names, options, size) for rule in rules if rule.kind == "prohibition"):
+                yield Finding("error", "tool-without-permission", tool,
+                              f"it has {len(rules)} rule(s) and no permission, so every call is BLOCKed and its rules "
+                              "change nothing: a call is allowed only when a permission applies and no prohibition "
+                              "does. Unless the policy forbids this tool outright, add a rule of kind permission for "
+                              f"it (`when` {ALWAYS} if the policy sets no condition) under the clause that describes "
+                              "or grants the action.")
             continue
         changes = dict.fromkeys((rule.rule_id for rule in rules), False)
         allowed = False
@@ -163,7 +179,7 @@ def _tools(draft: PolicyDraft) -> Iterator[Finding]:
                     counts[outcome] += 1
         effective.update(rule_id for rule_id, changed in changes.items() if changed)
         banned = [rule_id for rule_id, count in blocks.items() if count == size]
-        if not allowed and not banned and any(rule.kind == "permission" for rule in rules):
+        if not allowed and not banned:
             yield Finding("error", "tool-never-allowed", tool,
                           "it has a permission and no rule bans it outright, yet no input is ever allowed: its rules "
                           "contradict each other.")
@@ -182,6 +198,16 @@ def _tools(draft: PolicyDraft) -> Iterator[Finding]:
                           "none of its rules ever changes a decision, so the draft behaves as if this clause were not "
                           "there. If the clause restricts something, write it as a prohibition or a requirement: a "
                           "narrower permission is overridden by any broader one.")
+
+
+def _always(rule: RuleIR, names: Sequence[str], options: Sequence[list[Any]], size: int) -> bool:
+    """Whether the rule's condition holds for every input of its tool (always for a constant condition; otherwise
+    by enumeration when the input space is small enough)."""
+    if not _facts_of([rule.when]):
+        return expression_value(rule.when, {}) == "TRUE"
+    if size > MAX_INPUTS_PER_TOOL:
+        return False
+    return all(expression_value(rule.when, facts) == "TRUE" for facts in _assignments(names, dict(zip(names, options))))
 
 
 def _no_effect(rule: RuleIR, rules: Sequence[RuleIR], where: str) -> Iterator[Finding]:
@@ -237,6 +263,32 @@ def _quarantine(draft: PolicyDraft) -> Iterator[Finding]:
         for tool in sorted(ruled & held.keys()):
             yield Finding("warning", "tool-quarantined", tool,
                           f"always escalates until a reviewer resolves clause(s) {', '.join(held[tool][:6])}.")
+    for clause in draft.clauses:
+        if (clause.disposition in {"UNSUPPORTED", "NEEDS_CLARIFICATION"} or not clause.scope_known) and clause.affected_tools:
+            related = _related_facts(clause)
+            hint = (f"Registered facts that may express it: {'; '.join(related)}. If they do, write the rule and mark "
+                    "the clause SUPPORTED. " if related else "")
+            yield Finding("warning", "clause-unresolved", clause.clause_id,
+                          f"{clause.disposition} keeps {', '.join(clause.affected_tools)} from ever being allowed. Its "
+                          f"note: \"{' '.join((clause.clarification or '').split())[:300]}\" Check it again. {hint}"
+                          "If it depends on something no fact about a tool call can show (what the user wants or needs, "
+                          "how the agent talks, an action no registered tool performs), it restricts no tool-call "
+                          "decision: mark it NON_NORMATIVE with no affected tools. If it is SUPPORTED, it needs its "
+                          "rule. Keep it unresolved only when a restriction on these tools truly cannot be written.")
+
+
+def _stems(text: str) -> set[str]:
+    return {word[:5] for word in WORD.findall(text.lower())} - COMMON
+
+
+def _related_facts(clause: PolicyClause, limit: int = 6) -> list[str]:
+    """Registered facts whose name or meaning shares words with the clause, most shared first: a hint, not a claim."""
+    described: dict[str, tuple[str, str]] = EXTERNAL_DOMAINS.get(active_domain(), {}).get("facts", {})
+    wanted = _stems(f"{clause.source.quote} {clause.clarification or ''}")
+    scored = [(len(wanted & _stems(f"{name.replace('.', ' ').replace('_', ' ')} {meaning}")), name, meaning)
+              for name, (_, meaning) in described.items()]
+    best = sorted((row for row in scored if row[0] >= 2), key=lambda row: (-row[0], row[1]))[:limit]
+    return [f"{name} ({' '.join(meaning.split())[:110]})" for _, name, meaning in best]
 
 
 def analyse(draft: PolicyDraft, source: SourceDocument) -> list[Finding]:
@@ -250,6 +302,14 @@ def analyse(draft: PolicyDraft, source: SourceDocument) -> list[Finding]:
                 [None] if None in choice or None in values.get(name, []) else [])
     findings = [*_quarantine(draft), *_literals(draft, domain.get("values", {})), *_rules(draft, values),
                 *_tools(draft), *_coverage(draft, source)]
+    ruled = {tool for rule in draft.rules for tool in rule.tools}
+    quarantined = {finding.subject for finding in findings if finding.code == "tool-quarantined"}
+    dead = quarantined | {finding.subject for finding in findings
+                          if finding.code in {"tool-without-permission", "tool-never-allowed"}}
+    if ruled and ruled <= dead and not ruled <= quarantined:
+        findings.append(Finding("error", "no-tool-allowed", "draft",
+                                "no call of any tool can ever be allowed by this draft. Give every tool the policy "
+                                "lets the agent use its base permission, and resolve the clauses that quarantine tools."))
     unique = list(dict.fromkeys(findings))
     return sorted(unique, key=lambda finding: finding.severity != "error")
 
@@ -259,12 +319,19 @@ def errors(findings: Sequence[Finding]) -> list[Finding]:
 
 
 RULE_DEFECTS = {"rule-never-fires", "requirement-never-holds"}
-DRAFT_DEFECTS = {"no-rules", "policy-mostly-unread", "all-tools-quarantined"}
+DRAFT_DEFECTS = {"no-rules", "policy-mostly-unread", "all-tools-quarantined", "no-tool-allowed"}
+WORTH_ANOTHER_TRY = {"clause-unresolved"}
 
 
 def defects(findings: Sequence[Finding]) -> list[Finding]:
-    """What a compiler must fix before its draft is accepted: every error, and a policy it mostly did not read."""
+    """What is wrong for certain: every error, and a policy the compiler mostly did not read."""
     return [finding for finding in findings if finding.severity == "error" or finding.code in DRAFT_DEFECTS]
+
+
+def shortfalls(findings: Sequence[Finding]) -> list[Finding]:
+    """What the compiler is sent back to fix while it has tries left: the defects, and every unresolved clause, which
+    may be a real gap in the vocabulary or a rule the compiler did not see how to write."""
+    return [finding for finding in findings if finding.severity == "error" or finding.code in DRAFT_DEFECTS | WORTH_ANOTHER_TRY]
 
 
 def quarantine(draft: PolicyDraft, findings: Sequence[Finding]) -> PolicyDraft:

@@ -209,6 +209,16 @@ def test_missing_and_repeated_rules_are_normalized_fail_closed():
     assert [rule.rule_id for rule in validate_output("compiler", repeated, SOURCE).rules][-1] == DRAFT["rules"][0]["rule_id"] + "-2"
 
 
+def test_a_disposition_written_among_a_clauses_mechanisms_is_dropped_and_changes_nothing_else():
+    mislabelled = copy.deepcopy(DRAFT)
+    kept = mislabelled["clauses"][0]["mechanisms"]
+    mislabelled["clauses"][0]["mechanisms"] = ["UNSUPPORTED", *kept, kept[0]]
+    draft = validate_output("compiler", mislabelled, SOURCE)
+    assert draft.clauses[0].mechanisms == kept and draft.rules == validate_output("compiler", DRAFT, SOURCE).rules
+    mislabelled["clauses"][0]["mechanisms"] = ["NEEDS_CLARIFICATION"]
+    assert validate_output("compiler", mislabelled, SOURCE).clauses[0].mechanisms == ["AUTHORIZATION"]
+
+
 def test_expression_depth_is_bounded():
     draft = copy.deepcopy(DRAFT)
     for _ in range(8):

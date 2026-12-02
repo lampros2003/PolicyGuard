@@ -183,3 +183,33 @@ def test_drafted_bindings_are_repaired_in_spelling_checked_on_examples_and_rejec
         "order.status": "shipped", "order.mine": True, "order.total_x100": 12050, "user.tier": "gold"}
     with pytest.raises(ValueError, match="either"):
         draft_bindings(Fake(), TOOLS, {}, {})
+
+
+def test_several_fact_drafts_keep_per_fact_the_binding_the_majority_computes_and_name_what_they_disagreed_on():
+    from policyguard.fact_authoring import agree_bindings, draft_bindings
+
+    order = {"get": {"state": "orders"}, "key": {"arg": "order_id"}}
+    right = {"order.mine": {"type": "bool", "meaning": "Mine.", "from": {"eq": [{"get": order, "key": "user_id"}, {"session": "user_id"}]}},
+             "order.status": {"type": "str", "meaning": "Status.", "from": {"get": order, "key": "status"}}}
+    wrong = {**right, "order.mine": {"type": "bool", "meaning": "Mine.", "from": {"in": [{"session": "user_id"}, {"state": "users"}]}}}
+    world = state()
+    world["orders"]["o2"] = SimpleNamespace(status=Status.OPEN, user_id="u2", total=5.0, lines=[])
+    examples = [{"tool": "refund_order", "arguments": {"order_id": name}, "state": world, "session": {"user_id": "u1"}}
+                for name in ("o1", "o2", "o2", "missing")]
+    outputs = [{"facts": wrong}, {"facts": right}, {"facts": {"order.mine": right["order.mine"]}}, {"facts": {}}]
+
+    class Fake:
+        def send(self, packet, max_tokens):
+            return json.dumps(outputs.pop(0)), {"tokens": 10, "cost_microusd": 1}
+
+    vocabulary = {"order.mine": ("bool", "Mine."), "order.status": ("str", "Status.")}
+    bindings, report = draft_bindings(Fake(), TOOLS, {"orders": "map"}, {"user_id": "str"}, vocabulary=vocabulary,
+                                      examples=lambda: examples, samples=3)
+    assert bindings.facts["order.mine"].source == right["order.mine"]["from"], "the odd draft out is not the one kept"
+    mine, status = report["agreement"]["order.mine"], report["agreement"]["order.status"]
+    assert mine["from_draft"] == 1 and mine["agreement"] == [0.25, 1.0, 1.0] and mine["examples_differing"] == 3
+    assert status == {"from_draft": 0, "drafts": 2, "agreement": [1.0, 1.0], "examples_differing": 0}
+    assert report["samples"] == 3 and report["rounds"] == 4 and report["usage"]["tokens"] == 40 and not report["rejected"]
+    assert agree_bindings([], examples) == (None, {})
+    with pytest.raises(ValueError, match="Several samples"):
+        draft_bindings(Fake(), TOOLS, {}, {}, policy="Refund only your own orders.", samples=2)

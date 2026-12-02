@@ -9,12 +9,14 @@ enforces those rules on every tool call the agent proposes.
   language. Every rule quotes the policy sentence it applies, and a regression gate compares each repair with the
   previous draft and holds it for a person when a call became allowed.
 - **Drafts are checked without a model.** Static analysis shows, for certain, a rule that can never apply, a value a
-  fact never takes, rules that contradict each other and a policy left unread; the compiler gets these back to fix,
-  and a restriction that still cannot apply is quarantined. Compiling several times and keeping the draft that
-  decides like the majority removes the unlucky runs.
+  fact never takes, a tool no call can ever be allowed for, rules that contradict each other and a policy left
+  unread. The compiler gets these back to fix, with the facts that may express a clause it left open; the best of
+  its answers is kept, and a restriction that still cannot apply is quarantined. Compiling several times and
+  keeping the draft that decides like the majority removes the unlucky runs.
 - **Facts come from your system, not from the agent.** Facts are derived from your tool schemas (every argument of a
   call) or declared as data: a read-only expression over the call, your state and the session. A model can draft
-  those declarations; each one is run on real calls before it is kept.
+  those declarations; each one is run on real calls before it is kept, and of several drafts the one that computes
+  what the majority computes is kept per fact.
 - **Open Policy Agent decides.** The rules are generated as Rego from a fixed template and
   [OPA](https://www.openpolicyagent.org/) returns ALLOW, REQUIRE (a prerequisite is missing), BLOCK or ESCALATE. Only
   ALLOW executes; anything unknown or failing is never allowed. A long-lived, token-protected OPA server keeps a

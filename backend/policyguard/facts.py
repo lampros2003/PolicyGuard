@@ -262,6 +262,7 @@ def argument_bindings(tools: Iterable[Mapping[str, Any]]) -> tuple[dict[str, str
         described[name] = str(spec.get("description") or f"The {name} tool.")[:2000]
         for argument, schema in _properties(spec.get("parameters")).items():
             kind, text = _kind(schema), str(schema.get("description") or f"The {argument} argument of the call.")
+            entry: tuple[str, str, dict[str, Any], list[str] | None, str]
             if kind == "integer":
                 entry = (argument, "int", {"arg": argument}, None, text)
             elif kind == "boolean":
@@ -280,13 +281,13 @@ def argument_bindings(tools: Iterable[Mapping[str, Any]]) -> tuple[dict[str, str
     facts: dict[str, Binding] = {}
     for fact, uses in found.items():
         shared = len({(kind, tuple(values or ())) for _, kind, _, values, _ in uses}) == 1
-        for tool, kind, source, values, text in uses:
-            name = fact if shared else f"{tool}.{fact}"
+        for owner, kind, source, values, text in uses:
+            name = fact if shared else f"{owner}.{fact}"
             if name in facts:
-                facts[name] = facts[name].model_copy(update={"tools": [*(facts[name].tools or []), tool]})
+                facts[name] = facts[name].model_copy(update={"tools": [*(facts[name].tools or []), owner]})
             else:
                 facts[name] = Binding.model_validate({"type": kind, "meaning": text[:2000], "from": source,
-                                                      "values": values, "tools": [tool]})
+                                                      "values": values, "tools": [owner]})
     return described, Bindings(facts=facts)
 
 

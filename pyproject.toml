@@ -79,7 +79,8 @@ files = [
     "backend/policyguard/models.py", "backend/policyguard/domains.py", "backend/policyguard/paths.py",
     "backend/policyguard/reference.py", "backend/policyguard/lowering.py", "backend/policyguard/policy.py",
     "backend/policyguard/witnesses.py", "backend/policyguard/disclosure.py", "backend/policyguard/guard.py",
-    "backend/policyguard/opa_install.py",
+    "backend/policyguard/opa_install.py", "backend/policyguard/analysis.py", "backend/policyguard/consensus.py",
+    "backend/policyguard/facts.py", "backend/policyguard/fact_authoring.py",
 ]
 follow_imports = "silent"
 disallow_untyped_defs = true

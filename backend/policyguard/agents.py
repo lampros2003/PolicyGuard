@@ -60,6 +60,7 @@ def digest(value: dict) -> str:
 
 
 OPERATORS = ["all", "any", "not", "eq", "lt", "le", "gt", "ge", "exists"]
+MECHANISMS = {"AUTHORIZATION", "WORKFLOW_OBLIGATION", "INFORMATION_FLOW", "ADVISORY", "UNOBSERVABLE", "NON_NORMATIVE"}
 LIMITS = {"depth": 8, "nodes_per_rule": 128, "rules": 100}
 
 
@@ -268,6 +269,13 @@ def normalize_draft(payload):
         clause["clarification"] = f"{clause.get('clarification') or ''} {note}".strip()[:2000]
         if not clause.get("affected_tools") and tools:
             clause["affected_tools"] = sorted(set(tools))
+
+    for clause in by_id.values():
+        # Mechanisms only describe a clause; no decision reads them. A label that is not one (models write a
+        # disposition there) is dropped rather than costing the whole draft.
+        if isinstance(clause.get("mechanisms"), list):
+            known = list(dict.fromkeys(item for item in clause["mechanisms"] if item in MECHANISMS))
+            clause["mechanisms"] = known or ["NON_NORMATIVE" if clause.get("disposition") == "NON_NORMATIVE" else "AUTHORIZATION"]
 
     rejected = {}
     for rule in payload.get("rules") or []:

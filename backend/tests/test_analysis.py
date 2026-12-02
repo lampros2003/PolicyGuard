@@ -149,3 +149,35 @@ def test_an_unresolved_clause_scoped_to_every_tool_leaves_nothing_allowed_and_is
     vague["affected_tools"] = ["refund", "ship"]
     wholly = analyse(PolicyDraft.model_validate(payload), SOURCE)
     assert [finding.code for finding in defects(wholly)] == ["all-tools-quarantined"] and "vague" in wholly[0].message
+
+
+def test_a_tool_with_restrictions_and_no_permission_is_an_error_and_a_draft_allowing_nothing_a_defect():
+    from policyguard.analysis import DRAFT_DEFECTS, defects
+
+    restricted = draft(*GOOD, ("late", "prohibition", compare("order.units", "gt", 900), ["refund"]))
+    found = analyse(restricted, SOURCE)
+    assert ("error", "tool-without-permission", "refund") in codes(found)
+    assert not [finding for finding in found if finding.subject == "late"], "no noise about rules of a tool that is dead anyway"
+    assert not [finding for finding in defects(found) if finding.code in DRAFT_DEFECTS], "ship can still be allowed"
+    nothing = analyse(draft(*GOOD[1:], ("late", "prohibition", compare("order.units", "gt", 900), ["refund"])), SOURCE)
+    assert {("error", "tool-without-permission", "ship"), ("error", "tool-without-permission", "refund"),
+            ("error", "no-tool-allowed", "draft")} <= set(codes(nothing))
+    banned = draft(*GOOD, ("ban", "prohibition", TRUE, ["refund"]))
+    assert not errors(analyse(banned, SOURCE)), "an outright ban needs no permission"
+
+
+def test_an_unresolved_clause_goes_back_with_the_facts_that_may_express_it_but_is_not_a_defect():
+    from policyguard.analysis import defects, shortfalls
+
+    payload = draft(*GOOD, ("refund", "permission", TRUE, ["refund"])).model_dump(mode="json")
+    start = TEXT.index("A cancelled order cannot be shipped.")
+    payload["clauses"].append({**payload["clauses"][0], "clause_id": "vague", "disposition": "UNSUPPORTED",
+                               "source": {**payload["clauses"][0]["source"], "start": start, "end": start + 36,
+                                          "quote": "A cancelled order cannot be shipped."},
+                               "clarification": "No registered fact says whether the order status is cancelled.",
+                               "affected_tools": ["refund"]})
+    found = analyse(PolicyDraft.model_validate(payload), SOURCE)
+    unresolved = next(finding for finding in found if finding.code == "clause-unresolved")
+    assert unresolved.subject == "vague" and "order.status (Order status.)" in unresolved.message
+    assert "NON_NORMATIVE" in unresolved.message and "refund" in unresolved.message
+    assert not defects(found) and [finding.code for finding in shortfalls(found)] == ["clause-unresolved"]

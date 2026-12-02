@@ -3,11 +3,14 @@
 The model reads the tool schemas, a description of the host's state and either a vocabulary to bind or the policy
 text to propose a vocabulary for. Its output is data in the binding language of `facts.py`. Nothing it writes is
 trusted: every binding is parsed, run on real examples, and dropped when it is malformed, has the wrong type, or
-never resolves. The model gets the rejections back once. A person reviews what remains, as with rules.
+never resolves. The model gets the rejections back once. Drafting several times and keeping, per fact, the binding
+that computes what the majority computes removes the bindings that are wrong by accident, and names the facts the
+drafts disagreed on. A person reviews what remains, as with rules.
 """
 
 import json
-from collections.abc import Callable, Iterable, Mapping
+from collections import Counter
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
 
 from .facts import COMPARISONS, Binding, Bindings, check_bindings
@@ -132,14 +135,72 @@ def _accept(raw: str, vocabulary: Mapping[str, tuple[Any, ...]] | None,
 def draft_bindings(transport: Any, tools: Iterable[Mapping[str, Any]], state_schema: Any, session_fields: Mapping[str, str],
                    vocabulary: Mapping[str, tuple[Any, ...]] | None = None, policy: str | None = None,
                    examples: Callable[[], Iterable[Mapping[str, Any]]] | None = None, max_tokens: int = 8000,
-                   retries: int = 1) -> tuple[Bindings | None, dict[str, Any]]:
+                   retries: int = 1, samples: int = 1) -> tuple[Bindings | None, dict[str, Any]]:
     """Ask the model for bindings and return those that pass every check, with a report of the rest.
 
     `examples` is a function giving real calls ({"tool", "arguments", "state", "session"}); with it, a binding that
     never resolves is rejected. The model is told once what was rejected and may answer again; its accepted
-    bindings from both rounds are kept.
+    bindings from both rounds are kept. With `samples` above one (it needs a vocabulary and examples) the model
+    drafts that many times and `agree_bindings` keeps, per fact, the binding the drafts agree on.
     """
     tools = list(tools)
+    if samples == 1:
+        return _draft_once(transport, tools, state_schema, session_fields, vocabulary, policy, examples, max_tokens, retries)
+    if vocabulary is None or examples is None:
+        raise ValueError("Several samples need a vocabulary to bind and examples to compare the drafts on")
+    drafts, reports = [], []
+    for _ in range(samples):
+        bindings, report = _draft_once(transport, tools, state_schema, session_fields, vocabulary, None, examples,
+                                       max_tokens, retries)
+        reports.append(report)
+        if bindings is not None:
+            drafts.append(bindings)
+    usage = {key: sum(report["usage"][key] for report in reports) for key in ("tokens", "cost_microusd")}
+    chosen, agreement = agree_bindings(drafts, list(examples()))
+    kept = sorted(chosen.facts) if chosen else []
+    return chosen, {"accepted": kept, "rejected": {name: "no draft gave a binding that passed" for name in vocabulary
+                                                   if name not in kept},
+                    "rounds": sum(report["rounds"] for report in reports), "usage": usage, "samples": samples,
+                    "agreement": agreement}
+
+
+def agree_bindings(candidates: Sequence[Bindings], examples: Sequence[Mapping[str, Any]]) -> tuple[Bindings | None, dict[str, Any]]:
+    """Per fact, the candidate binding that computes what the majority of the candidates compute.
+
+    Every candidate for a fact is run on every example. The value most candidates give for an example (unknown
+    counts as a value) is the reference there, and the binding kept is the one that matches the reference on the
+    most examples; the earliest wins a tie. The report gives, per fact, which draft it came from, each candidate's
+    share of examples matching the reference, and on how many examples the candidates differed: a fact with
+    differences is one a person should look at first.
+    """
+    unknown = object()
+    kept: dict[str, Binding] = {}
+    report: dict[str, Any] = {}
+    for name in dict.fromkeys(name for bindings in candidates for name in bindings.facts):
+        proposed = [(index, bindings.facts[name]) for index, bindings in enumerate(candidates) if name in bindings.facts]
+        rows = []
+        for _, binding in proposed:
+            one = Bindings(facts={name: binding})
+            rows.append([one.compute(example["tool"], example.get("arguments") or {}, example.get("state"),
+                                     example.get("session")).get(name, unknown) for example in examples])
+        reference = [Counter(map(_key, column)).most_common(1)[0][0] for column in zip(*rows)] if examples else []
+        matches = [sum(_key(value) == wanted for value, wanted in zip(row, reference)) for row in rows]
+        best = max(range(len(proposed)), key=lambda position: (matches[position], -position))
+        kept[name] = proposed[best][1]
+        report[name] = {"from_draft": proposed[best][0], "drafts": len(proposed),
+                        "agreement": [round(count / len(examples), 4) if examples else 1.0 for count in matches],
+                        "examples_differing": sum(len(set(map(_key, column))) > 1 for column in zip(*rows))}
+    return (Bindings(facts=kept) if kept else None), report
+
+
+def _key(value: Any) -> str:
+    return "unknown" if type(value) is object else f"{type(value).__name__}:{value!r}"
+
+
+def _draft_once(transport: Any, tools: list[Mapping[str, Any]], state_schema: Any, session_fields: Mapping[str, str],
+                vocabulary: Mapping[str, tuple[Any, ...]] | None, policy: str | None,
+                examples: Callable[[], Iterable[Mapping[str, Any]]] | None, max_tokens: int,
+                retries: int) -> tuple[Bindings | None, dict[str, Any]]:
     request = packet(tools, state_schema, session_fields, vocabulary, policy)
     kept: dict[str, Binding] = {}
     dropped: dict[str, str] = {}

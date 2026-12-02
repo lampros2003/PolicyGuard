@@ -77,6 +77,9 @@ def main():
     wanted.add_argument("--policy", type=Path, help="Policy text to propose facts for")
     drafting.add_argument("--examples", type=Path, help="JSON list of real calls {tool, arguments, state, session}")
     drafting.add_argument("--config", type=Path, required=True, help="Provider config, as for compile")
+    drafting.add_argument("--samples", type=int, default=1,
+                          help="Draft this many times and keep, per fact, the binding the drafts agree on "
+                               "(needs --vocabulary and --examples)")
     drafting.add_argument("--output", type=Path, required=True)
     deciding = commands.add_parser("decide", help="Decide one tool call against a draft with OPA")
     deciding.add_argument("--draft", type=Path, required=True, help="A recorded draft file, or a compiled bundle folder")
@@ -169,7 +172,8 @@ def main():
                 transport, read(args.tools), read(args.state_schema), read(args.session) if args.session else {},
                 vocabulary={fact: tuple(described) for fact, described in read(args.vocabulary).items()} if args.vocabulary else None,
                 policy=args.policy.read_text(encoding="utf-8") if args.policy else None,
-                examples=(lambda: examples) if examples else None, max_tokens=config.get("max_output_tokens", 8000))
+                examples=(lambda: examples) if examples else None, max_tokens=config.get("max_output_tokens", 8000),
+                samples=args.samples)
             if bindings is not None:
                 args.output.write_text(bindings.model_dump_json(indent=1, by_alias=True, exclude_none=True) + "\n", encoding="utf-8")
             output = {**report, "output": str(args.output) if bindings is not None else None}
