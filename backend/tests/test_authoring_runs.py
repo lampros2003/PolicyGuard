@@ -513,14 +513,15 @@ def test_an_unresolved_clause_goes_back_and_a_worse_or_lost_later_answer_never_r
     assert result["status"] == "CONTRACT_VALID" and unresolved == ["P02"]
 
     lost = ProviderRefusal("PROVIDER_UNREACHABLE: reset")
-    result, transport, unresolved = attempt("lost", [one, lost, lost])
-    assert result["status"] == "CONTRACT_VALID" and unresolved == ["P02"] and len(transport.packets) == 3
+    result, transport, unresolved = attempt("lost", [one, lost, lost, lost, lost])
+    assert result["status"] == "CONTRACT_VALID" and unresolved == ["P02"] and len(transport.packets) == 5, \
+        "two lost calls are sent again for free, then each lost call costs a try"
 
     result, transport, unresolved = attempt("lost-once", [one, lost, draft])
     assert result["status"] == "CONTRACT_VALID" and unresolved == [], "a call the provider lost is sent again"
 
     with pytest.raises(ProviderRefusal):
-        attempt("down", [lost, lost, lost])
+        attempt("down", [lost] * 5)
 
 
 def test_a_draft_sent_back_is_corrected_by_a_patch_that_cannot_lose_what_was_right(run_case):

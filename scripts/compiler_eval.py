@@ -19,7 +19,7 @@ from policyguard.consensus import consensus
 from policyguard.models import PolicyDraft, SourceDocument, use_domain
 from policyguard.paths import ROOT
 from policyguard.reference import evaluate_reference
-from policyguard.transport import ProviderRefusal, live_attempt_from_config
+from policyguard.transport import live_attempt_from_config
 
 RESERVED_CALLS = 4
 
@@ -50,7 +50,7 @@ def sample(index, source, domain, config, out, challenge):
         if result["status"] != "CONTRACT_VALID":
             return {**row, "error": f"challenger {result['status']}: {result['error']}"[:400]}
         result = live_attempt_from_config(runs, run_id, "compiler", config)
-    except (ProviderRefusal, ValueError) as exc:
+    except Exception as exc:  # one sample that fails, for any reason, is reported and the others still count
         done = runs.inspect(run_id)["attempts"]
         kept = {"challenge": done[0]["raw_output"]} if done and done[0]["status"] == "CONTRACT_VALID" else {}
         return {**row, **kept, "error": str(exc)[:400]}

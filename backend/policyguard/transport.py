@@ -220,8 +220,9 @@ def run_live_attempt(runs, identifier, agent, reservation, transport, findings=N
     Each answer is reviewed before it is recorded. While tries remain, an answer with problems goes back to the model
     with those problems listed. For a draft the model then answers with a patch, only the clauses and rules that
     change, which is merged into its previous answer: what was right cannot be lost and the answer stays short. A
-    call the provider lost or cut off costs one try and is sent again. The best answer that could be recorded is
-    kept: a later try that is worse, invalid or lost never replaces it.
+    call the provider lost is sent again, up to twice per attempt, without using up a try; a cut-off answer was paid
+    for and costs one. The best answer that could be recorded is kept: a later try that is worse, invalid or lost
+    never replaces it.
     """
     if contract_retries not in (0, 1, 2, 3):
         raise ValueError("contract_retries must be between 0 and 3")
@@ -232,8 +233,9 @@ def run_live_attempt(runs, identifier, agent, reservation, transport, findings=N
     usage = {"tokens": 0, "cost_microusd": 0}
     packet, best, raw_output, base, lost = call["packet"], None, None, None, None
     patches = agent in {"compiler", "repair"} and getattr(transport, "structured", None) != "strict_tool"
+    tries, resends = contract_retries + 1, 2 if contract_retries else 0
     try:
-        for _ in range(contract_retries + 1):
+        while tries:
             try:
                 answer, spent = transport.send(packet, max_output_tokens)
             except ProviderRefusal as refusal:
@@ -244,7 +246,12 @@ def run_live_attempt(runs, identifier, agent, reservation, transport, findings=N
                     usage = {key: usage[key] + spent[key] for key in usage}
                     if any(usage[key] + spent[key] > reservation[key] for key in usage):
                         break
-                continue  # a lost or cut-off answer costs a try; the same request is sent again
+                if spent or not resends:
+                    tries -= 1
+                else:
+                    resends -= 1
+                continue  # the same request is sent again
+            tries -= 1
             usage = {key: usage[key] + spent[key] for key in usage}
             raw_output = runs.merged(identifier, base, answer) if base is not None else answer
             if not contract_retries:

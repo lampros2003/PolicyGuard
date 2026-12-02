@@ -246,3 +246,10 @@ def test_a_restriction_written_as_a_permission_gets_the_prohibition_of_the_oppos
                                          {"op": "not", "operand": {"op": "exists", "operand": {"fact": "order.status"}}}]}
     always = draft(base, ("known", "permission", status, ["ship"]))
     assert tighten(always, analyse(always, SOURCE), SOURCE) is always, "a prohibition that could never apply is not added"
+
+
+def test_a_fact_whose_absence_two_tools_test_is_analysed():
+    known = {"op": "exists", "operand": {"fact": "order.paid"}}
+    shared = draft(("ship-known", "permission", known, ["ship"]), ("refund-known", "permission", known, ["refund"]),
+                   ("unpaid", "prohibition", compare("order.paid", "eq", False), ["ship", "refund"]))
+    assert not errors(analyse(shared, SOURCE))

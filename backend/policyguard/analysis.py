@@ -338,8 +338,10 @@ def analyse(draft: PolicyDraft, source: SourceDocument) -> list[Finding]:
     values: dict[str, list[Any]] = {}
     for _, names, options in plan:
         for name, choice in zip(names, options):
-            values[name] = sorted(set(values.get(name, [])) | {value for value in choice if value is not None}) + (
-                [None] if None in choice or None in values.get(name, []) else [])
+            seen = values.get(name, [])
+            values[name] = sorted({value for value in (*seen, *choice) if value is not None},
+                                  key=lambda value: (type(value).__name__, value)) + (
+                [None] if None in choice or None in seen else [])
     findings = [*_quarantine(draft), *_literals(draft, domain.get("values", {})), *_rules(draft, values),
                 *_tools(draft), *_coverage(draft, source)]
     ruled = {tool for rule in draft.rules for tool in rule.tools}
