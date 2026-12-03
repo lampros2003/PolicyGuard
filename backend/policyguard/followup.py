@@ -40,7 +40,8 @@ usually the one whose calls carry a fact for what the sentence talks about.
 Decide in this order.
 1. Does the sentence limit which calls of a registered tool may execute: by the call's arguments, the state of the
    system, or who is asking? A sentence about how the agent talks, what it should say or offer, what happens after an
-   action, or something no registered tool does limits no call. Answer NON_NORMATIVE with no tools and no rules.
+   action, something no registered tool does, or something the vocabulary's `platform_constraints` say the platform
+   enforces itself limits no call the rules decide. Answer NON_NORMATIVE with no tools and no rules.
 2. If it does, list in affected_tools exactly the tools it limits, whichever tools the clause names now, write its
    rules and answer SUPPORTED:
    - a case in which the call must not happen is a prohibition whose `when` is that case;

@@ -101,6 +101,9 @@ def domain_schema() -> dict:
         "decision_semantics": DECISION_SEMANTICS, "rule_semantics": RULE_SEMANTICS,
         "disposition_semantics": DISPOSITION_SEMANTICS,
         "platform_constraints": spec["platform_constraints"],
+        "platform_rule": "The platform enforces these itself, whatever the rules say. A sentence that only restates "
+                         "one of them restricts nothing the rules decide: mark it NON_NORMATIVE. A sentence one of "
+                         "them covers in part needs a rule only for the rest.",
         "limitations": "Compile-only vocabulary for offline fidelity evaluation. These tools have no runtime and no activation path.",
     }
 

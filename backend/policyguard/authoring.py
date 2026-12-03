@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from pydantic import Field, field_validator
 
 from .agents import digest, load_agents, merge_patch, prepare, prepare_authoring, validate_draft, validate_output
-from .analysis import DRAFT_DEFECTS, analyse, defects, feedback, quarantine, refusal_kinds, shortfalls, tighten
+from .analysis import DRAFT_DEFECTS, alternatives, analyse, defects, feedback, quarantine, refusal_kinds, shortfalls, tighten
 from .followup import clause_packet, take, to_ask
 from .models import DOMAINS, ChallengeSet, PolicyDraft, RepairInput, SourceDocument, StrictModel, fact_types, use_domain
 from .reference import checked_draft
@@ -192,7 +192,7 @@ class AuthoringRuns:
         if agent == "repair" and not (artifact.change_rationale or "").strip():
             raise ValueError("Repair requires a change rationale")
         if agent in {"compiler", "repair"}:
-            artifact = refusal_kinds(artifact)
+            artifact = refusal_kinds(alternatives(artifact))
             checked_draft(artifact, config.source)
             everything = analyse(artifact, config.source)
             tightened = tighten(artifact, everything, config.source)

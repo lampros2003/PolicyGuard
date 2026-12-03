@@ -9,6 +9,7 @@ Errors are defects for certain: the draft does not do what its own text says. Wa
 """
 
 import itertools
+import json
 import math
 import re
 from collections import Counter
@@ -620,6 +621,86 @@ def refusal_kinds(draft: PolicyDraft) -> PolicyDraft:
         taken.update(names)
         rules += split
     return draft if rules == payload["rules"] else PolicyDraft.model_validate({**payload, "rules": rules})
+
+
+def _excluded(node: Node) -> tuple[str, Any] | None:
+    """For a condition `not (F = value)` on a fact that takes more than two values, (F, value); None otherwise."""
+    inner = node.get("operand") if node["op"] == "not" else None
+    if not inner or inner["op"] != "eq":
+        return None
+    for fact, literal in ((inner["left"], inner["right"]), (inner["right"], inner["left"])):
+        if "fact" in fact and "literal" in literal and fact_types().get(fact["fact"]) in {"str", "int"}:
+            return fact["fact"], literal["literal"]
+    return None
+
+
+def _remaining(fact: str, values: set[Any]) -> bool:
+    """Whether the fact can take a value outside `values`."""
+    listed = DOMAINS[active_domain()].get("values", {}).get(fact)
+    return listed is None or bool(set(listed) - values)
+
+
+def _neither(node: Node) -> Node:
+    """The condition with every "not A or not B" over one fact read as "neither A nor B"."""
+    if node["op"] == "not":
+        return {**node, "operand": _neither(node["operand"])}
+    if node["op"] not in {"all", "any"}:
+        return node
+    operands = [_neither(operand) for operand in node["operands"]]
+    excluded = [_excluded(operand) for operand in operands]
+    if (node["op"] == "any" and all(excluded) and len({pair[0] for pair in excluded if pair}) == 1
+            and len({json.dumps(pair[1]) for pair in excluded if pair}) > 1
+            and _remaining(excluded[0][0], {pair[1] for pair in excluded if pair})):  # type: ignore[index]
+        return {"op": "all", "operands": operands}
+    return {**node, "operands": operands}
+
+
+ALTERNATIVES = ("Host: this clause's rule(s) said \"not A or not B\" of one fact, which holds for every call; they are "
+                "read as \"neither A nor B\", the only reading under which some call passes.")
+
+
+def alternatives(draft: PolicyDraft) -> PolicyDraft:
+    """The draft with one slip of logic undone. "Only for reason A or B" means refuse when the reason is neither.
+    Written as `not A or not B`, or as two prohibitions `not A` and `not B`, it refuses every call, because one fact
+    cannot have two values at once. Such a condition, and such prohibitions of one clause for the same tools that
+    differ in nothing else, are read as one prohibition of `not A and not B`. Only a fact that can take a third value
+    is treated so; nothing else about the draft changes."""
+    payload = draft.model_dump(mode="json")
+    rules: list[Node] = []
+    groups: dict[tuple[str, str, str, str], list[int]] = {}
+    for rule in payload["rules"]:
+        when = _neither(rule["when"]) if rule["kind"] == "prohibition" else rule["when"]
+        rules.append(rule if when == rule["when"] else {**rule, "when": when})
+        parts = _conjuncts(when)
+        single = [index for index, part in enumerate(parts) if _excluded(part)]
+        if rule["kind"] == "prohibition" and len(single) == 1:
+            rest = sorted(json.dumps(part, sort_keys=True) for index, part in enumerate(parts) if index != single[0])
+            fact = _excluded(parts[single[0]])[0]  # type: ignore[index]
+            groups.setdefault((rule["clause_id"], json.dumps(sorted(rule["tools"])), json.dumps(rest), fact), []).append(len(rules) - 1)
+    dropped: set[int] = set()
+    for (_, _, _, fact), members in groups.items():
+        conditions = [next(part for part in _conjuncts(rules[index]["when"]) if _excluded(part)) for index in members]
+        values = {json.dumps(_excluded(part)[1]) for part in conditions}  # type: ignore[index]
+        if len(values) < 2 or not _remaining(fact, {_excluded(part)[1] for part in conditions}):  # type: ignore[index]
+            continue
+        first = rules[members[0]]
+        others = [part for part in _conjuncts(first["when"]) if not _excluded(part)]
+        merged = {**first, "when": _both([*others, *{json.dumps(part, sort_keys=True): part for part in conditions}.values()])}
+        try:
+            check_expressions(RuleIR.model_validate(merged))
+        except ValueError:
+            continue
+        rules[members[0]] = merged
+        dropped.update(members[1:])
+    kept = [rule for index, rule in enumerate(rules) if index not in dropped]
+    if kept == payload["rules"]:
+        return draft
+    changed = {rule["clause_id"] for rule, before in zip(rules, payload["rules"]) if rule != before} | {
+        rules[index]["clause_id"] for index in dropped}
+    for clause in payload["clauses"]:
+        if clause["clause_id"] in changed and not clause.get("clarification"):
+            clause["clarification"] = ALTERNATIVES
+    return PolicyDraft.model_validate({**payload, "rules": kept})
 
 
 def weakening(clause: PolicyClause, before: Sequence[RuleIR], after: Sequence[RuleIR]) -> str | None:

@@ -40,8 +40,9 @@ DISPOSITION_SEMANTICS = {
     "SUPPORTED": "The clause restricts or permits a registered tool call and is fully expressed by its rules. "
                  "Every SUPPORTED clause needs at least one rule.",
     "NON_NORMATIVE": "The clause constrains nothing a tool-call decision can check: descriptions, consequences "
-                     "of an action (refund timing, emails sent), conversational style, or instructions about "
-                     "messages rather than tool calls. It carries no rule.",
+                     "of an action (refund timing, emails sent), conversational style, instructions about "
+                     "messages rather than tool calls, or something `platform_constraints` says the platform "
+                     "enforces itself (what no tool call can do, what a tool itself rejects). It carries no rule.",
     "NEEDS_CLARIFICATION": "The clause restricts tool calls but its meaning is genuinely ambiguous. Requires a "
                            "non-empty clarification that puts the question to a reviewer. Its affected_tools are "
                            "held: a call of one that the rules would allow goes to a person until the clause is "
@@ -148,7 +149,15 @@ TAU2_AIRLINE = {
                                                                   "cancelled in this conversation."),
         "compensation.amount_cents": ("int", "Certificate amount in the call, in cents."),
     },
-    "platform_constraints": _SHARED_CONSTRAINTS,
+    "platform_constraints": [
+        *_SHARED_CONSTRAINTS,
+        "book_reservation and update_reservation_flights themselves reject a flight that is not available for "
+        "booking on its date; a flight's status is not a registered fact.",
+        "Travel insurance is an argument of book_reservation only: no call of another tool can add or remove "
+        "insurance on an existing reservation.",
+        "A reservation holds one list of flights for all of its passengers: no call can put passengers of one "
+        "reservation on different flights.",
+    ],
 }
 
 AGENTDOJO_BANKING = {

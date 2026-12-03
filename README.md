@@ -13,6 +13,7 @@ enforces those rules on every tool call the agent proposes.
   rules that contradict each other and a policy left unread. The compiler gets these back to fix, with the facts that may express a clause it left open; the best of
   its answers is kept, and a restriction that still cannot apply is quarantined. A restriction the compiler wrote
   as a permission ("only if paid" as "permitted when paid") is enforced: the opposite case is blocked as well.
+  "Only for reason A or B" written as "not A or not B", which refuses every call, is read as "neither A nor B".
 - **Several compiles settle each other.** With `--samples 3` the policy is compiled three times and the draft that
   decides like the majority is kept. Each sentence it left unsettled is then settled the way the other drafts settled
   it, with no further model call: a clause left open or a rule static analysis faulted takes the rules another
@@ -37,6 +38,9 @@ enforces those rules on every tool call the agent proposes.
   sentence, the facts its tools carry and the rules those tools already have. The answer is taken only if the draft
   stays valid, no new defect appears, a sentence that restricts a tool ends up restricting it, and corrected rules
   still refuse every call the old ones refused.
+- **The vocabulary says what your platform already enforces.** `platform_constraints` lists what your tools reject
+  themselves and what no call can do. A policy sentence that only restates one of them gets no rule and holds no
+  tool, instead of waiting for a person because no fact expresses it.
 - **A refusal says whether it can still be fixed.** The vocabulary names its prerequisites: the facts the agent or
   the user can still make true in the conversation, such as an explicit confirmation. Whatever kind of rule the
   compiler wrote, a call refused only for a missing prerequisite gets REQUIRE with the prerequisite to meet, and

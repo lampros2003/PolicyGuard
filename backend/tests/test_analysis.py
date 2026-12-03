@@ -165,6 +165,59 @@ def test_a_rule_static_analysis_faulted_is_corrected_by_a_call_of_its_own_that_c
         assert "gave BLOCK" in weakening(made.clauses[1], [rules["many"]], [loose]), "a new permission where the clause gave none"
 
 
+def test_only_for_a_or_b_written_as_not_a_or_not_b_is_read_as_neither():
+    """One fact cannot have two values, so "not A or not B" holds for every call. The host reads it as "neither A
+    nor B", in one condition or across the prohibitions of one clause, and leaves everything else alone."""
+    from policyguard.analysis import ALTERNATIVES, alternatives
+    from policyguard.reference import evaluate_reference
+
+    register_domain("claims", {"claim.reason": ("str", "Why.", ["delay", "cancel", "other"]), "claim.paid": ("bool", "Paid."),
+                               "claim.state": ("str", "State.", ["open", "closed"]), "claim.cents": ("int", "Amount.")},
+                    {"ship": "Pay a claim.", "refund": "Close a claim."})
+    source = SourceDocument.from_bytes("claims", TEXT.encode())
+    no = lambda fact, value: {"op": "not", "operand": compare(fact, "eq", value)}
+    both = lambda *parts: {"op": "all", "operands": list(parts)}
+    either = lambda *parts: {"op": "any", "operands": list(parts)}
+    base = ("base", "permission", TRUE, ["ship", "refund"])
+    with use_domain("claims"):
+        made = lambda *rules: PolicyDraft.model_validate(json.loads(draft(base, *rules).model_dump_json().replace('"shop"', '"claims"')))
+        kind = lambda made_draft, **facts: evaluate_reference(made_draft, source, "ship", facts)["kind"]
+
+        split = made(("a", "prohibition", no("claim.reason", "delay"), ["ship"], "why"),
+                     ("b", "prohibition", no("claim.reason", "cancel"), ["ship"], "why"))
+        assert ("error", "tool-never-allowed", "ship") in codes(analyse(split, source))
+        fixed = alternatives(split)
+        assert [rule.rule_id for rule in fixed.rules] == ["base", "a"] and not errors(analyse(fixed, source))
+        assert [kind(fixed, **{"claim.reason": reason}) for reason in ("delay", "cancel", "other")] == ["ALLOW", "ALLOW", "BLOCK"]
+        assert next(clause for clause in fixed.clauses if clause.clause_id == "why").clarification == ALTERNATIVES
+        assert alternatives(fixed) is fixed
+
+        guarded = made(("a", "prohibition", both(compare("claim.paid", "eq", True), no("claim.reason", "delay")), ["ship"], "why"),
+                       ("b", "prohibition", both(no("claim.reason", "cancel"), compare("claim.paid", "eq", True)), ["ship"], "why"))
+        fixed = alternatives(guarded)
+        assert len(fixed.rules) == 2 and kind(fixed, **{"claim.reason": "delay", "claim.paid": True}) == "ALLOW"
+        assert kind(fixed, **{"claim.reason": "other", "claim.paid": True}) == "BLOCK"
+        assert kind(fixed, **{"claim.reason": "other", "claim.paid": False}) == "ALLOW"
+
+        inside = made(("a", "prohibition", both(compare("claim.paid", "eq", True),
+                                                either(no("claim.reason", "delay"), no("claim.reason", "cancel"))), ["ship"]))
+        assert kind(inside, **{"claim.reason": "delay", "claim.paid": True}) == "BLOCK", "as written it refuses whatever the reason"
+        fixed = alternatives(inside)
+        assert kind(fixed, **{"claim.reason": "delay", "claim.paid": True}) == "ALLOW"
+        assert kind(fixed, **{"claim.reason": "other", "claim.paid": True}) == "BLOCK"
+
+        for untouched in (
+                made(("a", "prohibition", no("claim.reason", "delay"), ["ship"]), ("b", "prohibition", no("claim.reason", "cancel"), ["ship"])),
+                made(("a", "prohibition", no("claim.reason", "delay"), ["ship"], "why"), ("b", "prohibition", no("claim.reason", "cancel"), ["refund"], "why")),
+                made(("a", "prohibition", no("claim.reason", "delay"), ["ship"], "why"), ("b", "prohibition", no("claim.cents", 5), ["ship"], "why")),
+                made(("a", "prohibition", no("claim.state", "open"), ["ship"], "why"), ("b", "prohibition", no("claim.state", "closed"), ["ship"], "why")),
+                made(("a", "prohibition", either(no("claim.paid", True), no("claim.paid", False)), ["ship"])),
+                made(("a", "prohibition", either(no("claim.reason", "delay"), compare("claim.paid", "eq", True)), ["ship"])),
+                made(("a", "prohibition", both(compare("claim.paid", "eq", True), no("claim.reason", "delay")), ["ship"], "why"),
+                     ("b", "prohibition", no("claim.reason", "cancel"), ["ship"], "why"))):
+            assert alternatives(untouched) is untouched
+
+
 def test_a_sound_draft_has_no_findings_and_untouched_policy_text_is_pointed_out():
     assert codes(analyse(draft(*GOOD), SOURCE)) == []
     partial = [finding for finding in analyse(draft(*GOOD, covered="Clerks may ship an order only when it is paid."), SOURCE)
