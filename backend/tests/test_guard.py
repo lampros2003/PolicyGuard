@@ -296,6 +296,28 @@ def test_a_person_answers_an_open_clause_and_the_bundle_releases_its_tool(guard,
     with pytest.raises(ProviderRefusal):
         resolve_clause("vault", bundle("twice"), "hours", answer=said, transport=Model(cut, cut))
 
+    # an answer may not leave the tool it releases with rules and no permission: no call could ever be allowed
+    partial = recorded()["draft"]
+    partial["clauses"][0].update(disposition="UNSUPPORTED", clarification="How many keys count as present?")
+    partial["rules"] = partial["rules"][1:]
+    folder = tmp_path / "unpermitted"
+    with use_domain("vault"):
+        save_lowered(PolicyDraft.model_validate(partial), source, folder)
+        write_findings(PolicyDraft.model_validate(partial), source, folder)
+    untouched = (folder / "draft.json").read_bytes()
+    with pytest.raises(ValueError, match="open_vault with rules and no permission"):
+        resolve_clause("vault", folder, "keys", "Any member of staff may open it.", dismiss=True)
+    with pytest.raises(ValueError, match="open_vault with rules and no permission"):
+        resolve_clause("vault", folder, "keys", "One more limit.", rules=[{**closed, "when": {
+            "op": "lt", "left": {"fact": "keys.present"}, "right": {"literal": 2}}}])
+    assert (folder / "draft.json").read_bytes() == untouched
+    permit = {"kind": "permission", "tools": ["open_vault"], "requirement": None,
+              "when": {"op": "ge", "left": {"fact": "keys.present"}, "right": {"literal": 2}}}
+    model = Model(reply([{**closed, "when": permit["when"]}]), reply([permit]))
+    assert resolve_clause("vault", folder, "keys", answer="Two keys or more.", transport=model)["outcome"] == "resolved"
+    assert "no permission" in model.packets[1]["context"]["why_it_was_not_taken"]
+    assert Guard.from_bundle("vault", folder, OPA).allows("open_vault", {"keys.present": 2, "clock.after_closing": False})
+
     # the same from the command line, dismissing: the sentence then restricts nothing and its tool is released
     folder = bundle("dismissed")
     (tmp_path / "domain.json").write_text(json.dumps({"name": "vault", "facts": FACTS, "tools": TOOLS}), encoding="utf-8")

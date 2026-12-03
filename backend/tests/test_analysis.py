@@ -128,6 +128,12 @@ def test_a_prerequisite_several_tools_wait_for_is_asked_about_for_the_tool_left_
         assert outcome == "rewritten" and left_out(PolicyDraft.model_validate(same)) == question, "the sentence covers no more"
         dropped, outcome, problem = take(source, base, "ask", answer(["ship", "cancel"]), checked)
         assert dropped is None and outcome == "refused" and "refund" in problem
+        # the tool is added to the rule that refuses, not handed a permission by this clause as well
+        widened = json.loads(answer(["ship", "refund", "cancel"]))
+        widened["rules"].append({"rule_id": "ask.may", "kind": "permission", "tools": ["cancel"], "when": TRUE, "requirement": None})
+        handed, outcome, problem = take(source, base, "ask", json.dumps(widened), checked)
+        assert handed is None and outcome == "refused"
+        assert "give cancel a permission" in problem and "leave every permission's tools as they were" in problem
     with use_domain("shop"):
         assert not left_out(draft(*GOOD)), "a vocabulary that names no prerequisite asks nothing"
 
@@ -362,6 +368,14 @@ def test_a_draft_that_leaves_a_tool_unusable_is_passed_over_however_many_drafts_
                      ("small", "prohibition", compare("order.units", "le", 500), ["ship"]))
     assert ("error", "tool-never-allowed", "ship") in codes(analyse(clashing, SOURCE))
     chosen = consensus([clashing, clashing, usual], SOURCE)
+    assert chosen["unusable_tools"] == [[], [], []] and chosen["index"] == 0
+    # nor is a tool an open clause holds: the permission is what that clause's answer is expected to give
+    payload = holed.model_dump(mode="json")
+    payload["clauses"].append({**payload["clauses"][0], "clause_id": "when", "disposition": "NEEDS_CLARIFICATION",
+                               "affected_tools": ["ship"], "clarification": "When may an order be shipped at all?"})
+    waiting = PolicyDraft.model_validate(payload)
+    assert ("error", "tool-without-permission", "ship") in codes(analyse(waiting, SOURCE))
+    chosen = consensus([waiting, waiting, usual], SOURCE)
     assert chosen["unusable_tools"] == [[], [], []] and chosen["index"] == 0
 
 

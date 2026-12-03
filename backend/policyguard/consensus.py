@@ -51,8 +51,9 @@ def consensus(drafts: Sequence[PolicyDraft], source: SourceDocument, limit: int 
     A draft that has rules for a tool and no permission, without banning the tool outright, can never allow a call
     of it (`unusable_tools`). That hole is a defect for certain and no reading of the policy, and nothing after the
     pick fills it, so the draft with the fewest such tools is kept, however many drafts share the hole; agreement
-    decides among those. A tool whose rules contradict each other is not counted: settling and the calls for single
-    clauses repair rules.
+    decides among those. Two kinds of tool are not counted, because what follows the pick can still make them
+    usable: a tool whose rules contradict each other (settling and the calls for single clauses repair rules), and
+    a tool an open clause of the draft holds (the permission is what that clause's answer is expected to give).
     """
     if len(drafts) < 2:
         raise ValueError("Consensus needs at least two drafts")
@@ -76,8 +77,8 @@ def consensus(drafts: Sequence[PolicyDraft], source: SourceDocument, limit: int 
             agreed[index] += vote == tally[0][0]
             allowed[index] += vote == "ALLOW" and tally[0][0] != "ALLOW"
     agreement = [count / decided if decided else 1.0 for count in agreed]
-    unusable = [sorted({finding.subject for finding in analyse(draft, source) if finding.code in UNUSABLE})
-                for draft in drafts]
+    unusable = [sorted({finding.subject for finding in analyse(draft, source) if finding.code in UNUSABLE} - held)
+                for draft, (_, held) in zip(drafts, checked)]
     index = max(range(len(drafts)), key=lambda i: (-len(unusable[i]), agreed[i], -allowed[i], -i))
     return {"index": index, "agreement": agreement[index], "agreements": agreement, "inputs": len(inputs),
             "unusable_tools": unusable,

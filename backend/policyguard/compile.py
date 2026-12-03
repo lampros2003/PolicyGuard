@@ -14,7 +14,7 @@ from .lowering import save_lowered
 from .models import PolicyDraft, SourceDocument, use_domain
 from .resolve import write_findings
 from .review import compatible
-from .settle import settle
+from .settle import disputed, settle
 from .transport import (CONFIG_KEYS, HttpTransport, ProviderRefusal, call_limits, follow_up_draft, listening,
                         live_attempt_from_config)
 from .witnesses import development_finding_texts
@@ -139,7 +139,7 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
             failures.append(f"sample {index}: {problem}"[:300])
     if not candidates:
         raise ValueError("No sample produced a valid draft: " + " | ".join(failures))
-    report, settled, settlements, asked = None, None, [], []
+    report, settled, settlements, asked, questions = None, None, [], [], {}
     with use_domain(domain):
         if len(candidates) > 1:
             drafts = [PolicyDraft.model_validate_json(runs.inspect(run_id)["attempts"][1]["artifact_json"])
@@ -159,9 +159,16 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
             runs, run_id = candidates[0]
         if samples > 1 and follow_ups:
             before = settled or PolicyDraft.model_validate_json(runs.inspect(run_id)["attempts"][1]["artifact_json"])
+            if len(candidates) > 1:
+                questions = disputed(before, [draft for position, draft in enumerate(drafts) if position != report["index"]],
+                                     source)
+                if questions:
+                    say(f"another compile refuses a call this draft allows under {len(questions)} sentence(s): "
+                        f"{', '.join(questions)}")
             text, asked = follow_up_draft(runs, run_id, before.model_dump_json(), transport, reservation,
                                           {"tokens": 0, "cost_microusd": 0},
-                                          config.get("max_output_tokens", reservation["tokens"]), follow_ups, concurrency)
+                                          config.get("max_output_tokens", reservation["tokens"]), follow_ups, concurrency,
+                                          questions)
             settled = runs.checker(run_id)(json.loads(text))
             for note in asked:
                 say(f"asked again: {note.get('clause_id') or 'follow-up calls'}: {note['outcome']}")
@@ -188,7 +195,7 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
             {"samples": samples, "completed": len(candidates), "failed": failures, "chosen": agreed["index"],
              "agreements": agreed["agreements"], "unusable_tools": agreed.get("unusable_tools", []),
              "inputs": agreed["inputs"], "contested": agreed["contested"],
-             "settled": settlements, "follow_ups": followed},
+             "settled": settlements, "disputed": list(questions), "follow_ups": followed},
             indent=1) + "\n", encoding="utf-8")
     say(f"bundle written to {output}: {len(draft.rules)} rules, {len(unresolved)} open clause(s)"
         + (f" holding {', '.join(sorted({tool for clause in unresolved for tool in clause['tools']}))}; answer each "

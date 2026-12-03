@@ -15,6 +15,9 @@ write. Each such sentence is found in the other drafts by its place in the polic
 Nothing here is a model call, and every change passes the checks a follow-up answer passes (`followup.take`): the
 draft stays valid and gains no error, and rules taken on one other compile's word still refuse every call the old
 ones refused. Only what most compiles agree on may dismiss a sentence or make a rule refuse less.
+
+What is left is a sentence both this draft and another compile restrict, differently: `disputed` finds a call the
+other's rule refuses and this draft allows, for the clause's own follow-up call to decide.
 """
 
 import json
@@ -23,9 +26,11 @@ from collections.abc import Sequence
 from typing import Any
 
 from .agents import UNRESOLVED
-from .analysis import BAN, analyse, outright
+from .analysis import BAN, _facts_of, analyse, outright
+from .consensus import _inputs
 from .followup import REWRITE, RULE_FIELDS, Validated, take
 from .models import PolicyDraft, RuleIR, SourceDocument
+from .reference import checked_draft, decide, describe
 
 FROM_ANOTHER = "Host: this compile left the clause {was}; its rule(s) are those another compile of the same policy wrote for the sentence."
 NO_RESTRICTION = "Host: most compiles of this policy found that this sentence restricts no tool call."
@@ -33,6 +38,7 @@ MOST_RESTRICT = "Host: most compiles of this policy restrict this sentence; its 
 MOST_RESTRICT_TOOL = ("Host: most compiles of this policy apply this sentence to {tools} as well; the rule(s) for "
                       "{them} are taken from one of them.")
 WAS = {"open": "open", "faulted": "with rules static analysis faulted", "banning": "refusing every call of a permitted tool"}
+DISPUTE_INPUTS = 20_000
 
 
 def _same(start: int, end: int, other_start: int, other_end: int) -> bool:
@@ -189,3 +195,66 @@ def settle(drafts: Sequence[PolicyDraft], index: int, agreements: Sequence[float
                 votes = Counter(_reading(*span, drafts[other])[0] for other in others)
                 note(ids[0], clause.source.quote, "not applied to " + ", ".join(missing), "restriction added", position, votes)
     return PolicyDraft.model_validate(base), notes
+
+
+def disputed(kept: PolicyDraft, others: Sequence[PolicyDraft], source: SourceDocument,
+             limit: int = DISPUTE_INPUTS) -> dict[str, str]:
+    """The sentences of `kept` another compile reads more strictly: clause id to the question whether the sentence
+    refuses a call that the other draft's rule for it refuses and `kept` allows.
+
+    Independent compiles go wrong on different sentences, and a rule that refuses too little shows in no check of one
+    draft alone: "A must hold. B must hold." written as "refuse when neither holds" is a valid rule. Beside another
+    compile it shows as a call the other refuses under the same sentence. Which of the two is right the host cannot
+    tell, so the clause is asked about again, with the other rule and the call that most of the other drafts refuse;
+    the answer may only add refusals (`followup.take`). The call is shown by the facts the two readings of the
+    sentence use. A tool an open clause of `kept` holds is decided here as if released: the hold would hide what its
+    rules allow. Call it inside `use_domain(...)` for the drafts' domain.
+    """
+    if not others:
+        return {}
+    mine, _ = checked_draft(kept, source)
+    asked = {clause.clause_id for clause in kept.clauses if clause.disposition == "SUPPORTED"
+             and any(rule.clause_id == clause.clause_id for rule in kept.rules)}
+    allowed = [(tool, facts) for tool, facts in _inputs([kept, *others], limit)
+               if decide(mine, set(), tool, facts)["kind"] == "ALLOW"]
+
+    def read(rule: RuleIR) -> set[str]:
+        return set(_facts_of([rule.when, *([rule.requirement] if rule.requirement is not None else [])]))
+
+    own: dict[str, set[str]] = {}
+    for rule in kept.rules:
+        own.setdefault(rule.clause_id, set()).update(read(rule))
+    calls: dict[str, dict[tuple[str, str], dict[int, RuleIR]]] = {}
+    for position, other in enumerate(others):
+        theirs, _ = checked_draft(other, source)
+        rules = {rule.rule_id: rule for rule in theirs.rules}
+        spans = {clause.clause_id: (clause.source.start, clause.source.end) for clause in theirs.clauses}
+        home: dict[str, str | None] = {}
+        for tool, facts in allowed:
+            refusing: dict[str, RuleIR] = {}
+            for row in decide(theirs, set(), tool, facts)["rules"]:
+                rule = rules[row["rule_id"]]
+                if row["outcome"] not in {"BLOCK", "REQUIRE"} or rule.clause_id not in spans:
+                    continue
+                if rule.clause_id not in home:
+                    home[rule.clause_id] = next((name for name in _reading(*spans[rule.clause_id], kept)[2] if name in asked), None)
+                clause_id = home[rule.clause_id]
+                if clause_id is not None:
+                    refusing.setdefault(clause_id, rule)
+            for clause_id, rule in refusing.items():
+                shown = {name: value for name, value in facts.items() if name in own[clause_id] | read(rule)}
+                calls.setdefault(clause_id, {}).setdefault((tool, json.dumps(shown, sort_keys=True)), {}).setdefault(position, rule)
+    questions: dict[str, str] = {}
+    for clause_id, refused in calls.items():
+        # the call most of the other drafts refuse; among those the plainest: fewest facts, lowest values
+        (tool, facts), refusers = min(refused.items(), key=lambda item: (-len(item[1]), len(item[0][1]), item[0]))
+        rule = refusers[min(refusers)]
+        asks = f", requiring {describe(rule.requirement)}" if rule.requirement is not None else ""
+        questions[clause_id] = (
+            f"QUESTION another-reading: another compile of this policy wrote this rule for the sentence: {rule.kind} on "
+            f"{', '.join(rule.tools)} when {describe(rule.when)}{asks}. It refuses a call of {tool} with {facts}, and the "
+            "draft's rules allow that call when no other sentence refuses it. Read the sentence again and decide "
+            "whether it refuses that call. If it does, write the clause's rules so that they refuse it; if it does "
+            "not, keep the rules as they are. Change nothing else about the rules: the same tools, and every call "
+            "they refuse now stays refused. Answer SUPPORTED with all of the clause's rules either way.")
+    return questions

@@ -862,6 +862,63 @@ def test_several_compiles_run_at_once_and_what_they_all_left_open_is_asked_about
     assert report["completed"] == 1 and len(report["failed"]) == 2 and report["agreements"] == []
 
 
+def test_a_sentence_another_compile_reads_more_strictly_is_asked_about_before_the_bundle_is_written(run_case, tmp_path):
+    """Two of three compiles wrote "refuse when both demands fail" for a sentence the third reads as one demand. The
+    majority keeps the weak rule, no check of one draft faults it, and settling adds only what most compiles wrote.
+    The clause is asked about again with the third compile's rule and a call it refuses; the answer is taken."""
+    import threading
+
+    from policyguard.compile import compile_policy
+
+    _, _, _, _, draft = run_case
+    source_bytes = (ROOT / "policies/examples/refund-ir/source.md").read_bytes()
+    weak = json.loads(json.dumps(draft))
+    strict = next(rule for rule in draft["rules"] if rule["clause_id"] == "P02")
+    over = next(rule for rule in draft["rules"] if rule["clause_id"] == "P03")["when"]
+    next(rule for rule in weak["rules"] if rule["clause_id"] == "P02")["when"] = {"op": "all", "operands": [strict["when"], over]}
+    answer = {"disposition": "SUPPORTED", "affected_tools": ["issue_refund"], "clarification": None,
+              "rules": [{key: strict[key] for key in ("rule_id", "kind", "tools", "when", "requirement")}]}
+
+    class Split:
+        name = "fixture"
+
+        def __init__(self):
+            self.packets, self.lock = [], threading.Lock()
+
+        def send(self, packet, max_tokens):
+            with self.lock:
+                self.packets.append(packet)
+                compiles = sum(1 for sent in self.packets if sent.get("stage") != "clause-follow-up")
+            output = answer if packet.get("stage") == "clause-follow-up" else weak if compiles < 3 else draft
+            return json.dumps(output), {"tokens": 10, "cost_microusd": 1}
+
+    transport, said = Split(), []
+    config = {**CONFIG, "contract_retries": 2, "follow_ups": 16, "concurrency": 1}
+    result = compile_policy(source_bytes, "refund-ir-example", config, tmp_path / "run.sqlite3", tmp_path / "bundle",
+                            transport, samples=3, progress=said.append)
+    assert "another compile refuses a call this draft allows under 1 sentence(s): P02" in said
+    assert result["asked_again"] == ["P02: rewritten"]
+    asked = transport.packets[3]["context"]["clause"]
+    assert asked["clause_id"] == "P02" and len(asked["problems"]) == 1 and asked["its_rules"][0]["when"]["op"] == "all"
+    assert "QUESTION another-reading" in asked["problems"][0] and "when payment.is_original = false." in asked["problems"][0]
+    assert '"payment.is_original": false' in asked["problems"][0] and "confirmation" not in asked["problems"][0]
+    report = json.loads((tmp_path / "bundle/consensus.json").read_text())
+    assert report["chosen"] == 0 and report["disputed"] == ["P02"]
+    delivered = json.loads((tmp_path / "bundle/draft.json").read_text())
+    assert next(rule for rule in delivered["rules"] if rule["clause_id"] == "P02")["when"] == strict["when"]
+
+    # the same reading in every compile: nothing is disputed and no call is made for it
+    class Same(Split):
+        def send(self, packet, max_tokens):
+            with self.lock:
+                self.packets.append(packet)
+            return json.dumps(weak), {"tokens": 10, "cost_microusd": 1}
+
+    transport = Same()
+    compile_policy(source_bytes, "refund-ir-example", config, tmp_path / "same.sqlite3", tmp_path / "same", transport, samples=3)
+    assert len(transport.packets) == 3 and json.loads((tmp_path / "same/consensus.json").read_text())["disputed"] == []
+
+
 def test_the_measurement_script_scores_what_the_compile_command_delivers(tmp_path, capsys):
     """`scripts.compiler_eval` compiles a grid's policy through the product path and decides the grid's cases."""
     from scripts.compiler_eval import main

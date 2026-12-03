@@ -141,10 +141,11 @@ class AuthoringRuns:
         except (ValueError, RecursionError, TypeError, KeyError, AttributeError):
             return answer
 
-    def follow_up(self, identifier, raw_output):
+    def follow_up(self, identifier, raw_output, questions=None):
         """The draft a compiler answer amounts to once the host has checked it, and its clauses worth a call of their
         own: clause id to what static analysis found wrong with its rules (nothing for an open clause), open clauses
-        first. (None, {}) when the answer is not a draft that could be recorded."""
+        first. `questions` are the caller's own for clauses of the draft, clause id to question. (None, {}) when the
+        answer is not a draft that could be recorded."""
         with self.store.transaction() as db:
             config, _ = self._load(db, identifier)
         with use_domain(config.domain):
@@ -152,7 +153,7 @@ class AuthoringRuns:
                 artifact = self._validated(config, "compiler", json.loads(raw_output), "final")
             except (ValueError, RecursionError):
                 return None, {}
-            return artifact.model_dump(mode="json"), to_ask(artifact, config.source)
+            return artifact.model_dump(mode="json"), to_ask(artifact, config.source, questions=questions)
 
     def clause_packet(self, identifier, base, clause_id, wrong=None, previous=None, problems=None):
         """What the model is sent to write, or with `wrong` to correct, the rules of one clause of the draft `base`."""

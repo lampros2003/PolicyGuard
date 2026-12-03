@@ -777,6 +777,10 @@ def weakening(clause: PolicyClause, before: Sequence[RuleIR], after: Sequence[Ru
         if math.prod(len(choice) for choice in options) > MAX_INPUTS_PER_TOOL:
             return f"the rules for {tool} have too many cases to compare with the old ones"
         old, new = ([rule for rule in rules if tool in rule.tools] for rules in (before, after))
+        if not old and any(rule.kind == "permission" for rule in new):
+            return (f"these rules give {tool} a permission, and the clause's old rules did not cover {tool}: a call of "
+                    f"it that was refused could now be allowed. If the sentence restricts {tool}, add {tool} to the "
+                    "rules that refuse (a prohibition or a requirement) and leave every permission's tools as they were.")
         for facts in _assignments(names, dict(zip(names, options))):
             was, now = (Counter(_outcome(rule, facts) for rule in rules) for rules in (old, new))
             for permitted in (0, 1):

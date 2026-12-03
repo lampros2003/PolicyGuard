@@ -142,3 +142,31 @@ def test_a_tool_most_compiles_restrict_under_a_sentence_is_restricted_here_too()
     # This draft restricts the tool the same way under another sentence: nothing is added.
     elsewhere = made(grant, CANCELLED, ("self", SELF, [("prohibition", is_("order.status", "cancelled"), None, ["hand_over"])]))
     assert settled(elsewhere, wide("b-"), wide("c-")) == (elsewhere, {})
+
+
+
+def test_a_sentence_another_compile_reads_more_strictly_is_found_with_the_call_it_refuses():
+    """Both drafts restrict the sentence, one of them too little: "refuse a cancelled order that is also unpaid". No
+    check of one draft sees that. Beside the other draft it is a call the other refuses under the same sentence."""
+    from policyguard.followup import to_ask
+    from policyguard.settle import disputed
+
+    weak = ("gone", GONE, [("prohibition", {"op": "all", "operands": [is_("order.status", "cancelled"), is_("order.paid", False)]}, None)])
+    kept, other = made(PAY, MANAGER, weak), made(PAY, MANAGER, CANCELLED, prefix="o-")
+    questions = disputed(kept, [other], SOURCE)
+    assert list(questions) == ["gone"]
+    text = questions["gone"]
+    assert text.startswith("QUESTION another-reading") and 'prohibition on ship when order.status = "cancelled".' in text
+    assert 'a call of ship with {"order.paid": true, "order.status": "cancelled"}' in text, "by the facts the two readings use"
+    assert to_ask(kept, SOURCE, questions=questions)["gone"] == [text], "asked in the clause's own call"
+    assert disputed(kept, [made(PAY, MANAGER, weak, prefix="o-")], SOURCE) == {} == disputed(kept, [], SOURCE)
+    assert disputed(other, [kept], SOURCE) == {}, "the stricter draft is asked nothing: the other refuses no call it allows"
+    # a sentence this draft left open is asked about anyway, and one it has no clause for is the settling's to add
+    assert disputed(made(PAY, MANAGER, ("gone", GONE, OPEN)), [other], SOURCE) == {}
+    assert disputed(made(PAY, MANAGER), [other], SOURCE) == {}
+    # a tool another open clause holds is compared as if released: the hold would hide what the rules allow
+    assert list(disputed(made(PAY, MANAGER, weak, ("self", SELF, OPEN)), [other], SOURCE)) == ["gone"]
+    # the call shown is the one most of the other drafts refuse
+    unpaid = ("gone", GONE, [("prohibition", {"op": "any", "operands": [is_("order.status", "cancelled"), is_("order.units", 900, "gt")]}, None)])
+    text = disputed(kept, [made(PAY, MANAGER, unpaid, prefix="a-"), other, made(PAY, MANAGER, CANCELLED, prefix="b-")], SOURCE)["gone"]
+    assert '"order.status": "cancelled"' in text

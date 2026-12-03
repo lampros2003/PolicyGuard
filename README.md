@@ -22,7 +22,8 @@ enforces those rules on every tool call the agent proposes.
 - **Several compiles settle each other.** With `--samples 3` the policy is compiled three times, at once, and the
   draft that decides like the majority is kept. A draft that wrote rules and no permission for some tool, so that
   no call of it could ever be allowed, is passed over while another draft can use the tool, however many drafts
-  share that hole. Each sentence the kept draft left unsettled is then settled the way the other
+  share that hole; a tool that waits on an open clause for its permission is not such a hole, because the clause's
+  answer gives it. Each sentence the kept draft left unsettled is then settled the way the other
   drafts settled it, with no further model call: a clause left open or a rule static analysis faulted takes the rules
   another compile wrote for the sentence; a restriction most compiles wrote and this one did not is added, for the
   whole sentence or for the one tool this compile left out of it; and only what most compiles agree on may dismiss a
@@ -47,7 +48,8 @@ enforces those rules on every tool call the agent proposes.
   writes the rules), the sentence restricts no call the gate decides (`--dismiss`), or the rules themselves
   (`--rules`). Whoever wrote them, the rules pass the checks a compiler's answer passes; the command prints them in
   words, rewrites the bundle and releases the clause's tools, and `review_log.json` keeps the decision with its
-  reason and the draft's hash before and after.
+  reason and the draft's hash before and after. An answer that would release a tool with rules and no permission
+  is refused, since no call of that tool could then ever be allowed, and the message says what to give instead.
 - **Each clause that came out wrong gets a call of its own.** After the whole-policy compile, every clause left open
   and every clause whose rules static analysis faulted is sent back alone, all at once: the policy, that one
   sentence, the facts its tools carry and the rules those tools already have. The answer is taken only if the draft
@@ -58,6 +60,11 @@ enforces those rules on every tool call the agent proposes.
   (booking, changing flights, ...) obtain the user's yes" is easily compiled for the listed tools alone. When several
   tools wait for a prerequisite and another tool whose calls carry it does not, the clause gets a call of its own
   that asks whether the sentence covers that tool too; the answer can add the tool and cannot drop one.
+- **A sentence two compiles read differently is asked about with the call they disagree on.** "A must hold. B must
+  hold." compiled as "refuse when neither holds" is a valid rule that no check of one draft faults. Beside another
+  compile it shows: the other draft's rule for the same sentence refuses a call the kept draft allows. The clause
+  then gets a call of its own with the other rule and that call, shown by the facts the two readings use; the answer
+  can add a refusal and cannot remove one. `consensus.json` lists the clauses asked this way.
 - **A long policy is compiled in parts.** A policy longer than `part_characters` (12,000 by default) is cut at
   paragraph breaks into passages, and each passage gets a call of its own that reads the whole policy and writes the
   clauses of its passage. The answers are put together into one draft, which is checked, corrected and asked about
