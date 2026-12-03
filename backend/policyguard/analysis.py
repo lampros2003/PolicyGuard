@@ -22,7 +22,7 @@ from .agents import CONDITIONAL, NORMATIVE, check_expressions, restricted_tools
 from .domains import EXTERNAL_DOMAINS
 from .models import (DOMAINS, Compare, Constant, Exists, Expression, Fact, Junction, Negation, PolicyClause, PolicyDraft,
                      RuleIR, SourceDocument, active_domain, carried_facts, fact_types, operand_facts,
-                     prerequisite_facts)
+                     names_prerequisites, prerequisite_facts)
 from .reference import describe, expression_value
 from .witnesses import joint_plan
 
@@ -715,11 +715,11 @@ def refusal_kinds(draft: PolicyDraft) -> PolicyDraft:
     """The draft with every refusal given the kind its cause calls for, where the vocabulary names its prerequisites:
     the facts the agent or user can still make true in the conversation. A call refused only because such a fact does
     not hold yet gets REQUIRE, and a call refused for any other reason gets BLOCK, whichever way the compiler wrote
-    the rule. Exactly the same calls are refused as before. A rule whose parts would not fit the draft's limits is
+    the rule; a vocabulary that names none gets BLOCK for every refusal. Exactly the same calls are refused as before. A rule whose parts would not fit the draft's limits is
     left as it was written."""
-    prerequisites = prerequisite_facts()
-    if not prerequisites:
+    if not names_prerequisites():
         return draft
+    prerequisites = prerequisite_facts()
     payload = draft.model_dump(mode="json")
     taken = {rule["rule_id"] for rule in payload["rules"]}
     room = 100 - len(payload["rules"])

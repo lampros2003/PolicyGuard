@@ -1,2 +1,2 @@
-{"requester_id": "account id of the person the agent is talking to", "identity_verified": "true once the requester passed the identity check",
- "confirmed_total_usd": "the hardware total the requester said yes to in this conversation, null if none"}
+{"requester_id": "account id of the person the agent is talking to",
+ "identity_verified": "true once the requester passed the identity check"}

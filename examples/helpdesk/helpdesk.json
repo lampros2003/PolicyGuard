@@ -109,20 +109,22 @@
   "facts": {
    "identity_verified": {
     "type": "bool",
-    "meaning": "Whether the requester has passed identity verification",
+    "meaning": "Whether the requester has passed the identity check",
     "from": {
      "session": "identity_verified"
     },
-    "tools": [
-     "reset_password",
-     "grant_access",
-     "order_hardware",
-     "close_account"
-    ]
+    "prerequisite": true
    },
-   "reset.is_self": {
+   "requester_id": {
+    "type": "str",
+    "meaning": "Account ID of the person the agent is talking to",
+    "from": {
+     "session": "requester_id"
+    }
+   },
+   "is_owner": {
     "type": "bool",
-    "meaning": "Whether the requester is resetting their own password",
+    "meaning": "Whether the requester is the owner of the account",
     "from": {
      "eq": [
       {
@@ -137,9 +139,9 @@
      "reset_password"
     ]
    },
-   "reset.is_manager": {
+   "is_manager": {
     "type": "bool",
-    "meaning": "Whether the requester is the manager of the target account",
+    "meaning": "Whether the requester is the manager of the account",
     "from": {
      "eq": [
       {
@@ -162,9 +164,9 @@
      "reset_password"
     ]
    },
-   "reset.resets_today": {
+   "password_resets_today": {
     "type": "int",
-    "meaning": "Number of password resets today for the target account",
+    "meaning": "Number of password resets today for the account",
     "from": {
      "get": {
       "get": {
@@ -180,86 +182,9 @@
      "reset_password"
     ]
    },
-   "reset.within_limit": {
+   "ticket_approved": {
     "type": "bool",
-    "meaning": "Whether the target account has had fewer than 3 password resets today",
-    "from": {
-     "lt": [
-      {
-       "get": {
-        "get": {
-         "state": "accounts"
-        },
-        "key": {
-         "arg": "account_id"
-        }
-       },
-       "key": "password_resets_today"
-      },
-      {
-       "const": 3
-      }
-     ]
-    },
-    "tools": [
-     "reset_password"
-    ]
-   },
-   "access.level": {
-    "type": "str",
-    "meaning": "Requested access level",
-    "from": {
-     "arg": "level"
-    },
-    "values": [
-     "read",
-     "write",
-     "admin"
-    ],
-    "tools": [
-     "grant_access"
-    ]
-   },
-   "access.system": {
-    "type": "str",
-    "meaning": "Target system for access grant",
-    "from": {
-     "arg": "system"
-    },
-    "values": [
-     "production",
-     "staging",
-     "wiki"
-    ],
-    "tools": [
-     "grant_access"
-    ]
-   },
-   "access.target_employment": {
-    "type": "str",
-    "meaning": "Employment type of the target account",
-    "from": {
-     "get": {
-      "get": {
-       "state": "accounts"
-      },
-      "key": {
-       "arg": "account_id"
-      }
-     },
-     "key": "employment"
-    },
-    "values": [
-     "employee",
-     "contractor"
-    ],
-    "tools": [
-     "grant_access"
-    ]
-   },
-   "access.ticket_approved": {
-    "type": "bool",
-    "meaning": "Whether the provided ticket is approved",
+    "meaning": "Whether the access ticket is approved",
     "from": {
      "get": {
       "get": {
@@ -275,9 +200,9 @@
      "grant_access"
     ]
    },
-   "access.ticket_matches": {
+   "ticket_for_account": {
     "type": "bool",
-    "meaning": "Whether the ticket is for the target account",
+    "meaning": "Whether the ticket is for the account in the call",
     "from": {
      "eq": [
       {
@@ -300,101 +225,31 @@
      "grant_access"
     ]
    },
-   "access.ticket_kind_access": {
-    "type": "bool",
-    "meaning": "Whether the ticket kind is access",
-    "from": {
-     "eq": [
-      {
-       "get": {
-        "get": {
-         "state": "tickets"
-        },
-        "key": {
-         "arg": "ticket_id"
-        }
-       },
-       "key": "kind"
-      },
-      {
-       "const": "access"
-      }
-     ]
-    },
-    "tools": [
-     "grant_access"
-    ]
-   },
-   "access.contractor_admin_production": {
-    "type": "bool",
-    "meaning": "Whether the request is for admin access to production for a contractor",
-    "from": {
-     "all": [
-      {
-       "eq": [
-        {
-         "arg": "level"
-        },
-        {
-         "const": "admin"
-        }
-       ]
-      },
-      {
-       "eq": [
-        {
-         "arg": "system"
-        },
-        {
-         "const": "production"
-        }
-       ]
-      },
-      {
-       "eq": [
-        {
-         "get": {
-          "get": {
-           "state": "accounts"
-          },
-          "key": {
-           "arg": "account_id"
-          }
-         },
-         "key": "employment"
-        },
-        {
-         "const": "contractor"
-        }
-       ]
-      }
-     ]
-    },
-    "tools": [
-     "grant_access"
-    ]
-   },
-   "hardware.team_id": {
+   "account_employment": {
     "type": "str",
-    "meaning": "Team ID for the hardware order",
+    "meaning": "employment type of the target account",
     "from": {
-     "arg": "team_id"
+     "get": {
+      "get": {
+       "state": "accounts"
+      },
+      "key": {
+       "arg": "account_id"
+      }
+     },
+     "key": "employment"
     },
+    "values": [
+     "employee",
+     "contractor"
+    ],
     "tools": [
-     "order_hardware"
+     "reset_password",
+     "grant_access",
+     "close_account"
     ]
    },
-   "hardware.total_usd": {
-    "type": "int",
-    "meaning": "Total cost of the hardware order in USD",
-    "from": {
-     "arg": "total_usd"
-    },
-    "tools": [
-     "order_hardware"
-    ]
-   },
-   "hardware.team_member_count": {
+   "team_member_count": {
     "type": "int",
     "meaning": "Number of members in the team",
     "from": {
@@ -412,75 +267,20 @@
      "order_hardware"
     ]
    },
-   "hardware.max_total_usd": {
-    "type": "int",
-    "meaning": "Maximum allowed total for the team (500 per member)",
-    "from": {
-     "scale": {
-      "get": {
-       "get": {
-        "state": "teams"
-       },
-       "key": {
-        "arg": "team_id"
-       }
-      },
-      "key": "member_count"
-     },
-     "by": 500
-    },
-    "tools": [
-     "order_hardware"
-    ]
-   },
-   "hardware.total_within_limit": {
+   "confirmed": {
     "type": "bool",
-    "meaning": "Whether the order total is within the per-member limit",
+    "meaning": "Whether the user explicitly confirmed this hardware order",
     "from": {
-     "le": [
-      {
-       "arg": "total_usd"
-      },
-      {
-       "scale": {
-        "get": {
-         "get": {
-          "state": "teams"
-         },
-         "key": {
-          "arg": "team_id"
-         }
-        },
-        "key": "member_count"
-       },
-       "by": 500
-      }
-     ]
+     "confirmed": "call"
     },
     "tools": [
      "order_hardware"
-    ]
+    ],
+    "prerequisite": true
    },
-   "hardware.total_confirmed": {
-    "type": "bool",
-    "meaning": "Whether the requester confirmed the exact total",
-    "from": {
-     "eq": [
-      {
-       "arg": "total_usd"
-      },
-      {
-       "session": "confirmed_total_usd"
-      }
-     ]
-    },
-    "tools": [
-     "order_hardware"
-    ]
-   },
-   "close.account_status": {
+   "account_status": {
     "type": "str",
-    "meaning": "Current status of the account",
+    "meaning": "Status of the account",
     "from": {
      "get": {
       "get": {
@@ -500,9 +300,9 @@
      "close_account"
     ]
    },
-   "close.days_since_last_day": {
+   "days_since_last_day": {
     "type": "int",
-    "meaning": "Days since the employee's last working day",
+    "meaning": "Days since the account holder's last working day",
     "from": {
      "get": {
       "get": {
@@ -518,51 +318,25 @@
      "close_account"
     ]
    },
-   "close.eligible": {
-    "type": "bool",
-    "meaning": "Whether the account is eligible for closure (left and 30+ days since last day)",
+   "ticket_kind": {
+    "type": "str",
+    "meaning": "kind of the ticket",
     "from": {
-     "all": [
-      {
-       "eq": [
-        {
-         "get": {
-          "get": {
-           "state": "accounts"
-          },
-          "key": {
-           "arg": "account_id"
-          }
-         },
-         "key": "status"
-        },
-        {
-         "const": "left"
-        }
-       ]
+     "get": {
+      "get": {
+       "state": "tickets"
       },
-      {
-       "ge": [
-        {
-         "get": {
-          "get": {
-           "state": "accounts"
-          },
-          "key": {
-           "arg": "account_id"
-          }
-         },
-         "key": "days_since_last_day"
-        },
-        {
-         "const": 30
-        }
-       ]
+      "key": {
+       "arg": "ticket_id"
       }
-     ]
+     },
+     "key": "kind"
     },
+    "values": [
+     "access"
+    ],
     "tools": [
-     "close_account"
+     "grant_access"
     ]
    }
   }

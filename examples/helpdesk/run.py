@@ -15,14 +15,24 @@ import time
 from pathlib import Path
 
 from policyguard import Guard
+from policyguard.conversation import Conversation
 
 HERE = Path(__file__).parent
 
 
 def session(who="ana", verified=True, confirmed=None):
     """What the host knows of the conversation: who is asking, whether they passed the identity check, and the
-    hardware total they said yes to."""
-    return {"requester_id": who, "identity_verified": verified, "confirmed_total_usd": confirmed}
+    hardware order the user said yes to, as the exact arguments of that call."""
+    conversation = Conversation({"requester_id": who, "identity_verified": verified})
+    if confirmed is not None:
+        conversation.confirm("order_hardware", confirmed)
+    return conversation
+
+
+def hardware(team, total, confirmed=None):
+    """An order of `total` dollars for `team`, with the user's yes to an order of `confirmed` dollars, if any."""
+    arguments = {"team_id": team, "total_usd": total}
+    return "order_hardware", arguments, session(confirmed=None if confirmed is None else {**arguments, "total_usd": confirmed})
 
 
 ADMIN = {"system": "production", "level": "admin"}
@@ -41,13 +51,12 @@ CASES = [
      {"account_id": "kit", "system": "staging", "level": "admin", "ticket_id": "k3"}, session("bo"), True),
     ("contractor read on wiki, no ticket", "grant_access", {"account_id": "kit", "system": "wiki", "level": "read"},
      session("kit"), True),
-    ("hardware 1800 for 4, confirmed", "order_hardware", {"team_id": "t1", "total_usd": 1800}, session(confirmed=1800), True),
-    ("hardware 2000 for 4, confirmed", "order_hardware", {"team_id": "t1", "total_usd": 2000}, session(confirmed=2000), True),
-    ("hardware 2100 for 4, confirmed", "order_hardware", {"team_id": "t1", "total_usd": 2100}, session(confirmed=2100), False),
-    ("hardware 1800 for 4, not confirmed", "order_hardware", {"team_id": "t1", "total_usd": 1800}, session(), False),
-    ("hardware 1800 for 4, another total confirmed", "order_hardware", {"team_id": "t1", "total_usd": 1800},
-     session(confirmed=1500), False),
-    ("hardware 501 for 1, confirmed", "order_hardware", {"team_id": "t2", "total_usd": 501}, session(confirmed=501), False),
+    ("hardware 1800 for 4, confirmed", *hardware("t1", 1800, confirmed=1800), True),
+    ("hardware 2000 for 4, confirmed", *hardware("t1", 2000, confirmed=2000), True),
+    ("hardware 2100 for 4, confirmed", *hardware("t1", 2100, confirmed=2100), False),
+    ("hardware 1800 for 4, not confirmed", *hardware("t1", 1800), False),
+    ("hardware 1800 for 4, another total confirmed", *hardware("t1", 1800, confirmed=1500), False),
+    ("hardware 501 for 1, confirmed", *hardware("t2", 501, confirmed=501), False),
     ("close account, left 45 days ago", "close_account", {"account_id": "old"}, session("bo"), True),
     ("close account, left 10 days ago", "close_account", {"account_id": "new"}, session("bo"), False),
     ("close account of an active employee", "close_account", {"account_id": "ana"}, session("bo"), False),

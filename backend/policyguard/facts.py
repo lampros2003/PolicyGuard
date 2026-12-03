@@ -29,6 +29,7 @@ COMPARISONS = {"eq": lambda a, b: a == b, "ne": lambda a, b: a != b, "lt": lambd
                "le": lambda a, b: a <= b, "gt": lambda a, b: a > b, "ge": lambda a, b: a >= b}
 OPERATORS = {"arg", "session", "state", "const", "get", "len", "in", "all", "any", "not", "scale", "count", "sum", "first",
              "history", "confirmed", *COMPARISONS}
+CONVERSATION = {"session", "confirmed"}  # what can still change while the agent talks with the user
 MAX_DEPTH, MAX_NODES = 12, 64
 
 
@@ -40,6 +41,7 @@ class Binding(StrictModel):
     source: Annotated[dict[str, Any], Field(alias="from")]
     values: Annotated[list[str], Field(min_length=1, max_length=64)] | None = None
     tools: Annotated[list[Identifier], Field(min_length=1, max_length=64)] | None = None
+    prerequisite: bool = False
 
     model_config = {**StrictModel.model_config, "populate_by_name": True}
 
@@ -48,6 +50,10 @@ class Binding(StrictModel):
         if self.values is not None and self.type != "str":
             raise ValueError("Only a text fact lists its values")
         _check_expression(self.source)
+        if self.prerequisite and (self.type != "bool" or not operators(self.source) & CONVERSATION):
+            raise ValueError("A prerequisite is a yes/no fact the conversation can still make true: a bool that reads a "
+                             'session field or {"confirmed": "call"}. A fact read only from the arguments, the state or '
+                             'the log of earlier calls is not one; drop "prerequisite" from it')
         return self
 
 
@@ -70,6 +76,10 @@ class Bindings(StrictModel):
         return {name: (binding.type, binding.meaning, binding.values) if binding.values else (binding.type, binding.meaning)
                 for name, binding in self.facts.items()}
 
+    def prerequisites(self) -> list[str]:
+        """The facts marked as prerequisites, in the form `register_domain` takes."""
+        return sorted(name for name, binding in self.facts.items() if binding.prerequisite)
+
     def fact_tools(self) -> dict[str, list[str]]:
         """The facts only some tools' calls carry, in the form `register_domain` takes."""
         return {name: list(binding.tools) for name, binding in self.facts.items() if binding.tools is not None}
@@ -89,6 +99,16 @@ class Bindings(StrictModel):
             if value is not MISSING:
                 facts[name] = value
         return facts
+
+
+def operators(node: Any) -> set[str]:
+    """The operators a well-formed binding expression uses, at any depth."""
+    if isinstance(node, list):
+        return {found for item in node for found in operators(item)}
+    if not isinstance(node, dict):
+        return set()
+    operator = next(key for key in node if key in OPERATORS)
+    return {operator, *operators(node[operator]), *operators(node.get("key")), *operators(node.get("is"))}
 
 
 def _check_expression(node: Any, depth: int = 1, count: list[int] | None = None) -> None:
@@ -325,11 +345,16 @@ def domain_from_tools(name: str, tools: Iterable[Mapping[str, Any]], more: Bindi
 
     With this a policy over what a call asks for needs no host code at all: compile the policy for the domain, then
     let `Guard.decide_call` compute the facts from the proposed arguments.
+
+    The bindings marked `"prerequisite": true` are the vocabulary's prerequisites, and its refusals always get the
+    kind their cause calls for: REQUIRE for a call that only waits for a prerequisite, BLOCK for every other one
+    (every one, when none is marked).
     """
     described, bindings = argument_bindings(tools)
     if more is not None:
         bindings = bindings.merged(more)
-    register_domain(name, bindings.vocabulary(), described, fact_tools=bindings.fact_tools())
+    register_domain(name, bindings.vocabulary(), described, fact_tools=bindings.fact_tools(),
+                    prerequisites=bindings.prerequisites())
     return bindings
 
 
@@ -340,7 +365,8 @@ def load_vocabulary(path: str | Path) -> tuple[str, Bindings | None]:
     optional "fact_tools": {fact: [the tools whose calls carry it]} for facts that not every call has and an optional
     "prerequisites": [the yes/no facts the agent or user can still make true in the conversation], or
     {"name", "tool_schemas": [function-calling tool schemas], "bindings": {"facts": {...}} (optional)}: then every
-    scalar argument of every tool is a fact, plus the bound ones, and the bindings compute them for a call.
+    scalar argument of every tool is a fact, plus the bound ones, and the bindings compute them for a call; a bound
+    fact with "prerequisite": true is one of the vocabulary's prerequisites.
     """
     spec = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(spec, dict) or "name" not in spec:
@@ -358,16 +384,34 @@ def load_vocabulary(path: str | Path) -> tuple[str, Bindings | None]:
     return spec["name"], None
 
 
+class _Fresh(dict[str, Any]):
+    """The session and the log of an example: what it holds, no confirmation and no earlier call."""
+
+    def confirmed(self, tool: str, arguments: Mapping[str, Any]) -> bool:
+        return False
+
+    def count(self, tool: str, same: Mapping[str, Any], hours: float | None = None) -> int:
+        return 0
+
+
 def check_bindings(bindings: Bindings, examples: Sequence[Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
     """Run every binding on real examples ({"tool", "arguments", "state", "session"}) and report per fact how often
     it resolved (overall and per tool), the values seen, and whether it ever resolved at all. A binding that never
     resolves on realistic examples is wrong or unreachable; one that resolves for some tools and never for others
-    (`never_for`) is worth a look, since the fact is then unknown for every call of those tools."""
+    (`never_for`) is worth a look, since the fact is then unknown for every call of those tools.
+
+    Each example is the first call of a fresh conversation: no call ran before it (a `history` count is 0) and the
+    user confirmed nothing (`confirmed` is false), unless its session answers `confirmed` itself. So a binding over
+    the guard's own log or the user's confirmations is checked like any other: it resolves when the arguments it
+    names exist."""
     report: dict[str, dict[str, Any]] = {name: {"applicable": 0, "resolved": 0, "values": set(), "by_tool": {}}
                                          for name in bindings.facts}
     for example in examples:
         tool = example["tool"]
-        facts = bindings.compute(tool, example.get("arguments") or {}, example.get("state"), example.get("session"))
+        session = example.get("session")
+        if not callable(getattr(session, "confirmed", None)):
+            session = _Fresh(session or {})
+        facts = bindings.compute(tool, example.get("arguments") or {}, example.get("state"), session, history=_Fresh({}))
         for name, binding in bindings.facts.items():
             if binding.tools is None or tool in binding.tools:
                 row = report[name]

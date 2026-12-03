@@ -224,11 +224,12 @@ def main():
                 examples=(lambda: examples) if examples else None, max_tokens=config.get("max_output_tokens", 8000),
                 samples=args.samples)
             if bindings is not None:
-                written = bindings.model_dump(mode="json", by_alias=True, exclude_none=True)
+                written = bindings.model_dump(mode="json", by_alias=True, exclude_defaults=True)
                 if args.name:
                     written = {"name": args.name, "tool_schemas": read(args.tools), "bindings": written}
                 args.output.write_text(json.dumps(written, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
-            output = {**report, "output": str(args.output) if bindings is not None else None}
+            output = {**report, "prerequisites": bindings.prerequisites() if bindings is not None else [],
+                      "output": str(args.output) if bindings is not None else None}
         elif args.command == "decide":
             from .guard import Guard
             from .journal import reads_history

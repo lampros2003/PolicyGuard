@@ -208,7 +208,8 @@ def register_domain(name: str, facts: dict[str, tuple[Any, ...]], tools: dict[st
     `prerequisites` names the yes/no facts that the agent or the user can still make true in the conversation: an
     explicit confirmation, an authentication step, a check the agent runs first. A call refused only because one of
     them does not hold yet gets REQUIRE (do that, then call again); a call refused for any other reason gets BLOCK.
-    With the list given, the kind no longer depends on how the compiler happened to write the rule.
+    With the list given, even empty, the kind no longer depends on how the compiler happened to write the rule: an
+    empty list says that nothing in the conversation can lift a refusal, so every refusal gets BLOCK.
     """
     Identifiers = TypeAdapter(Identifier)
     for identifier in (name, *facts, *tools):
@@ -237,7 +238,7 @@ def register_domain(name: str, facts: dict[str, tuple[Any, ...]], tools: dict[st
             "platform_constraints": list(platform_constraints or [
                 "The registered tool allow-list and each tool's argument schema are enforced structurally.",
                 "Facts are supplied by the trusted host; a claim made by the agent or a user never sets a fact."]),
-            **({"fact_tools": scoped} if scoped else {}), **({"prerequisites": required} if required else {})}
+            **({"fact_tools": scoped} if scoped else {}), **({"prerequisites": required} if prerequisites is not None else {})}
     if name in DOMAINS:
         if EXTERNAL_DOMAINS.get(name) != spec:
             raise ValueError(f"Policy domain {name} is already registered with a different vocabulary")
@@ -262,6 +263,12 @@ def carried_facts(tool: str) -> set[str] | None:
 def prerequisite_facts() -> set[str]:
     """The facts of the active vocabulary that the agent or user can still make true in the conversation."""
     return set(DOMAINS[active_domain()].get("prerequisites") or ())
+
+
+def names_prerequisites() -> bool:
+    """Whether the active vocabulary says which of its facts are prerequisites (possibly none): then every refusal
+    gets the kind its cause calls for."""
+    return "prerequisites" in DOMAINS[active_domain()]
 
 
 def fact_types() -> dict[str, str]:

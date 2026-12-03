@@ -1,1 +1,5 @@
-[]
+[
+ "WARNING rule-has-no-effect [R10b]: removing it changes no decision for close_account.",
+ "WARNING rule-has-no-effect [R5b]: removing it changes no decision for grant_access.",
+ "WARNING rule-has-no-effect [R8b]: removing it changes no decision for order_hardware."
+]
