@@ -13,17 +13,10 @@ tau2 = pytest.importorskip("tau2")
 
 from tau2.registry import registry  # noqa: E402
 
-from policyguard.benchmarks.tau2_guard import Tau2Guard  # noqa: E402
+from policyguard.benchmarks.tau2_guard import load_guard  # noqa: E402
 from policyguard.benchmarks.tau2_replay import benchmark_tasks, gold_decisions, task_environment  # noqa: E402
-from policyguard.reference import evaluate_reference  # noqa: E402
 
 BUNDLE = ROOT / "docs" / "tau2_compiled" / "telecom"
-
-
-def reference_guard(draft=None):
-    guard = Tau2Guard.load("telecom", None, draft)
-    guard.evaluate = lambda tool, facts: evaluate_reference(guard.draft, guard.source, tool, facts)
-    return guard
 
 
 @pytest.fixture(scope="module")
@@ -46,7 +39,7 @@ def test_a_telecom_task_environment_starts_in_the_task_state():
 
 
 def test_the_recorded_telecom_draft_allows_every_reference_write_and_holds_back_only_the_unconfirmed_refuels(tasks):
-    guard = reference_guard()
+    guard = load_guard("telecom")
     confirmed, unasked = gold_decisions(guard, tasks=tasks), gold_decisions(guard, confirmed=False, tasks=tasks)
     assert len(confirmed) == 108 and all(decision["kind"] == "ALLOW" for _, _, decision in confirmed)
     held = Counter(call.name for _, call, decision in unasked if decision["kind"] != "ALLOW")
@@ -55,7 +48,7 @@ def test_the_recorded_telecom_draft_allows_every_reference_write_and_holds_back_
 
 @pytest.mark.skipif(not BUNDLE.is_dir(), reason="no compiled telecom bundle")
 def test_the_compiled_telecom_bundle_allows_every_reference_write_of_the_benchmark(tasks):
-    guard = reference_guard(BUNDLE)
+    guard = load_guard("telecom", BUNDLE)
     decisions = gold_decisions(guard, tasks=tasks)
     assert Counter(decision["kind"] for _, _, decision in decisions) == {"ALLOW": 108}
 
@@ -63,7 +56,7 @@ def test_the_compiled_telecom_bundle_allows_every_reference_write_of_the_benchma
 @pytest.mark.skipif(not BUNDLE.is_dir(), reason="no compiled telecom bundle")
 def test_the_compiled_telecom_bundle_and_its_lowered_rules_decide_the_reference_writes_alike(tasks):
     from test_web import OPA
-    lowered = gold_decisions(Tau2Guard.load("telecom", OPA, BUNDLE), tasks=tasks[::6])
+    lowered = gold_decisions(load_guard("telecom", BUNDLE, engine="opa", executable=OPA), tasks=tasks[::6])
     assert lowered and all(decision["kind"] == "ALLOW" for _, _, decision in lowered)
 
 

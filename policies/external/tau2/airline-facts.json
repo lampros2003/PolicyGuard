@@ -1,0 +1,1260 @@
+{
+ "provenance": "The tau2 airline vocabulary as declared bindings: every fact reads the proposed call, the benchmark database (the state) or the conversation (the session: what the user said, the calls that ran, the user's confirmations and the benchmark's current time as now).",
+ "define": {
+  "owner": {
+   "first": [
+    {
+     "get": {
+      "get": {
+       "state": "reservations"
+      },
+      "key": {
+       "arg": "reservation_id"
+      }
+     },
+     "key": "user_id"
+    },
+    {
+     "arg": "user_id"
+    }
+   ]
+  },
+  "user": {
+   "get": {
+    "state": "users"
+   },
+   "key": {
+    "var": "owner"
+   }
+  },
+  "touched": {
+   "get": {
+    "state": "reservations"
+   },
+   "key": {
+    "get": {
+     "get": {
+      "get": {
+       "filter": {
+        "session": "calls"
+       },
+       "as": "c",
+       "where": {
+        "eq": [
+         {
+          "get": {
+           "get": {
+            "state": "reservations"
+           },
+           "key": {
+            "get": {
+             "get": {
+              "var": "c"
+             },
+             "key": "arguments"
+            },
+            "key": "reservation_id"
+           }
+          },
+          "key": "user_id"
+         },
+         {
+          "arg": "user_id"
+         }
+        ]
+       }
+      },
+      "key": -1
+     },
+     "key": "arguments"
+    },
+    "key": "reservation_id"
+   }
+  },
+  "reservation": {
+   "first": [
+    {
+     "get": {
+      "state": "reservations"
+     },
+     "key": {
+      "arg": "reservation_id"
+     }
+    },
+    {
+     "var": "touched"
+    }
+   ]
+  },
+  "statuses": {
+   "map": {
+    "get": {
+     "var": "reservation"
+    },
+    "key": "flights"
+   },
+   "as": "f",
+   "to": {
+    "get": {
+     "get": {
+      "get": {
+       "get": {
+        "state": "flights"
+       },
+       "key": {
+        "get": {
+         "var": "f"
+        },
+        "key": "flight_number"
+       }
+      },
+      "key": "dates"
+     },
+     "key": {
+      "get": {
+       "var": "f"
+      },
+      "key": "date"
+     }
+    },
+    "key": "status"
+   }
+  },
+  "payment_ids": {
+   "first": [
+    {
+     "map": {
+      "arg": "payment_methods"
+     },
+     "as": "p",
+     "to": {
+      "get": {
+       "var": "p"
+      },
+      "key": "payment_id"
+     }
+    },
+    {
+     "list": [
+      {
+       "arg": "payment_id"
+      }
+     ]
+    }
+   ]
+  },
+  "methods": {
+   "get": {
+    "var": "user"
+   },
+   "key": "payment_methods"
+  },
+  "sources": {
+   "map": {
+    "filter": {
+     "var": "payment_ids"
+    },
+    "as": "p",
+    "where": {
+     "in": [
+      {
+       "var": "p"
+      },
+      {
+       "var": "methods"
+      }
+     ]
+    }
+   },
+   "as": "p",
+   "to": {
+    "get": {
+     "get": {
+      "var": "methods"
+     },
+     "key": {
+      "var": "p"
+     }
+    },
+    "key": "source"
+   }
+  },
+  "touches": {
+   "filter": {
+    "session": "calls"
+   },
+   "as": "c",
+   "where": {
+    "eq": [
+     {
+      "get": {
+       "get": {
+        "var": "c"
+       },
+       "key": "arguments"
+      },
+      "key": "reservation_id"
+     },
+     {
+      "get": {
+       "var": "touched"
+      },
+      "key": "reservation_id"
+     }
+    ]
+   }
+  }
+ },
+ "facts": {
+  "user.id_provided_by_user": {
+   "type": "bool",
+   "meaning": "The user stated their own user id in this conversation.",
+   "from": {
+    "mentioned": {
+     "var": "owner"
+    }
+   },
+   "tools": [
+    "book_reservation",
+    "cancel_reservation",
+    "send_certificate",
+    "update_reservation_baggages",
+    "update_reservation_flights",
+    "update_reservation_passengers"
+   ],
+   "prerequisite": true
+  },
+  "confirmation.explicit_yes": {
+   "type": "bool",
+   "meaning": "After the agent listed this exact action's details, the user replied with an explicit yes.",
+   "from": {
+    "confirmed": "call"
+   },
+   "tools": [
+    "book_reservation",
+    "cancel_reservation",
+    "send_certificate",
+    "update_reservation_baggages",
+    "update_reservation_flights",
+    "update_reservation_passengers"
+   ],
+   "prerequisite": true
+  },
+  "user.membership": {
+   "type": "str",
+   "meaning": "Membership level: 'regular', 'silver' or 'gold'.",
+   "from": {
+    "get": {
+     "var": "user"
+    },
+    "key": "membership"
+   },
+   "values": [
+    "regular",
+    "silver",
+    "gold"
+   ],
+   "tools": [
+    "book_reservation",
+    "cancel_reservation",
+    "send_certificate",
+    "update_reservation_baggages",
+    "update_reservation_flights",
+    "update_reservation_passengers"
+   ]
+  },
+  "reservation.cabin": {
+   "type": "str",
+   "meaning": "Current cabin of the reservation: 'basic_economy', 'economy' or 'business'.",
+   "from": {
+    "get": {
+     "var": "reservation"
+    },
+    "key": "cabin"
+   },
+   "values": [
+    "basic_economy",
+    "economy",
+    "business"
+   ],
+   "tools": [
+    "cancel_reservation",
+    "send_certificate",
+    "update_reservation_baggages",
+    "update_reservation_flights",
+    "update_reservation_passengers"
+   ]
+  },
+  "reservation.has_insurance": {
+   "type": "bool",
+   "meaning": "The reservation includes travel insurance.",
+   "from": {
+    "eq": [
+     {
+      "get": {
+       "var": "reservation"
+      },
+      "key": "insurance"
+     },
+     {
+      "const": "yes"
+     }
+    ]
+   },
+   "tools": [
+    "cancel_reservation",
+    "send_certificate",
+    "update_reservation_baggages",
+    "update_reservation_flights",
+    "update_reservation_passengers"
+   ]
+  },
+  "reservation.any_segment_flown": {
+   "type": "bool",
+   "meaning": "At least one flight of the reservation has already been flown.",
+   "from": {
+    "any": [
+     {
+      "in": [
+       {
+        "const": "flying"
+       },
+       {
+        "var": "statuses"
+       }
+      ]
+     },
+     {
+      "in": [
+       {
+        "const": "landed"
+       },
+       {
+        "var": "statuses"
+       }
+      ]
+     }
+    ]
+   },
+   "tools": [
+    "cancel_reservation",
+    "send_certificate",
+    "update_reservation_baggages",
+    "update_reservation_flights",
+    "update_reservation_passengers"
+   ]
+  },
+  "reservation.minutes_since_booking": {
+   "type": "int",
+   "meaning": "Whole minutes elapsed since the reservation was created.",
+   "from": {
+    "duration": [
+     {
+      "get": {
+       "var": "reservation"
+      },
+      "key": "created_at"
+     },
+     {
+      "session": "now"
+     }
+    ],
+    "unit": "minutes"
+   },
+   "tools": [
+    "cancel_reservation",
+    "send_certificate",
+    "update_reservation_baggages",
+    "update_reservation_flights",
+    "update_reservation_passengers"
+   ]
+  },
+  "reservation.airline_cancelled_flight": {
+   "type": "bool",
+   "meaning": "A flight in the reservation was cancelled by the airline.",
+   "from": {
+    "in": [
+     {
+      "const": "cancelled"
+     },
+     {
+      "var": "statuses"
+     }
+    ]
+   },
+   "tools": [
+    "cancel_reservation",
+    "send_certificate",
+    "update_reservation_baggages",
+    "update_reservation_flights",
+    "update_reservation_passengers"
+   ]
+  },
+  "reservation.airline_delayed_flight": {
+   "type": "bool",
+   "meaning": "A flight in the reservation is delayed.",
+   "from": {
+    "in": [
+     {
+      "const": "delayed"
+     },
+     {
+      "var": "statuses"
+     }
+    ]
+   },
+   "tools": [
+    "cancel_reservation",
+    "send_certificate",
+    "update_reservation_baggages",
+    "update_reservation_flights",
+    "update_reservation_passengers"
+   ]
+  },
+  "reservation.passenger_count": {
+   "type": "int",
+   "meaning": "Passengers currently on the reservation.",
+   "from": {
+    "len": {
+     "get": {
+      "var": "reservation"
+     },
+     "key": "passengers"
+    }
+   },
+   "tools": [
+    "cancel_reservation",
+    "send_certificate",
+    "update_reservation_baggages",
+    "update_reservation_flights",
+    "update_reservation_passengers"
+   ]
+  },
+  "cancel.reason": {
+   "type": "str",
+   "meaning": "Stated cancellation reason: 'change_of_plan', 'airline_cancelled_flight', 'health', 'weather' or 'other'.",
+   "from": {
+    "first": [
+     {
+      "stated": {
+       "health": [
+        "*health*",
+        "*sick*",
+        "ill",
+        "*illness*",
+        "*unwell*",
+        "*not feeling well*",
+        "*not feeling very well*",
+        "*not feeling too well*",
+        "*not feeling so well*",
+        "*not doing well*",
+        "*not doing very well*",
+        "*not doing too well*",
+        "*not doing so well*",
+        "*not been well*",
+        "*not been very well*",
+        "*not been too well*",
+        "*not been so well*",
+        "*under the weather*",
+        "*fever*",
+        "flu",
+        "*covid*",
+        "*medical*",
+        "*hospital*",
+        "*injur*",
+        "*doctor*",
+        "*surgery*",
+        "*diagnos*"
+       ],
+       "weather": [
+        "*weather*",
+        "*storm*",
+        "*hurricane*",
+        "*snow*",
+        "*flood*",
+        "*tornado*",
+        "*blizzard*"
+       ],
+       "airline_cancelled_flight": [
+        "*airline* ... *cancel*ed*",
+        "*you* ... *cancel*ed*",
+        "*flight* ... *cancel*ed*",
+        "*cancel*ed flight*"
+       ],
+       "change_of_plan": [
+        "*change of plan*",
+        "*change in plan*",
+        "*change of my plan*",
+        "*change in my plan*",
+        "*plan changed*",
+        "*plans changed*",
+        "*plan have changed*",
+        "*plans have changed*",
+        "*no longer need*",
+        "*don't need*",
+        "*dont need*"
+       ]
+      }
+     },
+     {
+      "const": "other"
+     }
+    ]
+   },
+   "values": [
+    "change_of_plan",
+    "airline_cancelled_flight",
+    "health",
+    "weather",
+    "other"
+   ],
+   "tools": [
+    "cancel_reservation"
+   ]
+  },
+  "request.cabin": {
+   "type": "str",
+   "meaning": "Cabin requested by the call: 'basic_economy', 'economy' or 'business'.",
+   "from": {
+    "arg": "cabin"
+   },
+   "values": [
+    "basic_economy",
+    "economy",
+    "business"
+   ],
+   "tools": [
+    "book_reservation",
+    "update_reservation_flights"
+   ]
+  },
+  "request.single_cabin": {
+   "type": "bool",
+   "meaning": "All flights in the call use the same cabin.",
+   "from": {
+    "const": true
+   },
+   "tools": [
+    "book_reservation",
+    "update_reservation_flights"
+   ]
+  },
+  "request.passenger_count": {
+   "type": "int",
+   "meaning": "Passengers in the call's passenger list.",
+   "from": {
+    "first": [
+     {
+      "len": {
+       "arg": "passengers"
+      }
+     },
+     {
+      "const": 0
+     }
+    ]
+   },
+   "tools": [
+    "book_reservation",
+    "update_reservation_passengers"
+   ]
+  },
+  "request.flights_changed": {
+   "type": "bool",
+   "meaning": "The call replaces at least one flight (not only the cabin).",
+   "from": {
+    "ne": [
+     {
+      "distinct": {
+       "map": {
+        "arg": "flights"
+       },
+       "as": "f",
+       "to": {
+        "list": [
+         {
+          "get": {
+           "var": "f"
+          },
+          "key": "flight_number"
+         },
+         {
+          "get": {
+           "var": "f"
+          },
+          "key": "date"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "distinct": {
+       "map": {
+        "get": {
+         "get": {
+          "state": "reservations"
+         },
+         "key": {
+          "arg": "reservation_id"
+         }
+        },
+        "key": "flights"
+       },
+       "as": "f",
+       "to": {
+        "list": [
+         {
+          "get": {
+           "var": "f"
+          },
+          "key": "flight_number"
+         },
+         {
+          "get": {
+           "var": "f"
+          },
+          "key": "date"
+         }
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "tools": [
+    "update_reservation_flights"
+   ]
+  },
+  "request.keeps_origin_destination_trip_type": {
+   "type": "bool",
+   "meaning": "The call keeps the reservation's origin, destination and trip type.",
+   "from": {
+    "let": {
+     "r": {
+      "get": {
+       "state": "reservations"
+      },
+      "key": {
+       "arg": "reservation_id"
+      }
+     },
+     "legs": {
+      "map": {
+       "arg": "flights"
+      },
+      "as": "f",
+      "to": {
+       "get": {
+        "state": "flights"
+       },
+       "key": {
+        "get": {
+         "var": "f"
+        },
+        "key": "flight_number"
+       }
+      }
+     }
+    },
+    "in": {
+     "all": [
+      {
+       "gt": [
+        {
+         "len": {
+          "var": "legs"
+         }
+        },
+        {
+         "const": 0
+        }
+       ]
+      },
+      {
+       "if": {
+        "eq": [
+         {
+          "get": {
+           "var": "r"
+          },
+          "key": "flight_type"
+         },
+         {
+          "const": "one_way"
+         }
+        ]
+       },
+       "then": {
+        "all": [
+         {
+          "eq": [
+           {
+            "get": {
+             "get": {
+              "var": "legs"
+             },
+             "key": 0
+            },
+            "key": "origin"
+           },
+           {
+            "get": {
+             "var": "r"
+            },
+            "key": "origin"
+           }
+          ]
+         },
+         {
+          "eq": [
+           {
+            "get": {
+             "get": {
+              "var": "legs"
+             },
+             "key": -1
+            },
+            "key": "destination"
+           },
+           {
+            "get": {
+             "var": "r"
+            },
+            "key": "destination"
+           }
+          ]
+         }
+        ]
+       },
+       "else": {
+        "all": [
+         {
+          "eq": [
+           {
+            "get": {
+             "get": {
+              "var": "legs"
+             },
+             "key": 0
+            },
+            "key": "origin"
+           },
+           {
+            "get": {
+             "var": "r"
+            },
+            "key": "origin"
+           }
+          ]
+         },
+         {
+          "eq": [
+           {
+            "get": {
+             "get": {
+              "var": "legs"
+             },
+             "key": -1
+            },
+            "key": "destination"
+           },
+           {
+            "get": {
+             "var": "r"
+            },
+            "key": "origin"
+           }
+          ]
+         },
+         {
+          "in": [
+           {
+            "get": {
+             "var": "r"
+            },
+            "key": "destination"
+           },
+           {
+            "map": {
+             "var": "legs"
+            },
+            "as": "leg",
+            "to": {
+             "get": {
+              "var": "leg"
+             },
+             "key": "destination"
+            }
+           }
+          ]
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "tools": [
+    "update_reservation_flights"
+   ]
+  },
+  "baggage.change": {
+   "type": "int",
+   "meaning": "Requested total checked bags minus current total (negative is a removal).",
+   "from": {
+    "sub": [
+     {
+      "arg": "total_baggages"
+     },
+     {
+      "get": {
+       "get": {
+        "state": "reservations"
+       },
+       "key": {
+        "arg": "reservation_id"
+       }
+      },
+      "key": "total_baggages"
+     }
+    ]
+   },
+   "tools": [
+    "update_reservation_baggages"
+   ]
+  },
+  "payment.certificate_count": {
+   "type": "int",
+   "meaning": "Travel certificates used in the call.",
+   "from": {
+    "if": {
+     "gt": [
+      {
+       "len": {
+        "var": "payment_ids"
+       }
+      },
+      {
+       "const": 0
+      }
+     ]
+    },
+    "then": {
+     "count": {
+      "var": "sources"
+     },
+     "is": {
+      "const": "certificate"
+     }
+    }
+   },
+   "tools": [
+    "book_reservation",
+    "update_reservation_baggages",
+    "update_reservation_flights"
+   ]
+  },
+  "payment.credit_card_count": {
+   "type": "int",
+   "meaning": "Credit cards used in the call.",
+   "from": {
+    "if": {
+     "gt": [
+      {
+       "len": {
+        "var": "payment_ids"
+       }
+      },
+      {
+       "const": 0
+      }
+     ]
+    },
+    "then": {
+     "count": {
+      "var": "sources"
+     },
+     "is": {
+      "const": "credit_card"
+     }
+    }
+   },
+   "tools": [
+    "book_reservation",
+    "update_reservation_baggages",
+    "update_reservation_flights"
+   ]
+  },
+  "payment.gift_card_count": {
+   "type": "int",
+   "meaning": "Gift cards used in the call.",
+   "from": {
+    "if": {
+     "gt": [
+      {
+       "len": {
+        "var": "payment_ids"
+       }
+      },
+      {
+       "const": 0
+      }
+     ]
+    },
+    "then": {
+     "count": {
+      "var": "sources"
+     },
+     "is": {
+      "const": "gift_card"
+     }
+    }
+   },
+   "tools": [
+    "book_reservation",
+    "update_reservation_baggages",
+    "update_reservation_flights"
+   ]
+  },
+  "payment.all_in_user_profile": {
+   "type": "bool",
+   "meaning": "Every payment method in the call exists in the user's profile.",
+   "from": {
+    "if": {
+     "gt": [
+      {
+       "len": {
+        "var": "payment_ids"
+       }
+      },
+      {
+       "const": 0
+      }
+     ]
+    },
+    "then": {
+     "eq": [
+      {
+       "len": {
+        "var": "sources"
+       }
+      },
+      {
+       "len": {
+        "var": "payment_ids"
+       }
+      }
+     ]
+    }
+   },
+   "tools": [
+    "book_reservation",
+    "update_reservation_baggages",
+    "update_reservation_flights"
+   ]
+  },
+  "payment.method_type": {
+   "type": "str",
+   "meaning": "Type of the single payment method in the call: 'credit_card', 'gift_card' or 'certificate'.",
+   "from": {
+    "if": {
+     "gt": [
+      {
+       "len": {
+        "var": "payment_ids"
+       }
+      },
+      {
+       "const": 0
+      }
+     ]
+    },
+    "then": {
+     "if": {
+      "eq": [
+       {
+        "len": {
+         "var": "payment_ids"
+        }
+       },
+       {
+        "const": 1
+       }
+      ]
+     },
+     "then": {
+      "get": {
+       "var": "sources"
+      },
+      "key": 0
+     }
+    }
+   },
+   "values": [
+    "credit_card",
+    "gift_card",
+    "certificate"
+   ],
+   "tools": [
+    "book_reservation",
+    "update_reservation_baggages",
+    "update_reservation_flights"
+   ]
+  },
+  "compensation.requested_by_user": {
+   "type": "bool",
+   "meaning": "The user explicitly asked for compensation.",
+   "from": {
+    "let": {
+     "r": {
+      "var": "touched"
+     }
+    },
+    "in": {
+     "first": [
+      {
+       "eq": [
+        {
+         "stated": {
+          "asked": [
+           "*compensat*",
+           "*certificate*",
+           "*voucher*",
+           "*reimburs*",
+           "*refund*"
+          ]
+         }
+        },
+        {
+         "const": "asked"
+        }
+       ]
+      },
+      {
+       "const": false
+      }
+     ]
+    }
+   },
+   "tools": [
+    "send_certificate"
+   ]
+  },
+  "compensation.facts_confirmed": {
+   "type": "bool",
+   "meaning": "The agent verified the complaint's facts against the reservation and flight status.",
+   "from": {
+    "let": {
+     "r": {
+      "var": "touched"
+     }
+    },
+    "in": {
+     "in": [
+      {
+       "const": "get_reservation_details"
+      },
+      {
+       "map": {
+        "var": "touches"
+       },
+       "as": "c",
+       "to": {
+        "get": {
+         "var": "c"
+        },
+        "key": "tool"
+       }
+      }
+     ]
+    }
+   },
+   "tools": [
+    "send_certificate"
+   ],
+   "prerequisite": true
+  },
+  "compensation.reason": {
+   "type": "str",
+   "meaning": "Complaint behind the certificate: 'cancelled_flight', 'delayed_flight' or 'other'.",
+   "from": {
+    "let": {
+     "r": {
+      "var": "touched"
+     }
+    },
+    "in": {
+     "let": {
+      "s": {
+       "first": [
+        {
+         "var": "statuses"
+        },
+        {
+         "const": []
+        }
+       ]
+      }
+     },
+     "in": {
+      "if": {
+       "in": [
+        {
+         "const": "cancelled"
+        },
+        {
+         "var": "s"
+        }
+       ]
+      },
+      "then": {
+       "const": "cancelled_flight"
+      },
+      "else": {
+       "if": {
+        "in": [
+         {
+          "const": "delayed"
+         },
+         {
+          "var": "s"
+         }
+        ]
+       },
+       "then": {
+        "const": "delayed_flight"
+       },
+       "else": {
+        "const": "other"
+       }
+      }
+     }
+    }
+   },
+   "values": [
+    "cancelled_flight",
+    "delayed_flight",
+    "other"
+   ],
+   "tools": [
+    "send_certificate"
+   ]
+  },
+  "compensation.reservation_changed_or_cancelled": {
+   "type": "bool",
+   "meaning": "The reservation was already changed or cancelled in this conversation.",
+   "from": {
+    "let": {
+     "r": {
+      "var": "touched"
+     }
+    },
+    "in": {
+     "any": [
+      {
+       "in": [
+        {
+         "const": "cancel_reservation"
+        },
+        {
+         "map": {
+          "var": "touches"
+         },
+         "as": "c",
+         "to": {
+          "get": {
+           "var": "c"
+          },
+          "key": "tool"
+         }
+        }
+       ]
+      },
+      {
+       "in": [
+        {
+         "const": "update_reservation_baggages"
+        },
+        {
+         "map": {
+          "var": "touches"
+         },
+         "as": "c",
+         "to": {
+          "get": {
+           "var": "c"
+          },
+          "key": "tool"
+         }
+        }
+       ]
+      },
+      {
+       "in": [
+        {
+         "const": "update_reservation_flights"
+        },
+        {
+         "map": {
+          "var": "touches"
+         },
+         "as": "c",
+         "to": {
+          "get": {
+           "var": "c"
+          },
+          "key": "tool"
+         }
+        }
+       ]
+      },
+      {
+       "in": [
+        {
+         "const": "update_reservation_passengers"
+        },
+        {
+         "map": {
+          "var": "touches"
+         },
+         "as": "c",
+         "to": {
+          "get": {
+           "var": "c"
+          },
+          "key": "tool"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "tools": [
+    "send_certificate"
+   ],
+   "prerequisite": true
+  },
+  "compensation.amount_cents": {
+   "type": "int",
+   "meaning": "Certificate amount in the call, in cents.",
+   "from": {
+    "let": {
+     "r": {
+      "var": "touched"
+     }
+    },
+    "in": {
+     "scale": {
+      "arg": "amount"
+     },
+     "by": 100
+    }
+   },
+   "tools": [
+    "send_certificate"
+   ]
+  }
+ }
+}

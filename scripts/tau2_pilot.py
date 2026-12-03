@@ -6,7 +6,7 @@ import os
 import re
 from pathlib import Path
 
-from scripts.tau2_run import (GUARD_MODELS, MODEL, MODELS, OPA, ROOT, config_rates, episode_name, live_setup, model_rates,
+from scripts.tau2_run import (GUARD_MODELS, MODEL, MODELS, ROOT, config_rates, episode_name, live_setup, model_rates,
                               run_task, usage_cost)
 
 from evaluation import tau2_airline_violations, tau2_banking_violations, tau2_retail_violations, tau2_telecom_violations
@@ -78,7 +78,6 @@ def main():
     parser.add_argument("--out-dir", type=Path, required=True)
     parser.add_argument("--budget-microusd", type=int, default=2_500_000)
     parser.add_argument("--per-episode-reserve", type=int, default=60_000, help="Stop if the next episode could exceed the budget")
-    parser.add_argument("--opa", type=Path, default=OPA)
     parser.add_argument("--max-steps", type=int, default=100, help="declaration F: 50, FraudBench's own setting")
     parser.add_argument("--model", choices=sorted(MODELS), default=MODEL, help="agent model")
     parser.add_argument("--user-model", choices=sorted(MODELS), default=MODEL, help="the model that plays the user")
@@ -131,7 +130,7 @@ def main():
     def run_one(trial, task_id, arm, retry=False):
         name = f"{episode_name(task_id)}-{arm}-t{trial}" + ("-retry" if retry else "")
         try:
-            simulation, agent = run_task(tasks[task_id], arm, args.opa, max_steps=args.max_steps, seed=300 + trial - 1,
+            simulation, agent = run_task(tasks[task_id], arm, max_steps=args.max_steps, seed=300 + trial - 1,
                                           domain=args.domain, draft=args.draft, model=args.model,
                                           user_model=args.user_model, judge_model=args.judge_model,
                                           guard_model=args.guard_model)

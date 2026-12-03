@@ -11,7 +11,7 @@ from ..analysis import analyse as static_findings
 from ..models import PolicyDraft, fact_types, tool_names, use_domain
 from ..paths import ROOT, TOOLS
 from ..reference import describe, evaluate_reference
-from .tau2_guard import Tau2Guard
+from .tau2_guard import load_guard
 from .tau2_replay import gold_decisions, recorded_decisions, train_task_ids
 
 GROUPS = {"committed": ROOT / "policies/external/tau2", "committed-carbench": ROOT / "policies/external/carbench",
@@ -70,7 +70,7 @@ def _guard(path, domain="airline"):
         from .agentdojo_guard import GUARDS
         guard = GUARDS[domain.removeprefix("agentdojo-")](None, path)
     else:
-        guard = Tau2Guard.load(domain, None, path)
+        return load_guard(domain, path)
     guard.evaluate = lambda tool, facts: evaluate_reference(guard.draft, guard.source, tool, facts)
     return guard
 

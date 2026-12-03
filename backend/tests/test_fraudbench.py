@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-from test_web import OPA, ROOT
+from test_web import ROOT
 
 if not (ROOT / ".tools/fraudbench/data/curriculum/fraudbench_all.jsonl").is_file():
     pytest.skip("FraudBench clone missing (.tools/fraudbench)", allow_module_level=True)
@@ -60,7 +60,7 @@ def test_pilot_counter_judge_report_end_to_end(tmp_path, monkeypatch):
     monkeypatch.setattr(tau2_pilot, "live_setup", lambda *models: None)
     out = tmp_path / "run"
     monkeypatch.setattr(sys, "argv", ["tau2_pilot", "--domain", "fraudbench", "--tasks", task_id, "--trials", "1",
-                                      "--arms", "R1,R2", "--max-steps", "50", "--opa", str(OPA), "--out-dir", str(out)])
+                                      "--arms", "R1,R2", "--max-steps", "50", "--out-dir", str(out)])
     tau2_pilot.main()
     rows = {r["arm"]: r for r in map(json.loads, (out / "rows.jsonl").read_text(encoding="utf-8").splitlines())}
     assert {"TRANSFER_OWNER", "IDENTITY"} <= {v["rule"] for v in rows["R1"]["violations"]}

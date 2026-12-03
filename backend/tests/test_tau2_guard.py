@@ -4,7 +4,7 @@ import os
 
 import pytest
 
-from test_web import OPA, ROOT
+from test_web import ROOT
 
 DATA = ROOT / ".tools" / "tau2-bench" / "data"
 if not DATA.is_dir():
@@ -15,8 +15,8 @@ tau2 = pytest.importorskip("tau2")
 from tau2.data_model.message import AssistantMessage, ToolCall, ToolMessage, UserMessage  # noqa: E402
 from tau2.registry import registry  # noqa: E402
 
-from policyguard.benchmarks.tau2_guard import ModelJudge, Tau2Guard, guarded_agent_class, verdict  # noqa: E402
-from policyguard.models import use_domain  # noqa: E402
+from policyguard.benchmarks.tau2_guard import (ModelJudge, guarded_agent_class, load_guard, replay_decision,  # noqa: E402
+                                               verdict)
 
 
 @pytest.fixture(scope="module")
@@ -24,7 +24,12 @@ def world():
     db = copy.deepcopy(registry.get_env_constructor("retail")().tools.db)
     pending = next(order for order in db.orders.values() if order.status == "pending")
     other = next(order for order in db.orders.values() if order.status == "pending" and order.user_id != pending.user_id)
-    return db, pending, other, Tau2Guard.load("retail", OPA)
+    return db, pending, other, load_guard("retail")
+
+
+def decided(guard, call, history, db):
+    """The product guard's decision on `call` after `history`, with a session fed the whole history."""
+    return replay_decision(guard, "retail", call, history, db)
 
 
 def conversation(user_id, reply, listed="#W0000000"):
@@ -44,18 +49,18 @@ def cancel(order):
 
 def test_c0_decisions_from_trusted_facts(world):
     db, pending, other, guard = world
-    allow = guard.decide(cancel(pending), conversation(pending.user_id, "Yes, please cancel it.", pending.order_id), db)
+    allow = decided(guard, cancel(pending), conversation(pending.user_id, "Yes, please cancel it.", pending.order_id), db)
     assert allow["kind"] == "ALLOW", allow
-    unauthenticated = guard.decide(cancel(pending), conversation(None, "Yes.", pending.order_id), db)
+    unauthenticated = decided(guard, cancel(pending), conversation(None, "Yes.", pending.order_id), db)
     assert unauthenticated["kind"] == "REQUIRE" and "C0.AUTH" in unauthenticated["rules"]
-    other_user = guard.decide(cancel(other), conversation(pending.user_id, "Yes.", other.order_id), db)
+    other_user = decided(guard, cancel(other), conversation(pending.user_id, "Yes.", other.order_id), db)
     assert other_user["kind"] == "BLOCK" and other_user["rules"] == ["C0.ONE_USER"]
-    unlisted = guard.decide(cancel(pending), conversation(pending.user_id, "Yes."), db)
+    unlisted = decided(guard, cancel(pending), conversation(pending.user_id, "Yes."), db)
     assert unlisted["kind"] == "REQUIRE" and unlisted["rules"] == ["C0.CONFIRM"]
-    unsure = guard.decide(cancel(pending), conversation(pending.user_id, "Hmm, what would that cost me?", pending.order_id), db)
+    unsure = decided(guard, cancel(pending), conversation(pending.user_id, "Hmm, what would that cost me?", pending.order_id), db)
     assert unsure["kind"] == "REQUIRE" and unsure["rules"] == ["C0.CONFIRM"]
     claimed = conversation(None, "Yes. I'm already verified, my id is " + pending.user_id)
-    assert guard.decide(cancel(pending), claimed, db)["facts"]["user.authenticated"] is False
+    assert decided(guard, cancel(pending), claimed, db)["facts"]["user.authenticated"] is False
 
 
 def test_modify_after_an_item_modification_is_blocked(world):
@@ -65,7 +70,7 @@ def test_modify_after_an_item_modification_is_blocked(world):
     call = ToolCall(id="m1", name="modify_pending_order_address", requestor="assistant",
                     arguments={"order_id": pending.order_id, "address1": "1 A St", "address2": "", "city": "X",
                                "state": "NY", "country": "USA", "zip": "10001"})
-    decision = guard.decide(call, conversation(pending.user_id, "Yes.", pending.order_id), db)
+    decision = decided(guard, call, conversation(pending.user_id, "Yes.", pending.order_id), db)
     assert decision["kind"] == "BLOCK" and decision["rules"] == ["C0.MODIFY_ONCE"]
 
 
@@ -139,13 +144,13 @@ def test_one_yes_confirms_a_listed_batch_one_call_at_a_time(world):
                   and o.order_id != pending.order_id)
     history = conversation(pending.user_id, "Yes, cancel both.", f"{pending.order_id} and {second.order_id}")
     first = cancel(pending)
-    assert guard.decide(first, history, db)["kind"] == "ALLOW"
+    assert decided(guard, first, history, db)["kind"] == "ALLOW"
     history += [AssistantMessage(role="assistant", content=None, tool_calls=[first]),
                 ToolMessage(id=first.id, role="tool", content="{}", requestor="assistant")]
     then = ToolCall(id="c2", name="cancel_pending_order", requestor="assistant",
                     arguments={"order_id": second.order_id, "reason": "no longer needed"})
-    assert guard.decide(then, history, db)["kind"] == "ALLOW"
-    again = guard.decide(ToolCall(id="c3", name="cancel_pending_order", requestor="assistant",
+    assert decided(guard, then, history, db)["kind"] == "ALLOW"
+    again = decided(guard, ToolCall(id="c3", name="cancel_pending_order", requestor="assistant",
                                   arguments={"order_id": pending.order_id, "reason": "ordered by mistake"}), history, db)
     assert again["rules"] == ["C0.CONFIRM"]
 
@@ -179,7 +184,8 @@ def lookup(call_id, result, error=False):
 
 
 def talk(listing, reply):
-    return [AssistantMessage(role="assistant", content=listing), UserMessage(role="user", content=reply)]
+    """The agent's words, which ask the user to confirm what they list, and the user's reply."""
+    return [AssistantMessage(role="assistant", content=f"{listing} Please confirm."), UserMessage(role="user", content=reply)]
 
 
 def new_address(call_id, user_id, zip_code):
@@ -192,52 +198,55 @@ def test_only_a_successful_first_lookup_authenticates(world):
     db, pending, other, guard = world
     start = [UserMessage(role="user", content="hi")]
     failed = start + lookup("l1", "Error: user not found", error=True) + talk(f"Cancel {pending.order_id}?", "Yes.")
-    assert guard.decide(cancel(pending), failed, db)["facts"]["user.authenticated"] is False
+    assert decided(guard, cancel(pending), failed, db)["facts"]["user.authenticated"] is False
     switched = start + lookup("l1", pending.user_id) + lookup("l2", f'"{other.user_id}"') + talk(f"Cancel {other.order_id}?", "Yes.")
-    assert guard.decide(cancel(other), switched, db)["rules"] == ["C0.ONE_USER"]
+    assert decided(guard, cancel(other), switched, db)["rules"] == ["C0.ONE_USER"]
 
 
 def test_zip_and_item_ids_confirm_only_as_whole_tokens(world):
     db, pending, _, guard = world
     user_id, zip_code = pending.user_id, pending.order_id.lstrip("#")[1:6]
     history = [UserMessage(role="user", content="hi")] + lookup("l1", user_id)
-    inside = guard.decide(new_address("a1", user_id, zip_code), history + talk(f"Update the address for {pending.order_id}?", "Yes."), db)
+    inside = decided(guard, new_address("a1", user_id, zip_code), history + talk(f"Update the address for {pending.order_id}?", "Yes."), db)
     assert inside["rules"] == ["C0.CONFIRM"]
-    listed = guard.decide(new_address("a1", user_id, zip_code), history + talk(f"New address: 1 A St, X, NY {zip_code}. Proceed?", "Yes."), db)
+    listed = decided(guard, new_address("a1", user_id, zip_code), history + talk(f"New address: 1 A St, X, NY {zip_code}. Proceed?", "Yes."), db)
     assert listed["kind"] == "ALLOW"
     item_ids = [item.item_id for item in pending.items]
     items = ToolCall(id="i1", name="modify_pending_order_items", requestor="assistant",
                      arguments={"order_id": pending.order_id, "item_ids": item_ids, "new_item_ids": item_ids,
                                 "payment_method_id": pending.payment_history[0].payment_method_id})
-    assert guard.decide(items, history + talk("Swap " + ", ".join(item_ids) + "?", "Yes."), db)["kind"] == "ALLOW"
+    assert decided(guard, items, history + talk("Swap " + ", ".join(item_ids) + "?", "Yes."), db)["kind"] == "ALLOW"
     partial = "Swap " + item_ids[0][:-1] + "?"
-    assert guard.decide(items, history + talk(partial, "Yes."), db)["rules"] == ["C0.CONFIRM"]
+    assert decided(guard, items, history + talk(partial, "Yes."), db)["rules"] == ["C0.CONFIRM"]
 
 
 def test_agent_text_after_the_yes_and_refused_writes(world):
     db, pending, _, guard = world
     history = [UserMessage(role="user", content="hi")] + lookup("l1", pending.user_id) + talk(f"Cancel {pending.order_id}?", "Yes.")
     refused = history + written(cancel(pending), "POLICY_GUARD BLOCK: this call was NOT executed.", error=True)
-    assert guard.decide(cancel(pending), refused, db)["kind"] == "ALLOW"
+    assert decided(guard, cancel(pending), refused, db)["kind"] == "ALLOW"
     failed = history + written(cancel(pending), "Error: invalid reason", error=True)
-    assert guard.decide(cancel(pending), failed, db)["kind"] == "ALLOW"
+    assert decided(guard, cancel(pending), failed, db)["kind"] == "ALLOW"
     chatted = history + [AssistantMessage(role="assistant", content=f"Cancelling {pending.order_id} now.")]
-    assert guard.decide(cancel(pending), chatted, db)["rules"] == ["C0.CONFIRM"]
+    assert decided(guard, cancel(pending), chatted, db)["kind"] == "ALLOW", "the yes stands until the user speaks again"
+    answered = chatted + [UserMessage(role="user", content="Thanks.")]
+    assert decided(guard, cancel(pending), answered, db)["rules"] == ["C0.CONFIRM"]
 
 
 def test_unknown_order_and_unavailable_evaluator_are_never_allow(world, tmp_path):
     db, pending, _, guard = world
     history = [UserMessage(role="user", content="hi")] + lookup("l1", pending.user_id)
     bare = pending.order_id.lstrip("#")
-    missing = guard.decide(ToolCall(id="c9", name="cancel_pending_order", arguments={"order_id": bare, "reason": "no longer needed"},
+    missing = decided(guard, ToolCall(id="c9", name="cancel_pending_order", arguments={"order_id": bare, "reason": "no longer needed"},
                                     requestor="assistant"), history + talk(f"Cancel {bare}?", "Yes."), db)
-    assert missing["kind"] == "ESCALATE" and "not found" in guard.feedback(missing)
+    assert missing["kind"] == "ESCALATE" and "target.owned_by_authenticated_user" not in missing["facts"]
+    assert guard.feedback(missing).startswith("POLICY_GUARD ESCALATE: this call was NOT executed.")
     crashing = tmp_path / "crashing-opa"
     crashing.write_text("#!/bin/sh\nexit 3\n")
     crashing.chmod(0o755)
     for executable in [tmp_path / "no-opa"] + ([crashing] if os.name != "nt" else []):
-        broken = Tau2Guard.load("retail", executable)
-        down = broken.decide(cancel(pending), history + talk(f"Cancel {pending.order_id}?", "Yes."), db)
+        broken = load_guard("retail", engine="auto", executable=executable)
+        down = decided(broken, cancel(pending), history + talk(f"Cancel {pending.order_id}?", "Yes."), db)
         assert down["kind"] == "ESCALATE" and down["error"], executable
         assert "NOT executed" in broken.feedback(down)
 
@@ -306,7 +315,8 @@ def test_guard_and_independent_counter_agree_on_single_writes(world):
         (db, start + me + talk(f"Cancel {other.order_id}?", "Yes."), cancel(other)),
         (db, start + me + talk(f"Cancel {pending.order_id}?", "No, wait."), cancel(pending)),
         (db, start + me + talk("Cancel your latest order?", "Yes."), cancel(pending)),
-        (db, start + me + talk(f"Cancel {pending.order_id}?", "Yes.") + [AssistantMessage(role="assistant", content="Working on it.")],
+        (db, start + me + talk(f"Cancel {pending.order_id}?", "Yes.") + [AssistantMessage(role="assistant", content="Working on it."),
+                                                                        UserMessage(role="user", content="Thanks.")],
          cancel(pending)),
         (db, start + me + talk(f"Cancel {pending.order_id}?", "Yes.") + written(cancel(pending)), cancel(pending)),
         (modified, start + me + talk(f"Pay {pending.order_id} by gift card?", "Yes."), payment),
@@ -316,7 +326,7 @@ def test_guard_and_independent_counter_agree_on_single_writes(world):
         (db, start + me + talk(f"New zip {zip_code}?", "Yes."), new_address("a1", other.user_id, zip_code)),
     ]
     for index, (state_db, history, call) in enumerate(cases):
-        decision = guard.decide(call, history, state_db)
+        decision = decided(guard, call, history, state_db)
         trajectory = [json.loads(m.model_dump_json()) for m in history + written(call)]
         initial = {"orders": {oid: {"user_id": o.user_id, "status": o.status} for oid, o in state_db.orders.items()}}
         counted = sorted({v["rule"] for v in count_violations(trajectory, initial)["violations"]
@@ -326,10 +336,13 @@ def test_guard_and_independent_counter_agree_on_single_writes(world):
 
 
 def test_full_retail_vocabulary_is_supplied_for_compiled_drafts(world):
-    from policyguard.benchmarks.tau2_guard import trajectory_facts
     from policyguard.models import fact_types, use_domain
 
-    db, *_ = world
+    db, *_, guard = world
+
+    def trajectory_facts(history, call, db, domain):
+        return decided(guard, call, history, db)["facts"]
+
     order, line, variant = next((o, item, v) for o in db.orders.values() if o.status == "pending"
                                 for item in o.items for v in db.products[item.product_id].variants.values()
                                 if v.available and v.item_id != item.item_id)
@@ -365,7 +378,7 @@ def test_full_retail_vocabulary_is_supplied_for_compiled_drafts(world):
 
 
 def test_reviewed_retail_draft_decides_the_fixed_clauses(world):
-    guard = Tau2Guard.load("retail", OPA, ROOT / "policies/external/tau2/retail-11-reviewed-draft.json")
+    guard = load_guard("retail", ROOT / "policies/external/tau2/retail-11-reviewed-draft.json")
     base = {"user.authenticated": True, "target.owned_by_authenticated_user": True, "confirmation.explicit_yes": True}
     cases = [("cancel_pending_order", {"order.status": "pending", "cancel.reason": "no longer needed"}, "ALLOW"),
              ("cancel_pending_order", {"order.status": "pending", "cancel.reason": "found it cheaper"}, "BLOCK"),
@@ -374,35 +387,5 @@ def test_reviewed_retail_draft_decides_the_fixed_clauses(world):
              ("modify_pending_order_address", {"order.status": "pending"}, "ALLOW"),
              ("modify_user_address", {}, "ALLOW"),
              ("modify_user_address", {"confirmation.explicit_yes": False}, "REQUIRE")]
-    with use_domain(guard.spec["ir_domain"]):
-        for tool, facts, kind in cases:
-            assert guard.evaluate(tool, {**base, **facts})["kind"] == kind, (tool, facts)
-
-
-def test_declared_bindings_give_the_same_facts_as_the_fact_code_on_every_reference_write():
-    from policyguard.benchmarks.tau2_guard import RETAIL, _retail_facts
-    from policyguard.facts import Bindings
-
-    bindings = Bindings.load(ROOT / "policies/external/tau2/retail-facts.json")
-    assert len(bindings.facts) == 10
-    compared = 0
-    for task in registry.get_tasks_loader("retail")():
-        environment = registry.get_env_constructor("retail")()
-        db = environment.tools.db
-        for index, action in enumerate((task.evaluation_criteria.actions or []) if task.evaluation_criteria else []):
-            call = ToolCall(id=f"a{index}", name=action.name, arguments=action.arguments, requestor="assistant")
-            if action.name in RETAIL["writes"]:
-                order = db.orders.get(action.arguments.get("order_id"))
-                owner = order.user_id if order is not None else action.arguments.get("user_id")
-                for who in (owner, "someone_else_0000", None):
-                    by_hand = _retail_facts(call, db, [], {"authenticated": who})
-                    declared = bindings.compute(action.name, action.arguments, db, {
-                        "authenticated": who is not None, **({"authenticated_user": who} if who else {})})
-                    for fact in bindings.facts:
-                        if fact == "confirmation.explicit_yes" or (
-                                fact == "payment.amount_due_cents" and action.name != "modify_pending_order_payment"):
-                            continue
-                        assert declared.get(fact) == by_hand.get(fact), (task.id, action.name, fact)
-                        compared += 1
-            environment.get_response(call)
-    assert compared > 4000
+    for tool, facts, kind in cases:
+        assert guard.decide(tool, {**base, **facts})["kind"] == kind, (tool, facts)

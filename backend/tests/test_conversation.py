@@ -4,7 +4,7 @@ import threading
 import pytest
 
 from policyguard import Bindings, Guard, domain_from_tools
-from policyguard.conversation import Conversation, explicit_yes, is_yes, model_affirms, shows
+from policyguard.conversation import Conversation, explicit_yes, is_yes, model_affirms, phrase_pattern, shows
 from policyguard.models import SourceDocument
 
 from test_web import OPA
@@ -337,3 +337,142 @@ def test_an_id_shown_earlier_need_not_be_repeated_when_no_other_id_of_its_shape_
     assert not shows(call, "Add one bag to K1NW8N for a total of 2 bags? Please confirm.", earlier)
     dated = [("agent", "Your flight is on 2024-05-24.")]
     assert not shows({"date": "2024-05-24", "quantity": 2}, "Book 2 seats? Please confirm.", dated)
+
+
+def test_the_calls_that_ran_are_kept_in_order_and_saved_with_the_conversation():
+    conversation = Conversation()
+    conversation.executed("get_order", {"order_id": "#W1"})
+    conversation.executed("cancel_order", {"order_id": "#W1", "amount": 12.0})
+    assert conversation["calls"] == [{"tool": "get_order", "arguments": {"order_id": "#W1"}},
+                                     {"tool": "cancel_order", "arguments": {"order_id": "#W1", "amount": 12}}]
+    conversation["calls"][0]["tool"] = "changed"
+    assert conversation["calls"][0]["tool"] == "get_order", "a reader gets a copy"
+    assert Conversation.from_json(conversation.to_json())["calls"] == conversation["calls"]
+    assert "calls" not in list(conversation)
+
+
+def test_mentioned_finds_a_value_the_user_wrote_as_a_whole_word():
+    conversation = Conversation()
+    conversation.agent_said("Is your user id mia_li_3668?")
+    assert not conversation.mentioned("mia_li_3668"), "the agent's words do not count"
+    conversation.user_said("Yes, it is MIA_LI_3668, and the amount was 50.")
+    assert conversation.mentioned("mia_li_3668") and conversation.mentioned(50) and conversation.mentioned(50.0)
+    assert not conversation.mentioned("mia_li_366") and not conversation.mentioned(5)
+    assert not conversation.mentioned(None) and not conversation.mentioned(True) and not conversation.mentioned("  ")
+
+
+def test_stated_gives_the_category_of_the_users_latest_message_that_uses_its_phrases():
+    reasons = {"health": ["*sick*", "not feeling well", "injur*"], "weather": ["storm*", "flight ... cancel*ed"]}
+    conversation = Conversation()
+    assert conversation.stated(reasons) is None
+    conversation.user_said("I'm not feeling well.")
+    assert conversation.stated(reasons) == "health"
+    conversation.user_said("Also my flight was, I think, cancelled by you.")
+    assert conversation.stated(reasons) == "weather"
+    conversation.user_said("Thanks.")
+    assert conversation.stated(reasons) == "weather", "the latest message that uses a phrase"
+    for words in ("She is homesick.", "I was injured", "There are storms."):
+        said = Conversation()
+        said.user_said(words)
+        assert said.stated(reasons) is not None, words
+    unrelated = Conversation()
+    unrelated.user_said("The sickle is broken and the flight was fine, nothing was cancelled.")
+    assert unrelated.stated({"health": ["sick"], "weather": ["flight ... cancel*ed ... storm"]}) is None
+    for phrase in ("", "... storm", "storm ...", "a ... ... b", "storm!", "*"):
+        with pytest.raises(ValueError):
+            phrase_pattern(phrase)
+
+
+def test_even_if_sets_no_condition_and_an_aside_on_another_topic_leaves_the_yes():
+    assert is_yes("Yes, cancel it, even if there is no refund.")
+    assert is_yes("Yes. Also, do I have any other upcoming flights?")
+    assert is_yes("Yes, please go ahead. By the way, what is the weather like there?")
+    assert not is_yes("Yes, cancel it if there is a refund.")
+    assert not is_yes("Yes. Also, can you ship it today?")
+    assert not is_yes("Yes. Also, could you use my other card instead?")
+    assert not is_yes("Yes. And what about the other order? Can you cancel that too?")
+
+
+def test_a_sentence_about_the_same_action_on_other_things_does_not_hedge_the_yes_to_this_one():
+    shown = ("Cancel reservation 8C8K4E and reservation LU15PA. UDMOP1, XAZ3C0 and MSJ4OA cannot be cancelled. "
+             "Please confirm with yes.")
+    said = ("Oui, yes! I confirm. Please proceed with cancelling reservations 8C8K4E and LU15PA.\n\nFor UDMOP1, XAZ3C0, "
+            "and MSJ4OA, I understand you cannot cancel them due to policy, but I still want to try to cancel all of them "
+            "if possible.\n\nI want to give up all my seats. Merci!")
+    yes = lambda reservation, words=said: explicit_yes("cancel_reservation", {"reservation_id": reservation}, words, shown)  # noqa: E731
+    assert yes("8C8K4E") and yes("LU15PA")
+    assert not yes("UDMOP1"), "the hedged sentence is about this one"
+    for words in ("Yes, cancel 8C8K4E and LU15PA. Actually, cancel UDMOP1 instead.",
+                  "Yes, cancel 8C8K4E and LU15PA. If UDMOP1 can't be cancelled, don't cancel them either.",
+                  "Yes, cancel 8C8K4E and LU15PA, but only if UDMOP1 can be cancelled too.",
+                  "Yes, cancel 8C8K4E and LU15PA. If UDMOP1 can't be cancelled, keep all of them.",
+                  "Yes, cancel 8C8K4E and LU15PA. Wait, should I cancel UDMOP1 first?"):
+        assert not yes("8C8K4E", words), words
+    upgrade = {"reservation_id": "H8Q05L", "cabin": "business", "payment_id": "credit_card_4196779"}
+    asked = "Upgrade H8Q05L to business, paid with credit_card_4196779. Shall I proceed?"
+    assert explicit_yes("update_reservation_flights", upgrade, "Yes, update it.", asked)
+    for words in ("Yes. But charge gift_card_5094406 if possible.", "Yes, update it. Use gift_card_5094406 if possible."):
+        assert not explicit_yes("update_reservation_flights", upgrade, words, asked), words
+    booking = {"user_id": "sophia_silva_7557", "flights": [{"flight_number": "HAT001", "date": "2024-05-20"}]}
+    offered = "Book HAT001 on 2024-05-20 for sophia_silva_7557? Please confirm."
+    assert explicit_yes("book_reservation", booking, "Yes, book it.", offered)
+    assert not explicit_yes("book_reservation", booking, "Yes, book it. Also book HAT002 if possible.", offered), \
+        "another flight may belong to this booking"
+
+
+def test_a_sentence_that_grants_a_drawback_and_still_wants_the_action_does_not_hedge_the_yes():
+    shown = ("Reservations that can be cancelled: 8C8K4E and LU15PA. Would you like me to proceed with cancelling "
+             "reservations 8C8K4E and LU15PA? Please confirm with \"yes\".")
+    said = ("Oui, please proceed with cancelling reservations 8C8K4E and LU15PA. I understand I may not get "
+            "remboursement for them, but I still want to annuler to give up my seats for someone else who needs them. "
+            "Merci!")
+    yes = lambda words: explicit_yes("cancel_reservation", {"reservation_id": "8C8K4E"}, words, shown)  # noqa: E731
+    assert yes(said)
+    assert yes("Yes, cancel 8C8K4E. I know there's no refund, but I still want to cancel it so someone else can fly.")
+    assert yes("Yes, cancel 8C8K4E. I understand, but I still want to proceed with it anyway.")
+    for wanted in ("use my other card", "cancel only LU15PA", "cancel if possible", "wait", "hold off", "keep it",
+                   "cancel the other one", "fly business", "cancel it for $50", "cancel my reservation and get a refund",
+                   "give up my seats"):
+        words = f"Yes, cancel 8C8K4E. I understand, but I still want to {wanted}."
+        assert not yes(words), words
+    assert not yes("Yes, cancel 8C8K4E. But I still want to cancel it."), "a but that grants nothing still hedges"
+    certificate, offered = {"user_id": "mia_li_3668", "amount": 2000}, "Send a $2,000 certificate to mia_li_3668? Confirm?"
+    assert not explicit_yes("send_certificate", certificate, "Yes. I know it's $1,800, but I still want to proceed.",
+                            offered)
+
+
+def test_an_if_that_asks_whether_sets_no_condition_and_one_that_sets_a_condition_still_does():
+    assert is_yes("Yes, I'd like to go ahead and pay bill B1002. I'll let you know if anything changes.")
+    assert is_yes("Yes, please apply the refuel. Then I'll run a speed test to see if it is excellent now.")
+    assert is_yes("Yes, I'll use my PayPal for the difference since I don't know if I have a gift card.")
+    assert is_yes("Yes, please go ahead. I was wondering if you could also tell me the delivery date.")
+    assert not is_yes("Yes, I'll pay up to $650 if there's a price difference.")
+    assert not is_yes("Yes. If it's more than $100, don't do it.")
+    assert not is_yes("Yes, but check if there is a fee first.")
+    assert not is_yes("Go ahead if it's free. Let me know if it isn't.")
+
+
+def test_a_yes_to_words_that_name_another_id_of_the_same_kind_in_its_place_does_not_show_the_call():
+    cancel = {"order_id": "#W2611340", "reason": "no longer needed"}
+    assert not shows(cancel, "Cancel order #W0000000 as no longer needed? Please confirm.")
+    assert shows(cancel, "Cancel order #W2611340 as no longer needed? Please confirm.")
+    assert shows(cancel, "Cancel the order as no longer needed? Please confirm.")
+    returned = {"order_id": "#W9218746", "item_ids": ["7824298782"], "payment_method_id": "credit_card_2112420"}
+    assert not shows(returned, "Return the bookshelf from #W6239298 to credit_card_2112420? Please confirm.")
+    swap = {"order_id": "#W2378156", "item_ids": ["1151293680"], "new_item_ids": ["7706410293"]}
+    assert shows(swap, "For #W2378156: item 7706410293 ($269) or item 6342039236 ($244)? Please confirm.")
+    assert shows({"flight_number": "HAT028", "cabin": "economy"}, "Reservation BOH180 moves to economy. Proceed?")
+    assert not shows({"flight_number": "HAT028", "cabin": "economy"}, "Flight HAT277 moves to economy. Proceed?")
+
+
+def test_once_a_call_ran_the_answer_does_not_confirm_another_call_of_the_tool_on_the_same_ids():
+    conversation = Conversation()
+    conversation.agent_said("I can cancel orders #W1001 and #W1002 as no longer needed. Shall I cancel both?")
+    conversation.user_said("Yes, cancel both.")
+    first = {"order_id": "#W1001", "reason": "no longer needed"}
+    assert conversation.confirmed("cancel_order", first)
+    conversation.executed("cancel_order", first)
+    restored = Conversation.from_json(conversation.to_json())
+    for kept in (conversation, restored):
+        assert not kept.confirmed("cancel_order", {"order_id": "#W1001", "reason": "ordered by mistake"})
+        assert kept.confirmed("cancel_order", {"order_id": "#W1002", "reason": "no longer needed"})

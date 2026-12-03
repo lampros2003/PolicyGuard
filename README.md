@@ -42,7 +42,9 @@ enforces those rules on every tool call the agent proposes.
   sentence lets through, and no call becomes refused. Every such change passes the same host checks, and
   `consensus.json` in the bundle lists them.
 - **Facts come from your system, not from the agent.** Facts are derived from your tool schemas (every argument of a
-  call) or declared as data: a read-only expression over the call, your state and the session. The vocabulary knows
+  call) or declared as data: a read-only expression over the call, your state and the session, which looks records
+  up, counts and adds, walks a list item by item, takes the time between two dates and reads what the user wrote in
+  the conversation (whether they gave an id themselves, the reason they gave). The vocabulary knows
   which tool's calls carry which fact, and the compiler is told. A model can draft
   those declarations; each one is run on real calls before it is kept, and of several drafts the one that computes
   what the majority computes is kept per fact. A drafted fact is a reading: an amount, a count, a number of days, a
@@ -359,8 +361,9 @@ policyguard install-opa            # optional: the pinned OPA binary, SHA-256 ve
 `lab serve` runs the refund application on http://127.0.0.1:8000 and prints one-time passwords for its four accounts:
 a customer asks for a refund, a support agent handles it, a manager approves large refunds and handles escalations,
 and a policy administrator reviews and activates rules. `--agent-config <file>` uses a live model as the support agent.
-The demo application and the benchmark adapters decide through OPA; `Guard` uses OPA when it is installed and its own
-process otherwise (`engine="python"` or `engine="opa"` fixes the choice, and every decision says which one decided).
+The demo application and the CAR-bench, MedAgentBench and AgentDojo adapters decide through OPA; the τ²-bench harness
+uses `Guard` in the agent's process. `Guard` uses OPA when it is installed and its own process otherwise
+(`engine="python"` or `engine="opa"` fixes the choice, and every decision says which one decided).
 
 | Extra | Adds |
 |---|---|
@@ -465,7 +468,18 @@ compile left four items open for a person, among them a tool the policy never na
 call of its own, the step of a procedure it had first left out ("confirm the price" before a refuel). With the
 reviewer's answers (`review_log.json` in the bundle) it allows all 108 write actions of the benchmark's own solutions
 and holds back every refuel the user has not confirmed. The gate's time in these
-runs is one `opa eval` process per decision; in the guard's own process the same decision takes about 0.1 ms.
+runs is one `opa eval` process per decision.
+
+The harness (`policyguard.benchmarks.tau2_guard`) uses the guard as any host would. Each domain's facts are declared
+in `policies/external/tau2/<domain>-facts.json`: lookups in the benchmark's database by the call's arguments, and
+what the episode's `Conversation` holds, which the harness feeds every message of the episode (who the user lookup
+found or the id the user gave, the calls that ran, the user's yes to the exact call, the reason the user gave).
+`Guard.decide_call` decides each write call in the agent's process, and a refused call returns `Guard.feedback` to
+the agent. The rules of these bundles take 0.07 to 0.35 ms a call; a whole decision, with the declared facts and the
+check of the user's yes, takes 0.4 to 4 ms. On every write action of the benchmark's own solutions, with the owner,
+another user or nobody identified, the declared facts equal those of the fact code the harness ran before
+(`backend/tests/test_tau2_fact_parity.py`), and `scripts/tau2_fact_parity.py` compares them with the facts logged in
+recorded runs. The banking domain's facts are computed by the harness and decided by the same guard.
 
 ## Third-party material
 
