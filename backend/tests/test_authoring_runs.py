@@ -931,6 +931,68 @@ def test_a_sentence_another_compile_reads_more_strictly_is_asked_about_before_th
     assert result["completed"] == 3 and len(transport.packets) == 3 and (tmp_path / "broken/policy.rego").exists()
 
 
+def test_a_sentence_another_compile_reads_less_strictly_is_asked_about_before_the_bundle_is_written(run_case, tmp_path):
+    """Of two compiles the one that allows less is kept. Its rule for one sentence refuses calls the other compile
+    allows, which no check of one draft faults. The clause is asked about again with such a call, and its answer
+    may let through what the other compile's rule for the sentence lets through, and no more."""
+    import threading
+
+    from policyguard.compile import compile_policy
+
+    _, _, _, _, draft = run_case
+    source_bytes = (ROOT / "policies/examples/refund-ir/source.md").read_bytes()
+    light = json.loads(json.dumps(draft))
+    strict = next(rule for rule in draft["rules"] if rule["clause_id"] == "P02")
+    over = next(rule for rule in draft["rules"] if rule["clause_id"] == "P03")["when"]
+    large = next(rule for rule in draft["rules"] if rule["clause_id"] == "P05")["when"]
+    both = {"op": "all", "operands": [strict["when"], over]}
+    next(rule for rule in light["rules"] if rule["clause_id"] == "P02")["when"] = both
+    answer = lambda when: {"disposition": "SUPPORTED", "affected_tools": ["issue_refund"], "clarification": None,
+                           "rules": [{**{key: strict[key] for key in ("rule_id", "kind", "tools", "requirement")}, "when": when}]}
+
+    class Pair:
+        name = "fixture"
+
+        def __init__(self, answered):
+            self.packets, self.lock, self.answered = [], threading.Lock(), answered
+
+        def send(self, packet, max_tokens):
+            with self.lock:
+                self.packets.append(packet)
+                compiles = sum(1 for sent in self.packets if sent.get("stage") != "clause-follow-up")
+            output = self.answered if packet.get("stage") == "clause-follow-up" else draft if compiles < 2 else light
+            return json.dumps(output), {"tokens": 10, "cost_microusd": 1}
+
+    config = {**CONFIG, "contract_retries": 2, "follow_ups": 16, "concurrency": 1}
+    transport, said = Pair(answer(both)), []
+    result = compile_policy(source_bytes, "refund-ir-example", config, tmp_path / "run.sqlite3", tmp_path / "bundle",
+                            transport, samples=2, progress=said.append)
+    assert "another compile allows a call this draft refuses under 1 sentence(s): P02" in said
+    assert result["asked_again"] == ["P02: rewritten"]
+    asked = transport.packets[2]["context"]["clause"]
+    assert asked["clause_id"] == "P02" and len(asked["problems"]) == 1
+    assert asked["problems"][0].startswith("QUESTION stricter-reading: this clause's rule P02 refuses a call of issue_refund with ")
+    assert "the other compile wrote: prohibition on issue_refund when (payment.is_original = false) and " in asked["problems"][0]
+    report = json.loads((tmp_path / "bundle/consensus.json").read_text())
+    assert report["chosen"] == 0 and report["overread"] == ["P02"] and report["disputed"] == []
+    delivered = json.loads((tmp_path / "bundle/draft.json").read_text())
+    assert next(rule for rule in delivered["rules"] if rule["clause_id"] == "P02")["when"] == both
+
+    # the model stands by its rule: the bundle keeps it
+    transport = Pair(answer(strict["when"]))
+    compile_policy(source_bytes, "refund-ir-example", config, tmp_path / "stood.sqlite3", tmp_path / "stood", transport, samples=2)
+    delivered = json.loads((tmp_path / "stood/draft.json").read_text())
+    assert next(rule for rule in delivered["rules"] if rule["clause_id"] == "P02")["when"] == strict["when"]
+
+    # an answer that lets through more than the other compile's rule does is refused, asked once more, and not taken
+    transport = Pair(answer({"op": "all", "operands": [strict["when"], over, large]}))
+    result = compile_policy(source_bytes, "refund-ir-example", config, tmp_path / "far.sqlite3", tmp_path / "far", transport, samples=2)
+    assert result["asked_again"] == ["P02: refused", "P02: refused"] and len(transport.packets) == 4
+    assert "which no other compile's rules for the sentence let through" in transport.packets[3]["context"]["why_it_was_not_taken"]
+    delivered = json.loads((tmp_path / "far/draft.json").read_text())
+    assert next(rule for rule in delivered["rules"] if rule["clause_id"] == "P02")["when"] == strict["when"]
+
+
 def test_the_measurement_script_scores_what_the_compile_command_delivers(tmp_path, capsys):
     """`scripts.compiler_eval` compiles a grid's policy through the product path and decides the grid's cases."""
     from scripts.compiler_eval import main

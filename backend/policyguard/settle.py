@@ -18,8 +18,9 @@ Nothing here is a model call, and every change passes the checks a follow-up ans
 draft stays valid and gains no error, and rules taken on one other compile's word still refuse every call the old
 ones refused. Only what most compiles agree on may dismiss a sentence or make a rule refuse less.
 
-What is left is a sentence both this draft and another compile restrict, differently: `disputed` finds a call the
-other's rule refuses and this draft allows, for the clause's own follow-up call to decide.
+What is left is a sentence this draft and another compile read differently. `disputed` finds a call the other's
+rule refuses and this draft allows, `overread` a call this draft's clause stands in the way of and the other allows,
+each for the clause's own follow-up call to decide.
 """
 
 import json
@@ -28,7 +29,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from .agents import UNRESOLVED
-from .analysis import BAN, _facts_of, analyse, outright
+from .analysis import BAN, _facts_of, analyse, derived, outright
 from .consensus import _inputs
 from .followup import REWRITE, RULE_FIELDS, Validated, take
 from .models import PolicyDraft, RuleIR, SourceDocument
@@ -336,3 +337,112 @@ def disputed(kept: PolicyDraft, others: Sequence[PolicyDraft], source: SourceDoc
             "not, keep the rules as they are. Change nothing else about the rules: the same tools, and every call "
             "they refuse now stays refused. Answer SUPPORTED with all of the clause's rules either way.")
     return questions
+
+
+def overread(kept: PolicyDraft, others: Sequence[PolicyDraft], source: SourceDocument,
+             limit: int = DISPUTE_INPUTS) -> tuple[dict[str, str], dict[str, list[list[RuleIR]]]]:
+    """The sentences of `kept` another compile reads less strictly: clause id to the question whether the sentence
+    refuses a call that this draft's clause stands in the way of and the other draft allows; and, for the same
+    clauses, the rules every other compile that settled the sentence wrote for it.
+
+    The mirror of `disputed`. A rule that refuses too much is as valid as one that refuses too little ("basic economy
+    flights cannot be modified" as a ban on every change to such a reservation, "$100 times the number of passengers"
+    as exactly $100), and beside another compile it shows as a call the other allows. A clause stands in the way of
+    such a call when a rule the compile wrote for it refuses the call, or when the other compile's rules for the
+    sentence permit the call and this clause's permissions do not. Which reading is right the host cannot tell, so
+    the clause is asked about again with that call. The answer may let through only what, with it counted as this
+    compile's reading, most compiles' rules for the sentence let through: `followup.take` with the readings
+    returned here. A compile that wrote no rule for the sentence that applies to the tool is not asked about: it
+    left the tool out, and a tool is added to a sentence on such evidence (`left_out`), never dropped from one. A
+    tool an open clause holds is decided as if released, in both drafts. Call it inside `use_domain(...)` for the
+    drafts' domain.
+    """
+    if not others:
+        return {}, {}
+    mine, _ = checked_draft(kept, source)
+    asked = {clause.clause_id for clause in kept.clauses if clause.disposition == "SUPPORTED"
+             and any(rule.clause_id == clause.clause_id for rule in kept.rules)}
+    spans = {clause.clause_id: (clause.source.start, clause.source.end) for clause in kept.clauses}
+    written = {rule.rule_id: rule for rule in mine.rules}
+    refused = []
+    for tool, facts in _inputs([kept, *others], limit):
+        got = decide(mine, set(), tool, facts)
+        if got["kind"] != "ALLOW":
+            refused.append((tool, facts, {row["rule_id"]: row["outcome"] for row in got["rules"]}))
+
+    def read(rules: Sequence[RuleIR]) -> set[str]:
+        return {fact for rule in rules
+                for fact in _facts_of([rule.when, *([rule.requirement] if rule.requirement is not None else [])])}
+
+    own: dict[str, list[RuleIR]] = {}
+    for rule in mine.rules:
+        own.setdefault(rule.clause_id, []).append(rule)
+    sentence: dict[tuple[int, str], list[RuleIR] | None] = {}
+
+    def reading(position: int, clause_id: str) -> list[RuleIR] | None:
+        """The rules another compile has for the sentence of a clause of `kept`: those of its clauses there, and the
+        opposite cases the host derived for the tools they permit, under whichever clause those are kept. None when
+        the compile has not settled the sentence."""
+        if (position, clause_id) not in sentence:
+            over = _settled(*spans[clause_id], others[position])
+            rules = [rule for rule in others[position].rules if over is not None and rule.clause_id in over]
+            granted = {tool for rule in rules if rule.kind == "permission" for tool in rule.tools}
+            sentence[position, clause_id] = None if over is None else rules + [
+                rule for rule in others[position].rules
+                if derived(rule) and rule.clause_id not in over and granted.intersection(rule.tools)]
+        return sentence[position, clause_id]
+
+    calls: dict[str, dict[tuple[str, str], dict[int, str]]] = {}
+    for position, other in enumerate(others):
+        theirs, _ = checked_draft(other, source)
+        rules = {rule.rule_id: rule for rule in theirs.rules}
+        places = {clause.clause_id: (clause.source.start, clause.source.end) for clause in theirs.clauses}
+        home: dict[str, list[str]] = {}
+        for tool, facts, outcomes in refused:
+            got = decide(theirs, set(), tool, facts)
+            if got["kind"] != "ALLOW":
+                continue
+            blamed: dict[str, str] = {}
+            for row in got["rules"]:  # the other compile's rules for a sentence permit the call; this clause's do not
+                rule = rules.get(row["rule_id"])
+                if row["outcome"] != "PERMIT" or rule is None or rule.clause_id not in places:
+                    continue
+                if rule.clause_id not in home:
+                    home[rule.clause_id] = [name for name in _reading(*places[rule.clause_id], kept)[2] if name in asked]
+                for clause_id in home[rule.clause_id]:
+                    grants = [item for item in own.get(clause_id, []) if item.kind == "permission" and tool in item.tools]
+                    if grants and not any(outcomes.get(item.rule_id) == "PERMIT" for item in grants):
+                        blamed[clause_id] = "this clause's permission does not cover"
+            for rule_id, outcome in outcomes.items():  # a rule the compile wrote refuses the call
+                mine_rule = written.get(rule_id)
+                if (mine_rule is not None and outcome in {"BLOCK", "REQUIRE"} and not derived(mine_rule)
+                        and mine_rule.clause_id in asked):
+                    blamed[mine_rule.clause_id] = f"this clause's rule {rule_id} refuses"
+            for clause_id, how in blamed.items():
+                wrote = reading(position, clause_id)
+                # A compile with no rule for the sentence that applies to the tool has left the tool out, which is
+                # the commoner mistake and no reading to weigh against this one.
+                if wrote is None or not any(tool in rule.tools and not derived(rule) for rule in wrote):
+                    continue
+                shown = {name: value for name, value in facts.items() if name in read(
+                    [rule for rule in [*own.get(clause_id, []), *wrote] if not derived(rule)])}
+                calls.setdefault(clause_id, {}).setdefault((tool, json.dumps(shown, sort_keys=True)), {}).setdefault(position, how)
+    questions: dict[str, str] = {}
+    readings: dict[str, list[list[RuleIR]]] = {}
+    for clause_id, stopped in calls.items():
+        # the call most of the other drafts allow; among those the plainest: fewest facts, lowest values
+        (tool, facts), allowing = min(stopped.items(), key=lambda item: (-len(item[1]), len(item[0][1]), item[0]))
+        wrote = [rule for rule in reading(min(allowing), clause_id) or [] if tool in rule.tools and not derived(rule)][:3]
+        theirs_text = "; ".join(
+            f"{rule.kind} on {', '.join(rule.tools)} when {describe(rule.when)}"
+            + (f", requiring {describe(rule.requirement)}" if rule.requirement is not None else "") for rule in wrote)
+        questions[clause_id] = (
+            f"QUESTION stricter-reading: {allowing[min(allowing)]} a call of {tool} with "
+            f"{'none of the facts its rules read known' if facts == '{}' else facts}, and another compile "
+            f"of this policy allows that call. For this sentence the other compile wrote: {theirs_text}. "
+            "Read the sentence again and decide whether it refuses that call. If it does not, write the clause's "
+            "rules so that they let that call through and still refuse every call the sentence does refuse; if it "
+            "does, keep the rules as they are. Answer SUPPORTED with all of the clause's rules either way.")
+        readings[clause_id] = [rules for position in range(len(others))
+                               if (rules := reading(position, clause_id)) is not None]
+    return questions, readings

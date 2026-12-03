@@ -795,30 +795,65 @@ def alternatives(draft: PolicyDraft) -> PolicyDraft:
     return PolicyDraft.model_validate({**payload, "rules": kept})
 
 
-def weakening(clause: PolicyClause, before: Sequence[RuleIR], after: Sequence[RuleIR]) -> str | None:
+def derived(rule: RuleIR) -> bool:
+    """Whether `tighten` added the rule: the opposite case of the conditions some permissions state."""
+    return rule.rule_id.startswith(f"{rule.clause_id}.only")
+
+
+def weakening(clause: PolicyClause, before: Sequence[RuleIR], after: Sequence[RuleIR],
+              readings: Sequence[Sequence[RuleIR]] = (), compiles: int = 0) -> str | None:
     """A call that one clause's rules `before` refuse (BLOCK or REQUIRE) and its rules `after` let through: the first
     one found, described, or None. The clause is looked at on its own, once as the tool's only clause and once next to
     another permission, so what is reported is a restriction this clause stops enforcing whatever the rest of the
-    draft does. A call the old rules sent to a person, for a fact they could not know, may be decided either way."""
+    draft does. A call the old rules sent to a person, for a fact they could not know, may be decided either way.
+
+    `readings` are the rules other compiles of the same policy wrote for the sentence, one list per compile, out of
+    `compiles` compiles in all. A call is then not reported when, with `after` counted as this compile's reading,
+    most compiles' rules for the sentence let it through: none of them refuses it and, where the compile wrote a
+    permission for the tool under the sentence, one of those covers it. A sentence that grants ("can ... if C")
+    lets through what it grants, not everything it does not mention, and a compile with no rule for the tool under
+    the sentence left the tool out and lets nothing through."""
     renamed = [rule.model_copy(update={"rule_id": f"after:{position}"}) for position, rule in enumerate(after)]
-    probe = PolicyDraft(clauses=[clause], rules=[*before, *renamed], change_rationale=None)
+    theirs = [[rule.model_copy(update={"rule_id": f"other:{number}:{position}", "clause_id": clause.clause_id})
+               for position, rule in enumerate(rules)] for number, rules in enumerate(readings)]
+    probe = PolicyDraft(clauses=[clause], rules=[*before, *renamed, *(rule for rules in theirs for rule in rules)],
+                        change_rationale=None)
     for tool, names, options in _plan(probe, scoped=True):
         if math.prod(len(choice) for choice in options) > MAX_INPUTS_PER_TOOL:
             return f"the rules for {tool} have too many cases to compare with the old ones"
         old, new = ([rule for rule in rules if tool in rule.tools] for rules in (before, after))
+        others = [[rule for rule in rules if tool in rule.tools] for rules in theirs]
         if not old and any(rule.kind == "permission" for rule in new):
             return (f"these rules give {tool} a permission, and the clause's old rules did not cover {tool}: a call of "
                     f"it that was refused could now be allowed. If the sentence restricts {tool}, add {tool} to the "
                     "rules that refuse (a prohibition or a requirement) and leave every permission's tools as they were.")
-        for facts in _assignments(names, dict(zip(names, options))):
-            was, now = (Counter(_outcome(rule, facts) for rule in rules) for rules in (old, new))
-            for permitted in (0, 1):
-                extra = Counter({"PERMIT": permitted})
-                refused = _combine(was + extra)
-                if refused in {"BLOCK", "REQUIRE"} and _combine(now + extra) == "ALLOW":
-                    shown = ", ".join(f"{name}={value!r}" for name, value in facts.items()) or "any input"
-                    return (f"for {tool} with {shown}, the old rules gave {refused} and these allow the call. "
-                            "Corrected rules must still refuse every call the old ones refused.")
+        ends = list(itertools.accumulate(len(rules) for rules in (old, new, *others)))
+        weighed = [(start, end, any(rule.kind == "permission" for rule in rules))
+                   for start, end, rules in zip(ends[1:], ends[2:], others) if any(not derived(rule) for rule in rules)]
+        found: dict[tuple[str, ...], str | None] = {}
+        for picked, row in _rows([*old, *new, *(rule for rules in others for rule in rules)], names, options):
+            if row not in found:  # what the old rules gave such a call that the new ones let through, if it counts
+                was, now = Counter(row[:ends[0]]), Counter(row[ends[0]:ends[1]])
+                found[row] = None
+                for permitted in (0, 1):
+                    extra = Counter({"PERMIT": permitted})
+                    gave = _combine(was + extra)
+                    if gave not in {"BLOCK", "REQUIRE"} or _combine(now + extra) != "ALLOW":
+                        continue
+                    through = sum(_combine(Counter(row[start:end]) + (Counter() if grants else extra)) == "ALLOW"
+                                  for start, end, grants in weighed)
+                    if not readings or (1 + through) * 2 <= compiles:
+                        found[row] = gave
+                        break
+            refused = found[row]
+            if refused is not None:
+                facts = _input(names, options, picked)
+                shown = ", ".join(f"{name}={value!r}" for name, value in facts.items()) or "any input"
+                return (f"for {tool} with {shown}, the old rules gave {refused} and these allow the call" + (
+                    ", which no other compile's rules for the sentence let through. Corrected rules may let through "
+                    "the call the question is about and what follows from the sentence with it; every other call "
+                    "the old ones refused stays refused." if readings else
+                    ". Corrected rules must still refuse every call the old ones refused."))
     return None
 
 

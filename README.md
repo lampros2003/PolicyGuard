@@ -70,7 +70,14 @@ enforces those rules on every tool call the agent proposes.
   hold." compiled as "refuse when neither holds" is a valid rule that no check of one draft faults. Beside another
   compile it shows: the other draft's rule for the same sentence refuses a call the kept draft allows. The clause
   then gets a call of its own with the other rule and that call, shown by the facts the two readings use; the answer
-  can add a refusal and cannot remove one. `consensus.json` lists the clauses asked this way.
+  can add a refusal and cannot remove one. The same is done the other way round. "$100 times the number of
+  passengers" compiled as exactly $100 is just as valid, and beside another compile it shows as a call the other
+  allows and this clause stands in the way of: its rule refuses the call, or its permission does not cover it. The
+  clause is asked whether the sentence refuses that call, and its answer may let through what, counted with it,
+  most compiles' rules for the sentence let through, and nothing else. A compile that wrote the sentence's rule for
+  fewer tools is no such reading: it left a tool out, so nothing is asked and no answer drops the tool on its
+  account. What the host derived from a permission ("only if C": the opposite case is blocked) is derived again from
+  the answer. `consensus.json` lists the clauses asked either way (`disputed`, `overread`).
 - **A long policy is compiled in parts.** A policy longer than `part_characters` (12,000 by default) is cut at
   paragraph breaks into passages, and each passage gets a call of its own that reads the whole policy and writes the
   clauses of its passage. The answers are put together into one draft, which is checked, corrected and asked about

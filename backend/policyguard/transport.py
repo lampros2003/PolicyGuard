@@ -490,17 +490,19 @@ def run_live_attempt(runs, identifier, agent, reservation, transport, findings=N
 
 
 def follow_up_draft(runs, identifier, chosen, transport, reservation, usage, max_output_tokens, limit,
-                    concurrency=CONCURRENCY, questions=None):
+                    concurrency=CONCURRENCY, questions=None, readings=None, compiles=0):
     """The compiler draft `chosen` (text) after up to `limit` of its clauses were asked about again, and what became
     of each clause asked. `usage` grows by what the calls cost, which stays inside `reservation`. Whatever a call
     does, the draft returned is one the run can record: `chosen` itself when no sound answer came. `questions` are
-    the caller's own for clauses of the draft (clause id to question), asked in the clause's call."""
+    the caller's own for clauses of the draft (clause id to question), asked in the clause's call. `readings` are,
+    per clause, the rules other compiles of the policy wrote for its sentence, out of `compiles` compiles in all:
+    what the answer for that clause may let through (`followup.take`)."""
     kept, notes = [chosen], []
     # `kept` receives the draft after each answer that is taken, and `usage` and `notes` grow as the calls are made:
     # what was paid for and what was settled is recorded whatever a later call does.
     try:
         _follow_up(runs, identifier, kept, transport, reservation, usage, notes, max_output_tokens, limit, concurrency,
-                   questions)
+                   questions, readings or {}, compiles)
     except Exception as error:
         notes.append({"outcome": "stopped", "problem": f"{type(error).__name__}: {error}"[:400]})
     try:
@@ -512,7 +514,7 @@ def follow_up_draft(runs, identifier, chosen, transport, reservation, usage, max
 
 
 def _follow_up(runs, identifier, kept, transport, reservation, usage, notes, max_output_tokens, limit, concurrency,
-               questions=None):
+               questions=None, readings=None, compiles=0):
     """Asks again about up to `limit` clauses of the draft `kept[-1]`, each in a call of its own and all at once:
     those it leaves open, then those whose rules static analysis faulted. A clause is asked once more when its answer
     was refused or lost, with twice the room for the answer: a model that thinks before it answers can spend the
@@ -562,7 +564,8 @@ def _follow_up(runs, identifier, kept, transport, reservation, usage, notes, max
                 if not last:
                     pending.append((clause_id, previous, None))
                 continue
-            taken, outcome, problem = runs.take_clause(identifier, base, clause_id, answer)
+            taken, outcome, problem = runs.take_clause(identifier, base, clause_id, answer,
+                                                       (readings or {}).get(clause_id, ()), compiles)
             notes.append({"clause_id": clause_id, "outcome": outcome, "problem": problem, "usage": spent, "output": answer})
             if taken is not None:
                 base = taken

@@ -14,7 +14,7 @@ from .lowering import save_lowered
 from .models import PolicyDraft, SourceDocument, use_domain
 from .resolve import write_findings
 from .review import compatible
-from .settle import disputed, settle
+from .settle import disputed, overread, settle
 from .transport import (CONFIG_KEYS, HttpTransport, ProviderRefusal, call_limits, follow_up_draft, listening,
                         live_attempt_from_config)
 from .witnesses import development_finding_texts
@@ -139,7 +139,7 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
             failures.append(f"sample {index}: {problem}"[:300])
     if not candidates:
         raise ValueError("No sample produced a valid draft: " + " | ".join(failures))
-    report, settled, settlements, asked, questions = None, None, [], [], {}
+    report, settled, settlements, asked, questions, lighter, readings = None, None, [], [], {}, {}, {}
     with use_domain(domain):
         if len(candidates) > 1:
             drafts = [PolicyDraft.model_validate_json(runs.inspect(run_id)["attempts"][1]["artifact_json"])
@@ -160,19 +160,25 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
         if samples > 1 and follow_ups:
             before = settled or PolicyDraft.model_validate_json(runs.inspect(run_id)["attempts"][1]["artifact_json"])
             if len(candidates) > 1:
+                rest = [draft for position, draft in enumerate(drafts) if position != report["index"]]
                 try:
-                    questions = disputed(before, [draft for position, draft in enumerate(drafts)
-                                                  if position != report["index"]], source)
+                    questions = disputed(before, rest, source)
+                    lighter, readings = overread(before, rest, source)
                 except Exception as error:  # the compiles are paid for: the draft is delivered without these questions
                     say(f"the kept draft was not compared with the others sentence by sentence: {type(error).__name__}: "
                         f"{str(error)[:200]}")
                 if questions:
                     say(f"another compile refuses a call this draft allows under {len(questions)} sentence(s): "
                         f"{', '.join(questions)}")
+                if lighter:
+                    say(f"another compile allows a call this draft refuses under {len(lighter)} sentence(s): "
+                        f"{', '.join(lighter)}")
+            both = {clause_id: [text for text in (questions.get(clause_id), lighter.get(clause_id)) if text]
+                    for clause_id in [*questions, *(clause_id for clause_id in lighter if clause_id not in questions)]}
             text, asked = follow_up_draft(runs, run_id, before.model_dump_json(), transport, reservation,
                                           {"tokens": 0, "cost_microusd": 0},
                                           config.get("max_output_tokens", reservation["tokens"]), follow_ups, concurrency,
-                                          questions)
+                                          both, readings, len(candidates))
             settled = runs.checker(run_id)(json.loads(text))
             for note in asked:
                 say(f"asked again: {note.get('clause_id') or 'follow-up calls'}: {note['outcome']}")
@@ -199,7 +205,7 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
             {"samples": samples, "completed": len(candidates), "failed": failures, "chosen": agreed["index"],
              "agreements": agreed["agreements"], "unusable_tools": agreed.get("unusable_tools", []),
              "inputs": agreed["inputs"], "contested": agreed["contested"],
-             "settled": settlements, "disputed": list(questions), "follow_ups": followed},
+             "settled": settlements, "disputed": list(questions), "overread": list(lighter), "follow_ups": followed},
             indent=1) + "\n", encoding="utf-8")
     say(f"bundle written to {output}: {len(draft.rules)} rules, {len(unresolved)} open clause(s)"
         + (f" holding {', '.join(sorted({tool for clause in unresolved for tool in clause['tools']}))}; answer each "

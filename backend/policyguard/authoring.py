@@ -163,14 +163,16 @@ class AuthoringRuns:
             clause = next(clause for clause in base["clauses"] if clause["clause_id"] == clause_id)
             return clause_packet(config.source, base, clause, wrong, previous, problems)
 
-    def take_clause(self, identifier, base, clause_id, answer):
+    def take_clause(self, identifier, base, clause_id, answer, readings=(), compiles=0):
         """`base` with the model's answer for one clause taken, as `followup.take` describes: (draft, outcome,
-        problem), the draft None when the answer is not taken."""
+        problem), the draft None when the answer is not taken. `readings` are the rules other compiles of the policy
+        wrote for the sentence, out of `compiles` compiles in all."""
         with self.store.transaction() as db:
             config, _ = self._load(db, identifier)
         with use_domain(config.domain):
             return take(config.source, base, clause_id, answer,
-                        lambda payload: self._validated(config, "compiler", payload, "final"))
+                        lambda payload: self._validated(config, "compiler", payload, "final"),
+                        readings=readings, compiles=compiles)
 
     def checker(self, identifier):
         """The host's check of a whole compiler draft for this run: the payload in, the draft as it would be recorded

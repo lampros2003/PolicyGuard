@@ -20,7 +20,7 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from .agents import UNRESOLVED, domain_schema, merge_patch, restricted_tools, validate_output
-from .analysis import BAN, DRAFT_DEFECTS, Finding, analyse, weakening
+from .analysis import BAN, DRAFT_DEFECTS, Finding, analyse, derived, weakening
 from .models import PolicyClause, PolicyDraft, RuleIR, SourceDocument, carried_facts, prerequisite_facts, tool_names
 from .reference import describe
 
@@ -122,18 +122,19 @@ def left_out(draft: PolicyDraft) -> dict[str, str]:
 
 
 def to_ask(draft: PolicyDraft, source: SourceDocument, findings: Sequence[Finding] | None = None,
-           questions: Mapping[str, str] | None = None) -> dict[str, list[str]]:
+           questions: Mapping[str, str | Sequence[str]] | None = None) -> dict[str, list[str]]:
     """The clauses of a checked draft worth a call of their own, in the policy's order: clause id to what static
     analysis found wrong with its rules (nothing for a clause that is open), or to the question whether the clause
     left a tool out (`left_out`). Open clauses come first. `findings` is the draft's static analysis when the caller
-    already has it; `questions` are the caller's own, clause id to question (`settle.disputed`)."""
+    already has it; `questions` are the caller's own, clause id to its question or questions (`settle.disputed`,
+    `settle.overread`)."""
     wrong: dict[str, list[str]] = {}
     owner = {rule.rule_id: rule.clause_id for rule in draft.rules}
     for finding in analyse(draft, source) if findings is None else findings:
         if finding.code in REWRITE and finding.subject in owner:
             wrong.setdefault(owner[finding.subject], []).append(finding.text()[:1200])
     for clause_id, question in [*left_out(draft).items(), *(questions or {}).items()]:
-        wrong.setdefault(clause_id, []).append(question[:4000])
+        wrong.setdefault(clause_id, []).extend(text[:4000] for text in ([question] if isinstance(question, str) else question))
     ordered = sorted(draft.clauses, key=lambda clause: clause.source.start)
     opened = {clause.clause_id: [] for clause in ordered if clause.disposition in UNRESOLVED and clause.affected_tools}
     return {**opened, **{clause.clause_id: wrong[clause.clause_id][:8] for clause in ordered
@@ -167,7 +168,8 @@ def clause_packet(source: SourceDocument, draft: dict[str, Any], clause: dict[st
 
 
 def take(source: SourceDocument, base: dict[str, Any], clause_id: str, answer_text: str, validated: Validated,
-         agreed: bool = False, why: str | None = None) -> Taken:
+         agreed: bool = False, why: str | None = None, readings: Sequence[Sequence[RuleIR]] = (),
+         compiles: int = 0) -> Taken:
     """`base` with an answer for one clause taken: (draft, outcome, problem).
 
     For an open clause the outcome is "resolved" (it has its rules and no longer holds its tools), "dismissed" (it
@@ -179,6 +181,13 @@ def take(source: SourceDocument, base: dict[str, Any], clause_id: str, answer_te
     `agreed` says the answer is how most independent compiles of the policy read the sentence, not one model's word:
     it may then dismiss a sentence with restriction wording, and replace rules with ones that refuse less. The draft
     must still be valid and gain no error. `why` is the note the clause carries once its rules are taken.
+
+    `readings` are the rules other compiles of the policy wrote for this sentence, one list per compile, out of
+    `compiles` compiles in all (`settle.overread`). Corrected rules may then let through a call the old ones refused
+    when, with the answer counted as this compile's reading, most compiles' rules for the sentence let it through.
+    The rules the host derived from permissions ("only if C": the opposite case is blocked) are then derived again
+    for the tools this clause permits, since they follow from the permissions the answer may have changed; for a
+    clause that only granted, the answer's permissions are what is taken.
     Call it inside `use_domain(...)` for the draft's domain.
     """
     before = next(clause for clause in base["clauses"] if clause["clause_id"] == clause_id)
@@ -204,6 +213,14 @@ def take(source: SourceDocument, base: dict[str, Any], clause_id: str, answer_te
             rules = [rule if rule.get("kind") != "permission" or not isinstance(rule.get("tools"), list) else
                      {**rule, "tools": [tool for tool in rule["tools"] if tool in covered]} for rule in rules]
             rules = [rule for rule in rules if rule.get("kind") != "permission" or rule.get("tools") != []]
+        if readings:
+            rules = [rule for rule in rules if not str(rule.get("rule_id") or "").startswith(f"{clause_id}.only")]
+            own = [rule for rule in old if not rule["rule_id"].startswith(f"{clause_id}.only")]
+            if own and all(rule["kind"] == "permission" for rule in own):
+                # A clause that grants keeps to granting. What it does not grant the host blocks itself, from the
+                # conditions of the permissions; a refusal the answer adds beside the grant would stand in for
+                # that and cover less.
+                rules = [rule for rule in rules if rule.get("kind") == "permission"] or rules
         if not rules:
             return None, "refused", ("SUPPORTED needs at least one rule. Write the rule, or answer UNSUPPORTED and "
                                      "name the missing fact.")
@@ -231,7 +248,7 @@ def take(source: SourceDocument, base: dict[str, Any], clause_id: str, answer_te
         # Rules that never refused a call of their tools (they read facts those calls do not carry) can go with the
         # clause; rules that do refuse calls are a restriction, and only a reviewer dismisses one.
         refuses = None if agreed else weakening(
-            PolicyClause.model_validate(before), [RuleIR.model_validate(rule) for rule in old], [])
+            PolicyClause.model_validate(before), [RuleIR.model_validate(rule) for rule in old], [], readings, compiles)
         if refuses:
             return None, "refused", ("This clause's rules refuse calls today, so the sentence does restrict its tools "
                                      f"and cannot be dismissed ({refuses.split(',')[0]}). Answer SUPPORTED with its "
@@ -256,6 +273,16 @@ def take(source: SourceDocument, base: dict[str, Any], clause_id: str, answer_te
     else:
         candidate = {**base, "clauses": [clause if item["clause_id"] == clause_id else item for item in base["clauses"]],
                      "rules": [rule for rule in base["rules"] if rule["clause_id"] != clause_id]}
+    again: set[str] = set()
+    stale: list[dict[str, Any]] = []
+    if readings:
+        permitted = {tool for rule in [*old, *written] if rule.get("kind") == "permission"
+                     for tool in (rule.get("tools") if isinstance(rule.get("tools"), list) else [])}
+        stale = [rule for rule in base["rules"] if rule["rule_id"].startswith(f"{rule['clause_id']}.only")
+                 and permitted.intersection(rule["tools"])]
+        again = {tool for rule in stale for tool in rule["tools"]}
+        candidate = {**candidate, "rules": [rule for rule in candidate["rules"]
+                                            if rule["rule_id"] not in {item["rule_id"] for item in stale}]}
     merged = next(item for item in candidate["clauses"] if item["clause_id"] == clause_id)
     if disposition == "NON_NORMATIVE" and merged["disposition"] != "NON_NORMATIVE":
         named_tools = ", ".join(restricted_tools(before["source"]["quote"])[:4])
@@ -264,7 +291,7 @@ def take(source: SourceDocument, base: dict[str, Any], clause_id: str, answer_te
     try:
         checked = validate_output("compiler", candidate, source)
         if disposition == "SUPPORTED":
-            problem = _unsound(source, base, checked, clause_id, kept, None if was_open or agreed else old)
+            problem = _unsound(source, base, checked, clause_id, kept, None if was_open or agreed or readings else old)
             if problem:
                 return None, "refused", problem
         artifact = validated(candidate)
@@ -272,6 +299,20 @@ def take(source: SourceDocument, base: dict[str, Any], clause_id: str, answer_te
         return None, "refused", str(exc)[:3000]
     result: dict[str, Any] = artifact.model_dump(mode="json")
     now = next(item for item in result["clauses"] if item["clause_id"] == clause_id)
+    if readings and not was_open and not agreed:
+        # What the clause refuses is compared once the host has derived the opposite cases again.
+        lost = again - {tool for rule in artifact.rules if derived(rule) for tool in rule.tools}
+        if lost:
+            return None, "refused", (f"With this answer nothing blocks a call of {', '.join(sorted(lost))} outside the "
+                                     "conditions its permissions state. Keep a condition on each permission.")
+        # The derived rules count with the clause whichever clause they are kept under: they follow from its grant.
+        problem = weakening(
+            PolicyClause.model_validate(now),
+            [RuleIR.model_validate(rule) for rule in [*old, *(rule for rule in stale if rule not in old)]],
+            [rule for rule in artifact.rules
+             if rule.clause_id == clause_id or (derived(rule) and again.intersection(rule.tools))], readings, compiles)
+        if problem:
+            return None, "refused", problem
     if disposition != "SUPPORTED":
         return result, "dismissed" if now["disposition"] == "NON_NORMATIVE" else "open", None
     if now["disposition"] != "SUPPORTED":

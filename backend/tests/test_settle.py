@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from policyguard import register_domain
@@ -177,6 +179,93 @@ def test_a_rule_that_refuses_calls_most_compiles_allow_takes_another_compiles_ru
     capped = lambda prefix: made(PAY, ("big", BIG, [("requirement", is_("order.units", 500, "gt"), is_("manager.present", True)),
                                                    ("prohibition", is_("order.units", 800, "gt"), None)]), CANCELLED, prefix=prefix)
     assert settled(mine, capped("b-"), capped("c-")) == (mine, {"big": ("refusing a call most compiles allow", "kept", None)})
+
+
+def test_a_sentence_another_compile_reads_less_strictly_is_asked_about_and_the_answer_is_bounded_by_that_reading():
+    """The mirror of the stricter reading: this draft's clause stands in the way of a call another compile allows.
+    The clause's answer may then let through what the other compile's rules for the sentence let through."""
+    from policyguard.authoring import draft_checker
+    from policyguard.followup import take
+    from policyguard.settle import overread
+
+    always = ("big", BIG, [("requirement", TRUE, is_("manager.present", True))])
+    kept, other = made(PAY, always, CANCELLED), made(PAY, MANAGER, CANCELLED, prefix="o-")
+    questions, readings = overread(kept, [other], SOURCE)
+    assert list(questions) == ["big"] == list(readings)
+    assert questions["big"].startswith(
+        'QUESTION stricter-reading: this clause\'s rule big.0 refuses a call of ship with {"manager.present": false, '
+        '"order.units": 0}, and another compile of this policy allows that call. For this sentence the other compile '
+        "wrote: requirement on ship when order.units > 500, requiring manager.present = true. Read the sentence again")
+    assert [[rule.rule_id for rule in rules] for rules in readings["big"]] == [["o-big.0"]]
+    assert overread(other, [kept], SOURCE) == ({}, {}), "the lighter draft is asked nothing: it refuses no call the other allows"
+    assert overread(kept, [made(PAY, ("big", BIG, OPEN), CANCELLED, prefix="o-")], SOURCE) == ({}, {}), (
+        "a compile that left the sentence open has no reading of it")
+    assert overread(kept, [], SOURCE) == ({}, {})
+    # A compile that wrote the sentence's rule for fewer tools left a tool out; that is no reading that the sentence
+    # spares the tool, so nothing is asked, and an answer that drops the tool is not taken on it.
+    both = ["ship", "hand_over"]
+    desk = ("pay", PAID, [("permission", is_("order.paid", True), None, both)])
+    wide = made(desk, ("gone", GONE, [("prohibition", is_("order.status", "cancelled"), None, both)]))
+    narrow = made(desk, CANCELLED, prefix="o-")
+    assert decided(wide, "hand_over", **{"order.paid": True, "order.status": "cancelled"}) == "BLOCK"
+    assert decided(narrow, "hand_over", **{"order.paid": True, "order.status": "cancelled"}) == "ALLOW"
+    assert overread(wide, [narrow], SOURCE) == ({}, {})
+    dropped = json.dumps({"disposition": "SUPPORTED", "affected_tools": ["ship"], "clarification": None, "rules": [
+        {"rule_id": "gone.0", "tools": ["ship"], "kind": "prohibition", "when": is_("order.status", "cancelled"), "requirement": None}]})
+    taken, outcome, problem = take(SOURCE, wide.model_dump(mode="json"), "gone", dropped,
+                                   lambda payload: validate_output("compiler", payload, SOURCE),
+                                   readings=[[rule for rule in narrow.rules if rule.clause_id == "o-gone"]], compiles=2)
+    assert outcome == "refused" and problem.startswith("for hand_over with order.status='cancelled', the old rules gave BLOCK")
+
+    checked = lambda payload: validate_output("compiler", payload, SOURCE)
+    answer = lambda *rules, state="SUPPORTED": json.dumps({
+        "disposition": state, "affected_tools": [], "clarification": None,
+        "rules": [{"rule_id": f"new.{position}", "tools": ["ship"], "kind": kind, "when": when, "requirement": requirement}
+                  for position, (kind, when, requirement) in enumerate(rules)]})
+    above = lambda units: answer(("requirement", is_("order.units", units, "gt"), is_("manager.present", True)))
+    base = kept.model_dump(mode="json")
+    small = {"order.paid": True, "order.units": 3, "order.status": "open", "manager.present": False}
+    assert take(SOURCE, base, "big", above(500), checked)[1] == "refused", "one model's word does not make a rule refuse less"
+    taken, outcome, problem = take(SOURCE, base, "big", above(500), checked, readings=readings["big"], compiles=2)
+    assert (outcome, problem) == ("rewritten", None)
+    assert decided(PolicyDraft.model_validate(taken), **small) == "ALLOW"
+    assert decided(PolicyDraft.model_validate(taken), **{**small, "order.units": 900}) == "REQUIRE"
+    taken, outcome, problem = take(SOURCE, base, "big", above(800), checked, readings=readings["big"], compiles=2)
+    assert outcome == "refused" and "which no other compile's rules for the sentence let through" in problem
+    assert take(SOURCE, base, "big", above(500), checked, readings=readings["big"], compiles=5)[1] == "refused", (
+        "with five compiles, this one and one other are not most")
+    assert take(SOURCE, base, "big", answer(state="NON_NORMATIVE"), checked, readings=readings["big"], compiles=2)[1] == "refused"
+
+    # "Only when paid" written as a permission: the host blocks the opposite case. A permission that covers less than
+    # another compile's is asked about, and the opposite case is derived again from the answer.
+    host = draft_checker(SOURCE)
+    friendly = lambda prefix: (prefix + "nice", "Clerks should be friendly.", [("permission", TRUE, None)])
+    few = ("pay", PAID, [("permission", {"op": "all", "operands": [is_("order.paid", True), is_("order.units", 100, "le")]}, None)])
+    kept, other = host(made(friendly(""), few).model_dump(mode="json")), host(made(friendly(""), PAY, prefix="o-").model_dump(mode="json"))
+    assert [rule.rule_id for rule in kept.rules] == ["nice.0", "pay.0", "pay.only"]
+    questions, readings = overread(kept, [other], SOURCE)
+    assert list(questions) == ["pay"] and questions["pay"].startswith(
+        'QUESTION stricter-reading: this clause\'s permission does not cover a call of ship with {"order.paid": true, '
+        '"order.units": 101}, and another compile of this policy allows that call.')
+    base = kept.model_dump(mode="json")
+    taken, outcome, problem = take(SOURCE, base, "pay", answer(("permission", is_("order.paid", True), None)), host,
+                                   readings=readings["pay"], compiles=2)
+    assert (outcome, problem) == ("rewritten", None)
+    now = PolicyDraft.model_validate(taken)
+    assert [(rule.rule_id, rule.kind) for rule in now.rules if rule.clause_id == "pay"] == [("new.0", "permission"), ("pay.only", "prohibition")]
+    assert decided(now, **{"order.paid": True, "order.units": 300}) == "ALLOW" and decided(now, **{"order.paid": False, "order.units": 3}) == "BLOCK"
+    taken, outcome, problem = take(SOURCE, base, "pay", answer(("permission", TRUE, None)), host, readings=readings["pay"], compiles=2)
+    assert outcome == "refused" and "nothing blocks a call of ship outside the conditions" in problem
+    # A refusal the answer adds beside the grant is left out: the host blocks what is not granted, from the grant.
+    beside = answer(("permission", is_("order.paid", True), None), ("prohibition", is_("order.units", 100000, "gt"), None))
+    taken, outcome, problem = take(SOURCE, base, "pay", beside, host, readings=readings["pay"], compiles=2)
+    assert outcome == "rewritten" and [rule["rule_id"] for rule in taken["rules"] if rule["clause_id"] == "pay"] == ["new.0", "pay.only"]
+    # A sentence that grants lets through what it grants: the other compile's permission does not cover an unpaid
+    # order, so an answer that grants one is not taken, whether or not that compile has the opposite case spelled out.
+    wider = answer(("permission", {"op": "any", "operands": [is_("order.paid", True), is_("order.units", 10, "le")]}, None))
+    for reading in (readings["pay"], [[rule for rule in other.rules if rule.rule_id == "o-pay.0"]]):
+        taken, outcome, problem = take(SOURCE, base, "pay", wider, host, readings=reading, compiles=2)
+        assert outcome == "refused" and "order.paid=False" in problem and "no other compile's rules" in problem
 
 
 def test_a_sentence_another_compile_reads_more_strictly_is_found_with_the_call_it_refuses():
