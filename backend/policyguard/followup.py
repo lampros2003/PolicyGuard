@@ -215,6 +215,8 @@ def take(source: SourceDocument, base: dict[str, Any], clause_id: str, answer_te
     held = list(before["affected_tools"])
     note = answer.get("clarification") if isinstance(answer.get("clarification"), str) else None
     old = [rule for rule in base["rules"] if rule["clause_id"] == clause_id]
+    scoped = any(rule["rule_id"].startswith(f"{clause_id}.only") for rule in old) and bool(
+        overridden(PolicyDraft.model_validate(base), clause_id))
     written: list[dict[str, Any]] = []
     if disposition == "SUPPORTED":
         rules = [rule for rule in answer.get("rules") or [] if isinstance(rule, dict)] if isinstance(answer.get("rules"), list) else []
@@ -229,10 +231,11 @@ def take(source: SourceDocument, base: dict[str, Any], clause_id: str, answer_te
         if readings:
             rules = [rule for rule in rules if not str(rule.get("rule_id") or "").startswith(f"{clause_id}.only")]
             own = [rule for rule in old if not rule["rule_id"].startswith(f"{clause_id}.only")]
-            if own and all(rule["kind"] == "permission" for rule in own):
+            if own and all(rule["kind"] == "permission" for rule in own) and not scoped:
                 # A clause that grants keeps to granting. What it does not grant the host blocks itself, from the
                 # conditions of the permissions; a refusal the answer adds beside the grant would stand in for
-                # that and cover less.
+                # that and cover less. Unless the clause was asked whether that block covers a call another
+                # sentence grants: a refusal of the cases the sentence speaks of is then what the answer is for.
                 rules = [rule for rule in rules if rule.get("kind") == "permission"] or rules
         if not rules:
             return None, "refused", ("SUPPORTED needs at least one rule. Write the rule, or answer UNSUPPORTED and "
@@ -317,7 +320,9 @@ def take(source: SourceDocument, base: dict[str, Any], clause_id: str, answer_te
     now = next(item for item in result["clauses"] if item["clause_id"] == clause_id)
     if readings and not was_open and not agreed:
         # What the clause refuses is compared once the host has derived the opposite cases again.
-        lost = again - {tool for rule in artifact.rules if derived(rule) for tool in rule.tools}
+        lost = again - {tool for rule in artifact.rules if derived(rule) for tool in rule.tools} - (
+            {tool for rule in artifact.rules if rule.clause_id == clause_id and rule.kind != "permission"
+             for tool in rule.tools} if scoped else set())
         if lost:
             return None, "refused", (f"With this answer nothing blocks a call of {', '.join(sorted(lost))} outside the "
                                      "conditions its permissions state. Keep a condition on each permission.")

@@ -138,3 +138,43 @@ def test_a_permission_the_host_reads_as_a_condition_is_no_grant_to_ask_about():
         assert overridden(draft) == [] and to_ask(draft, SOURCE) == {}
     finally:
         TEXT, SOURCE = saved
+
+
+def test_with_other_compiles_readings_the_scoped_answer_keeps_its_refusal_and_lets_the_owner_through():
+    """In a compile with several samples the clause is asked with the other compiles' rules for the sentence. A clause
+    that only granted keeps to granting there, except when it is asked whether its derived block covers a call
+    another sentence grants: the answer's refusal of "neither the owner nor the manager" is then what it is for."""
+    draft = passwords()
+    base = draft.model_dump(mode="json")
+    readings = [[rule for rule in draft.rules if rule.rule_id == "others.0"]] * 2
+    scoped = answer(("permission", is_("is_manager")), ("prohibition", NEITHER))
+    taken, outcome, problem = take(SOURCE, base, "others", scoped, draft_checker(SOURCE), readings=readings, compiles=3)
+    assert (outcome, problem) == ("rewritten", None)
+    after = PolicyDraft.model_validate(taken)
+    assert not any(rule.rule_id.endswith(".only") for rule in after.rules)
+    assert [resets(after, is_owner=owner, is_manager=manager) for owner, manager in
+            ((True, False), (False, True), (False, False))] == ["ALLOW", "ALLOW", "BLOCK"]
+    loose = ("prohibition", {"op": "all", "operands": [NEITHER, is_("locked")]})
+    taken, outcome, problem = take(SOURCE, base, "others", answer(("permission", is_("is_manager")), loose),
+                                   draft_checker(SOURCE), readings=readings, compiles=3)
+    assert taken is None and outcome == "refused", "a refusal that lets more through than the derived block still is"
+
+
+def test_with_other_compiles_readings_a_clause_not_asked_about_scope_keeps_to_granting():
+    """ "Refunds are permitted for gold members" written with no condition is a general grant, which the derived block
+    of "only if delivered" is meant to restrict: nothing is asked about scope, and the clause keeps to granting."""
+    draft = compiled(("gold", GOLD, [("permission", TRUE, None)], "refund"),
+                     ("delivered", DELIVERED, [("permission", is_("order.delivered"), None)], "refund"))
+    assert not overridden(draft, "delivered")
+    readings = [[rule for rule in draft.rules if rule.rule_id == "delivered.0"]] * 2
+    rewritten = json.dumps({"disposition": "SUPPORTED", "affected_tools": ["refund"], "clarification": None, "rules": [
+        {"rule_id": None, "kind": "permission", "tools": ["refund"], "when": is_("order.delivered"), "requirement": None},
+        {"rule_id": None, "kind": "prohibition", "tools": ["refund"], "when": is_("order.delivered", False),
+         "requirement": None}]})
+    taken, outcome, problem = take(SOURCE, draft.model_dump(mode="json"), "delivered", rewritten, draft_checker(SOURCE),
+                                   readings=readings, compiles=3)
+    assert taken is not None, problem
+    rules = [rule for rule in PolicyDraft.model_validate(taken).rules if rule.clause_id == "delivered"]
+    assert [rule.kind for rule in rules].count("permission") == 1
+    assert [rule.rule_id for rule in rules if rule.kind == "prohibition"] == ["delivered.only"], (
+        "the clause keeps its permission and the host derives the block from it")
