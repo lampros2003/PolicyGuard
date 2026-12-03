@@ -2,6 +2,7 @@
 import hashlib
 import json
 import tempfile
+import threading
 from collections.abc import Mapping
 from importlib.resources import files
 from pathlib import Path
@@ -11,7 +12,13 @@ from .agents import digest
 from .models import (DOMAINS, Calc, Compare, Constant, Exists, Expression, Junction, Negation, Operand, PolicyDraft,
                      SourceDocument, active_domain, fact_types)
 from .policy import OpaServer, run_opa
-from .reference import checked_draft
+from .reference import checked_draft, decide, fact_state
+
+
+def _identity(draft: PolicyDraft, source: SourceDocument) -> str:
+    """The hash that names a checked draft's decisions: vocabulary schema, source and draft."""
+    return digest({"schema": DOMAINS[active_domain()]["schema_version"], "source": source.model_dump(),
+                   "draft": draft.model_dump()})
 
 
 def lower(draft: PolicyDraft, source: SourceDocument) -> dict[str, str]:
@@ -20,8 +27,7 @@ def lower(draft: PolicyDraft, source: SourceDocument) -> dict[str, str]:
     A clause the draft leaves unresolved holds its tools: the generated policy never allows a call of one. A draft
     whose unresolved clause names no tools is refused."""
     draft, held = checked_draft(draft, source)
-    identity = digest({"schema": DOMAINS[active_domain()]["schema_version"], "source": source.model_dump(),
-                       "draft": draft.model_dump()})
+    identity = _identity(draft, source)
     lines = [files("policyguard").joinpath("ir_template.rego").read_text(encoding="utf-8")]
     counter = 0
 
@@ -76,8 +82,7 @@ def encode_facts(facts: Mapping[str, object]) -> dict[str, dict[str, object]]:
         raise ValueError("Facts must use the registered flat vocabulary")
     encoded = {}
     for key, value in facts.items():
-        state = ("UNKNOWN" if value is None else
-                 "KNOWN" if type(value).__name__ == types[key] else "ERROR")
+        state = fact_state(value, types[key])
         encoded[key] = {"state": state, "value": value if state == "KNOWN" else None}
     return encoded
 
@@ -85,11 +90,56 @@ def encode_facts(facts: Mapping[str, object]) -> dict[str, dict[str, object]]:
 PACKAGE = "package policyguard_ir\n"
 
 
+def _content_key(draft: PolicyDraft, source: SourceDocument) -> tuple[str, str, str, str]:
+    """A draft's cache key: its vocabulary, its source and its own serialisation, so a draft changed in place is
+    validated again."""
+    return (active_domain(), source.document_id, source.sha256,
+            hashlib.sha256(draft.model_dump_json().encode("utf-8")).hexdigest())
+
+
+class _Mistyped:
+    """Stands for a fact the engine holds as an error (wrong type or invalid text)."""
+
+
+MISTYPED = _Mistyped()
+
+
+class InProcess:
+    """The rules evaluated in this process, with the outcomes, order and combination of `ir_template.rego`.
+
+    It decides from the same encoded facts OPA is sent and returns the same {"kind", "rules", "draft_hash"}. A draft
+    is validated once per content. Any number of threads may decide at once: each decision reads only its own
+    arguments and the cache of checked drafts, whose entries never change."""
+
+    MAX_DRAFTS = 1024
+
+    def __init__(self) -> None:
+        self.artifacts: dict[tuple[str, str, str, str], tuple[str, PolicyDraft, set[str]]] = {}
+        self._lock = threading.Lock()
+
+    def query(self, draft: PolicyDraft, source: SourceDocument, payload: Mapping[str, Any]) -> dict[str, Any]:
+        key = _content_key(draft, source)
+        checked = self.artifacts.get(key)
+        if checked is None:
+            validated, held = checked_draft(draft, source)
+            checked = (_identity(validated, source), validated, held)
+            with self._lock:
+                if len(self.artifacts) >= self.MAX_DRAFTS:
+                    self.artifacts.clear()
+                self.artifacts[key] = checked
+        draft_hash, validated, held = checked
+        json.dumps(payload, allow_nan=False)  # refuses exactly what could not be sent to OPA
+        facts = {name: fact["value"] if fact["state"] == "KNOWN" else None if fact["state"] == "UNKNOWN" else MISTYPED
+                 for name, fact in payload["facts"].items()}
+        return {**decide(validated, held, payload["tool"], facts), "draft_hash": draft_hash}
+
+
+IN_PROCESS = InProcess()
+
+
 def _served(server: OpaServer, draft: PolicyDraft, source: SourceDocument) -> tuple[str, str]:
-    """The draft's hash and its module for the server. A draft is validated and lowered once per content: the cache
-    key is the draft's own serialisation, so a draft changed in place is validated again."""
-    key = (active_domain(), source.document_id, source.sha256,
-           hashlib.sha256(draft.model_dump_json().encode("utf-8")).hexdigest())
+    """The draft's hash and its module for the server. A draft is validated and lowered once per content."""
+    key = _content_key(draft, source)
     served: tuple[str, str] | None = server.artifacts.get(key)
     if served is None:
         artifact = lower(draft, source)
@@ -104,14 +154,18 @@ def _served(server: OpaServer, draft: PolicyDraft, source: SourceDocument) -> tu
 
 
 def evaluate_lowered(draft: PolicyDraft, source: SourceDocument, tool: str, facts: Mapping[str, object],
-                     executable: str | Path | OpaServer, timeout: float = 3.0) -> dict[str, Any]:
-    """Decide one tool call with OPA; any result that is not exactly this draft's is refused.
+                     executable: str | Path | OpaServer | InProcess, timeout: float = 3.0) -> dict[str, Any]:
+    """Decide one tool call; any result that is not exactly this draft's is refused.
 
     With a binary path, the Rego is generated afresh and one `opa eval` process decides. With an OpaServer, the
-    draft's module is loaded once and each decision is one local request.
+    draft's module is loaded once and each decision is one local request. With an InProcess engine, this process
+    evaluates the rules from the same encoded facts, with the same result.
     """
     payload = {"tool": tool, "facts": encode_facts(facts)}
-    if isinstance(executable, OpaServer):
+    if isinstance(executable, InProcess):
+        result = executable.query(draft, source, payload)
+        draft_hash = result["draft_hash"]
+    elif isinstance(executable, OpaServer):
         draft_hash, module = _served(executable, draft, source)
         result = executable.query(f"ir-{draft_hash}", module, f"policyguard_ir/h{draft_hash}/decision", payload)
     else:

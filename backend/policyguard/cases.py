@@ -9,7 +9,7 @@ A case is one call (a tool and its facts, or the arguments, state and session of
 the bundle gives it, the policy sentences behind that decision and one line in plain words. A reviewer reads the
 lines, corrects `expected` where the bundle contradicts the policy and signs; from then on `check` decides every
 signed case against each recompiled bundle and reports the ones it decides differently. Every decision is made in
-this process by the reference evaluator, through the guard's own decision wrapper, so a case says what the guard says.
+this process, through the guard's own decision wrapper, so a case says what the guard says.
 """
 
 import hashlib
@@ -26,10 +26,11 @@ from .analysis import MAX_INPUTS_PER_TOOL, SAMPLED_INPUTS, _combine, _facts_of, 
 from .domains import EXTERNAL_DOMAINS
 from .facts import Bindings, load_vocabulary
 from .guard import Guard
+from .journal import Journal, reads_history
 from .models import (DOMAINS, PolicyDraft, RuleIR, SourceDocument, active_domain, carried_facts, fact_types,
                      use_domain)
 from .policy import FIRING
-from .reference import checked_draft, decide
+from .reference import checked_draft
 from .witnesses import _calculated_values, _calculations, joint_plan
 
 FORMAT = "policyguard-cases/1"
@@ -47,25 +48,20 @@ QUOTE = 180
 Choices = list[list[Any]]
 
 
-class _ReferenceGuard(Guard):
-    """The guard, deciding in this process with the reference evaluator instead of OPA."""
-
-    _checked: tuple[PolicyDraft, set[str]] | None = None
-
-    def _evaluate(self, tool: str, facts: dict[str, Any]) -> dict[str, Any]:
-        if self._checked is None:
-            self._checked = checked_draft(self.draft, self.source)
-        return dict(decide(*self._checked, tool, facts))
+def _options(bindings: Bindings | None) -> dict[str, Any]:
+    """What a guard for cases is made with: it decides in this process, and facts that count earlier calls count
+    them in a log of its own that starts empty, so every case is decided as the first call."""
+    return {"bindings": bindings, "engine": "python", "log": Journal() if reads_history(bindings) else None}
 
 
 def reference_guard(domain: str, draft: PolicyDraft, source: SourceDocument, bindings: Bindings | None = None) -> Guard:
-    """A guard for the draft that decides with the reference evaluator: no OPA, the same decisions and wrapper."""
-    return _ReferenceGuard(domain, draft, source, server=False, bindings=bindings)
+    """A guard for the draft that decides in this process: no OPA, the same decisions and wrapper."""
+    return Guard(domain, draft, source, **_options(bindings))
 
 
 def load_bundle(domain: str, folder: str | Path, bindings: Bindings | None = None) -> Guard:
     """`reference_guard` for the folder `policyguard compile` wrote."""
-    return _ReferenceGuard.from_bundle(domain, folder, server=False, bindings=bindings)
+    return Guard.from_bundle(domain, folder, **_options(bindings))
 
 
 # ---- the inputs of a tool ----------------------------------------------------------------------------------------
@@ -409,7 +405,7 @@ def _brief(case: Mapping[str, Any], ordinary: Mapping[str, Any]) -> str:
 def _decision(guard: Guard, tool: str, facts: dict[str, Any]) -> dict[str, Any]:
     """The guard's decision with each rule's sentence; for an allowed call the permissions that allow it, for a call
     that goes to a person the facts it waits for."""
-    made = guard.decide(tool, dict(facts))
+    made = guard.decide(tool, dict(facts), record=False)
     rules = {rule.rule_id: rule for rule in guard.draft.rules}
     decision: dict[str, Any] = {"kind": made["kind"], "rules": [
         {"rule_id": rule_id, "sentence": guard.quotes[rule_id]} for rule_id in made["rules"]]}
@@ -475,7 +471,7 @@ def cases_for(guard: Guard, examples: Sequence[Mapping[str, Any]] | None = None,
                                  "tool_schemas): its bindings compute the facts of each call")
             tool = example["tool"]
             facts = _clean(guard.bindings.compute(tool, example.get("arguments") or {}, example.get("state"),
-                                                  example.get("session")))
+                                                  example.get("session"), history=guard.journal))
             case = _case(guard, tool, facts, ["an example call"], example)
             if all(case["id"] != other["id"] for _, _, other in found):
                 found.append((tools.get(tool, len(tools)), number - len(examples or ()), case))
@@ -535,7 +531,7 @@ def _keep_signed(guard: Guard, cases: list[dict[str, Any]], output: str | Path) 
             facts = case["facts"]
             if case.get("arguments") is not None and guard.bindings is not None:
                 facts = _clean(guard.bindings.compute(case["tool"], case["arguments"], case.get("state"),
-                                                      case.get("session")))
+                                                      case.get("session"), history=guard.journal))
             if set(facts) <= set(DOMAINS[guard.domain]["facts"]):
                 fresh = _case(guard, case["tool"], facts, case["shows"], case if "arguments" in case else None)
                 case.update(decision=fresh["decision"], line=fresh["line"])
@@ -628,7 +624,7 @@ def _check(guard: Guard, cases: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
             facts = dict(case["facts"])
             if case.get("arguments") is not None and guard.bindings is not None:
                 facts = _clean(guard.bindings.compute(case["tool"], case["arguments"], case.get("state"),
-                                                      case.get("session")))
+                                                      case.get("session"), history=guard.journal))
             now = _decision(guard, case["tool"], facts)
             if now["kind"] == case["expected"]:
                 report["passed"] += 1

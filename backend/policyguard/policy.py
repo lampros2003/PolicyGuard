@@ -32,12 +32,15 @@ def fired_rules(result: Mapping[str, Any]) -> list[str]:
 
 def guard_decision(evaluate: Callable[[str, dict[str, Any]], Mapping[str, Any]], tool: str,
                    facts: dict[str, Any]) -> dict[str, Any]:
-    """Decide one call at an enforcement boundary. Any engine failure becomes ESCALATE: nothing here can allow."""
+    """Decide one call at an enforcement boundary. Any engine failure becomes ESCALATE: nothing here can allow.
+    An `evaluate` that names its engine (an `engine_name` attribute) has the decision carry it as "engine"."""
+    named = getattr(evaluate, "engine_name", None)
+    engine = {"engine": named} if named else {}
     try:
         result = evaluate(tool, facts)
     except ENGINE_ERRORS as exc:
-        return {"kind": "ESCALATE", "rules": [], "facts": facts, "error": str(exc)[:200]}
-    return {"kind": result["kind"], "rules": fired_rules(result), "facts": facts}
+        return {"kind": "ESCALATE", "rules": [], "facts": facts, "error": str(exc)[:200], **engine}
+    return {"kind": result["kind"], "rules": fired_rules(result), "facts": facts, **engine}
 
 
 class Snapshot(StrictModel):

@@ -90,7 +90,7 @@ def main():
     drafting.add_argument("--name", help="Write the whole vocabulary file under this name (the tool schemas and the "
                                          "bindings), ready for --domain-file and Guard.from_files")
     drafting.add_argument("--output", type=Path, required=True)
-    deciding = commands.add_parser("decide", help="Decide one tool call against a draft with OPA")
+    deciding = commands.add_parser("decide", help="Decide one tool call against a draft")
     deciding.add_argument("--draft", type=Path, required=True, help="A recorded draft file, or a compiled bundle folder")
     deciding.add_argument("--policy", type=Path, help="The policy document a recorded draft file quotes")
     deciding.add_argument("--tool", required=True)
@@ -99,7 +99,11 @@ def main():
     given.add_argument("--arguments", type=Path, help="JSON arguments of the call: the domain's bindings compute the facts")
     deciding.add_argument("--state", type=Path, help="With --arguments: JSON state the bindings read")
     deciding.add_argument("--session", type=Path, help="With --arguments: JSON session values the bindings read")
-    deciding.add_argument("--opa", type=Path, default=OPA)
+    deciding.add_argument("--opa", type=Path, help="The OPA binary (default: the installed one)")
+    deciding.add_argument("--engine", choices=["auto", "opa", "python"], default="auto",
+                          help="What evaluates the rules: OPA, this process, or OPA when it is installed (default)")
+    deciding.add_argument("--log", type=Path, help="The guard's log: the decision is kept in it, and facts about "
+                                                   "earlier calls are counted from it")
     resolving = commands.add_parser("resolve", help="Record a person's answer to an open clause of a compiled bundle")
     resolving.add_argument("--draft", type=Path, required=True, help="The compiled bundle folder")
     resolving.add_argument("--clause", required=True, help="The open clause, as open_clauses.json names it")
@@ -227,19 +231,24 @@ def main():
             output = {**report, "output": str(args.output) if bindings is not None else None}
         elif args.command == "decide":
             from .guard import Guard
+            from .journal import reads_history
+            if args.arguments and domain not in BINDINGS:
+                raise ValueError("--arguments needs a --domain-file with tool_schemas, whose bindings compute the facts")
+            options = {"server": False, "engine": args.engine, "log": args.log,
+                       "bindings": BINDINGS[domain] if args.arguments else None}
+            if reads_history(options["bindings"]) and args.log is None:
+                raise ValueError(f"The facts {', '.join(reads_history(options['bindings']))} count earlier calls: "
+                                 "give --log, the file the guard keeps its decisions in")
             if args.draft.is_dir():
-                guard = Guard.from_bundle(domain, args.draft, args.opa, server=False)
+                guard = Guard.from_bundle(domain, args.draft, args.opa, **options)
             elif args.policy is None:
                 raise ValueError("--policy is required with a draft file")
             else:
-                guard = Guard.load(domain, args.draft, args.policy, args.opa, server=False)
+                guard = Guard.load(domain, args.draft, args.policy, args.opa, **options)
             read = lambda path: json.loads(path.read_text(encoding="utf-8")) if path else None
             if args.facts:
                 decision = guard.decide(args.tool, read(args.facts))
-            elif domain not in BINDINGS:
-                raise ValueError("--arguments needs a --domain-file with tool_schemas, whose bindings compute the facts")
             else:
-                guard.bindings = BINDINGS[domain]
                 decision = guard.decide_call(args.tool, read(args.arguments), read(args.state), read(args.session))
             output = {**decision, "feedback": None if decision["kind"] == "ALLOW" else guard.feedback(decision)}
         elif args.command == "demo":

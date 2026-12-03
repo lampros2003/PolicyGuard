@@ -22,6 +22,21 @@ class ReferenceDecision(TypedDict):
     rules: list[RuleOutcome]
 
 
+def fact_state(value: object, kind: str) -> str:
+    """How the engine holds one fact of type `kind`: 'UNKNOWN' (None), 'KNOWN', or 'ERROR' for a value of another type
+    or text that is not valid Unicode (a lone surrogate), which the policy engine cannot hold as it is."""
+    if value is None:
+        return "UNKNOWN"
+    if type(value).__name__ != kind:
+        return "ERROR"
+    if isinstance(value, str):
+        try:
+            value.encode("utf-8")
+        except UnicodeEncodeError:
+            return "ERROR"
+    return "KNOWN"
+
+
 def checked_draft(draft: PolicyDraft, source: SourceDocument) -> tuple[PolicyDraft, set[str]]:
     """The re-validated draft and the tools its unresolved clauses hold: no call of a held tool is allowed until a
     person resolves the clause. A clause that does not say which tools it holds refuses the whole draft."""
@@ -56,11 +71,8 @@ def expression_value(expression: Expression, facts: Facts) -> str:
             value = {"add": operator.add, "sub": operator.sub, "mul": operator.mul}[item.calc](left, right)
             return ("KNOWN", value) if abs(value) <= CALC_LIMIT else ("ERROR", None)
         value = facts.get(item.fact)
-        if value is None:
-            return "UNKNOWN", None
-        if type(value).__name__ != fact_types()[item.fact]:
-            return "ERROR", None
-        return "KNOWN", value
+        state = fact_state(value, fact_types()[item.fact])
+        return state, value if state == "KNOWN" else None
 
     if isinstance(expression, Exists):
         return {"KNOWN": "TRUE", "UNKNOWN": "FALSE", "ERROR": "ERROR"}[operand(expression.operand)[0]]

@@ -16,16 +16,17 @@ from pathlib import Path
 from typing import Any
 
 from .facts import Bindings, load_vocabulary
+from . import paths
 from .journal import Journal, reads_history
-from .lowering import evaluate_lowered, lower
+from .lowering import IN_PROCESS, InProcess, evaluate_lowered, lower
 from .models import DOMAINS, PolicyDraft, SourceDocument, load_recorded_draft, use_domain
-from .paths import OPA
 from .policy import OpaServer, guard_decision, opa_server
 
 ADVICE = {"REQUIRE": "Satisfy the requirement first, then propose the call again.",
           "BLOCK": "This call is not permitted as proposed; do not retry it unchanged.",
           "ESCALATE": "The guard could not decide; a person has to."}
 UNRESOLVED = {"UNSUPPORTED", "NEEDS_CLARIFICATION"}
+ENGINES = ("auto", "opa", "python")
 
 
 def _registered(domain: str) -> None:
@@ -33,18 +34,32 @@ def _registered(domain: str) -> None:
         raise ValueError(f"Unknown policy domain: {domain}. Register it with policyguard.register_domain")
 
 
+class _Evaluation:
+    """A guard's rules evaluated for one call by the guard's engine, which `engine_name` names."""
+
+    def __init__(self, guard: "Guard") -> None:
+        self.guard, self.engine_name = guard, guard.engine_name
+
+    def __call__(self, tool: str, facts: dict[str, Any]) -> dict[str, Any]:
+        guard = self.guard
+        return evaluate_lowered(guard.draft, guard.source, tool, facts, guard.engine, guard.timeout)
+
+
 class Guard:
     def __init__(self, domain: str, draft: PolicyDraft, source: SourceDocument,
                  executable: str | Path | None = None, timeout: float = 3.0, server: bool = True,
                  bindings: Bindings | None = None, engine: str = "auto", log: str | Path | Journal | None = None,
                  shadow: bool = False) -> None:
-        """`server=True` keeps one OPA server running for this process, so a decision takes about a millisecond;
-        `server=False` starts one OPA process per decision, which suits a single call from a script.
+        """`engine` names what evaluates the rules: "opa" the OPA binary (`policyguard install-opa`), "python" this
+        process, "auto" OPA when its binary is there (or `executable` names one) and this process otherwise. Both give the same decisions;
+        `engine_name` says which one this guard uses and every decision carries it as "engine".
+        With OPA, `server=True` keeps one OPA server running for this process, so a decision takes about a
+        millisecond; `server=False` starts one OPA process per decision, which suits a single call from a script.
         `bindings` say where the facts come from, for `decide_call`.
-        `engine` names what evaluates the rules; `log` (a file, or a `Journal`) is where the guard keeps every
-        decision and what happened to each call it let through; facts about earlier calls are counted from it, so
-        bindings that read `history` need it. With `shadow` every call is decided and logged as usual and the guard
-        answers ALLOW, with what it would have answered under "shadow"."""
+        `log` (a file, or a `Journal`) is where the guard keeps every decision and what happened to each call it
+        let through; facts about earlier calls are counted from it, so bindings that read `history` need it. With
+        `shadow` every call is decided and logged as usual and the guard answers ALLOW, with what it would have
+        answered under "shadow"."""
         _registered(domain)
         self.domain, self.draft, self.source, self.bindings = domain, draft, source, bindings
         counting = reads_history(bindings)
@@ -53,8 +68,19 @@ class Guard:
                              "so the guard keeps the calls it lets through")
         self.journal = log if isinstance(log, Journal) or log is None else Journal(log)
         self.shadow = shadow
-        self.executable, self.timeout = Path(executable or OPA), timeout
-        self.engine: Path | OpaServer = opa_server(self.executable, timeout) if server else self.executable
+        if engine not in ENGINES:
+            raise ValueError(f"engine is one of {', '.join(ENGINES)}, not {engine!r}")
+        found = paths.find_opa(executable)
+        if engine == "opa" and found is None:
+            raise ValueError(f"No OPA binary at {executable or paths.OPA}: run `policyguard install-opa`, put `opa` on "
+                             'PATH, or decide in this process with engine="python" (--engine python)')
+        # "auto" with a binary named by the caller is OPA: a named binary that is missing ESCALATEs every call
+        self.engine_name = "opa" if engine != "python" and (found or executable) else "python"
+        self.executable, self.timeout = Path(found or executable or paths.OPA), timeout
+        self.engine: Path | OpaServer | InProcess = (
+            IN_PROCESS if self.engine_name == "python" else opa_server(self.executable, timeout) if server
+            else self.executable)
+        self._evaluate = _Evaluation(self)
         with use_domain(domain):
             self.draft_hash = lower(draft, source)["draft_hash"]  # refuses an invalid draft up front
         self.tools = frozenset(DOMAINS[domain]["tools"])
@@ -96,9 +122,6 @@ class Guard:
         domain, bindings = load_vocabulary(vocabulary)
         return cls.from_bundle(domain, bundle, executable, timeout, server, bindings, **options)
 
-    def _evaluate(self, tool: str, facts: dict[str, Any]) -> dict[str, Any]:
-        return evaluate_lowered(self.draft, self.source, tool, facts, self.engine, self.timeout)
-
     def decide(self, tool: str, facts: dict[str, Any], record: bool = True) -> dict[str, Any]:
         """{"kind": ALLOW | REQUIRE | BLOCK | ESCALATE, "rules": [the rules that stopped it], "facts": facts}.
 
@@ -113,7 +136,8 @@ class Guard:
 
     def _decide(self, tool: str, facts: dict[str, Any]) -> dict[str, Any]:
         if tool not in self.tools:
-            return {"kind": "BLOCK", "rules": [], "facts": facts, "error": f"{tool} is not a registered tool"}
+            return {"kind": "BLOCK", "rules": [], "facts": facts, "error": f"{tool} is not a registered tool",
+                    "engine": self.engine_name}
         with use_domain(self.domain):
             decision = guard_decision(self._evaluate, tool, facts)
         if decision["kind"] == "ESCALATE" and tool in self.held and not decision["rules"] and "error" not in decision:
