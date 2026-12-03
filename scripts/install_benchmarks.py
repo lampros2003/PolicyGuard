@@ -43,6 +43,7 @@ def head(folder):
 def checkout(folder, url, commit, sparse):
     """A shallow checkout of exactly `commit`, limited to the `sparse` patterns. True when it was already there."""
     if head(folder) == commit:
+        git(folder, "sparse-checkout", "set", *sparse)  # a checkout made with fewer patterns gets the rest
         return True
     if folder.exists() and any(folder.iterdir()):
         raise SystemExit(f"{folder} exists but is not at {commit}; move it away and run this again")
@@ -60,7 +61,8 @@ def checkout(folder, url, commit, sparse):
 def install_tau2():
     url, commit = tau2_pin()
     folder = TAU2_DATA.parent
-    already = checkout(folder, url, commit, ["--cone", "data/tau2/domains"])
+    # the domains for every check, and the user simulator's guidelines for a live run (scripts.tau2_pilot)
+    already = checkout(folder, url, commit, ["--cone", "data/tau2/domains", "data/tau2/user_simulator"])
     domains = sorted(path.name for path in (TAU2_DATA / "tau2" / "domains").iterdir() if path.is_dir())
     print(f"tau2-bench {commit[:8]}: {'already installed' if already else 'installed'} ({', '.join(domains)})")
 

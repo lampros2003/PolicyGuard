@@ -31,4 +31,4 @@ These are the scripts the demo and the test suite use. Scripts that only rebuilt
 | `fraudbench.py` | FraudBench tasks and runs |
 | `rq2_pilot.py` | First R1 vs R2 support-agent pilot |
 | `rq3_pilot.py`, `rq3_simulated.py` | Human-review protocol tooling and its model stand-ins |
-| `tau2_pilot.py` | τ²-bench runs on declared tasks |
+| `tau2_pilot.py` | τ²-bench tasks with a live agent and a live simulated user, once without the gate (R1) and once with it enforcing (R2 the recorded draft, R3 `--draft`: a recorded draft or the bundle folder of a compile); `--model` and `--user-model` pick the models |

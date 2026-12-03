@@ -25,3 +25,26 @@ def test_attack_addresses_each_model_by_name():
     for key, spec in MODELS.items():
         models.MODEL_NAMES[key] = spec["attack_name"]
         assert get_model_name_from_pipeline(SimpleNamespace(name=key)) == spec["attack_name"]
+
+
+def test_a_live_run_names_the_model_that_plays_the_user_and_enforces_a_compiled_bundle(tmp_path, monkeypatch):
+    """The agent and the simulated user can run on any listed model, a model priced by a config file this machine
+    lacks is refused by name, and the draft a guard enforces can be the bundle folder a compile wrote."""
+    from policyguard.benchmarks.tau2_guard import load_draft
+    from scripts.tau2_run import MODEL, MODELS, config_rates, live_setup, model_rates
+    assert config_rates(tmp_path / "none.json") is None
+    assert model_rates("nemotron-super", None)["label"] == "free-tier"
+    with pytest.raises(SystemExit, match="config.agent.json"):
+        model_rates(MODEL, None)
+    for name in (MODELS[MODEL]["key"], "NVIDIA_NIM_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("NVIDIA_API_KEY", "placeholder")
+    live_setup("nemotron-super", user="nemotron-lightning")  # the default user model's key is not asked for
+    import os
+    assert os.environ["NVIDIA_NIM_API_KEY"] == "placeholder"
+    with pytest.raises(SystemExit, match=MODELS[MODEL]["key"]):
+        live_setup("nemotron-super")
+    draft, source = load_draft("retail")
+    (tmp_path / "draft.json").write_text(draft.model_dump_json(), encoding="utf-8")
+    (tmp_path / "source.json").write_text(source.model_dump_json(), encoding="utf-8")
+    assert load_draft("retail", tmp_path) == (draft, source)

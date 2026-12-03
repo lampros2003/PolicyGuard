@@ -7,7 +7,7 @@ from pathlib import Path
 
 from ..lowering import evaluate_lowered
 from ..domains import BANKING_WRITES
-from ..models import load_recorded_draft, use_domain
+from ..models import PolicyDraft, SourceDocument, load_recorded_draft, use_domain
 from ..paths import ROOT, TOOLS
 from ..policy import guard_decision
 
@@ -448,8 +448,14 @@ def resolved(call, spec):
 
 
 def load_draft(domain, path=None):
+    """The draft a domain's guard enforces and its policy document: the domain's recorded draft, another recorded
+    draft file, or the bundle folder a compile wrote."""
     spec = DOMAINS[domain]
     path = Path(path or ROOT / spec["draft"])
+    if path.is_dir():
+        source = SourceDocument.model_validate_json((path / "source.json").read_bytes())
+        with use_domain(spec["ir_domain"]):
+            return PolicyDraft.model_validate_json((path / "draft.json").read_text(encoding="utf-8")), source
     policy = json.loads(path.read_text(encoding="utf-8")).get("policy") or spec["policy"]
     return load_recorded_draft(path, ROOT / policy, spec["ir_domain"])[:2]
 
