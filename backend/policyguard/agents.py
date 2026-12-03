@@ -351,6 +351,11 @@ def normalize_draft(payload):
     for clause in clauses:
         if (isinstance(clause, dict) and clause.get("disposition") in {"NEEDS_CLARIFICATION", "UNSUPPORTED"}
                 and (clause.get("scope_known") is not True or not clause.get("affected_tools"))):
+            if _names_its_tools(clause):
+                clause.update(scope_known=True)
+                quarantine(clause, "Host: the scope was marked unknown, but the sentence names tools the clause lists, "
+                                   "so the listed tools are held, not every tool.")
+                continue
             clause.update(scope_known=True, affected_tools=sorted(tool_names()))
             quarantine(clause, "Host: scope unknown, so every tool is quarantined until a reviewer scopes this clause.")
         if (isinstance(clause, dict) and clause.get("disposition") in {"NEEDS_CLARIFICATION", "UNSUPPORTED"}
@@ -473,14 +478,27 @@ PATCH_INSTRUCTION = (
     "its sentence does not restrict what a registered tool does: otherwise write its rule or leave it, because only "
     "a reviewer may dismiss a restriction.")
 UNRESOLVED = {"UNSUPPORTED", "NEEDS_CLARIFICATION"}
-NORMATIVE = re.compile(r"\b(must|shall|may only|can only|only be|only if|only when|only for|only to|never|cannot|can ?not|"
+NORMATIVE = re.compile(r"\b(must|shall|only|never|cannot|can ?not|"
                        r"can't|may not|should not|not allowed|not permitted|prohibited|forbidden|requires?|required|"
                        r"unless|at most|at least|no more than|before (?:taking|any|you)|do not|don't|needs? to|"
                        r"ha(?:s|ve) to)\b", re.IGNORECASE)
+CONDITIONAL = re.compile(r"\b(if|when|whenever|provided|as long as|once|after|unless|except|until)\b", re.IGNORECASE)
 LOOKUPS = {"find", "list", "show", "read", "view", "search", "think", "calculate"}
 
 
 ROLES = {"agent", "human", "user", "customer", "tool"}
+
+
+def _names_its_tools(clause: dict) -> bool:
+    """Whether the tools an unresolved clause lists can be taken as its scope although the compiler marked the scope
+    unknown: its sentence names, in restriction wording, at least one of them. Models set that mark for a sentence
+    whose meaning is open, not only for one whose tools are. A clause that lists no tool or an unregistered one, or
+    whose sentence names none of the listed tools, holds every tool."""
+    tools, span = clause.get("affected_tools"), clause.get("source")
+    quote = span.get("quote") if isinstance(span, dict) else None
+    if not isinstance(tools, list) or not tools or not isinstance(quote, str) or set(tools) - set(tool_names()):
+        return False
+    return bool(set(restricted_tools(quote)) & set(tools))
 
 
 def restricted_tools(sentence: str) -> list[str]:

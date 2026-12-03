@@ -28,7 +28,10 @@ RULE_SEMANTICS = {
                         "{\"literal\": true}}. An always-true condition is {\"op\": \"eq\", \"left\": "
                         "{\"literal\": true}, \"right\": {\"literal\": true}}. `op` is exactly one of "
                         "all, any, not, eq, lt, le, gt, ge, exists: there is no and/or/ne/neq and no extra key; "
-                        "write 'not equal' as {\"op\": \"not\", \"operand\": {\"op\": \"eq\", ...}}.",
+                        "write 'not equal' as {\"op\": \"not\", \"operand\": {\"op\": \"eq\", ...}}. Either side "
+                        "of a comparison may be a fact, so two facts of the same type compare directly, e.g. "
+                        "{\"op\": \"eq\", \"left\": {\"fact\": \"request.count\"}, \"right\": "
+                        "{\"fact\": \"current.count\"}}.",
     "no_arithmetic": "Operands are only facts or literals; there is no arithmetic and no nested condition "
                      "inside an operand. Express 'amount equals unit × count' by enumerating counts: "
                      "any(all(count == 1, amount == unit), all(count == 2, amount == 2 × unit), ...), writing each "
@@ -46,7 +49,8 @@ DISPOSITION_SEMANTICS = {
     "NEEDS_CLARIFICATION": "The clause restricts tool calls but its meaning is genuinely ambiguous. Requires a "
                            "non-empty clarification that puts the question to a reviewer. Its affected_tools are "
                            "held: a call of one that the rules would allow goes to a person until the clause is "
-                           "resolved. With scope_known false or no affected_tools every tool is held.",
+                           "resolved. scope_known says only whether you know which tools the clause limits: "
+                           "with scope_known false or no affected_tools every tool is held.",
     "UNSUPPORTED": "The clause restricts tool calls but cannot be expressed with the registered facts. Requires "
                    "a non-empty clarification naming the missing fact. Its affected_tools are held: a call of one "
                    "that the rules would allow goes to a person until the clause is resolved. With scope_known "

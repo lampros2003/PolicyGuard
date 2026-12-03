@@ -407,6 +407,34 @@ def test_unacceptable_rules_and_unknown_scope_send_their_clause_to_review():
         assert all(evaluate_reference(draft, source, tool, {})["kind"] != "ALLOW" for tool in tool_names())
 
 
+def test_an_open_clause_marked_scope_unknown_holds_the_listed_tools_when_its_sentence_names_one_of_them():
+    """Models mark the scope unknown for a sentence whose meaning is open while listing its tools. Holding every
+    tool for it stops the whole policy; the listed tools are held when the sentence itself names one of them."""
+    from policyguard.agents import validate_output
+
+    source, _, rules = load("tau2-airline")
+    quote = "You should transfer the user to a human agent if and only if the request cannot be handled within the scope of your actions."
+    start = source.text.index(quote)
+    span = {"document_id": source.document_id, "document_sha256": source.sha256, "start": start, "end": start + len(quote),
+            "quote": quote}
+    with use_domain("tau2-airline"):
+        raw = draft_from(source, rules()).model_dump(mode="json")
+        raw["clauses"].append({"clause_id": "transfer", "source": span, "mechanisms": ["AUTHORIZATION"],
+                               "disposition": "NEEDS_CLARIFICATION", "affected_tools": ["transfer_to_human_agents"],
+                               "scope_known": False, "clarification": "Which requests are out of scope?"})
+        draft = validate_output("compiler", raw, source)
+        clause = draft.clauses[-1]
+        assert clause.scope_known and clause.affected_tools == ["transfer_to_human_agents"]
+        assert "the listed tools are held, not every tool" in clause.clarification
+        assert 'held if input.tool in ["transfer_to_human_agents"]' in lower(draft, source)["rego"]
+
+        raw["clauses"][-1]["affected_tools"] = ["cancel_reservation"]
+        elsewhere = validate_output("compiler", raw, source).clauses[-1]
+        assert set(elsewhere.affected_tools) == set(tool_names()), "the sentence names none of the listed tools"
+        raw["clauses"][-1]["affected_tools"] = []
+        assert set(validate_output("compiler", raw, source).clauses[-1].affected_tools) == set(tool_names())
+
+
 def test_a_bulleted_passage_quoted_with_semicolons_anchors_to_the_exact_slice():
     from policyguard.agents import anchor_quotes
 

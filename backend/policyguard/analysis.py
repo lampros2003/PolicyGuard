@@ -11,13 +11,14 @@ Errors are defects for certain: the draft does not do what its own text says. Wa
 import itertools
 import json
 import math
+import random
 import re
 from collections import Counter
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from .agents import NORMATIVE, check_expressions, restricted_tools
+from .agents import CONDITIONAL, NORMATIVE, check_expressions, restricted_tools
 from .domains import EXTERNAL_DOMAINS
 from .models import (DOMAINS, Compare, Constant, Exists, Expression, Fact, Junction, Negation, PolicyClause, PolicyDraft,
                      RuleIR, SourceDocument, active_domain, carried_facts, fact_types, prerequisite_facts)
@@ -25,6 +26,7 @@ from .reference import describe, expression_value
 from .witnesses import joint_plan
 
 MAX_INPUTS_PER_TOOL = 120_000
+SAMPLED_INPUTS = 20_000
 ALWAYS = '{"op": "eq", "left": {"literal": true}, "right": {"literal": true}}'
 BAN = "ban-on-permitted-tool"
 WORD = re.compile(r"[a-z]{4,}")
@@ -176,11 +178,12 @@ Leak = tuple[str, tuple[str, ...], tuple[str, ...]]
 
 def _tools(draft: PolicyDraft, leaks: list[Leak] | None = None) -> Iterator[Finding]:
     """Findings from deciding every input of every tool. `leaks`, when given, receives each restriction written as a
-    permission: (clause, tools, its permission rules)."""
+    permission, and each set of conditions an outright permission makes idle: (clause, tools, the permission rules)."""
     effective: set[str] = set()
     partial: set[str] = set()
     quotes = {clause.clause_id: clause.source.quote for clause in draft.clauses}
     leaking: dict[tuple[str, tuple[str, ...]], list[str]] = {}
+    idle: set[tuple[str, tuple[str, ...]]] = set()
     for tool, names, options in _plan(draft, scoped=True):
         rules = [rule for rule in draft.rules if tool in rule.tools]
         size = 1
@@ -188,6 +191,8 @@ def _tools(draft: PolicyDraft, leaks: list[Leak] | None = None) -> Iterator[Find
             size *= len(choice)
         permissions = [rule.rule_id for rule in rules if rule.kind == "permission"]
         permitted = bool(permissions)
+        groups = _conditions(tool, rules, quotes) if permitted else {}
+        escaped: set[str] = set()
         if size > MAX_INPUTS_PER_TOOL or not permitted:
             partial.update(rule.rule_id for rule in rules)
             outright = [rule.rule_id for rule in rules if rule.kind == "prohibition" and _always(rule, names, options, size)]
@@ -200,34 +205,37 @@ def _tools(draft: PolicyDraft, leaks: list[Leak] | None = None) -> Iterator[Find
                               "or grants the action.")
             for rule_id in outright if permitted else ():
                 yield _ban(rule_id, tool, permissions)
+            for facts in _sample(tool, names, options) if groups else ():
+                outcomes = [_outcome(rule, facts) for rule in rules]
+                if len(escaped) < len(groups) and _combine(Counter(outcomes)) == "ALLOW":
+                    escaped.update(key for key, found in groups.items()
+                                   if not any(outcomes[position] == "PERMIT" for position in found))
+        else:
+            changes = dict.fromkeys((rule.rule_id for rule in rules), False)
+            allowed = False
+            blocks = Counter[str]()
+            for facts in _assignments(names, dict(zip(names, options))):
+                outcomes = [_outcome(rule, facts) for rule in rules]
+                counts = Counter(outcomes)
+                decision = _combine(counts)
+                allowed = allowed or decision == "ALLOW"
+                if decision == "ALLOW" and len(escaped) < len(groups):
+                    escaped.update(key for key, found in groups.items()
+                                   if not any(outcomes[position] == "PERMIT" for position in found))
+                blocks.update(rule.rule_id for rule, outcome in zip(rules, outcomes) if outcome == "BLOCK")
+                for rule, outcome in zip(rules, outcomes):
+                    if not changes[rule.rule_id] and outcome != "IRRELEVANT" and outcome != "SATISFIED":
+                        counts[outcome] -= 1
+                        changes[rule.rule_id] = _combine(counts) != decision
+                        counts[outcome] += 1
+            effective.update(rule_id for rule_id, changed in changes.items() if changed)
+        for name in escaped:
+            key = (name or rules[groups[name][0]].clause_id, tuple(rules[position].rule_id for position in groups[name]))
+            leaking.setdefault(key, []).append(tool)
+            if not name:
+                idle.add(key)
+        if size > MAX_INPUTS_PER_TOOL or not permitted:
             continue
-        changes = dict.fromkeys((rule.rule_id for rule in rules), False)
-        allowed = False
-        blocks = Counter[str]()
-        grants: dict[str, list[int]] = {}
-        for position, rule in enumerate(rules):
-            if rule.kind == "permission" and NORMATIVE.search(quotes.get(rule.clause_id, "")):
-                grants.setdefault(rule.clause_id, []).append(position)
-        grants = {clause: found for clause, found in grants.items()
-                  if _unrestricted(tool, [rules[position] for position in found], rules)}
-        escaped: set[str] = set()
-        for facts in _assignments(names, dict(zip(names, options))):
-            outcomes = [_outcome(rule, facts) for rule in rules]
-            counts = Counter(outcomes)
-            decision = _combine(counts)
-            allowed = allowed or decision == "ALLOW"
-            if decision == "ALLOW" and len(escaped) < len(grants):
-                escaped.update(clause for clause, found in grants.items()
-                               if not any(outcomes[position] == "PERMIT" for position in found))
-            blocks.update(rule.rule_id for rule, outcome in zip(rules, outcomes) if outcome == "BLOCK")
-            for rule, outcome in zip(rules, outcomes):
-                if not changes[rule.rule_id] and outcome != "IRRELEVANT" and outcome != "SATISFIED":
-                    counts[outcome] -= 1
-                    changes[rule.rule_id] = _combine(counts) != decision
-                    counts[outcome] += 1
-        effective.update(rule_id for rule_id, changed in changes.items() if changed)
-        for clause in escaped:
-            leaking.setdefault((clause, tuple(rules[position].rule_id for position in grants[clause])), []).append(tool)
         banned = [rule_id for rule_id, count in blocks.items() if count == size]
         for rule_id in banned:
             yield _ban(rule_id, tool, permissions)
@@ -244,8 +252,10 @@ def _tools(draft: PolicyDraft, leaks: list[Leak] | None = None) -> Iterator[Find
     for (clause_id, granted), tools in leaking.items():
         if leaks is not None:
             leaks.append((clause_id, tuple(tools), granted))
+        stating = ("the policy states when it permits this, yet" if (clause_id, granted) in idle
+                   else "its sentence restricts, yet")
         yield Finding("warning", "restriction-as-permission", clause_id,
-                      f"its sentence restricts, yet {', '.join(tools)} can be allowed when none of its permissions "
+                      f"{stating} {', '.join(tools)} can be allowed when none of the permissions "
                       f"({', '.join(granted)}) applies, because another permission allows the call: a permission "
                       "never restricts. The compiler also blocks those calls.")
     by_clause: dict[str, list[RuleIR]] = {}
@@ -257,6 +267,37 @@ def _tools(draft: PolicyDraft, leaks: list[Leak] | None = None) -> Iterator[Find
                           "none of its rules ever changes a decision, so the draft behaves as if this clause were not "
                           "there. If the clause restricts something, write it as a prohibition or a requirement: a "
                           "narrower permission is overridden by any broader one.")
+
+
+def _conditions(tool: str, rules: Sequence[RuleIR], quotes: dict[str, str]) -> dict[str, list[int]]:
+    """The permissions of a tool that carry a condition the policy means as a limit, as positions in `rules`. Under
+    a clause's id: the permissions of a clause whose sentence restricts ("only if paid"), which all have to hold.
+    Under "": the permissions of the sentences that state when the tool is permitted ("can be cancelled if..."),
+    which are alternatives to each other, counted only when another rule permits the tool with no condition at all:
+    that permission makes every one of them idle."""
+    worded: dict[str, list[int]] = {}
+    stated: dict[str, list[int]] = {}
+    for position, rule in enumerate(rules):
+        quote = quotes.get(rule.clause_id, "")
+        if rule.kind == "permission" and (NORMATIVE.search(quote) or CONDITIONAL.search(quote)):
+            (worded if NORMATIVE.search(quote) else stated).setdefault(rule.clause_id, []).append(position)
+    relied = lambda found: _unrestricted(tool, [rules[position] for position in found], rules)
+    groups = {clause: found for clause, found in worded.items() if relied(found)}
+    given = any(rule.kind == "permission" and not _facts_of([rule.when]) and expression_value(rule.when, {}) == "TRUE"
+                for rule in rules)
+    cases = [position for found in stated.values() if all(_facts_of([rules[position].when]) for position in found)
+             for position in found]
+    return {**groups, **({"": cases} if cases and given and relied(cases) else {})}
+
+
+def _sample(tool: str, names: Sequence[str], options: Sequence[list[Any]]) -> Iterator[dict[str, Any]]:
+    """Inputs of a tool that has too many to decide each one: the same ones every time, with every fact known where
+    it can be. A decision found among them occurs; one that is not found may occur all the same."""
+    known = [[value for value in choice if value is not None] or [None] for choice in options]
+    draw = random.Random(tool)
+    for _ in range(SAMPLED_INPUTS):
+        picked = [draw.choice(choice) for choice in known]
+        yield {name: value for name, value in zip(names, picked) if value is not None}
 
 
 def _ban(rule_id: str, tool: str, permissions: Sequence[str]) -> Finding:
@@ -275,11 +316,12 @@ def outright(rule: RuleIR) -> bool:
 
 
 def _unrestricted(tool: str, granted: Sequence[RuleIR], rules: Sequence[RuleIR]) -> bool:
-    """Whether a clause's permissions for a tool are all conditional and the clause does not also restrict the tool
-    on one of the facts they test: then the clause relies on those permissions alone to restrict."""
+    """Whether the permissions for a tool, of one clause or of several, are all conditional and none of their clauses
+    also restricts the tool on one of the facts they test: then those permissions alone are relied on to restrict."""
     facts = set(_facts_of([rule.when for rule in granted]))
+    owners = {rule.clause_id for rule in granted}
     return all(_facts_of([rule.when]) for rule in granted) and not any(
-        other.clause_id == granted[0].clause_id and other.kind != "permission" and tool in other.tools
+        other.clause_id in owners and other.kind != "permission" and tool in other.tools
         and facts.intersection(_facts_of([other.when] if other.requirement is None else [other.when, other.requirement]))
         for other in rules)
 
@@ -454,9 +496,11 @@ def tighten(draft: PolicyDraft, findings: Sequence[Finding], source: SourceDocum
     """The draft with every restriction that was written as a permission enforced. "Only if C" written as a
     permission for C restricts nothing where another permission also allows the call, so a prohibition of the
     opposite case is added under the same clause (`not C`, or `not any(C1, C2...)` for a clause with several
-    permissions), and the clause says so. Permissions stay as they are, so this only takes ALLOWs away where the
-    clause's own condition does not hold. A prohibition that could never apply, or that would leave a tool no call
-    is allowed for, is not added."""
+    permissions), and the clause says so. The same goes for a tool one sentence permits outright while others
+    state when it is permitted ("can be cancelled if..."): the stated cases are alternatives, so one prohibition of
+    "none of them" is added for the tool. Permissions stay as they are, so this only takes ALLOWs away where the
+    stated condition does not hold. A prohibition that could never apply, or that would leave a tool no call is
+    allowed for, is not added."""
     if not any(finding.code == "restriction-as-permission" for finding in findings):
         return draft
     leaks: list[Leak] = []
@@ -495,10 +539,23 @@ def tighten(draft: PolicyDraft, findings: Sequence[Finding], source: SourceDocum
             except ValueError:
                 return draft
         broken = {finding.subject for finding in analyse(candidate, source) if finding.severity == "error"} - known
+        broken |= _closed(candidate, {tool for name in chosen for tool in added[name]["tools"]})
         if not broken:
             return candidate
         chosen = {name for name in chosen if name not in broken and not broken.intersection(added[name]["tools"])}
     return draft
+
+
+def _closed(draft: PolicyDraft, tools: set[str]) -> set[str]:
+    """Those of the tools with too many inputs to decide each one for which no sampled input is allowed."""
+    closed = set()
+    for tool, names, options in _plan(draft, scoped=True):
+        if tool in tools and math.prod(len(choice) for choice in options) > MAX_INPUTS_PER_TOOL:
+            rules = [rule for rule in draft.rules if tool in rule.tools]
+            if not any(_combine(Counter(_outcome(rule, facts) for rule in rules)) == "ALLOW"
+                       for facts in _sample(tool, names, options)):
+                closed.add(tool)
+    return closed
 
 
 Node = dict[str, Any]

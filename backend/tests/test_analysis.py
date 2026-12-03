@@ -417,6 +417,65 @@ def test_a_restriction_written_as_a_permission_gets_the_prohibition_of_the_oppos
     assert tighten(always, analyse(always, SOURCE), SOURCE) is always, "a prohibition that could never apply is not added"
 
 
+def test_a_tool_permitted_outright_keeps_the_conditions_other_sentences_state_for_it(monkeypatch):
+    """ "Can be shipped if paid", written as a permission next to a permission with no condition, limits nothing. The
+    sentences that state when the tool is permitted are alternatives, so one prohibition of "none of them" is added."""
+    from policyguard import analysis
+    from policyguard.analysis import tighten
+    from policyguard.reference import evaluate_reference
+
+    sentences = {"base": "Clerks ship orders for the shop.", "paid": "An order can be shipped if it is paid.",
+                 "signed": "An order can also be shipped when a manager signed off.", "nice": "Clerks should be friendly.",
+                 "gone": "A cancelled order is not shipped."}
+    source = SourceDocument.from_bytes("shop", " ".join(sentences.values()).encode())
+    paid, signed = compare("order.paid", "eq", True), compare("manager.present", "eq", True)
+
+    def made(*rules):
+        spans = {}
+        for name, sentence in sentences.items():
+            start = source.text.index(sentence)
+            spans[name] = {"document_id": "shop", "document_sha256": source.sha256, "start": start,
+                           "end": start + len(sentence), "quote": sentence}
+        return PolicyDraft.model_validate({"change_rationale": None, "clauses": [
+            {"clause_id": name, "source": spans[name], "mechanisms": ["AUTHORIZATION"], "disposition": "SUPPORTED",
+             "affected_tools": ["ship"], "scope_known": True, "clarification": None} for name in dict.fromkeys(rule[0] for rule in rules)],
+            "rules": [{"rule_id": f"{name}.{position}", "clause_id": name, "source": spans[name], "tools": ["ship"], "kind": kind,
+                       "when": when, "requirement": None} for position, (name, kind, when) in enumerate(rules)]})
+
+    decide = lambda candidate, **facts: evaluate_reference(candidate, source, "ship", facts)["kind"]
+    loose = made(("base", "permission", TRUE), ("paid", "permission", paid), ("signed", "permission", signed))
+    assert decide(loose, **{"order.paid": False, "manager.present": False}) == "ALLOW"
+    found = [finding for finding in analyse(loose, source) if finding.code == "restriction-as-permission"]
+    assert [finding.subject for finding in found] == ["paid"] and "states when" in found[0].message
+    assert "paid.1" in found[0].message and "signed.2" in found[0].message
+    fixed = tighten(loose, analyse(loose, source), source)
+    added = fixed.rules[-1]
+    assert (added.rule_id, added.kind, added.clause_id, added.tools) == ("paid.only", "prohibition", "paid", ["ship"])
+    assert added.when.model_dump(mode="json") == {"op": "not", "operand": {"op": "any", "operands": [paid, signed]}}
+    assert len(fixed.rules) == 4, "one prohibition for the tool: the stated cases are alternatives"
+    assert [decide(fixed, **{"order.paid": a, "manager.present": b}) for a, b in ((False, False), (True, False), (False, True))] == [
+        "BLOCK", "ALLOW", "ALLOW"]
+    assert tighten(fixed, analyse(fixed, source), source) is fixed, "nothing is added twice"
+
+    for untouched, why in (
+            (made(("paid", "permission", paid), ("signed", "permission", signed)), "no permission without a condition"),
+            (made(("base", "permission", TRUE), ("nice", "permission", paid)), "a sentence that states no condition"),
+            (made(("base", "permission", TRUE), ("paid", "permission", paid), ("paid", "prohibition", {"op": "not", "operand": paid})),
+             "a clause that already restricts the tool on the same fact")):
+        assert tighten(untouched, analyse(untouched, source), source) is untouched, why
+    shut = made(("base", "permission", TRUE), ("paid", "permission", paid), ("gone", "prohibition", paid))
+    assert tighten(shut, analyse(shut, source), source) is shut, "a prohibition that would leave no call allowed is not added"
+
+    # A tool with too many inputs to decide each one: a sample of them shows the same, and is the proof.
+    monkeypatch.setattr(analysis, "MAX_INPUTS_PER_TOOL", 1)
+    assert [finding.subject for finding in analyse(loose, source) if finding.code == "restriction-as-permission"] == ["paid"]
+    sampled = tighten(loose, analyse(loose, source), source)
+    assert [rule.model_dump(mode="json") for rule in sampled.rules] == [rule.model_dump(mode="json") for rule in fixed.rules]
+    assert tighten(shut, analyse(shut, source), source) is shut, "nor where no sampled call would be allowed any more"
+    worded = draft(("base", "permission", TRUE, ["ship"]), ("paid", "permission", compare("order.paid", "eq", True), ["ship"]))
+    assert tighten(worded, analyse(worded, SOURCE), SOURCE).rules[-1].rule_id == "paid.only", "a restriction as a permission too"
+
+
 def test_a_fact_whose_absence_two_tools_test_is_analysed():
     known = {"op": "exists", "operand": {"fact": "order.paid"}}
     shared = draft(("ship-known", "permission", known, ["ship"]), ("refund-known", "permission", known, ["refund"]),

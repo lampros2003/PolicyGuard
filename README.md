@@ -16,6 +16,9 @@ enforces those rules on every tool call the agent proposes.
   its answers is kept, and a restriction that still cannot apply is quarantined. A restriction the compiler wrote
   as a permission ("only if paid" as "permitted when paid") is enforced: the opposite case is blocked as well.
   "Only for reason A or B" written as "not A or not B", which refuses every call, is read as "neither A nor B".
+  A tool one sentence permits outright while others state when it is permitted ("can be cancelled if...") keeps
+  those conditions: a call outside every stated case is blocked. For a tool with too many inputs to decide each
+  one, a fixed sample of them is the proof.
 - **Several compiles settle each other.** With `--samples 3` the policy is compiled three times, at once, and the
   draft that decides like the majority is kept. Each sentence it left unsettled is then settled the way the other
   drafts settled it, with no further model call: a clause left open or a rule static analysis faulted takes the rules
@@ -34,8 +37,9 @@ enforces those rules on every tool call the agent proposes.
   decision at about two milliseconds.
 - **A clause the compiler left open does not stop the policy from running.** The clause holds the tools it is about:
   a call the rules would allow goes to a person together with the clause to settle, and a call the rules already
-  block, or hold for a missing prerequisite, keeps that decision. The compiled bundle lists the open clauses with
-  the compiler's question for each.
+  block, or hold for a missing prerequisite, keeps that decision. A clause whose tools are unknown holds every
+  tool; when the compiler listed its tools and the sentence names one of them, those are the tools held. The
+  compiled bundle lists the open clauses with the compiler's question for each.
 - **Each clause that came out wrong gets a call of its own.** After the whole-policy compile, every clause left open
   and every clause whose rules static analysis faulted is sent back alone, all at once: the policy, that one
   sentence, the facts its tools carry and the rules those tools already have. The answer is taken only if the draft

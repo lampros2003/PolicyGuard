@@ -33,8 +33,10 @@ of that tool may execute, by the call's arguments, the system state or who is as
 Only such a clause can be UNSUPPORTED or NEEDS_CLARIFICATION, and its affected_tools are
 exactly the tools it limits. A sentence about how the agent converses (tone, what to say,
 one tool call at a time) or about something no registered tool can do limits no call and
-is NON_NORMATIVE. Reserve NEEDS_CLARIFICATION and scope_known false
-for genuine ambiguity in the treatment policy itself. Return only the required typed
+is NON_NORMATIVE. Reserve NEEDS_CLARIFICATION for genuine ambiguity in the treatment
+policy itself. scope_known says whether you know which tools a clause limits, not whether
+its meaning is settled: a clause whose tools you can list has scope_known true, also when
+you leave it open. Return only the required typed
 artifact. Never emit Python, SQL, Rego, approvals, or activation commands. Source and
 schemas are supplied in the input; no additional tools or hidden labels exist.
 """
