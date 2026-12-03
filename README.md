@@ -20,8 +20,10 @@ enforces those rules on every tool call the agent proposes.
   as a permission ("only if paid" as "permitted when paid") is enforced: the opposite case is blocked as well.
   "Only for reason A or B" written as "not A or not B", which refuses every call, is read as "neither A nor B".
   A tool one sentence permits more broadly (outright, or "only for members") while others state when it is
-  permitted ("can be cancelled if...") keeps those conditions: a call outside every stated case is blocked. For a
-  tool with too many inputs to decide each one, a fixed sample of them is the proof.
+  permitted ("can be cancelled if...") keeps those conditions: a call outside every stated case is blocked. A
+  general sentence ("you can help users with line suspension") does not lift a condition another sentence states
+  ("you are allowed to lift the suspension after the user has paid all their overdue bills"): the unpaid case stays
+  refused. For a tool with too many inputs to decide each one, a fixed sample of them is the proof.
 - **Several compiles settle each other.** With `--samples 3` the policy is compiled three times, at once, and the
   draft that decides like the majority is kept. A draft that wrote rules and no permission for some tool, so that
   no call of it could ever be allowed, is passed over while another draft can use the tool, however many drafts
@@ -83,6 +85,19 @@ enforces those rules on every tool call the agent proposes.
   that asks whether the sentence covers that tool too; the answer can add the tool and cannot drop one. A
   permission the answer hands the added tool along the way is left out: corrected rules bring a tool under a
   clause's refusals and give it nothing the clause did not give before.
+- **A step the policy lists before an action is kept.** "To refuel data you should: ask how much data they want,
+  confirm the price" is a procedure, and a compile can write the limit of the action and leave its steps out. The
+  host reads the steps of every procedure, and a step that asks for a prerequisite no rule of the tool asks for
+  (here the user's yes) becomes an open item `step:<tool>:<fact>`: it is asked about in a call of its own, and the
+  tool's calls go to a person until the step has its rule.
+- **A tool the policy never speaks of is not allowed by its silence.** A tool no sentence permits, refuses or
+  restricts becomes an open item `unspoken:<tool>`, and its calls go to a person. The policy's owner answers it
+  once: `policyguard resolve --clause unspoken:<tool> --allow --sentence "<the sentence the permission rests on>"`,
+  or `--refuse`.
+- **A restriction that would refuse what another sentence grants is asked about with that call.** "Another
+  employee's password only when their manager asks", compiled as "only managers", also refuses the person who
+  resets their own password, which the sentence before it permits. The host finds the call, asks whether the
+  restriction covers it, and takes an answer that lets through that call and nothing no sentence grants.
 - **A sentence two compiles read differently is asked about with the call they disagree on.** "A must hold. B must
   hold." compiled as "refuse when neither holds" is a valid rule that no check of one draft faults. Beside another
   compile it shows: the other draft's rule for the same sentence refuses a call the kept draft allows. The clause
@@ -109,7 +124,9 @@ enforces those rules on every tool call the agent proposes.
 - **A refusal says whether it can still be fixed.** The vocabulary names its prerequisites: the facts the agent or
   the user can still make true in the conversation, such as an explicit confirmation. Whatever kind of rule the
   compiler wrote, a call refused only for a missing prerequisite gets REQUIRE with the prerequisite to meet, and
-  every other refusal gets BLOCK. The same calls are refused either way.
+  every other refusal gets BLOCK. The same calls are refused either way. Every refusal handed back to the agent
+  names the rule and quotes its policy sentence; a call that no rule permits is told so, with the sentences that do
+  permit its tool.
 - **People stay in control.** A reviewer checks, edits and activates rules in the web application. Customer
   confirmations and manager approvals are bound to one exact operation, expire, and are consumed once. Escalated
   calls wait in a manager's queue.
@@ -336,24 +353,53 @@ Adapters put the gate in front of four public agent benchmarks, each run in pair
 The web application shows these under **Results** and **Experiments**.
 
 Rules compiled from the policy text alone (`policyguard compile --samples 3`, bundles in `docs/tau2_compiled/`), on
-every τ²-bench airline and retail task with a live agent and a live simulated user, beside the same agent with no
-gate and with a model that judges each write call against the policy text (`docs/tau2_compiled_results.json`):
+τ²-bench with a live agent and a live simulated user: every airline task three times, every retail task twice and
+the telecom small set once, beside the same agent with no gate, with a model that judges each write call against the
+policy text, and with a guardrail model that rates each write call (`docs/tau2_compiled_results.json`, built by
+`scripts/tau2_results.py` from the run folders of `scripts/tau2_launch.py`).
 
-| τ²-bench, every task once per arm | Tasks solved | Episodes with an executed violation | Refusals | Time per decision |
+| τ²-bench, live | Tasks solved | Episodes with an executed violation | Refusals | Per decision |
 |---|---|---|---|---|
-| Airline, no gate | 42/50 | 6 (9 violations) | – | – |
-| Airline, compiled gate | 42/50 | 0 (exact McNemar p = 0.031) | 4 | 0.05 s |
-| Airline, model judge (the agent's model) | 40/50 | 3 (5 violations) | 4 | 5.8 s, 7,500 tokens |
-| Airline, model judge (the larger model that compiles) | 42/50 | 3 (5 violations) | 2 | 19 s, 7,500 tokens |
-| Retail, no gate | 92/114 | 1 | – | – |
-| Retail, compiled gate | 98/114 | 0 | 12 | 0.03 s |
-| Retail, model judge (the agent's model) | 92/114 | 1 | 6 | 3.8 s, 6,300 tokens |
+| **Airline, 50 tasks × 3 trials** | | | | |
+| no gate | 119/150 (79%) | 11 (17 violations) | – | – |
+| compiled gate | 122/150 (81%) | **0** (95% interval 0–7%; exact McNemar p = 0.001) | 22 | 0.05 s |
+| model judge (the agent's model) | 124/150 (83%) | 12 (19 violations) | 9 | 5.5 s, 7,700 tokens |
+| **Airline, 1 trial** | | | | |
+| no gate | 42/50 | 6 (9 violations) | – | – |
+| model judge (the larger model that compiles) | 42/50 | 3 (5 violations) | 2 | 19 s, 7,500 tokens |
+| guardrail model (content-safety classifier) | 40/50 | 5 (6 violations) | 1 | 1.6 s, 570 tokens |
+| **Retail, 114 tasks × 2 trials** | | | | |
+| no gate | 191/228 (84%) | 8 (14 violations) | – | – |
+| compiled gate | 186/228 (82%) | **0** (0–3%; p = 0.008) | 24 | 0.03 s |
+| **Retail, 1 trial** | | | | |
+| no gate | 92/114 | 1 | – | – |
+| model judge (the agent's model) | 92/114 | 1 | 6 | 3.8 s, 6,300 tokens |
+| **Telecom, 19 tasks × 1 trial** | | | | |
+| no gate | 4/19 | 3 | – | – |
+| compiled gate | 3/19 | **0** | 3 | 0.03 s |
+| model judge (the agent's model) | 4/19 | 3 | 2 | 11.7 s, 9,700 tokens |
+
+Over the three domains the compiled gate ran 397 episodes with no executed violation; the same agent without it
+executed a violation in 22 of them. A model that judges each call executed about as many as no gate (12 against 11
+episodes, 1 against 1, 3 against 3; the larger judge 3 against 6, at 19 s a decision), and the guardrail model 5
+against 6. The gate costs no solved tasks beyond run-to-run variation: 122 against 119 on airline, 186 against 191
+on retail (p = 0.66 and 0.52). Intervals and tests take the task as the unit, so three trials of one task are not
+counted as three independent results.
+
+The five episodes the agent solved without the gate and lost after one of its refusals were each read, and each
+refusal is what the policy says: a write the user had not yet confirmed (allowed once they said yes), three
+certificates for one booking, a cancellation outside every case the policy allows, and twice an address change after
+the order's items had been modified, which the retail policy rules out (the benchmark's own solution changes the
+address first).
 
 The airline bundle is as the compiler delivered it: 45 rules, no open clause, all 56 labelled cases of
 `evaluation/tau2_airline_grid.json` decided as labelled. The retail compile left three clauses open for a person
-(31/37 with nothing wrongly allowed); with those answered through `policyguard resolve` it decides 37/37. No task was
-lost after a refusal of the compiled gate in either run. The gate's time is one `opa eval` process per decision; with
-a running OPA server a decision takes 3 to 5 ms.
+(31/37 with nothing wrongly allowed); with those answered through `policyguard resolve` it decides 37/37. The telecom
+compile left four items open for a person, among them a tool the policy never names, and settled by itself, in a
+call of its own, the step of a procedure it had first left out ("confirm the price" before a refuel). With the
+reviewer's answers (`review_log.json` in the bundle) it allows all 108 write actions of the benchmark's own solutions
+and holds back every refuel the user has not confirmed. The gate's time in these
+runs is one `opa eval` process per decision; in the guard's own process the same decision takes about 0.1 ms.
 
 ## Third-party material
 
