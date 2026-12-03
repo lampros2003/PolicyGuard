@@ -855,3 +855,41 @@ def test_several_compiles_run_at_once_and_what_they_all_left_open_is_asked_about
     assert result["completed"] == 1 and result["asked_again"] == ["P04: resolved"] and result["open_clauses"] == []
     report = json.loads((tmp_path / "one/consensus.json").read_text())
     assert report["completed"] == 1 and len(report["failed"]) == 2 and report["agreements"] == []
+
+
+def test_the_measurement_script_scores_what_the_compile_command_delivers(tmp_path, capsys):
+    """`scripts.compiler_eval` compiles a grid's policy through the product path and decides the grid's cases."""
+    from scripts.compiler_eval import main
+
+    example = ROOT / "policies/examples/refund-ir"
+    draft = json.loads((example / "draft.json").read_text(encoding="utf-8"))
+    loose = json.loads(json.dumps(draft))
+    loose["rules"] = [rule for rule in loose["rules"] if rule["clause_id"] != "P04"]  # no manager for a large refund
+    next(clause for clause in loose["clauses"] if clause["clause_id"] == "P04").update(
+        disposition="NON_NORMATIVE", affected_tools=[], mechanisms=["NON_NORMATIVE"])
+    pilot = json.loads((ROOT / "evaluation/pilot_grid.json").read_text(encoding="utf-8"))
+    grid = tmp_path / "grid.json"
+    grid.write_text(json.dumps({"document_id": "refund-ir-example", "domain": "refund", "cases": pilot["cases"],
+                                "source": "policies/examples/refund-ir/source.md"}), encoding="utf-8")
+    config = tmp_path / "model.json"
+    config.write_text(json.dumps(CONFIG), encoding="utf-8")
+
+    class Scripted:
+        name, answers = "fixture", [loose, draft, draft]
+
+        def send(self, packet, max_tokens):
+            return json.dumps(self.answers.pop(0)), {"tokens": 10, "cost_microusd": 1}
+
+    report = main(["--grid", str(grid), "--config", str(config), "--samples", "3", "--out", str(tmp_path / "out")], Scripted())
+    assert report == json.loads((tmp_path / "out/report.json").read_text(encoding="utf-8"))
+    assert report["completed"] == 3 and [entry["database"] for entry in report["compiles"]] == [
+        "run.sqlite3", "run.s1.sqlite3", "run.s2.sqlite3"]
+    first, second, _ = (entry["score"] for entry in report["compiles"])
+    assert second["matched"] == second["of"] == len(pilot["cases"])
+    assert first["false_permits"] == 1 and first["missed"][0][1:] == ["REQUIRE", "ALLOW"]
+    assert report["delivered"]["matched"] == len(pilot["cases"]) and report["delivered"]["missed"] == []
+    assert (tmp_path / "out/bundle/policy.rego").exists()
+    printed = capsys.readouterr()
+    assert f"delivered    matched {len(pilot['cases'])}/{len(pilot['cases'])} (100.0%)  wrongly allowed 0" in printed.out
+    assert "compile 1    matched 9/10 (90.0%)  wrongly allowed 1" in printed.out
+    assert "call 1, compile: sent" in printed.err and "bundle written to" in printed.err

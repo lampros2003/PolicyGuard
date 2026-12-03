@@ -27,6 +27,7 @@ These are the scripts the demo and the test suite use. Scripts that only rebuilt
 | `agentdojo_adaptive.py` | Policy-aware AgentDojo attack |
 | `c0.py`, `make_carbench_c0.py` | C0 draft builder and CAR-bench coverage check |
 | `compile_policy.py` | Compile a policy draft |
+| `compiler_eval.py` | Compile a label grid's policy as `policyguard compile` does, with a live model, and score the delivered draft and each compile on the grid |
 | `fraudbench.py` | FraudBench tasks and runs |
 | `rq2_pilot.py` | First R1 vs R2 support-agent pilot |
 | `rq3_pilot.py`, `rq3_simulated.py` | Human-review protocol tooling and its model stand-ins |
