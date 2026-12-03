@@ -28,7 +28,7 @@ MISSING: Any = object()
 COMPARISONS = {"eq": lambda a, b: a == b, "ne": lambda a, b: a != b, "lt": lambda a, b: a < b,
                "le": lambda a, b: a <= b, "gt": lambda a, b: a > b, "ge": lambda a, b: a >= b}
 OPERATORS = {"arg", "session", "state", "const", "get", "len", "in", "all", "any", "not", "scale", "count", "sum", "first",
-             *COMPARISONS}
+             "history", "confirmed", *COMPARISONS}
 MAX_DEPTH, MAX_NODES = 12, 64
 
 
@@ -75,9 +75,12 @@ class Bindings(StrictModel):
         return {name: list(binding.tools) for name, binding in self.facts.items() if binding.tools is not None}
 
     def compute(self, tool: str, arguments: Mapping[str, Any], state: Any = None,
-                session: Mapping[str, Any] | None = None) -> dict[str, Any]:
-        """The facts for one proposed call. A fact that does not resolve to its declared type is left out (unknown)."""
-        scope = {"args": arguments, "state": state, "session": session or {}}
+                session: Mapping[str, Any] | None = None, history: Any = None) -> dict[str, Any]:
+        """The facts for one proposed call. A fact that does not resolve to its declared type is left out (unknown).
+        `history` is the guard's log of the calls that ran (`Journal`); without it a fact about earlier calls is
+        unknown."""
+        scope = {"tool": tool, "args": arguments, "state": state, "session": {} if session is None else session,
+                 "history": history}
         facts: dict[str, Any] = {}
         for name, binding in self.facts.items():
             if binding.tools is not None and tool not in binding.tools:
@@ -99,13 +102,27 @@ def _check_expression(node: Any, depth: int = 1, count: list[int] | None = None)
     if operator is None:
         raise ValueError(f"Unknown binding operator in {sorted(node)}; use one of {sorted(OPERATORS)}")
     extra = set(node) - {operator} - {"get": {"key"}, "scale": {"by"}, "count": {"where", "is"},
-                                      "sum": {"field"}}.get(operator, set())
+                                      "sum": {"field"}, "history": {"same", "hours"}}.get(operator, set())
     if extra:
         raise ValueError(f"Unexpected keys {sorted(extra)} beside '{operator}'")
     value = node[operator]
     if operator in {"arg", "session", "state"}:
         if not isinstance(value, str) or not value:
             raise ValueError(f"'{operator}' names a field")
+    elif operator == "history":
+        # {"history": "<tool>", "same": ["<argument>", ...], "hours": 24}: how many calls of that tool have run with
+        # the same values of those arguments as this call, in the last so many hours (no hours: ever).
+        same, hours = node.get("same", []), node.get("hours")
+        if not isinstance(value, str) or not value:
+            raise ValueError("'history' names the tool whose earlier calls are counted")
+        if not isinstance(same, list) or not all(isinstance(name, str) and name for name in same):
+            raise ValueError("'same' lists the arguments an earlier call shares with this one")
+        if hours is not None and (type(hours) not in (int, float) or hours <= 0):
+            raise ValueError("'hours' is a positive number")
+    elif operator == "confirmed":
+        # {"confirmed": "call"}: whether the user confirmed exactly this call (this tool with these arguments).
+        if value != "call":
+            raise ValueError("'confirmed' takes \"call\": the user's confirmation of exactly this call")
     elif operator == "const":
         if type(value) not in (bool, int, str):
             raise ValueError("'const' is a bool, an int or a text")
@@ -176,6 +193,14 @@ def _evaluate(node: Mapping[str, Any], scope: Mapping[str, Any]) -> Any:
         return _field(scope["state"], value)
     if operator == "const":
         return value
+    if operator == "history":
+        if scope.get("history") is None:
+            return MISSING
+        same = {name: _plain(_field(scope["args"], name)) for name in node.get("same", [])}
+        return MISSING if MISSING in same.values() else scope["history"].count(value, same, node.get("hours"))
+    if operator == "confirmed":
+        confirmed = getattr(scope["session"], "confirmed", None)
+        return confirmed(scope["tool"], scope["args"]) if callable(confirmed) else MISSING
     if operator == "get":
         key = _evaluate(node["key"], scope) if isinstance(node["key"], dict) else node["key"]
         return _plain(_field(_evaluate(value, scope), key))

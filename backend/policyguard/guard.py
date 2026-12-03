@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from .facts import Bindings, load_vocabulary
+from .journal import Journal
 from .lowering import evaluate_lowered, lower
 from .models import DOMAINS, PolicyDraft, SourceDocument, load_recorded_draft, use_domain
 from .paths import OPA
@@ -35,12 +36,18 @@ def _registered(domain: str) -> None:
 class Guard:
     def __init__(self, domain: str, draft: PolicyDraft, source: SourceDocument,
                  executable: str | Path | None = None, timeout: float = 3.0, server: bool = True,
-                 bindings: Bindings | None = None) -> None:
+                 bindings: Bindings | None = None, engine: str = "auto", log: str | Path | Journal | None = None,
+                 shadow: bool = False) -> None:
         """`server=True` keeps one OPA server running for this process, so a decision takes about a millisecond;
         `server=False` starts one OPA process per decision, which suits a single call from a script.
-        `bindings` say where the facts come from, for `decide_call`."""
+        `bindings` say where the facts come from, for `decide_call`.
+        `engine` names what evaluates the rules; `log` is the file the guard keeps its decisions and the calls that
+        ran in, which the facts about earlier calls are read from; with `shadow` every call is decided and logged
+        and none is refused."""
         _registered(domain)
         self.domain, self.draft, self.source, self.bindings = domain, draft, source, bindings
+        self.journal = log if isinstance(log, Journal) or log is None else Journal(log)
+        self.shadow = shadow
         self.executable, self.timeout = Path(executable or OPA), timeout
         self.engine: Path | OpaServer = opa_server(self.executable, timeout) if server else self.executable
         with use_domain(domain):
@@ -59,30 +66,30 @@ class Guard:
 
     @classmethod
     def load(cls, domain: str, draft: str | Path, policy: str | Path, executable: str | Path | None = None,
-             timeout: float = 3.0, server: bool = True, bindings: Bindings | None = None) -> "Guard":
+             timeout: float = 3.0, server: bool = True, bindings: Bindings | None = None, **options: Any) -> "Guard":
         """From a recorded draft file ({"document_id": ..., "draft": ...}) and the policy document it quotes."""
         _registered(domain)
         loaded, source, _ = load_recorded_draft(draft, policy, domain)
-        return cls(domain, loaded, source, executable, timeout, server, bindings)
+        return cls(domain, loaded, source, executable, timeout, server, bindings, **options)
 
     @classmethod
     def from_bundle(cls, domain: str, folder: str | Path, executable: str | Path | None = None,
-                    timeout: float = 3.0, server: bool = True, bindings: Bindings | None = None) -> "Guard":
+                    timeout: float = 3.0, server: bool = True, bindings: Bindings | None = None, **options: Any) -> "Guard":
         """From the folder `policyguard compile` writes (draft.json and source.json)."""
         _registered(domain)
         folder = Path(folder)
         source = SourceDocument.model_validate_json((folder / "source.json").read_bytes())
         with use_domain(domain):
             draft = PolicyDraft.model_validate(json.loads((folder / "draft.json").read_text(encoding="utf-8")))
-        return cls(domain, draft, source, executable, timeout, server, bindings)
+        return cls(domain, draft, source, executable, timeout, server, bindings, **options)
 
     @classmethod
     def from_files(cls, vocabulary: str | Path, bundle: str | Path, executable: str | Path | None = None,
-                   timeout: float = 3.0, server: bool = True) -> "Guard":
+                   timeout: float = 3.0, server: bool = True, **options: Any) -> "Guard":
         """From the two things `policyguard compile` works with: the vocabulary file it was given as --domain-file
         and the folder it wrote. A vocabulary made from tool schemas brings its bindings, so `decide_call` works."""
         domain, bindings = load_vocabulary(vocabulary)
-        return cls.from_bundle(domain, bundle, executable, timeout, server, bindings)
+        return cls.from_bundle(domain, bundle, executable, timeout, server, bindings, **options)
 
     def _evaluate(self, tool: str, facts: dict[str, Any]) -> dict[str, Any]:
         return evaluate_lowered(self.draft, self.source, tool, facts, self.engine, self.timeout)
@@ -109,7 +116,17 @@ class Guard:
         binding reads it from the call's own arguments."""
         if self.bindings is None:
             raise ValueError("This guard has no bindings; pass the facts to decide() or give it bindings")
-        return self.decide(tool, self.bindings.compute(tool, arguments, state, session))
+        decision = self.decide(tool, self.bindings.compute(tool, arguments, state, session, history=self.journal))
+        return {**decision, "tool": tool, "arguments": dict(arguments)}
+
+    def executed(self, decision: dict[str, Any], session: Any = None) -> None:
+        """Tell the guard that a call it decided has run. The log keeps it, so facts about earlier calls count it,
+        and a conversation given as `session` uses up the confirmation it held for exactly this call."""
+        if self.journal is not None:
+            self.journal.executed(decision)
+        used = getattr(session, "executed", None)
+        if callable(used):
+            used(decision["tool"], decision["arguments"])
 
     def allows(self, tool: str, facts: dict[str, Any]) -> bool:
         return bool(self.decide(tool, facts)["kind"] == "ALLOW")

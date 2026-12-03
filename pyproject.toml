@@ -47,7 +47,8 @@ Repository = "https://github.com/lampros2003/PolicyGuard"
 # The policies and the recorded results the web application shows ship inside the wheel, so an installed copy runs
 # without a source checkout. policyguard.paths finds them in either place.
 [tool.setuptools]
-packages = ["policyguard", "policyguard.benchmarks", "policyguard.web", "policyguard.policies", "policyguard.docs"]
+packages = ["policyguard", "policyguard.adapters", "policyguard.benchmarks", "policyguard.web", "policyguard.policies",
+            "policyguard.docs"]
 
 [tool.setuptools.package-dir]
 policyguard = "backend/policyguard"

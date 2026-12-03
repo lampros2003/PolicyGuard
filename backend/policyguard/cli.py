@@ -1,6 +1,7 @@
 """PolicyGuard command line: install OPA, compile a policy, decide a call, run the demo application."""
 
 import argparse
+import importlib
 import json
 import subprocess
 import sys
@@ -42,6 +43,10 @@ def load_domain(path):
 
 
 BINDINGS: dict = {}
+# Modules that bring their own commands: `add_commands(commands, with_vocabulary)` adds the subparsers (calling
+# `with_vocabulary(parser)` on one that takes --domain / --domain-file) and returns {command name: handler}. A handler
+# gets (args, domain) and returns what the command prints as JSON, or None when it printed for itself.
+COMMAND_MODULES = ("journal", "cases", "adapters.commands")
 
 
 def _provider(config):
@@ -100,10 +105,16 @@ def main():
     answered.add_argument("--answer", help="The answer to the clause's question in plain words; a model writes its rules")
     resolving.add_argument("--config", type=Path, help="With --answer: provider config, as for compile")
     resolving.add_argument("--why", help="The reason; it stays with the clause and in review_log.json")
-    for command in (compiling, deciding, linting, resolving):
+    def with_vocabulary(command):
         vocabulary = command.add_mutually_exclusive_group()
         vocabulary.add_argument("--domain", default="refund", help="A built-in domain (default: refund)")
         vocabulary.add_argument("--domain-file", type=Path, help="JSON vocabulary of your own to register and use")
+
+    for command in (compiling, deciding, linting, resolving):
+        with_vocabulary(command)
+    handlers = {}
+    for module in COMMAND_MODULES:  # each adds its own commands and returns {command: handler(args, domain)}
+        handlers.update(importlib.import_module(f"{__package__}.{module}").add_commands(commands, with_vocabulary))
     commands.add_parser("agents", help="List actual agent/tool contracts")
     commands.add_parser("demo", help="Prepare offline compiler/challenger packets")
     authoring = commands.add_parser("authoring", help="Manage durable offline authoring attempts; no provider calls")
@@ -144,7 +155,11 @@ def main():
     args = parser.parse_args()
     try:
         domain = load_domain(args.domain_file) if getattr(args, "domain_file", None) else getattr(args, "domain", None)
-        if args.command == "agents":
+        if args.command in handlers:
+            output = handlers[args.command](args, domain)
+            if output is None:  # the command printed for itself, or ran until it was stopped
+                return
+        elif args.command == "agents":
             output = [spec.model_dump(exclude={"instructions"}) for spec in load_agents().values()]
         elif args.command == "install-opa":
             from .opa_install import VERSION, install
