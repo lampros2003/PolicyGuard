@@ -14,7 +14,7 @@ from .lowering import save_lowered
 from .models import PolicyDraft, SourceDocument, use_domain
 from .review import compatible
 from .settle import settle
-from .transport import (CONFIG_KEYS, HttpTransport, ProviderRefusal, call_limits, follow_up_draft,
+from .transport import (CONFIG_KEYS, HttpTransport, ProviderRefusal, call_limits, follow_up_draft, listening,
                         live_attempt_from_config)
 from .witnesses import development_finding_texts
 
@@ -36,7 +36,8 @@ class _Reported:
         self._say(f"{what}: sent")
         started = time.monotonic()
         try:
-            answer, usage = self._inner.send(packet, max_tokens)
+            with listening(lambda seconds, characters: self._say(f"{what}: {characters} characters after {seconds} s")):
+                answer, usage = self._inner.send(packet, max_tokens)
         except Exception as error:
             self._say(f"{what}: no answer after {round(time.monotonic() - started)} s: {str(error)[:200]}")
             raise

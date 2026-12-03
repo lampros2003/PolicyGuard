@@ -100,7 +100,8 @@ policyguard draft-facts --tools tools.json --state-schema state.json --policy po
 `model.json` names any OpenAI-compatible endpoint, the model and the environment variable that holds its key;
 `follow_ups` in it caps the clauses asked about again after a compile (16 by default, 0 for none) and `concurrency`
 the model calls made at once (6 by default). While it runs, `compile` prints every model call as it is sent,
-answered or lost, what the drafts settled among themselves and what was asked again.
+answered or lost, once a minute how much of a slow streamed answer has arrived, what the drafts settled among
+themselves and what was asked again.
 [`providers/nvidia.json`](providers/nvidia.json) is ready for the NVIDIA API catalog (`export NVIDIA_API_KEY=...`);
 it reads the answer as a stream, which a slow reasoning model needs, and makes one call at a time, because that
 endpoint shares one token rate among the calls of a key.

@@ -2,10 +2,12 @@
 import http.client
 import json
 import os
+import threading
 import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from typing import Protocol
 
 from .agents import PATCH_INSTRUCTION, patch_schema, patchable
@@ -19,6 +21,20 @@ CONTRACT_KEYS = {"model", "messages", "max_tokens"}
 STRICT_UNSUPPORTED = {"minLength", "maxLength", "minItems", "maxItems", "title", "default", "discriminator"}
 STRICT_TOOL = "submit_output"
 STRUCTURED = {None, "json_object", "strict_tool"}
+
+
+_LISTENER = threading.local()
+
+
+@contextmanager
+def listening(heard, every=60.0):
+    """While the block runs, an answer that arrives as a stream on this thread calls `heard(seconds, characters)`
+    every `every` seconds, so a caller can show that a slow answer is still coming."""
+    _LISTENER.heard, _LISTENER.every = heard, every
+    try:
+        yield
+    finally:
+        _LISTENER.heard = None
 
 
 def strict_schema(schema):
@@ -161,8 +177,12 @@ class HttpTransport:
         arrived. One that finished its answer and lost only the closing usage line is kept: its usage is then
         estimated from the `sent` request bytes and the characters received, three characters to a token, which
         charges more than the provider would have."""
-        text, arguments, name, finish, usage, thought, started = [], [], None, None, None, 0, time.monotonic()
+        text, arguments, name, finish, usage, started = [], [], None, None, None, time.monotonic()
+        received, told, heard = 0, started, getattr(_LISTENER, "heard", None)
         for raw in response:
+            if heard and time.monotonic() - told >= _LISTENER.every:
+                told = time.monotonic()
+                heard(round(told - started), received)
             line = raw.decode("utf-8").strip()
             if not line.startswith("data:") or line[5:].strip() == "[DONE]":
                 continue
@@ -176,15 +196,16 @@ class HttpTransport:
                 delta = choice.get("delta") or {}
                 if isinstance(delta.get("content"), str):
                     text.append(delta["content"])
+                    received += len(delta["content"])
                 if isinstance(delta.get("reasoning_content"), str):
-                    thought += len(delta["reasoning_content"])
+                    received += len(delta["reasoning_content"])
                 for call in delta.get("tool_calls") or []:
                     function = call.get("function") or {}
                     name = function.get("name") or name
                     if isinstance(function.get("arguments"), str):
                         arguments.append(function["arguments"])
+                        received += len(function["arguments"])
                 finish = choice.get("finish_reason") or finish
-        received = sum(map(len, text)) + sum(map(len, arguments)) + thought
         if usage is None and finish is None:
             raise ProviderRefusal(f"PROVIDER_STREAM_CUT: the stream ended after {round(time.monotonic() - started)} s "
                                   f"and {received} characters, before the answer was finished")

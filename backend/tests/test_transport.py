@@ -8,7 +8,7 @@ import pytest
 
 from policyguard.authoring import AuthoringRuns
 from policyguard.models import SourceDocument
-from policyguard.transport import (HttpTransport, NoProvider, ProviderRefusal,
+from policyguard.transport import (HttpTransport, NoProvider, ProviderRefusal, listening,
                                    live_attempt_from_config, run_live_attempt)
 
 
@@ -472,6 +472,13 @@ def test_a_streamed_answer_is_put_together_and_one_cut_short_is_refused(monkeypa
     strict = HttpTransport("https://example.invalid/v1", "test-model", RATES, key_env=KEY_ENV, opener=Streaming(payload=called),
                            structured="strict_tool", extra_body={"stream": True})
     assert strict.send(PACKET, 64)[0] == '{"ok": true}'
+    # A caller can hear how much of a slow answer has arrived, on its own thread and only while it listens.
+    heard: list[int] = []
+    with listening(lambda seconds, characters: heard.append(characters), every=0):
+        transport(Streaming(payload=events), extra_body={"stream": True}).send(PACKET, 128)
+    assert heard == [0, 0, 8, 14, 20, 20]
+    transport(Streaming(payload=events), extra_body={"stream": True}).send(PACKET, 128)
+    assert len(heard) == 6
 
 
 def test_json_mode_asks_the_provider_for_a_json_object(monkeypatch):
