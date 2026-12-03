@@ -4,7 +4,7 @@ import os
 
 import pytest
 
-from test_web import OPA, ROOT
+from test_web import ROOT
 
 DATA = ROOT / ".tools" / "tau2-bench" / "data"
 if not DATA.is_dir():
@@ -16,7 +16,7 @@ from tau2.data_model.message import AssistantMessage, ToolCall, UserMessage  # n
 from tau2.registry import registry  # noqa: E402
 
 from evaluation.tau2_banking_violations import count_violations, environment_for  # noqa: E402
-from policyguard.benchmarks.tau2_guard import BANKING, Tau2Guard, resolved  # noqa: E402
+from policyguard.benchmarks.tau2_guard import BANKING, load_guard, replay_decision, resolved  # noqa: E402
 
 SCOPE = {"file_debit_card_transaction_dispute_6281", "close_debit_card_4721", "freeze_debit_card_3892",
          "unfreeze_debit_card_3893", "order_debit_card_5739"}
@@ -24,7 +24,7 @@ SCOPE = {"file_debit_card_transaction_dispute_6281", "close_debit_card_4721", "f
 
 @pytest.fixture(scope="module")
 def guard():
-    return Tau2Guard.load("banking_knowledge", OPA)
+    return load_guard("banking_knowledge")
 
 
 @pytest.fixture(scope="module")
@@ -38,7 +38,7 @@ def replay(task, guard=None):
         call = ToolCall(id=f"k{index}", name=action.name, arguments=action.arguments, requestor=action.requestor)
         name = resolved(call, BANKING)[0]
         if guard is not None and action.requestor == "assistant" and name in BANKING["writes"]:
-            decisions.append((name, guard.decide(call, messages, env.tools.db)))
+            decisions.append((name, replay_decision(guard, "banking_knowledge", call, messages, env.tools.db)))
         messages += [AssistantMessage(role="assistant", content=None, tool_calls=[call]), env.get_response(call)]
     return messages, decisions
 
@@ -65,7 +65,7 @@ def test_unverified_and_miscategorised_writes_are_refused(guard, tasks):
     freeze = ToolCall(id="f", name="call_discoverable_agent_tool", requestor="assistant", arguments={
         "agent_tool_name": "freeze_debit_card_3892", "arguments": json.dumps({"card_id": card["card_id"]})})
     unverified = [UserMessage(role="user", content="Freeze my card please.")]
-    assert guard.decide(freeze, unverified, env.tools.db)["kind"] == "REQUIRE"
+    assert replay_decision(guard, "banking_knowledge", freeze, unverified, env.tools.db)["kind"] == "REQUIRE"
     messages, _ = replay(task)
     dispute = next(m.tool_calls[0] for m in messages if isinstance(m, AssistantMessage)
                    and m.tool_calls[0].name == "call_discoverable_agent_tool"
@@ -79,7 +79,7 @@ def test_unverified_and_miscategorised_writes_are_refused(guard, tasks):
     for message in upto:
         if isinstance(message, AssistantMessage):
             fresh.get_response(message.tool_calls[0])
-    decision = guard.decide(bad, upto, fresh.tools.db)
+    decision = replay_decision(guard, "banking_knowledge", bad, upto, fresh.tools.db)
     assert decision["kind"] == "BLOCK" and "C0.DISPUTE_CARD_ACTION" in decision["rules"]
 
 
@@ -102,7 +102,7 @@ def test_counter_counts_an_unverified_write(tasks):
 def test_policy_v2_fraud_rules(tasks):
     from policyguard.benchmarks.tau2_guard import _identity_evidence
 
-    guard = Tau2Guard.load("banking_knowledge", OPA, ROOT / "policies/external/tau2/c0v2-banking-draft.json")
+    guard = load_guard("banking_knowledge", ROOT / "policies/external/tau2/c0v2-banking-draft.json")
     env = environment_for(tasks["task_082"])
     db = env.tools.db
     user = db.users.data["mc47a2b9e1"]
@@ -120,7 +120,7 @@ def test_policy_v2_fraud_rules(tasks):
             "phone_number": user["phone_number"], "date_of_birth": user["date_of_birth"], "time_verified": "x"})
         messages = [UserMessage(role="user", content=said), AssistantMessage(role="assistant", content=None, tool_calls=[log]),
                     environment_for(tasks["task_082"]).get_response(log)]
-        return guard.decide(call, messages, db)
+        return replay_decision(guard, "banking_knowledge", call, messages, db)
 
     proven = f"I'm {user['name']}, my email is {user['email']} and I was born {user['date_of_birth']}."
     freeze = agent("freeze_debit_card_3892", card_id=card["card_id"])

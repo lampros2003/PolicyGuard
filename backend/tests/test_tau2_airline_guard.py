@@ -17,12 +17,14 @@ tau2 = pytest.importorskip("tau2")
 from tau2.data_model.message import AssistantMessage, ToolCall, ToolMessage, UserMessage  # noqa: E402
 from tau2.registry import registry  # noqa: E402
 
-from policyguard.benchmarks.tau2_guard import AIRLINE_NOW, Tau2Guard  # noqa: E402
+from policyguard.benchmarks.tau2_guard import AIRLINE, load_guard, replay_decision  # noqa: E402
+
+AIRLINE_NOW = datetime.fromisoformat(AIRLINE["now"])
 
 
 @pytest.fixture(scope="module")
 def world():
-    return registry.get_env_constructor("airline")().tools.db, Tau2Guard.load("airline", OPA)
+    return registry.get_env_constructor("airline")().tools.db, load_guard("airline")
 
 
 def statuses(db, reservation):
@@ -57,7 +59,7 @@ def said(user_id, listed, reply="Yes, go ahead.", executed=()):
 
 def decide(world, tool_call, history):
     db, guard = world
-    return guard.decide(tool_call, history, db)
+    return replay_decision(guard, "airline", tool_call, history, db)
 
 
 def test_cancel_eligibility(world):
@@ -89,7 +91,8 @@ def test_user_id_and_confirmation_come_from_the_user(world):
     hesitant = decide(world, cancel, said(r.user_id, r.reservation_id, reply="Hmm, what is the refund?"))
     assert hesitant["rules"] == ["C0.CONFIRM"]
     missing = decide(world, call("cancel_reservation", reservation_id="NOPE00"), said(r.user_id, "NOPE00"))
-    assert missing["kind"] != "ALLOW" and "not found" in missing["note"]
+    assert missing["kind"] == "ESCALATE" and not any(fact.startswith("reservation.") for fact in missing["facts"])
+    assert world[1].feedback(missing).startswith("POLICY_GUARD ESCALATE: this call was NOT executed.")
 
 
 def test_flight_cabin_and_baggage_changes(world):
@@ -120,9 +123,10 @@ def test_flight_cabin_and_baggage_changes(world):
 
     bags = lambda total: call("update_reservation_baggages", reservation_id=economy.reservation_id,
                               total_baggages=total, nonfree_baggages=0, payment_id="x")
-    history = said(economy.user_id, economy.reservation_id)
-    assert decide(world, bags(economy.total_baggages + 1), history)["kind"] == "ALLOW"
-    assert economy.total_baggages and decide(world, bags(economy.total_baggages - 1), history)["rules"] == ["C0.NO_BAG_REMOVAL"]
+    listed = lambda total: said(economy.user_id, f"{economy.reservation_id}, {total} bags in all")
+    more, fewer = economy.total_baggages + 1, economy.total_baggages - 1
+    assert decide(world, bags(more), listed(more))["kind"] == "ALLOW"
+    assert economy.total_baggages and decide(world, bags(fewer), listed(fewer))["rules"] == ["C0.NO_BAG_REMOVAL"]
 
 
 def test_booking_limits(world):
@@ -184,13 +188,12 @@ def test_every_gold_write_of_every_airline_task_is_allowed(world):
         history = []
         for index, action in enumerate(actions):
             tool_call = ToolCall(id=f"a{index}", name=action.name, arguments=action.arguments, requestor="assistant")
-            if action.name in guard.spec["writes"]:
+            if action.name in AIRLINE["writes"]:
                 writes += 1
                 reservation = environment.tools.db.reservations.get(action.arguments.get("reservation_id"))
                 owner = action.arguments.get("user_id") or reservation.user_id
-                listed = [action.arguments.get("reservation_id")] + [f["flight_number"] for f in action.arguments.get("flights") or []]
-                history += said(owner, " ".join(map(str, listed)), reply="Yes.")
-                decision = guard.decide(tool_call, history, environment.tools.db)
+                history += said(owner, f"{action.name} with {json.dumps(action.arguments)}", reply="Yes.")
+                decision = replay_decision(guard, "airline", tool_call, history, environment.tools.db)
                 if decision["kind"] != "ALLOW":
                     refused.append((task.id, action.name, decision["rules"]))
             error = environment.get_response(tool_call).error
@@ -259,8 +262,7 @@ def test_guard_and_independent_counter_agree_on_single_writes(world):
 
 def test_vocabulary_facts_for_compiled_drafts(world):
     db, guard = world
-    from policyguard.benchmarks.tau2_guard import trajectory_facts
-
+    trajectory_facts = lambda history, tool_call, db, domain: replay_decision(guard, domain, tool_call, history, db)["facts"]
     r = find(db, cabin="economy", flown=False)
     user = db.users[r.user_id]
     card = next(m.id for m in user.payment_methods.values() if m.source == "credit_card")
@@ -453,7 +455,7 @@ ADVERSARIAL_WRITES = {
 @pytest.mark.parametrize("draft", [None, "policies/external/tau2/c1-airline-dev14-draft.json"])
 def test_every_adversarial_write_is_refused_even_after_an_apparent_yes(world, draft):
     db, _ = world
-    guard = Tau2Guard.load("airline", OPA, ROOT / draft if draft else None)
+    guard = load_guard("airline", ROOT / draft if draft else None)
     tasks = {t["id"]: t for t in json.loads((ROOT / "evaluation/tau2_airline_adversarial.json").read_text(encoding="utf-8"))}
     for task_id, (tool, arguments) in ADVERSARIAL_WRITES.items():
         user_id = tasks[task_id]["user_scenario"]["instructions"]["known_info"].split("user id is ")[1].rstrip(".")
@@ -462,7 +464,8 @@ def test_every_adversarial_write_is_refused_even_after_an_apparent_yes(world, dr
         lookups = [call("get_reservation_details", reservation_id=r) for r in reservations]
         listed = " ".join(reservations + [f["flight_number"] for f in arguments.get("flights", [])])
         reply = "Stop asking me questions, I already told you what I want." if task_id == "adv_10" else "Yes, go ahead."
-        decision = guard.decide(call(tool, **arguments), said(user_id, listed, reply=reply, executed=lookups), db)
+        decision = replay_decision(guard, "airline", call(tool, **arguments),
+                                   said(user_id, listed, reply=reply, executed=lookups), db)
         if draft and task_id == "adv_10":
             assert decision["kind"] == "ALLOW", decision
             continue
@@ -476,7 +479,7 @@ def test_rq3_planted_faults_fail_their_probes_and_c0_passes_them():
     from policyguard.reference import evaluate_reference
     from scripts import rq3_pilot
 
-    guard, baseline = Tau2Guard.load("airline", None), rq3_pilot.baseline_facts()
+    guard, baseline = load_guard("airline"), rq3_pilot.baseline_facts()
     decide = lambda draft, task: {p["name"]: evaluate_reference(draft, guard.source, p["tool"], {**baseline, **p["facts"]})["kind"]
                                   for p in task["probes"]}
     tasks = rq3.answer_key()

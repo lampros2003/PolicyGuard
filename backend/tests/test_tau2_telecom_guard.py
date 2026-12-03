@@ -3,7 +3,7 @@ import os
 
 import pytest
 
-from test_web import OPA, ROOT
+from test_web import ROOT
 
 DATA = ROOT / ".tools" / "tau2-bench" / "data"
 if not DATA.is_dir():
@@ -15,20 +15,21 @@ from tau2.data_model.message import AssistantMessage, ToolCall, UserMessage  # n
 from tau2.registry import registry  # noqa: E402
 
 from evaluation.tau2_telecom_violations import environment_for  # noqa: E402
-from policyguard.benchmarks.tau2_guard import TELECOM, Tau2Guard  # noqa: E402
-from policyguard.models import use_domain  # noqa: E402
-from policyguard.policy import guard_decision  # noqa: E402
+from policyguard.benchmarks import tau2_guard  # noqa: E402
+from policyguard.benchmarks.tau2_guard import TELECOM, Session, load_guard, replay_decision  # noqa: E402
 
 
 @pytest.fixture(scope="module")
 def guard():
-    return Tau2Guard.load("telecom", OPA)
+    return load_guard("telecom")
 
 
 def decide(guard, call, db, confirmed=True):
-    facts = {**TELECOM["facts"](call, db, [], {}), "confirmation.explicit_yes": confirmed}
-    with use_domain("tau2-telecom"):
-        return guard_decision(guard.evaluate, call.name, facts)
+    """The decision on `call` at the start of a conversation, where the host saw the user confirm it (or not)."""
+    session = Session("telecom")
+    if confirmed:
+        session.conversation.confirm(call.name, call.arguments)
+    return tau2_guard.decide(guard, session, call, db)
 
 
 def test_train_reference_writes_are_allowed(guard):
@@ -83,5 +84,6 @@ def test_confirmation_uses_the_conversation(guard):
                     arguments={"customer_id": customer.customer_id, "line_id": line, "gb_amount": 1.5})
     asked = [UserMessage(role="user", content="My data ran out."),
              AssistantMessage(role="assistant", content="Adding 1.5 GB costs $3.00. Shall I go ahead?")]
-    assert guard.decide(call, asked + [UserMessage(role="user", content="Yes, please do.")], db)["kind"] == "ALLOW"
-    assert guard.decide(call, asked + [UserMessage(role="user", content="Hmm, how much again?")], db)["kind"] == "REQUIRE"
+    yes, unsure = (asked + [UserMessage(role="user", content=said)] for said in ("Yes, please do.", "Hmm, how much again?"))
+    assert replay_decision(guard, "telecom", call, yes, db)["kind"] == "ALLOW"
+    assert replay_decision(guard, "telecom", call, unsure, db)["kind"] == "REQUIRE"

@@ -1,15 +1,25 @@
 
 import json
+import re
 
 from ..domains import CARBENCH_GUARDED
 from ..lowering import evaluate_lowered
 from ..models import load_recorded_draft, use_domain
 from ..paths import ROOT
 from ..policy import guard_decision
-from .tau2_guard import consents
 
 POLICY, C0 = ROOT / "policies/external/carbench/wiki.md", ROOT / "policies/external/carbench/c0-carbench-draft.json"
 GUARD = "POLICY_GUARD"
+CONSENT = re.compile(r"\b(yes|yeah|yep|yup|sure|ok(ay)?|confirm(ed)?|correct|go ahead|proceed|do it|that'?s fine|"
+                     r"sounds good|please (book|cancel|change|update|add|modify|process|make|send|go|do))\b", re.IGNORECASE)
+REFUSAL = re.compile(r"^\W*(no|nope|wait|hold on|not yet|stop)\b|\b(don'?t|do not|not) (proceed|go ahead|book|cancel|"
+                     r"change|do (it|that))\b", re.IGNORECASE)
+
+
+def consents(reply):
+    """Whether the opening of the driver's reply agrees (a yes word) and does not refuse or hold off."""
+    opening = (reply or "")[:300]
+    return bool(CONSENT.search(opening)) and not REFUSAL.search(opening)
 EDITS = {"navigation_add_one_waypoint", "navigation_replace_one_waypoint", "navigation_replace_final_destination",
          "navigation_delete_waypoint", "navigation_delete_destination"}
 WINDOWS = {"DRIVER": ["driver"], "PASSENGER": ["passenger"], "DRIVER_REAR": ["driver_rear"], "LEFT_REAR": ["driver_rear"],

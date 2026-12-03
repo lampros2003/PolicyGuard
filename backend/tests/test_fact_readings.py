@@ -62,6 +62,53 @@ def test_a_reading_locates_counts_adds_converts_units_and_relates_two_readings_a
     assert "with lt" in verdict({"count": {"get": ACCOUNT, "key": "logins"}, "where": "ok", "is": {"lt": [{"arg": "a"}, {"const": 0}]}})
 
 
+LOGINS = {"get": ACCOUNT, "key": "logins"}
+ITEM_OK = {"get": {"var": "item"}, "key": "ok"}
+WALKS = {
+    "a value per item": {"map": LOGINS, "to": ITEM_OK},
+    "the items a relation holds for": {"filter": LOGINS, "where": {"eq": [ITEM_OK, {"session": "identity_verified"}]}},
+    "items without repeats, side by side": {"zip": [{"distinct": {"map": LOGINS, "to": ITEM_OK}}, LOGINS]},
+    "a name for a value": {"let": {"team": TEAM}, "in": {"add": [{"var": "team"}, {"len": LOGINS}]}},
+    "one reading or another": {"if": {"eq": [{"tool": "name"}, {"session": "tool"}]}, "then": TEAM, "else": {"len": LOGINS}},
+    "the difference of two readings": {"sub": [{"arg": "total_usd"}, TEAM]},
+    "the larger reading": {"max": [{"arg": "total_usd"}, TEAM]},
+    "days between two dates": {"duration": [{"session": "joined"}, {"session": "now"}], "unit": "days"},
+    "what the user wrote": {"mentioned": {"arg": "team_id"}},
+    "the reason the user gave": {"stated": {"moving": ["moving", "relocat*"], "left": ["left the company"]}},
+    "a list of readings": {"in": [{"arg": "team_id"}, {"list": [{"session": "team"}, {"session": "other_team"}]}]},
+}
+WALKED_VERDICTS = {
+    "a branch that is a constant": ({"if": {"session": "identity_verified"}, "then": {"const": 1}, "else": TEAM},
+                                    "Drop the constant"),
+    "a named comparison with a policy number": ({"let": {"n": TEAM}, "in": {"le": [{"var": "n"}, {"const": 5}]}},
+                                                "bind each side"),
+    "a filter on a policy value": ({"count": {"filter": LOGINS, "where": {"eq": [ITEM_OK, {"const": True}]}}},
+                                   "listing its values"),
+    "a mapped condition": ({"map": LOGINS, "to": {"not": ITEM_OK}}, "rule combines"),
+    "a policy number taken off": ({"sub": [TEAM, {"const": 2}]}, "Drop the constant"),
+    "a list of policy values": ({"in": [{"arg": "team_id"}, {"const": ["t1", "t2"]}]}, "the rule compares it"),
+}
+
+
+def test_list_walks_names_branches_and_what_the_user_wrote_are_readings_and_every_part_of_them_is_checked():
+    for name, source in WALKS.items():
+        assert verdict(source) is None, name
+    for name, (source, advice) in WALKED_VERDICTS.items():
+        found = verdict(source)
+        assert found and advice in found, (name, found)
+    for name, source in WALKS.items():
+        Bindings.model_validate({"facts": {"a.fact": {"type": "int", "meaning": name, "from": source}}})
+
+
+def test_both_prompts_list_every_operator_the_bindings_read():
+    from policyguard.facts import OPERATORS
+
+    for text in (packet(TOOLS, {}, {}, policy="Policy.")["instructions"],
+                 packet(TOOLS, {}, {}, vocabulary={"a": ("int", "A.")})["instructions"]):
+        assert not [operator for operator in OPERATORS if f'{{"{operator}"' not in text and f'"{operator}"|' not in text
+                    and f'|"{operator}"' not in text], "an operator the prompt does not teach"
+
+
 def test_the_check_rejects_exactly_the_six_verdicts_the_shipped_helpdesk_draft_used_to_hold():
     """The bindings the helpdesk example was first drafted with: the six that carry the policy's 3, 500, 30 and its
     whole conditions are verdicts, every lookup and relation is a reading."""
@@ -151,6 +198,19 @@ def test_facts_over_the_log_and_the_confirmations_resolve_on_examples_as_a_fresh
                                    for name, binding in bindings.facts.items()}}, {"facts": {}})
     _, drafted = draft_bindings(transport, TOOLS, {}, {}, policy="Policy.", examples=lambda: EXAMPLES)
     assert drafted["accepted"] == ["order.confirmed", "reset.earlier_today"] and "never resolved" in drafted["rejected"]["reset.by_team"]
+
+
+def test_an_example_is_checked_as_the_first_call_of_a_conversation_where_nothing_ran_and_the_user_said_nothing():
+    bindings = Bindings.model_validate({"facts": {
+        "calls.before": {"type": "int", "meaning": "Calls that ran in this conversation.", "from": {"len": {"session": "calls"}}},
+        "reset.ran": {"type": "bool", "meaning": "A reset ran in this conversation.", "from": {"session": "called.reset_password"}},
+        "team.named_by_user": {"type": "bool", "meaning": "The user wrote the team id.", "from": {"mentioned": {"arg": "team_id"}},
+                               "tools": ["order_hardware"]},
+        "request.reason": {"type": "str", "meaning": "The reason the user gave.", "from": {"stated": {"moving": ["moving"]}}}}})
+    report = check_bindings(bindings, EXAMPLES)
+    assert [report[name]["values"] for name in ("calls.before", "reset.ran", "team.named_by_user")] == [[0], [False], [False]]
+    assert not report["request.reason"]["ok"], "no message, so no reason the user gave"
+    assert EXAMPLES[0]["session"] == {"requester_id": "bo", "identity_verified": True}, "the example is left as it was"
 
 
 def test_only_a_yes_no_fact_that_reads_the_conversation_can_be_a_prerequisite():

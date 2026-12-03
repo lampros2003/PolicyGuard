@@ -13,7 +13,8 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
 
-from .facts import COMPARISONS, OPERATORS, Binding, Bindings, argument_bindings, check_bindings
+from .facts import (COMPARISONS, OPERANDS, OPERATORS, UNARY, Binding, Bindings, argument_bindings,
+                    check_bindings)
 
 INSTRUCTIONS = """
 You write fact bindings for a policy gate that decides tool calls of an AI agent. A fact is a typed value (bool, int
@@ -26,14 +27,26 @@ A binding is one JSON expression. Every node is an object with exactly one opera
   {"arg": "name"}                         an argument of the proposed call
   {"session": "name"}                     a session field
   {"state": "name"}                       a top-level collection or field of the state
-  {"const": value}                        a literal bool, int or string
+  {"tool": "name"}                        the name of the tool the call is for
+  {"const": value}                        a literal bool, int or string, or a list of them
   {"get": X, "key": K}                    a field, map entry or list item of X; K is a name, an index, or an expression
   {"len": X}                              number of items in a list or map
   {"count": X, "where": "field", "is": V} number of items of X whose field equals V (omit where/is to count all)
   {"sum": X, "field": "name"}             sum of a numeric field over the items of X
   {"scale": X, "by": 100}                 a number times an integer, rounded: use it to turn money or decimals into
                                           an int (there are no floats: an int fact holds cents or hundredths)
+  {"add"|"max"|"min": [X, Y, ...]}        the numbers added up, the largest, the smallest
+  {"sub": [X, Y]}                         X less Y
+  {"duration": [X, Y], "unit": "days"}    whole minutes, hours, days, weekdays or years from the date or time X to Y
   {"first": [X, Y, ...]}                  the first operand that resolves (for a fact found differently per tool)
+  {"list": [X, ...]}                      a list of the operands' values
+  {"zip": [X, Y]}                         lists side by side, as pairs
+  {"map": X, "as": "item", "to": Y}       a list of Y for each item of X; Y reads the item as {"var": "item"}
+  {"filter": X, "as": "item", "where": C} the items of X for which the condition C holds
+  {"distinct": X}                         the items of X without repeats
+  {"let": {"name": X, ...}, "in": Y}      Y, reading each X as {"var": "name"} (for a value used more than once)
+  {"var": "name"}                         a name bound by map, filter or let around it
+  {"if": C, "then": X, "else": Y}         X when the condition C holds, Y when it does not
   {"eq"|"ne"|"lt"|"le"|"gt"|"ge": [X, Y]} comparison, gives a bool
   {"in": [X, Y]}                          X is an item of list Y or a key of map Y
   {"all"|"any": [X, ...]}, {"not": X}     over bools
@@ -45,7 +58,13 @@ A binding is one JSON expression. Every node is an object with exactly one opera
   {"confirmed": "call"}                   whether the user confirmed exactly this call: this tool with these
                                           arguments. Use it for "explicit confirmation before ...": a yes to other
                                           values (another total) is not a yes to this call
-Both of the last two are unknown when the host runs without a log or a conversation, never false.
+  {"mentioned": X}                        whether the user wrote the value X (an id, an amount) in their messages
+  {"stated": {"category": ["phrase", ...], ...}}
+                                          the category of the user's latest message that uses one of its phrases
+                                          (the reason they gave); a `*` in a word stands for any letters
+The last four are unknown when the host runs without a log or a conversation, never false. `mentioned` and `stated`
+read only the user's own words: use them for what the policy takes from the user (the reason they give, whether
+they gave their id themselves), never for a fact about the world.
 Nest `get` to walk into the state. Two examples, for a state with a map `orders` from order id to a record:
   the status of the order the call names:
     {"get": {"get": {"state": "orders"}, "key": {"arg": "order_id"}}, "key": "status"}
@@ -53,7 +72,8 @@ Nest `get` to walk into the state. Two examples, for a state with a map `orders`
     {"eq": [{"arg": "payment_method_id"},
             {"get": {"get": {"get": {"get": {"state": "orders"}, "key": {"arg": "order_id"}}, "key": "payment_history"},
                      "key": 0}, "key": "payment_method_id"}]}
-There is no arithmetic besides sum and scale, no loops and no function calls. If part of an expression does not
+There is no arithmetic besides sum, scale, add, sub, max and min, no assignment and no function calls; map and
+filter walk a list, and an expression has at most 64 operators. If part of an expression does not
 resolve (a missing argument, an unknown key), the whole fact is unknown for that call, which is the safe outcome: do
 not invent a default.
 
@@ -121,7 +141,11 @@ def verdict(node: Mapping[str, Any], within: str | None = None) -> str | None:
     The principle: whatever weighs a reading against a standard (a constant, an order, a factor) or combines
     conditions is a condition the policy states, so a binding may only locate data, count, add up, convert units and
     relate two readings by equality or membership. A constant is allowed only where it says where to read: a key of
-    `get`, the `is` of `count`. The text says what to bind instead."""
+    `get`, the `is` of `count`. Choosing among readings (first, if, max, min), walking a list (map, filter, distinct,
+    zip), naming a value (let), subtracting one reading from another and the time between two (duration) read; what
+    the user wrote (mentioned, stated) is a reading of the conversation. Every part of a node is checked, the
+    condition and both branches of `if` and the body of `map`, `filter` and `let` included. The text says what to bind
+    instead."""
     operator = next(key for key in node if key in OPERATORS)
     value = node[operator]
     if operator == "const":
@@ -139,15 +163,28 @@ def verdict(node: Mapping[str, Any], within: str | None = None) -> str | None:
     if operator == "scale" and node["by"] not in UNIT_FACTORS:
         return (f"it multiplies by {node['by']}, which converts no unit: bind the number before multiplying and the "
                 f'rule writes {{"calc": "mul", ..., "right": {{"literal": {node["by"]}}}}}. {RULES_SAY}')
-    children = [(child, operator) for child in (value if isinstance(value, list) else [value]) if isinstance(child, dict)]
-    children += [(node[part], part) for part in ("key", "is") if isinstance(node.get(part), dict)]
-    for child, place in children:
+    for child, place in _placed(node, operator):
         if place in {"key", "is"} and "const" in child:
             continue
         found = verdict(child, place)
         if found:
             return found
     return None
+
+
+def _placed(node: Mapping[str, Any], operator: str) -> list[tuple[dict[str, Any], str]]:
+    """The expressions inside a node, each with where it sits: "key" or "is" for those parts, else the operator."""
+    value = node[operator]
+    if operator == "let":
+        inner = [*value.values(), node["in"]]
+    elif operator in OPERANDS:
+        inner = list(value)
+    elif operator in UNARY:
+        inner = [value, *(node[part] for part in ("to", "where", "then", "else") if part in node)]
+    else:
+        inner = []
+    placed = [(child, operator) for child in inner if isinstance(child, dict)]
+    return placed + [(node[part], part) for part in ("key", "is") if isinstance(node.get(part), dict)]
 
 
 def _normal(node: Any) -> Any:

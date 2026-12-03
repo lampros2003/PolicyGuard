@@ -72,13 +72,11 @@ def reference_actions(document, draft, source):
     try:
         from loguru import logger
 
-        from policyguard.benchmarks.tau2_guard import Tau2Guard
-        from policyguard.benchmarks.tau2_replay import gold_decisions
-        from policyguard.benchmarks.tau2_replay import benchmark_tasks
+        from policyguard.benchmarks.tau2_guard import guard_for
+        from policyguard.benchmarks.tau2_replay import benchmark_tasks, gold_decisions
         logger.disable("tau2")
         domain = REPLAYED[document]
-        guard = Tau2Guard(domain, draft, source, None)
-        guard.evaluate = lambda tool, facts: evaluate_reference(draft, source, tool, facts)
+        guard = guard_for(domain, draft, source)
         tasks = [task for split in TASK_SETS.get(domain, [None]) for task in benchmark_tasks(domain, split)]
         rows, unasked = gold_decisions(guard, tasks=tasks), gold_decisions(guard, confirmed=False, tasks=tasks)
     except (ImportError, OSError):

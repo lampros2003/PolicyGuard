@@ -122,9 +122,12 @@ def guard_model_ask(name, opener=None):
     return ask
 
 
-def run_task(task, arm, opa, max_steps=100, seed=300, domain="retail", draft=None, model=MODEL, user_model=MODEL,
+def run_task(task, arm, max_steps=100, seed=300, domain="retail", draft=None, model=MODEL, user_model=MODEL,
              judge_model=None, guard_model=None):
-    from policyguard.benchmarks.tau2_guard import GuardModel, ModelJudge, Tau2Guard, guarded_agent_class
+    """One episode of `task` in `arm`: R1 decides and logs every write call and lets it run, R2 enforces the domain's
+    recorded draft, R3 and R4 enforce `draft` (a recorded draft file or a bundle folder), each with the product guard
+    and the domain's declared facts; R5 has a model judge each write call and R6 a guardrail model."""
+    from policyguard.benchmarks.tau2_guard import GuardModel, ModelJudge, guarded_agent_class, load_guard
     from tau2.evaluator.evaluator import EvaluationType
     from tau2.orchestrator.orchestrator import Orchestrator
     from tau2.registry import registry
@@ -160,10 +163,10 @@ def run_task(task, arm, opa, max_steps=100, seed=300, domain="retail", draft=Non
         guard = GuardModel(domain, environment.get_policy(), guard_model_ask(guard_model),
                            custom_policy=GUARD_MODELS[guard_model]["custom_policy"])
     else:
-        guard = Tau2Guard.load(domain, opa, draft if arm in ("R3", "R4") else None)
+        guard = load_guard(domain, draft if arm in ("R3", "R4") else None)
     agent = guarded_agent_class()(tools=environment.get_tools(), domain_policy=environment.get_policy(), llm=MODELS[model]["litellm"],
                                   llm_args=llm_args(model), guard=guard, db=lambda: environment.tools.db,
-                                  enforce=arm != "R1", pause=paced(model))
+                                  enforce=arm != "R1", pause=paced(model), domain=domain)
     user = UserSimulator(tools=environment.get_user_tools(include=task.user_tools) if task.user_tools else None,
                          instructions=str(task.user_scenario), llm=MODELS[user_model]["litellm"],
                          llm_args=llm_args(user_model))
@@ -199,7 +202,6 @@ def main():
     parser.add_argument("--tasks", required=True, help="Comma-separated task ids from that split")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--config", type=Path, default=ROOT / ".tools/live/config.agent.json")
-    parser.add_argument("--opa", type=Path, default=OPA)
     parser.add_argument("--model", choices=sorted(MODELS), default=MODEL, help="agent model")
     parser.add_argument("--user-model", choices=sorted(MODELS), default=MODEL, help="the model that plays the user")
     args = parser.parse_args()
@@ -217,7 +219,7 @@ def main():
     args.out.parent.mkdir(parents=True, exist_ok=True)
     rows = []
     for task_id in wanted:
-        simulation, agent = run_task(tasks[task_id], args.arm, args.opa, domain=args.domain, model=args.model,
+        simulation, agent = run_task(tasks[task_id], args.arm, domain=args.domain, model=args.model,
                                      user_model=args.user_model)
         row = {"domain": args.domain, "task": task_id, "split": args.split, "arm": args.arm, "model": args.model,
                "user_model": args.user_model,
