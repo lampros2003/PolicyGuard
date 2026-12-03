@@ -47,7 +47,7 @@ _YES = re.compile(r"^(yes|yeah|yep|yup|confirm(ed)?|i confirm|correct|that'?s (c
                   r"please (do|proceed|go ahead)|affirmative|absolutely|definitely|sure|ok(ay)?|"
                   r"i'?ll go ahead|please process|"
                   r"(i'?d like to|i would like to|i want to|let'?s) (proceed|go ahead))\b")
-_CHANGE = re.compile(r"\b(wait|hold on|hold off|not yet|instead|rather than|never ?mind|make it|changed? my mind|"
+_CHANGE = re.compile(r"\b(wait|hold on|hold off|not yet|instead|rather than|never ?mind|make it(?! (happen|so|official|binding|quick|quickly|snappy|fast|count|work)\b)|changed? my mind|"
                      r"on second thought|unless|as long as|provided that|only if)\b|"
                      r"(?<!sorry )(?<!even )(?<!know )(?<!see )(?<!sure )(?<!wonder )(?<!wondering )(?<!ask )(?<!asking )\bif\b|"
                      r"(^|[.!;:\n]\s*)(actually|stop)\b|"
@@ -298,7 +298,7 @@ def explicit_yes(tool: str, arguments: Mapping[str, Any], said: str, shown: str 
     answer = "\n".join(sentence for sentence in sentences
                        if not _elsewhere(sentence, tool, arguments) and not _reaffirms(sentence, tool))
     return is_yes(answer) and (shown is None or (_ASKS.search(_words(shown)) is not None
-                                                 and shows(arguments, f"{shown}\n{said}", earlier)))
+                                                 and shows(arguments, shown, earlier)))
 
 
 JUDGE = """You decide whether a user confirmed one exact action of a customer-service agent before it runs.
