@@ -471,7 +471,9 @@ def test_the_gate_command_reads_the_reviewer_token_from_the_environment_never_fr
                                env={**ENV, "PG_REVIEWER_TOKEN": TOKEN})
     try:
         url = process.stderr.readline().decode().split()[-1]
-        assert TOKEN not in Path(f"/proc/{process.pid}/cmdline").read_bytes().decode()
+        assert not any(TOKEN in part for part in command)
+        if Path("/proc").is_dir():  # where the system shows each process's arguments, read them as other users would
+            assert TOKEN not in Path(f"/proc/{process.pid}/cmdline").read_bytes().decode()
         call = {"conversation": "c1", "tool": "freeze_card", "arguments": {"account_id": "a1"}}
         item = post(url, "/decide", call)[1]["held"]["id"]
         assert ask(url, f"/queue/{item}/approve", {"by": "agent"})[0] == 401
