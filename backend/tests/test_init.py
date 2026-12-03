@@ -1,0 +1,355 @@
+"""`policyguard init`: from a policy and the agent's tools to a running gate, with a model that answers from fixtures."""
+import importlib.util
+import io
+import json
+import os
+import shlex
+import sys
+from collections import Counter
+from pathlib import Path
+
+import pytest
+
+from policyguard import Guard, cli
+from policyguard.init import Stopped, binding_words, run_init
+from policyguard.models import DOMAINS, EXTERNAL_DOMAINS
+
+ROOT = Path(__file__).resolve().parents[2]
+HELPDESK = ROOT / "examples" / "helpdesk"
+POLICY = """# Desk policy
+
+## Passwords
+The agent can reset the password of the person asking.
+
+## Closing accounts
+An account can be closed only when the employee has left the company.
+
+## Wiki
+The wiki holds the help pages.
+"""
+OWN, LEFT, WIKI = ("The agent can reset the password of the person asking.",
+                   "An account can be closed only when the employee has left the company.",
+                   "The wiki holds the help pages.")
+
+
+def tool(name, description, **arguments):
+    return {"type": "function", "function": {"name": name, "description": description, "parameters": {
+        "type": "object", "properties": {key: {"type": kind} for key, kind in arguments.items()},
+        "required": list(arguments)}}}
+
+
+TOOLS = [tool("reset_password", "Reset the password of an account.", account_id="string"),
+         tool("close_account", "Close an account for good.", account_id="string"),
+         tool("unlock_account", "Unlock an account after failed logins.", account_id="string"),
+         tool("read_wiki", "Read a help page.", page="string")]
+STATE = {"accounts": {"ana": {"status": "active", "manager": "bo"}, "old": {"status": "left", "manager": "bo"}}}
+CALLS = [{"tool": "reset_password", "arguments": {"account_id": "ana"}, "state": STATE, "session": {"requester_id": "ana"}},
+         {"tool": "reset_password", "arguments": {"account_id": "old"}, "state": STATE, "session": {"requester_id": "ana"}},
+         {"tool": "close_account", "arguments": {"account_id": "old"}, "state": STATE, "session": {"requester_id": "bo"}},
+         {"tool": "close_account", "arguments": {"account_id": "ana"}, "state": STATE, "session": {"requester_id": "bo"}}]
+ACCOUNT = {"get": {"state": "accounts"}, "key": {"arg": "account_id"}}
+ACCOUNT_TOOLS = ["reset_password", "close_account", "unlock_account"]
+FACTS = {"is_owner": {"type": "bool", "meaning": "Whether the person asking owns the account",
+                      "from": {"eq": [{"session": "requester_id"}, {"arg": "account_id"}]}, "tools": ACCOUNT_TOOLS},
+         "account.status": {"type": "str", "meaning": "Status of the account", "from": {"get": ACCOUNT, "key": "status"},
+                            "values": ["active", "left"], "tools": ACCOUNT_TOOLS},
+         "account.manager": {"type": "str", "meaning": "The account's manager", "from": {"get": ACCOUNT, "key": "manager"},
+                             "tools": ACCOUNT_TOOLS},
+         "account.owner_name": {"type": "str", "meaning": "Name of the owner", "from": {"get": ACCOUNT, "key": "name"},
+                                "tools": ACCOUNT_TOOLS}}
+TRUE = {"op": "eq", "left": {"literal": True}, "right": {"literal": True}}
+CONFIG = {"base_url": "https://example.invalid", "model": "offline-fixture", "key_env": "POLICYGUARD_INIT_TEST_KEY",
+          "rates": {"label": "test", "input_microusd_per_million": 1, "output_microusd_per_million": 1},
+          "reservation": {"tokens": 100000, "cost_microusd": 10000}, "contract_retries": 0, "follow_ups": 0,
+          "concurrency": 1}
+
+
+def clause(name, quote, when, tool):
+    return ({"clause_id": name, "source": {"quote": quote}, "mechanisms": ["AUTHORIZATION"], "disposition": "SUPPORTED",
+             "affected_tools": [tool], "scope_known": True, "clarification": None},
+            {"rule_id": f"{name}.0", "clause_id": name, "tools": [tool], "kind": "permission", "when": when,
+             "requirement": None})
+
+
+ENTRIES = [clause("own", OWN, {"op": "eq", "left": {"fact": "is_owner"}, "right": {"literal": True}}, "reset_password"),
+           clause("left", LEFT, {"op": "eq", "left": {"fact": "account.status"}, "right": {"literal": "left"}},
+                  "close_account")]
+DRAFT = {"change_rationale": None, "clauses": [entry[0] for entry in ENTRIES], "rules": [entry[1] for entry in ENTRIES]}
+UNLOCK = {"disposition": "SUPPORTED", "affected_tools": ["unlock_account"], "clarification": None, "sentence": OWN,
+          "rules": [{"rule_id": None, "kind": "permission", "tools": ["unlock_account"], "requirement": None,
+                     "when": {"op": "eq", "left": {"fact": "is_owner"}, "right": {"literal": True}}}]}
+
+
+class Model:
+    """Drafts FACTS, compiles DRAFT and answers a clause's own call with each of `replies` in turn; counts the calls."""
+    name = "fixture"
+
+    def __init__(self, facts=FACTS, draft=DRAFT, replies=()):
+        self.facts, self.draft, self.replies, self.calls = facts, draft, list(replies), Counter()
+
+    def send(self, packet, max_tokens):
+        usage = {"tokens": 10, "cost_microusd": 1}
+        if "argument_facts" in packet.get("context", {}):
+            self.calls["facts"] += 1
+            return json.dumps({"facts": self.facts}), usage
+        if packet.get("stage") == "clause-follow-up":
+            self.calls["answer"] += 1
+            return json.dumps(self.replies.pop(0)), usage
+        self.calls["compile"] += 1
+        return json.dumps(self.draft), usage
+
+
+@pytest.fixture(autouse=True)
+def fresh(monkeypatch):
+    """Each test registers its folder's vocabulary under its own name; the model's key is set unless a test unsets it."""
+    monkeypatch.setenv(CONFIG["key_env"], "not-a-real-key")
+    for name in ("gate", "helpdesk-init"):
+        DOMAINS.pop(name, None)
+        EXTERNAL_DOMAINS.pop(name, None)
+    yield
+    for name in ("gate", "helpdesk-init"):
+        DOMAINS.pop(name, None)
+        EXTERNAL_DOMAINS.pop(name, None)
+
+
+@pytest.fixture
+def inputs(tmp_path):
+    files = {"policy.md": POLICY, "tools.json": TOOLS, "calls.json": CALLS, "model.json": CONFIG,
+             "state.json": {"accounts": {"<account_id>": {"status": "active | left", "manager": "account id"}}},
+             "session.json": {"requester_id": "account id of the person asking"}}
+    for name, content in files.items():
+        (tmp_path / name).write_text(content if isinstance(content, str) else json.dumps(content), encoding="utf-8")
+    return {"policy": tmp_path / "policy.md", "tools": tmp_path / "tools.json", "config": tmp_path / "model.json",
+            "state_schema": tmp_path / "state.json", "session": tmp_path / "session.json",
+            "examples": tmp_path / "calls.json", "samples": 2}
+
+
+def answering(monkeypatch, *lines):
+    monkeypatch.setattr(sys, "stdin", io.StringIO("".join(f"{line}\n" for line in lines)))
+
+
+def decide(out, tool, arguments, requester="ana"):
+    guard = Guard.from_files(out / "vocabulary.json", out / "bundle", server=False, engine="python")
+    return guard.decide_call(tool, arguments, state=STATE, session={"requester_id": requester})["kind"]
+
+
+def test_a_person_keeps_and_drops_facts_answers_each_open_item_and_signs_and_the_folder_runs_the_gate(
+        tmp_path, inputs, monkeypatch, capsys):
+    out = tmp_path / "gate"
+    model = Model(replies=[UNLOCK])
+    answering(monkeypatch, "y", "", "n",                                       # keep, keep, drop the facts
+              "a", "Wiki pages are free to read.", "the help pages are public",  # not a sentence of the policy
+              "a", WIKI, "the help pages are public",
+              "w", "Anyone may unlock their own account.",                     # the model writes the rules
+              "rita")
+    record = run_init(out, **inputs, transport=model)
+    printed = capsys.readouterr().out
+    assert list(record["done"]) == ["vocabulary", "facts", "compile", "open items", "cases", "files"]
+    assert model.calls == {"facts": 2, "compile": 2, "answer": 1}, "one draft, its rejections sent back once"
+
+    assert "1. Vocabulary from the tool schemas: 4 tools, 2 facts from their arguments" in printed
+    assert "read as: session.requester_id is args.account_id" in printed
+    assert 'read as: state.accounts[args.account_id].status' in printed
+    assert "on the example calls: known on 4 of 4 calls of its tools; values seen: no, yes" in printed
+    assert "account.owner_name: never resolved on 4 real calls" in printed, "the checks' rejections are shown"
+    vocabulary = json.loads((out / "vocabulary.json").read_text())
+    assert vocabulary["name"] == "gate" and vocabulary["tool_schemas"] == TOOLS
+    assert set(vocabulary["bindings"]["facts"]) == {"is_owner", "account.status"}
+    assert record["facts"] == {"is_owner": "keep", "account.status": "keep", "account.manager": "drop"}
+
+    assert "unspoken:read_wiki (holds read_wiki)" in printed and '"## Wiki"' in printed
+    assert "Not taken: 'Wiki pages are free to read.' is not a sentence of the policy" in printed
+    log = json.loads((out / "bundle" / "review_log.json").read_text())
+    assert [(entry["clause_id"], entry["action"], entry.get("sentence")) for entry in log] == [
+        ("unspoken:read_wiki", "allowed", WIKI), ("unspoken:unlock_account", "answered", OWN)]
+    assert json.loads((out / "bundle" / "open_clauses.json").read_text()) == []
+    assert "permission for unlock_account when is_owner = true" in printed
+
+    cases = json.loads((out / "cases.json").read_text())["cases"]
+    assert cases and all(case["signature"]["by"] == "rita" for case in cases)
+    assert (out / "cases.md").exists() and "Your example calls:" in printed
+    assert record["done"]["cases"]["signed_by"] == "rita"
+
+    assert (decide(out, "reset_password", {"account_id": "ana"}), decide(out, "reset_password", {"account_id": "old"})) \
+        == ("ALLOW", "BLOCK")
+    assert (decide(out, "close_account", {"account_id": "old"}), decide(out, "close_account", {"account_id": "ana"})) \
+        == ("ALLOW", "BLOCK")
+    assert decide(out, "read_wiki", {"page": "vpn"}) == "ALLOW"
+    assert (decide(out, "unlock_account", {"account_id": "ana"}), decide(out, "unlock_account", {"account_id": "old"})) \
+        == ("ALLOW", "BLOCK")
+
+    readme, script = (out / "README.md").read_text(), (out / "run.sh").read_text()
+    assert "policyguard gate --domain-file vocabulary.json --draft bundle --state-file STATE.json" in readme
+    assert "policyguard mcp-proxy --domain-file vocabulary.json --draft bundle" in readme
+    assert "Guard.from_files('vocabulary.json', 'bundle', log='guard-log.sqlite3')" in readme
+    assert "signed by rita" in readme and "## Open items" not in readme and "`./run.sh` starts the HTTP gate" in readme
+    assert 'exec policyguard gate --domain-file "$here/vocabulary.json" --draft "$here/bundle"' in script
+    assert os.access(out / "run.sh", os.X_OK)
+    for shown in (f"policyguard gate --domain-file {out / 'vocabulary.json'} --draft {out / 'bundle'}",
+                  f"policyguard mcp-proxy --domain-file {out / 'vocabulary.json'} --draft {out / 'bundle'} --state-file "
+                  "STATE.json --session '{\"requester_id\": \"ana\"}'",
+                  "decision = guard.decide_call('reset_password', {'account_id': 'ana'}, state=state, "
+                  "session=conversation)"):
+        assert shown in printed
+
+
+def test_running_it_again_goes_on_where_it_stopped_and_never_redoes_a_finished_step(tmp_path, inputs, monkeypatch, capsys):
+    out = tmp_path / "gate"
+    model = Model()
+    answering(monkeypatch, "y")  # the answers end at the second fact
+    with pytest.raises(Stopped):
+        run_init(out, **inputs, transport=model)
+    record = json.loads((out / "init.json").read_text())
+    assert list(record["done"]) == ["vocabulary"] and record["facts"] == {"is_owner": "keep"}
+    assert (out / "facts.json").exists() and model.calls == {"facts": 2}
+
+    answering(monkeypatch, "y", "n")  # the answers end at the first open item, after the compile
+    with pytest.raises(Stopped):
+        run_init(out, transport=model)  # the inputs come from the record
+    record = json.loads((out / "init.json").read_text())
+    assert list(record["done"]) == ["vocabulary", "facts", "compile"]
+    assert model.calls == {"facts": 2, "compile": 2}, "the drafted facts were not asked for again"
+    assert "Going on in" in capsys.readouterr().out
+
+    answering(monkeypatch, "s", "s", "")  # skip both items, leave the cases unsigned
+    run_init(out, **inputs, transport=model)
+    printed = capsys.readouterr().out
+    assert model.calls == {"facts": 2, "compile": 2}, "neither the facts nor the compile ran again"
+    record = json.loads((out / "init.json").read_text())
+    assert record["skipped"] == ["unspoken:read_wiki", "unspoken:unlock_account"]
+    assert record["done"]["open items"] == {"held": ["unspoken:read_wiki", "unspoken:unlock_account"]}
+    assert record["done"]["cases"]["signed_by"] is None and "Left unsigned" in printed
+    assert decide(out, "read_wiki", {"page": "vpn"}) == "ESCALATE"
+    readme = (out / "README.md").read_text()
+    assert "## Open items" in readme and "`unspoken:read_wiki` (read_wiki)" in readme and "## Sign the cases" in readme
+    assert "Still held for a person: unspoken:read_wiki, unspoken:unlock_account" in printed
+
+    answering(monkeypatch)  # every step is done: nothing is asked, the commands are shown again
+    run_init(out, transport=model)
+    assert model.calls == {"facts": 2, "compile": 2} and "policyguard gate --domain-file" in capsys.readouterr().out
+
+
+def test_an_input_a_finished_step_read_may_not_change(tmp_path, inputs, monkeypatch):
+    out = tmp_path / "gate"
+    run_init(out, **inputs, yes=True, by="ci", transport=Model())
+    inputs["policy"].write_text(POLICY + "\nAccounts are never deleted.\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="differs from the policy .* the facts step that read it is done"):
+        run_init(out, **inputs, transport=Model())
+    (tmp_path / "other").mkdir()
+    (tmp_path / "other" / "notes.txt").write_text("mine")
+    with pytest.raises(ValueError, match="did not make"):
+        run_init(tmp_path / "other", **inputs, transport=Model())
+
+
+def test_yes_keeps_every_fact_that_passes_leaves_the_open_items_held_and_signs_as_by(tmp_path, inputs, monkeypatch, capsys):
+    out = tmp_path / "gate"
+    answering(monkeypatch)  # nothing is read
+    with pytest.raises(ValueError, match="--by"):
+        run_init(out, **inputs, yes=True, transport=Model())
+    record = run_init(out, **inputs, yes=True, by="ci", transport=Model())
+    printed = capsys.readouterr().out
+    assert record["facts"] == {"is_owner": "keep", "account.status": "keep", "account.manager": "keep"}
+    assert record["done"]["open items"]["held"] == ["unspoken:read_wiki", "unspoken:unlock_account"]
+    assert "--yes leaves them held" in printed
+    assert {case["signature"]["by"] for case in json.loads((out / "cases.json").read_text())["cases"]} == {"ci"}
+    assert decide(out, "read_wiki", {"page": "vpn"}) == "ESCALATE"
+    assert decide(out, "reset_password", {"account_id": "ana"}) == "ALLOW"
+
+
+def test_the_command_line_stops_before_any_work_when_the_models_key_is_not_set(tmp_path, inputs, monkeypatch, capsys):
+    monkeypatch.delenv(CONFIG["key_env"])
+    out = tmp_path / "gate"
+    monkeypatch.setattr(sys, "argv", ["policyguard", "init", "--policy", str(inputs["policy"]), "--tools",
+                                      str(inputs["tools"]), "--config", str(inputs["config"]), "--out", str(out),
+                                      "--yes", "--by", "ci"])
+    with pytest.raises(SystemExit) as stop:
+        cli.main()
+    assert stop.value.code == 2 and not out.exists()
+    assert (f"{CONFIG['key_env']} is not set. {inputs['config']} reads the model's key from that environment variable"
+            in capsys.readouterr().err)
+
+
+def test_the_command_line_runs_every_step_with_the_model_the_config_names(tmp_path, inputs, monkeypatch, capsys):
+    model = Model()
+    monkeypatch.setattr("policyguard.init.provider", lambda config: model)
+    out = tmp_path / "gate"
+    arguments = ["init", "--policy", str(inputs["policy"]), "--tools", str(inputs["tools"]), "--config",
+                 str(inputs["config"]), "--state-schema", str(inputs["state_schema"]), "--examples",
+                 str(inputs["examples"]), "--samples", "2", "--out", str(out)]
+    answering(monkeypatch, "y")
+    monkeypatch.setattr(sys, "argv", ["policyguard", *arguments])
+    with pytest.raises(SystemExit) as stop:
+        cli.main()
+    assert stop.value.code == 1 and "run the same command again to go on" in capsys.readouterr().err
+    monkeypatch.setattr(sys, "argv", ["policyguard", *arguments, "--yes", "--by", "ci"])
+    cli.main()
+    record = json.loads((out / "init.json").read_text())
+    assert record["facts"] == {"is_owner": "keep", "account.status": "keep", "account.manager": "keep"}
+    assert model.calls == {"facts": 2, "compile": 2} and record["done"]["files"] == ["README.md", "run.sh"]
+
+
+def test_a_fact_is_shown_in_words():
+    assert binding_words({"get": {"get": {"state": "accounts"}, "key": {"arg": "account_id"}}, "key": "manager_id"}) \
+        == "state.accounts[args.account_id].manager_id"
+    assert binding_words({"count": {"state": "orders"}, "where": "status", "is": {"const": "open"}}) \
+        == 'the number of items in state.orders whose status is "open"'
+    assert binding_words({"history": "reset_password", "same": ["account_id"], "hours": 24}) \
+        == "how many reset_password calls already ran with the same account_id in the last 24 hours (the guard's log)"
+    assert binding_words({"confirmed": "call"}) == "whether the user confirmed exactly this call"
+    assert binding_words({"in": [{"arg": "card"}, {"get": {"get": {"state": "users"}, "key": {"session": "user"}},
+                                                   "key": "cards"}]}) \
+        == "args.card is one of state.users[session.user].cards"
+
+
+def test_the_helpdesk_example_made_with_init_from_its_mcp_server_decides_its_calls_as_its_policy_says(
+        tmp_path, monkeypatch, capsys):
+    """The helpdesk's tools read from its MCP server, the facts and the rules the model wrote for the shipped example
+    given back by the model: the folder init makes decides run.py's 21 calls as the policy says. The server's
+    read-only lookup, which the policy never names, is an open item held for a person."""
+    vocabulary = json.loads((HELPDESK / "helpdesk.json").read_text(encoding="utf-8"))
+    shipped = json.loads((HELPDESK / "bundle" / "draft.json").read_text(encoding="utf-8"))
+    draft = {"change_rationale": None,
+             "clauses": [{**entry, "source": {"quote": entry["source"]["quote"]}} for entry in shipped["clauses"]],
+             "rules": [{key: value for key, value in rule.items() if key != "source"} for rule in shipped["rules"]]}
+    model = Model(facts=vocabulary["bindings"]["facts"], draft=draft)
+    (tmp_path / "model.json").write_text(json.dumps(CONFIG), encoding="utf-8")
+    out = tmp_path / "helpdesk-init"
+    server = " ".join(shlex.quote(Path(part).as_posix()) for part in (sys.executable, HELPDESK / "mcp_server.py"))
+    run_init(out, HELPDESK / "policy.md", mcp=server,
+             config=tmp_path / "model.json", state_schema=HELPDESK / "state.json", session=HELPDESK / "session.json",
+             examples=HELPDESK / "calls.json", samples=2, yes=True, by="ci", transport=model)
+    printed = capsys.readouterr().out
+    assert "1. Vocabulary from the tool schemas: 5 tools" in printed
+    assert json.loads((out / "init.json").read_text())["done"]["open items"]["held"] == ["unspoken:get_account"]
+    script = (out / "run.sh").read_text()
+    assert 'exec policyguard mcp-proxy --domain-file "$here/vocabulary.json"' in script
+    assert f"-- {server}" in script
+
+    spec = importlib.util.spec_from_file_location("helpdesk_example_init", HELPDESK / "run.py")
+    example = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(example)
+    guard = Guard.from_files(out / "vocabulary.json", out / "bundle", server=False, engine="python")
+    database = json.loads((HELPDESK / "db.json").read_text(encoding="utf-8"))
+    wrong = [label for label, name, arguments, told, permitted in example.CASES
+             if (guard.decide_call(name, arguments, state=database, session=told)["kind"] == "ALLOW") != permitted]
+    assert len(example.CASES) == 21 and wrong == []
+    assert guard.decide_call("get_account", {"account_id": "ana"}, state=database, session={})["kind"] == "ESCALATE"
+
+
+def test_the_help_lists_the_product_commands_init_first_and_lab_holds_the_research_commands(monkeypatch, capsys):
+    import re
+
+    def shown(*arguments):
+        monkeypatch.setattr(sys, "argv", ["policyguard", *arguments, "--help"])
+        with pytest.raises(SystemExit):
+            cli.main()
+        listed = capsys.readouterr().out.split("<command>\n", 1)[1].split("\noptions:", 1)[0]
+        return re.findall(r"^    (\S+)", listed, re.MULTILINE)
+
+    assert shown() == ["init", "compile", "draft-facts", "lint", "resolve", "cases", "cases-sign", "check", "diff",
+                       "decide", "gate", "mcp-proxy", "mcp-tools", "queue", "report", "install-opa"]
+    assert set(shown("lab")) == {"refund-demo", "serve", "demo", "authoring", "prepare", "lower", "check-ir",
+                                 "validate-output", "agents"}
+    monkeypatch.setattr(sys, "argv", ["policyguard", "lab", "demo"])
+    cli.main()
+    assert json.loads(capsys.readouterr().out)["mode"] == "OFFLINE_CONTRACT_DEMO"
