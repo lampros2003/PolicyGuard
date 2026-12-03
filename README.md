@@ -101,7 +101,8 @@ policyguard draft-facts --tools tools.json --state-schema state.json --policy po
 the model calls made at once (6 by default). While it runs, `compile` prints every model call as it is sent,
 answered or lost, what the drafts settled among themselves and what was asked again.
 [`providers/nvidia.json`](providers/nvidia.json) is ready for the NVIDIA API catalog (`export NVIDIA_API_KEY=...`);
-it reads the answer as a stream, which a slow reasoning model needs.
+it reads the answer as a stream, which a slow reasoning model needs, and makes one call at a time, because that
+endpoint shares one token rate among the calls of a key.
 
 ## Install
 

@@ -13,6 +13,7 @@
  },
  "max_output_tokens": 32000,
  "contract_retries": 2,
+ "concurrency": 1,
  "structured": "json_object",
  "extra_body": {
   "temperature": 0.2,

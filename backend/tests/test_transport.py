@@ -517,3 +517,23 @@ def test_an_answer_cut_off_by_the_output_limit_is_named_as_such_with_its_usage(m
     opener = FakeOpener(payload={**payload, "choices": [{"finish_reason": "stop", "message": {"content": "{}"}}]})
     transport(opener).send(PACKET, 64)
     assert "compactly" in opener.calls[0]["body"]["messages"][0]["content"]
+
+
+def test_every_shipped_provider_file_is_a_config_the_compiler_accepts(monkeypatch):
+    from policyguard.paths import ROOT
+    from policyguard.transport import CONFIG_KEYS, call_limits
+
+    files = sorted((ROOT / "providers").glob("*.json"))
+    assert files
+    for path in files:
+        config = json.loads(path.read_text(encoding="utf-8"))
+        assert not set(config) - CONFIG_KEYS, path.name
+        assert {"base_url", "model", "rates", "reservation", "key_env"} <= set(config), path.name
+        follow_ups, concurrency = call_limits(config)
+        assert follow_ups >= 0 and concurrency >= 1
+        monkeypatch.setenv(config["key_env"], CREDENTIAL)
+        sender = HttpTransport(config["base_url"], config["model"], config["rates"], key_env=config["key_env"],
+                               timeout=config.get("timeout", 60.0), extra_body=config.get("extra_body"),
+                               structured=config.get("structured"))
+        assert CREDENTIAL not in repr(sender) and CREDENTIAL not in path.read_text(encoding="utf-8")
+        assert not any(marker in path.read_text(encoding="utf-8") for marker in ("nvapi-", "sk-")), "no key in a provider file"
