@@ -43,11 +43,22 @@ enforces those rules on every tool call the agent proposes.
   call) or declared as data: a read-only expression over the call, your state and the session. The vocabulary knows
   which tool's calls carry which fact, and the compiler is told. A model can draft
   those declarations; each one is run on real calls before it is kept, and of several drafts the one that computes
-  what the majority computes is kept per fact.
-- **Open Policy Agent decides.** The rules are generated as Rego from a fixed template and
-  [OPA](https://www.openpolicyagent.org/) returns ALLOW, REQUIRE (a prerequisite is missing), BLOCK or ESCALATE. Only
-  ALLOW executes; anything unknown or failing is never allowed. A long-lived, token-protected OPA server keeps a
-  decision at about two milliseconds.
+  what the majority computes is kept per fact. A drafted fact is a reading: an amount, a count, a number of days, a
+  status, who someone is to someone. The host rejects a drafted fact that weighs a reading against a constant,
+  orders two values or combines conditions, and tells the model what to bind instead, so the policy's numbers and
+  conditions are written in rules that quote their sentences ("at most $500 for each member" is the rule
+  `total_usd <= team_member_count × 500`).
+- **The guard keeps what a policy asks about the conversation and about earlier calls.** A `Conversation` holds the
+  facts the host established (who is asking, whether their identity was checked) and the user's confirmations, each
+  of one exact call: a yes to "order 4 laptops for $1,800" does not confirm $2,100, and it expires. The guard's log
+  keeps every decision and every call that ran, and facts read from it: "at most three resets per account per day"
+  is counted by the guard itself, an allowed call counting from the moment it is allowed.
+- **The decision is computed, not judged.** For each proposed call the rules return ALLOW, REQUIRE (a prerequisite
+  is missing), BLOCK or ESCALATE. Only ALLOW executes; anything unknown or failing is never allowed. The guard
+  evaluates the rules in its own process, in about 0.1 ms (8,000 decisions a second on one core), so `pip install`
+  is the whole setup. The same rules are also generated as Rego from a fixed template: with
+  [OPA](https://www.openpolicyagent.org/) installed the guard can decide through a long-lived, token-protected OPA
+  server (about 2 ms), and both engines give the same decision on every input of every shipped draft.
 - **A clause the compiler left open does not stop the policy from running.** The clause holds the tools it is about:
   a call the rules would allow goes to a person together with the clause to settle, and a call the rules already
   block, or hold for a missing prerequisite, keeps that decision. A clause whose tools are unknown holds every
@@ -110,6 +121,7 @@ enforces those rules on every tool call the agent proposes.
 From a policy document and the tool schemas your agent already has, two commands make the gate and two lines use it:
 
 ```bash
+pip install .
 policyguard draft-facts --tools tools.json --state-schema state.json --session session.json --policy policy.md \
     --examples calls.json --config model.json --name helpdesk --output helpdesk.json
 policyguard compile --source policy.md --document-id helpdesk --config model.json --database runs.sqlite3 \
@@ -117,17 +129,88 @@ policyguard compile --source policy.md --document-id helpdesk --config model.jso
 ```
 
 ```python
-from policyguard import Guard
+from policyguard import Conversation, Guard
 
-guard = Guard.from_files("helpdesk.json", "bundle")
-decision = guard.decide_call("reset_password", {"account_id": "kit"}, state=database, session={"requester_id": "ana"})
+guard = Guard.from_files("helpdesk.json", "bundle", log="guard-log.sqlite3")
+conversation = Conversation({"requester_id": "ana", "identity_verified": True})
+decision = guard.decide_call("order_hardware", {"team_id": "t1", "total_usd": 1800}, state=database, session=conversation)
+if decision["kind"] == "ALLOW":
+    order_hardware(team_id="t1", total_usd=1800)
+    guard.executed(decision, conversation)
+else:
+    reply_to_agent(guard.feedback(decision))   # names the rule and quotes the policy sentence
 ```
 
 The first command reads the policy and writes the vocabulary file: every argument of every tool is a fact, and for
-what the policy asks beyond the arguments (who is the manager, how many resets today) it drafts where the fact is
-read in your state and session, and keeps the ones that pass its checks on your example calls. The second compiles
-the policy over that vocabulary. [`examples/helpdesk`](examples/helpdesk) is that path run on an IT helpdesk policy,
-with the files as the commands wrote them and 21 calls to try: `python examples/helpdesk/run.py`.
+what the policy asks beyond the arguments (who is the manager, how many members the team has) it drafts where the
+fact is read in your state and session, and keeps the ones that pass its checks on your example calls. The second
+compiles the policy over that vocabulary. [`examples/helpdesk`](examples/helpdesk) is that path run on an IT helpdesk
+policy, with the files as the commands wrote them and 21 calls to try: `python examples/helpdesk/run.py`.
+
+### The conversation and earlier calls
+
+```python
+conversation.agent_said("I will order hardware for team t1, total $1,800. Shall I go ahead?")
+conversation.user_said("Yes, go ahead.")      # confirms exactly that call, for the next turn
+conversation.set("identity_verified", True)   # a fact the host established
+```
+
+A fact bound as `{"confirmed": "call"}` is true when the user confirmed exactly the proposed call: the host can
+record it (`conversation.confirm(tool, arguments)`), or pass the messages and let the conversation match a yes to
+the call the agent showed. A built-in judge reads a plain yes; `Conversation(affirms=model_affirms(ask))` asks a
+model of yours instead. `called.<tool>` reads whether a tool ran in this conversation. A fact bound as
+`{"history": "reset_password", "same": ["account_id"], "hours": 24}` counts the earlier calls the guard logged with
+the same account in the last day. A fact marked `"prerequisite": true` is one the conversation can still make true:
+a call refused only for it gets REQUIRE with what to do, every other refusal gets BLOCK.
+
+### In front of an agent that is already built
+
+```bash
+policyguard mcp-proxy --domain-file helpdesk.json --draft bundle --state-file db.json \
+    --session '{"requester_id": "ana"}' -- python my_mcp_server.py
+policyguard gate --domain-file helpdesk.json --draft bundle --state-file db.json --port 8700
+```
+
+`mcp-proxy` stands between any MCP client and server: change the one line of the client's configuration that starts
+the server. Calls of vocabulary tools are decided first; a refused call never reaches the server and the agent reads
+the guard's feedback as the result. Tools outside the vocabulary pass when the server marks them read-only. When
+only the user's confirmation of the call is missing and the client can ask the user, the proxy asks and runs the
+call on a yes. `policyguard mcp-tools -- python my_mcp_server.py` prints a server's tools as the schemas
+`draft-facts` takes. `gate` serves the same decisions over HTTP for an agent in any language: `POST /decide`
+`{"conversation", "tool", "arguments"}`, then `POST /executed` `{"decision_id"}`; `/session`, `/user-said` and
+`/confirm` feed the conversation. In Python, `policyguard.adapters` wraps plain tool functions (`gate_tools`), the
+OpenAI Agents SDK (`gate_function_tools`), LangGraph and LangChain (`tool_node_wrappers`, `policy_middleware`) and
+the Claude Agent SDK (`policy_hooks`). `python examples/helpdesk/mcp_demo.py` drives the example through the proxy.
+
+### Try it beside a live agent first
+
+```python
+guard = Guard.from_files("helpdesk.json", "bundle", log="guard-log.sqlite3", shadow=True)
+```
+
+A shadow guard decides and logs every call and refuses none; `decision["shadow"]` is what it would have answered.
+`policyguard report --log guard-log.sqlite3 --draft bundle --domain-file helpdesk.json` then tells what the guard
+did or would have done: decisions by kind and tool, the calls each rule stopped with the policy sentence behind it,
+and the latest refused calls.
+
+### When the policy changes
+
+```bash
+policyguard cases --draft bundle --domain-file helpdesk.json --examples calls.json --output cases.json --sheet cases.md
+policyguard cases-sign --cases cases.json --by rita
+policyguard compile --source policy.md --document-id helpdesk --config model.json --database runs.sqlite3 \
+    --samples 3 --domain-file helpdesk.json --previous bundle --cases cases.json --output bundle-2
+policyguard diff --draft bundle --against bundle-2 --domain-file helpdesk.json
+```
+
+`cases` writes, for a bundle, the few calls that show what each rule does: the nearest call it stops and the nearest
+it lets through, on both sides of every limit, with the decision and the policy sentence, as a sheet a reviewer can
+read. `cases-sign` records who signed them, or the decision the policy calls for where the bundle is wrong.
+`compile --previous` compiles only the sentences that changed since the earlier bundle and keeps every other rule
+byte for byte (an unchanged policy makes no model call; one changed sentence of the example took 92 s where the
+whole policy takes about 9 minutes), and `--cases` decides the signed cases against the new bundle and exits
+non-zero when one is decided otherwise. `check` does the same for any bundle, and `diff` tells where two bundles
+decide differently, in the terms of the facts (a raised limit shows as the totals between the two limits).
 
 With a vocabulary and facts of your own:
 
@@ -189,17 +272,19 @@ once: with `--samples 3` it compiles a 1,300-word policy three times and settles
 
 ```bash
 pip install ".[web]"               # from a checkout or a built wheel; without [web] it is the core alone
-policyguard install-opa            # pinned OPA binary, SHA-256 verified
 policyguard serve --database demo.sqlite3 --scripted-agent
+policyguard install-opa            # optional: the pinned OPA binary, SHA-256 verified
 ```
 
 `serve` runs the refund application on http://127.0.0.1:8000 and prints one-time passwords for its four accounts:
 a customer asks for a refund, a support agent handles it, a manager approves large refunds and handles escalations,
 and a policy administrator reviews and activates rules. `--agent-config <file>` uses a live model as the support agent.
+The demo application and the benchmark adapters decide through OPA; `Guard` uses OPA when it is installed and its own
+process otherwise (`engine="python"` or `engine="opa"` fixes the choice, and every decision says which one decided).
 
 | Extra | Adds |
 |---|---|
-| `policyguard` | Rule language, compiler pipeline, OPA decision path, `Guard`, the refund gateway |
+| `policyguard` | Rule language, compiler pipeline, both decision engines, `Guard`, the adapters, the refund gateway |
 | `policyguard[web]` | The web application and review screens |
 | `policyguard[bench]` | The τ²-bench and AgentDojo harnesses the benchmark adapters wrap |
 | `policyguard[dev]` | All of the above plus test, lint and type-check tools |
