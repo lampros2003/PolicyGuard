@@ -108,6 +108,26 @@ def domain_schema() -> dict:
     }
 
 
+SPAN_KEYS = {"quote", "start", "end", "document_id", "document_sha256", "sha256"}
+
+
+def written_schema(output_kind: str) -> dict:
+    """The schema of an output as a model writes it. A citation is the quoted passage alone: the host finds it in the
+    document and adds the document's id, its hash and the offsets (`anchor_quotes`), and a rule gets the source of its
+    clause (`normalize_draft`). A model that copies a hash and counts characters only spends tokens on what the host
+    then overwrites."""
+    schema: dict = json.loads(json.dumps(OUTPUTS[output_kind].model_json_schema()))
+    definitions = schema.get("$defs", {})
+    if "SourceSpan" in definitions:
+        quote = definitions["SourceSpan"]["properties"]["quote"]
+        definitions["SourceSpan"].update(required=["quote"], properties={"quote": {
+            **quote, "description": "One contiguous passage of the document, copied word for word."}})
+    if output_kind == "PolicyDraft":
+        definitions["RuleIR"]["properties"].pop("source")
+        definitions["RuleIR"]["required"].remove("source")
+    return schema
+
+
 def prepare(agent_id: str, payload: dict) -> dict:
     spec = load_agents()[agent_id]
     parsed = INPUTS[spec.input_kind].model_validate(payload)
@@ -117,7 +137,7 @@ def prepare(agent_id: str, payload: dict) -> dict:
     packet = {
         "agent_id": spec.id, "plan_id": spec.plan_id,
         "instructions": spec.instructions, "context": context,
-        "output_schema": OUTPUTS[spec.output_kind].model_json_schema(),
+        "output_schema": written_schema(spec.output_kind),
         "tools": {name: TOOL_MODELS[name].model_json_schema() for name in spec.tools},
         "limits": {"max_calls": spec.max_calls, "parallel_tool_calls": False},
         "execution_mode": "OFFLINE_PREPARED_ONLY",
@@ -221,8 +241,10 @@ def anchor_quotes(payload, source: SourceDocument):
         return payload
     payload = {key: anchor_quotes(value, source) for key, value in payload.items()}
     quote, start, end = payload.get("quote"), payload.get("start"), payload.get("end")
-    if not (isinstance(quote, str) and "start" in payload):
+    if not isinstance(quote, str) or set(payload) - SPAN_KEYS or not ("start" in payload or set(payload) == {"quote"}):
         return payload
+    if "start" not in payload:  # the quote alone: where it is found below, or nowhere, which the span check reports
+        payload.update(start=0, end=max(1, len(quote)))
     claimed = payload.pop("sha256", None) or payload.get("document_sha256")
     if claimed not in (None, source.sha256):
         return payload
@@ -340,6 +362,9 @@ def normalize_draft(payload):
             extra = [tool for tool in rule.get("tools") or [] if tool not in tools]
             if extra:
                 clause["affected_tools"] = [*tools, *extra]
+        elif clause is None and "source" not in rule and by_id:
+            # Citing no clause of the draft is what the contract check reports, not the citation the rule could not get.
+            rule["source"] = next(iter(by_id.values())).get("source")
         identifier = rule.get("rule_id")
         seen[identifier] = seen.get(identifier, 0) + 1
         if seen[identifier] > 1:

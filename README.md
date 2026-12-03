@@ -7,8 +7,9 @@ enforces those rules on every tool call the agent proposes.
 
 - **A written policy becomes rules.** A compiler pipeline drafts rules in a small typed language: a challenger that
   writes test cases from the policy alone, the compiler and a repair, or several compiles that check each other.
-  Every rule quotes the policy sentence it applies, and a regression gate compares each repair with the previous
-  draft and holds it for a person when a call became allowed.
+  Every rule quotes the policy sentence it applies: the model writes the quote alone and the host finds it in the
+  document, so an answer is about 40% shorter and a sentence the policy does not contain is refused. A regression
+  gate compares each repair with the previous draft and holds it for a person when a call became allowed.
 - **Drafts are checked without a model.** Static analysis shows, for certain, a rule that can never apply, a value a
   fact never takes, a rule that reads a fact its tool's calls never carry, a tool no call can ever be allowed for,
   rules that contradict each other and a policy left unread. The compiler gets these back to fix, with the facts that may express a clause it left open; the best of

@@ -346,3 +346,31 @@ def test_a_quote_joined_from_separate_places_is_anchored_to_its_longest_verbatim
     assert text[anchored["start"]:anchored["end"]] == anchored["quote"] and anchored["document_sha256"] == source.sha256
     invented = anchor_quotes({"quote": "Refunds are always free of charge for everyone.", "start": 0, "end": 5}, source)
     assert invented["quote"] == "Refunds are always free of charge for everyone." and invented["end"] == 5
+
+
+def test_a_model_writes_the_quoted_sentence_alone_and_the_host_fills_in_the_rest_of_the_citation():
+    """Offsets, the document's name and hash and each rule's copy of its clause's citation are the host's to write."""
+    from policyguard.agents import written_schema
+
+    schema = written_schema("PolicyDraft")
+    assert schema["$defs"]["SourceSpan"]["required"] == ["quote"] and list(schema["$defs"]["SourceSpan"]["properties"]) == ["quote"]
+    assert "source" not in schema["$defs"]["RuleIR"]["properties"] and "source" not in schema["$defs"]["RuleIR"]["required"]
+    assert "source" in schema["$defs"]["PolicyClause"]["required"]
+    assert prepare_authoring("compiler", SOURCE)["output_schema"] == schema
+    assert list(prepare_authoring("challenger", SOURCE)["output_schema"]["$defs"]["SourceSpan"]["properties"]) == ["quote"]
+    assert "start" in PolicyDraft.model_json_schema()["$defs"]["SourceSpan"]["required"], "the stored draft keeps the full span"
+
+    written = copy.deepcopy(DRAFT)
+    written["clauses"][0]["source"] = {"quote": "Totals exceeding EUR 500 need manager approval."}
+    del written["rules"][0]["source"]
+    assert validate_output("compiler", written, SOURCE) == validate_output("compiler", DRAFT, SOURCE)
+    assert len(json.dumps(written)) < 0.7 * len(json.dumps(DRAFT))
+
+    invented = copy.deepcopy(written)
+    invented["clauses"][0]["source"]["quote"] = "Totals under EUR 5 need nothing."
+    with pytest.raises(ValueError, match="Clause P04: Invalid exact source span.*does not occur in the source"):
+        validate_output("compiler", invented, SOURCE)
+    astray = copy.deepcopy(written)
+    astray["rules"][0]["clause_id"] = "P09"
+    with pytest.raises(ValueError, match="Rule P04-rule must reference a SUPPORTED clause; P09 is not a clause"):
+        validate_output("compiler", astray, SOURCE)
