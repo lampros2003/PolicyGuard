@@ -74,6 +74,10 @@ policyguard draft-facts --tools tools.json --state-schema state.json --policy po
     --config model.json --examples calls.json --output state-facts.json
 ```
 
+`model.json` names any OpenAI-compatible endpoint, the model and the environment variable that holds its key.
+[`providers/nvidia.json`](providers/nvidia.json) is ready for the NVIDIA API catalog (`export NVIDIA_API_KEY=...`);
+it reads the answer as a stream, which a slow reasoning model needs.
+
 ## Install
 
 ```bash

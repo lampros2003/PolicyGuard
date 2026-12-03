@@ -431,6 +431,42 @@ def test_strict_tool_mode_forces_one_tool_and_reads_its_arguments(monkeypatch):
         strict(FakeOpener(), "grammar")
 
 
+class FakeStream(FakeResponse):
+    def __init__(self, events):
+        self._lines = [f"data: {event if isinstance(event, str) else json.dumps(event)}\n\n".encode() for event in events]
+
+    def __iter__(self):
+        return iter(self._lines)
+
+
+def test_a_streamed_answer_is_put_together_and_one_without_usage_is_refused(monkeypatch):
+    monkeypatch.setenv(KEY_ENV, CREDENTIAL)
+    piece = lambda delta, finish=None: {"choices": [{"index": 0, "delta": delta, "finish_reason": finish}]}
+    events = [piece({"role": "assistant"}), piece({"reasoning_content": "thinking"}), piece({"content": '{"ok":'}),
+              piece({"content": " true}"}, "stop"), {"choices": [], "usage": {"prompt_tokens": 1000, "completion_tokens": 200}},
+              "[DONE]"]
+
+    class Streaming(FakeOpener):
+        def __call__(self, request, timeout=None):
+            super().__call__(request, timeout)
+            return FakeStream(self.payload)
+
+    opener = Streaming(payload=events)
+    text, usage = transport(opener, extra_body={"stream": True}).send(PACKET, 128)
+    assert text == '{"ok": true}' and usage["tokens"] == 1200
+    assert opener.calls[0]["body"]["stream"] is True and opener.calls[0]["body"]["stream_options"] == {"include_usage": True}
+    with pytest.raises(ProviderRefusal, match="PROVIDER_MALFORMED_RESPONSE"):
+        transport(Streaming(payload=events[:4]), extra_body={"stream": True}).send(PACKET, 128)
+    cut = [*events[:3], piece({"content": " tr"}, "length"), events[4]]
+    with pytest.raises(ProviderRefusal, match="PROVIDER_OUTPUT_TRUNCATED"):
+        transport(Streaming(payload=cut), extra_body={"stream": True}).send(PACKET, 128)
+    called = [piece({"tool_calls": [{"index": 0, "function": {"name": "submit_output", "arguments": '{"ok"'}}]}),
+              piece({"tool_calls": [{"index": 0, "function": {"arguments": ": true}"}}]}, "tool_calls"), events[4]]
+    strict = HttpTransport("https://example.invalid/v1", "test-model", RATES, key_env=KEY_ENV, opener=Streaming(payload=called),
+                           structured="strict_tool", extra_body={"stream": True})
+    assert strict.send(PACKET, 64)[0] == '{"ok": true}'
+
+
 def test_json_mode_asks_the_provider_for_a_json_object(monkeypatch):
     monkeypatch.setenv(KEY_ENV, CREDENTIAL)
     opener = FakeOpener(payload=completion())

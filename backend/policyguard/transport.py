@@ -69,6 +69,9 @@ class HttpTransport:
     Exactly one HTTP request per `send`. A retry has to be a new reservation, so it
     always counts against the manifest budget instead of silently exceeding it — the
     plan's one-transient-retry allowance is enforced by the caller, not hidden here.
+
+    With `"stream": true` in `extra_body` the answer is read as it is generated. A slow model then never leaves the
+    connection silent for the whole answer, and `timeout` bounds the wait for the next piece, not the whole reply.
     """
 
     def __init__(self, base_url, model, rates, key_env=DEFAULT_KEY_ENV, path="/chat/completions",
@@ -124,13 +127,16 @@ class HttpTransport:
                 "name": STRICT_TOOL, "strict": True, "description": "Submit the output object.",
                 "parameters": strict_schema(packet.get("output_schema") or {"type": "object"})}}]
             body["tool_choice"] = {"type": "function", "function": {"name": STRICT_TOOL}}
+        streamed = body.get("stream") is True
+        if streamed:
+            body.setdefault("stream_options", {"include_usage": True})
         request = urllib.request.Request(
             self.base_url + self.path, method="POST",
             data=json.dumps(body, allow_nan=False).encode("utf-8"),
             headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"})
         try:
             with self._opener(request, timeout=self.timeout) as response:
-                payload = json.loads(response.read().decode("utf-8"))
+                payload = self._collect(response) if streamed else json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as error:
             detail = ""
             try:
@@ -144,6 +150,34 @@ class HttpTransport:
         except (UnicodeDecodeError, json.JSONDecodeError):
             raise ProviderRefusal("PROVIDER_MALFORMED_RESPONSE") from None
         return self._parse(payload)
+
+    @staticmethod
+    def _collect(response):
+        """The one completion a server-sent event stream spells out, in the shape of a reply that was not streamed.
+        A stream that ends without its usage is not a reply: `_parse` refuses it."""
+        text, arguments, name, finish, usage = [], [], None, None, None
+        for raw in response:
+            line = raw.decode("utf-8").strip()
+            if not line.startswith("data:") or line[5:].strip() == "[DONE]":
+                continue
+            chunk = json.loads(line[5:])
+            if not isinstance(chunk, dict):
+                continue
+            usage = chunk["usage"] if isinstance(chunk.get("usage"), dict) else usage
+            for choice in chunk.get("choices") or []:
+                delta = choice.get("delta") or {}
+                if isinstance(delta.get("content"), str):
+                    text.append(delta["content"])
+                for call in delta.get("tool_calls") or []:
+                    function = call.get("function") or {}
+                    name = function.get("name") or name
+                    if isinstance(function.get("arguments"), str):
+                        arguments.append(function["arguments"])
+                finish = choice.get("finish_reason") or finish
+        message = {"content": "".join(text)}
+        if name:
+            message["tool_calls"] = [{"function": {"name": name, "arguments": "".join(arguments)}}]
+        return {"choices": [{"message": message, "finish_reason": finish}], "usage": usage}
 
     def _parse(self, payload):
         try:
