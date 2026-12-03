@@ -273,8 +273,8 @@ def _conditions(tool: str, rules: Sequence[RuleIR], quotes: dict[str, str]) -> d
     """The permissions of a tool that carry a condition the policy means as a limit, as positions in `rules`. Under
     a clause's id: the permissions of a clause whose sentence restricts ("only if paid"), which all have to hold.
     Under "": the permissions of the sentences that state when the tool is permitted ("can be cancelled if..."),
-    which are alternatives to each other, counted only when another rule permits the tool with no condition at all:
-    that permission makes every one of them idle."""
+    which are alternatives to each other. Another permission of the tool, with no condition or from a sentence that
+    restricts ("only for members"), allows calls none of them covers and so makes them idle."""
     worded: dict[str, list[int]] = {}
     stated: dict[str, list[int]] = {}
     for position, rule in enumerate(rules):
@@ -283,11 +283,9 @@ def _conditions(tool: str, rules: Sequence[RuleIR], quotes: dict[str, str]) -> d
             (worded if NORMATIVE.search(quote) else stated).setdefault(rule.clause_id, []).append(position)
     relied = lambda found: _unrestricted(tool, [rules[position] for position in found], rules)
     groups = {clause: found for clause, found in worded.items() if relied(found)}
-    given = any(rule.kind == "permission" and not _facts_of([rule.when]) and expression_value(rule.when, {}) == "TRUE"
-                for rule in rules)
     cases = [position for found in stated.values() if all(_facts_of([rules[position].when]) for position in found)
              for position in found]
-    return {**groups, **({"": cases} if cases and given and relied(cases) else {})}
+    return {**groups, **({"": cases} if cases and relied(cases) else {})}
 
 
 def _sample(tool: str, names: Sequence[str], options: Sequence[list[Any]]) -> Iterator[dict[str, Any]]:

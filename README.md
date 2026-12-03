@@ -16,11 +16,13 @@ enforces those rules on every tool call the agent proposes.
   its answers is kept, and a restriction that still cannot apply is quarantined. A restriction the compiler wrote
   as a permission ("only if paid" as "permitted when paid") is enforced: the opposite case is blocked as well.
   "Only for reason A or B" written as "not A or not B", which refuses every call, is read as "neither A nor B".
-  A tool one sentence permits outright while others state when it is permitted ("can be cancelled if...") keeps
-  those conditions: a call outside every stated case is blocked. For a tool with too many inputs to decide each
-  one, a fixed sample of them is the proof.
+  A tool one sentence permits more broadly (outright, or "only for members") while others state when it is
+  permitted ("can be cancelled if...") keeps those conditions: a call outside every stated case is blocked. For a
+  tool with too many inputs to decide each one, a fixed sample of them is the proof.
 - **Several compiles settle each other.** With `--samples 3` the policy is compiled three times, at once, and the
-  draft that decides like the majority is kept. Each sentence it left unsettled is then settled the way the other
+  draft that decides like the majority is kept. A draft whose rules could never allow a call of some tool, without
+  banning it, is passed over while another draft can use the tool, however many drafts share that hole. Each
+  sentence the kept draft left unsettled is then settled the way the other
   drafts settled it, with no further model call: a clause left open or a rule static analysis faulted takes the rules
   another compile wrote for the sentence; a restriction most compiles wrote and this one did not is added, for the
   whole sentence or for the one tool this compile left out of it; and only what most compiles agree on may dismiss a

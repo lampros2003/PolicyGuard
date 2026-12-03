@@ -306,6 +306,19 @@ def test_consensus_picks_the_draft_that_decides_like_the_majority_and_reports_wh
         consensus([usual], SOURCE)
 
 
+def test_a_draft_that_leaves_a_tool_unusable_is_passed_over_however_many_drafts_share_the_hole():
+    """Two of three compiles wrote no permission for the tool, so the majority blocks every call of it. That is a
+    hole in two drafts, not a reading of the policy: the draft that can use the tool is kept."""
+    usual, holed = draft(*GOOD), draft(GOOD[1], GOOD[2])
+    assert ("error", "tool-without-permission", "ship") in codes(analyse(holed, SOURCE))
+    chosen = consensus([holed, holed, usual], SOURCE)
+    assert chosen["unusable_tools"] == [["ship"], ["ship"], []] and chosen["index"] == 2
+    assert chosen["agreements"][2] < chosen["agreements"][0] == 1.0, "agreement alone would keep a draft with the hole"
+    assert consensus([holed, holed], SOURCE)["index"] == 0, "among drafts with the same holes agreement decides as before"
+    banned = draft(GOOD[0], ("gone", "prohibition", TRUE, ["ship"]))
+    assert consensus([banned, banned, usual], SOURCE)["index"] == 0, "a tool the rules ban outright is a reading"
+
+
 def test_an_unresolved_clause_scoped_to_every_tool_leaves_nothing_allowed_and_is_a_defect():
     from policyguard.analysis import defects
 
@@ -425,6 +438,7 @@ def test_a_tool_permitted_outright_keeps_the_conditions_other_sentences_state_fo
     from policyguard.reference import evaluate_reference
 
     sentences = {"base": "Clerks ship orders for the shop.", "paid": "An order can be shipped if it is paid.",
+                 "only": "Only small orders are shipped.",
                  "signed": "An order can also be shipped when a manager signed off.", "nice": "Clerks should be friendly.",
                  "gone": "A cancelled order is not shipped."}
     source = SourceDocument.from_bytes("shop", " ".join(sentences.values()).encode())
@@ -457,8 +471,15 @@ def test_a_tool_permitted_outright_keeps_the_conditions_other_sentences_state_fo
         "BLOCK", "ALLOW", "ALLOW"]
     assert tighten(fixed, analyse(fixed, source), source) is fixed, "nothing is added twice"
 
+    members = made(("only", "permission", compare("order.units", "le", 500)), ("paid", "permission", paid))
+    assert decide(members, **{"order.paid": False, "order.units": 5}) == "ALLOW", "the sentence that restricts allows it"
+    both = tighten(members, analyse(members, source), source)
+    assert sorted(rule.rule_id for rule in both.rules if rule.kind == "prohibition") == ["only.only", "paid.only"]
+    assert [decide(both, **{"order.paid": a, "order.units": b}) for a, b in ((False, 5), (True, 900), (True, 5))] == [
+        "BLOCK", "BLOCK", "ALLOW"], "a restriction has to hold and one stated case has to apply"
+
     for untouched, why in (
-            (made(("paid", "permission", paid), ("signed", "permission", signed)), "no permission without a condition"),
+            (made(("paid", "permission", paid), ("signed", "permission", signed)), "no other permission allows the call"),
             (made(("base", "permission", TRUE), ("nice", "permission", paid)), "a sentence that states no condition"),
             (made(("base", "permission", TRUE), ("paid", "permission", paid), ("paid", "prohibition", {"op": "not", "operand": paid})),
              "a clause that already restricts the tool on the same fact")):

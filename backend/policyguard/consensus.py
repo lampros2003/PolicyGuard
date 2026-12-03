@@ -12,11 +12,13 @@ from collections import Counter
 from collections.abc import Sequence
 from typing import Any
 
+from .analysis import analyse
 from .models import PolicyDraft, SourceDocument, carried_facts, fact_types
 from .reference import checked_draft, decide
 from .witnesses import joint_plan
 
 MAX_INPUTS = 60_000
+UNUSABLE = {"tool-without-permission", "tool-never-allowed"}
 
 
 def _inputs(drafts: Sequence[PolicyDraft], limit: int) -> list[tuple[str, dict[str, Any]]]:
@@ -45,6 +47,10 @@ def consensus(drafts: Sequence[PolicyDraft], source: SourceDocument, limit: int 
     """The index of the draft closest to the majority, each draft's agreement, and where the drafts disagree.
 
     Call it inside `use_domain(...)` for the drafts' domain. With a tie the draft that allows less is preferred.
+
+    A draft whose rules leave a tool no call it could ever allow, without banning the tool outright, has a hole
+    where a permission belongs (`unusable_tools`). That is a defect for certain and no reading of the policy, so the
+    draft with the fewest such tools is kept, however many drafts share the hole; agreement decides among those.
     """
     if len(drafts) < 2:
         raise ValueError("Consensus needs at least two drafts")
@@ -68,6 +74,9 @@ def consensus(drafts: Sequence[PolicyDraft], source: SourceDocument, limit: int 
             agreed[index] += vote == tally[0][0]
             allowed[index] += vote == "ALLOW" and tally[0][0] != "ALLOW"
     agreement = [count / decided if decided else 1.0 for count in agreed]
-    index = max(range(len(drafts)), key=lambda i: (agreed[i], -allowed[i], -i))
+    unusable = [sorted({finding.subject for finding in analyse(draft, source) if finding.code in UNUSABLE})
+                for draft in drafts]
+    index = max(range(len(drafts)), key=lambda i: (-len(unusable[i]), agreed[i], -allowed[i], -i))
     return {"index": index, "agreement": agreement[index], "agreements": agreement, "inputs": len(inputs),
+            "unusable_tools": unusable,
             "contested": {tool: {"inputs": count, "examples": examples[tool]} for tool, count in sorted(contested.items())}}

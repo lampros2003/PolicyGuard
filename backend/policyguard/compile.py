@@ -148,6 +148,9 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
             runs, run_id = candidates[report["index"]]
             say(f"{len(candidates)} of {samples} compiles gave a draft; the one kept decides like the majority on "
                 f"{report['agreements'][report['index']]:.0%} of the inputs they were compared on")
+            for tools in report["unusable_tools"]:
+                if len(tools) > len(report["unusable_tools"][report["index"]]):
+                    say(f"a draft was passed over: its rules could never allow a call of {', '.join(tools)}")
             settled, settlements = settle(drafts, report["index"], report["agreements"], source, runs.checker(run_id))
             for note in settlements:
                 if note["outcome"] not in {"unsettled", "kept"}:
@@ -189,7 +192,8 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
         agreed = report or {"index": 0, "agreements": [], "inputs": None, "contested": {}}
         (Path(output) / "consensus.json").write_text(json.dumps(
             {"samples": samples, "completed": len(candidates), "failed": failures, "chosen": agreed["index"],
-             "agreements": agreed["agreements"], "inputs": agreed["inputs"], "contested": agreed["contested"],
+             "agreements": agreed["agreements"], "unusable_tools": agreed.get("unusable_tools", []),
+             "inputs": agreed["inputs"], "contested": agreed["contested"],
              "settled": settlements, "follow_ups": followed},
             indent=1) + "\n", encoding="utf-8")
     say(f"bundle written to {output}: {len(draft.rules)} rules, {len(unresolved)} open clause(s)"
