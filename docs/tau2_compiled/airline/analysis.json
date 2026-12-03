@@ -1,0 +1,23 @@
+[
+ "WARNING rule-has-no-effect [rule_0_0]: removing it changes no decision for book_reservation. Another permission (rule_6) already allows everything it allows.",
+ "WARNING rule-has-no-effect [rule_6]: removing it changes no decision for book_reservation. Another permission (rule_0_0) already allows everything it allows.",
+ "WARNING rule-has-no-effect [rule_0_1]: removing it changes no decision for cancel_reservation. Another permission (rule_18) already allows everything it allows.",
+ "WARNING rule-has-no-effect [rule_18]: removing it changes no decision for cancel_reservation. Another permission (rule_0_1) already allows everything it allows.",
+ "WARNING sentence-not-covered [chars 467-624]: no clause quotes this sentence: \"You should not provide any information, knowledge, or procedures not provided by the user or available tools, or give subjective recommendations or comments.\"",
+ "WARNING sentence-not-covered [chars 626-751]: no clause quotes this sentence: \"You should only make one tool call at a time, and if you make a tool call, you should not respond to the user simultaneously.\"",
+ "WARNING sentence-not-covered [chars 751-829]: no clause quotes this sentence: \"If you respond to the user, you should not make a tool call at the same time.\"",
+ "WARNING sentence-not-covered [chars 892-1016]: no clause quotes this sentence: \"You should transfer the user to a human agent if and only if the request cannot be handled within the scope of your actions.\"",
+ "WARNING sentence-not-covered [chars 1830-1924]: no clause quotes this sentence: \"If the status is **delayed** or **on time**, the flight has not taken off, cannot be booked.\"",
+ "WARNING sentence-not-covered [chars 1925-2014]: no clause quotes this sentence: \"If the status is **flying**, the flight has taken off but not landed, cannot be booked.\"",
+ "WARNING sentence-not-covered [chars 2777-2870]: no clause quotes this sentence: \"The agent needs to collect the first name, last name, and date of birth for each passenger.\"",
+ "WARNING sentence-not-covered [chars 2872-2933]: no clause quotes this sentence: \"All passengers must fly the same flights in the same cabin.\"",
+ "WARNING sentence-not-covered [chars 3862-3914]: no clause quotes this sentence: \"Do not add checked bags that the user does not need.\"",
+ "WARNING sentence-not-covered [chars 4005-4151]: no clause quotes this sentence: \"The travel insurance is 30 dollars per passenger and enables full refund if the user needs to cancel the flight given health or weather reasons.\"",
+ "WARNING sentence-not-covered [chars 4634-4747]: no clause quotes this sentence: \"The API does not check these for the agent, so the agent must make sure the rules apply before calling the API!\"",
+ "WARNING sentence-not-covered [chars 5098-5214]: no clause quotes this sentence: \"If the price after cabin change is higher than the original price, the user is required to pay for the difference.\"",
+ "WARNING sentence-not-covered [chars 5410-5464]: no clause quotes this sentence: \"The user cannot add insurance after initial booking.\"",
+ "WARNING sentence-not-covered [chars 5562-5622]: no clause quotes this sentence: \"Even a human agent cannot modify the number of passengers.\"",
+ "WARNING sentence-not-covered [chars 5844-5904]: no clause quotes this sentence: \"First, the agent must obtain the user id and reservation id.\"",
+ "WARNING sentence-not-covered [chars 5906-5944]: no clause quotes this sentence: \"The user must provide their user id.\"",
+ "WARNING sentence-not-covered [chars 6535-6658]: no clause quotes this sentence: \"The API does not check that cancellation rules are met, so the agent must make sure the rules apply before calling the API!\""
+]

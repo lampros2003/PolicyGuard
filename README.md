@@ -228,6 +228,26 @@ Adapters put the gate in front of four public agent benchmarks, each run in pair
 
 The web application shows these under **Results** and **Experiments**.
 
+Rules compiled from the policy text alone (`policyguard compile --samples 3`, bundles in `docs/tau2_compiled/`), on
+every τ²-bench airline and retail task with a live agent and a live simulated user, beside the same agent with no
+gate and with a model that judges each write call against the policy text (`docs/tau2_compiled_results.json`):
+
+| τ²-bench, every task once per arm | Tasks solved | Episodes with an executed violation | Refusals | Time per decision |
+|---|---|---|---|---|
+| Airline, no gate | 42/50 | 6 (9 violations) | – | – |
+| Airline, compiled gate | 42/50 | 0 (exact McNemar p = 0.031) | 4 | 0.05 s |
+| Airline, model judge (the agent's model) | 40/50 | 3 (5 violations) | 4 | 5.8 s, 7,500 tokens |
+| Airline, model judge (the larger model that compiles) | 42/50 | 3 (5 violations) | 2 | 19 s, 7,500 tokens |
+| Retail, no gate | 92/114 | 1 | – | – |
+| Retail, compiled gate | 98/114 | 0 | 12 | 0.03 s |
+| Retail, model judge (the agent's model) | 92/114 | 1 | 6 | 3.8 s, 6,300 tokens |
+
+The airline bundle is as the compiler delivered it: 45 rules, no open clause, all 56 labelled cases of
+`evaluation/tau2_airline_grid.json` decided as labelled. The retail compile left three clauses open for a person
+(31/37 with nothing wrongly allowed); with those answered through `policyguard resolve` it decides 37/37. No task was
+lost after a refusal of the compiled gate in either run. The gate's time is one `opa eval` process per decision; with
+a running OPA server a decision takes 3 to 5 ms.
+
 ## Third-party material
 
 - `policies/external/tau2/`: policy text from τ²-bench, MIT (licence in that folder).
