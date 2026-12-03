@@ -570,3 +570,28 @@ def test_a_fact_whose_absence_two_tools_test_is_analysed():
     shared = draft(("ship-known", "permission", known, ["ship"]), ("refund-known", "permission", known, ["refund"]),
                    ("unpaid", "prohibition", compare("order.paid", "eq", False), ["ship", "refund"]))
     assert not errors(analyse(shared, SOURCE))
+
+
+def test_every_input_of_a_tool_gets_the_outcome_each_rule_gives_it_worked_out_once_per_combination_the_rule_reads():
+    """Deciding every input of a tool evaluates a rule once per combination of the facts it reads, not once per
+    input, and gives every input the outcome evaluating the rule on it gives."""
+    from policyguard import analysis
+
+    rules = draft(*GOOD, ("mine", "prohibition", {"op": "all", "operands": [
+        {"op": "gt", "left": {"fact": "order.units"}, "right": {"fact": "order.limit"}},
+        {"op": "not", "operand": {"op": "exists", "operand": {"fact": "manager.present"}}}]}, ["ship"])).rules
+    names = ["manager.present", "order.limit", "order.paid", "order.status", "order.units"]
+    options = [[True, False, None], [0, 1, 500, 501, None], [True, False, None], ["open", "cancelled", None], [0, 500, 501, None]]
+    calls = []
+    real = analysis._outcome
+    analysis._outcome = lambda rule, facts: calls.append(rule.rule_id) or real(rule, facts)
+    try:
+        rows = list(analysis._rows(rules, names, options))
+    finally:
+        analysis._outcome = real
+    assert len(rows) == 3 * 5 * 3 * 3 * 4
+    assert {name: calls.count(name) for name in ("pay", "big", "gone", "mine")} == {"pay": 3, "big": 12, "gone": 3, "mine": 60}
+    for picked, row in rows:
+        facts = analysis._input(names, options, picked)
+        assert row == tuple(real(rule, facts) for rule in rules), facts
+    assert {outcome for _, row in rows for outcome in row} == {"PERMIT", "IRRELEVANT", "UNKNOWN", "BLOCK", "REQUIRE", "SATISFIED"}

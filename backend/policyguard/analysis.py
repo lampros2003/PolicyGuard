@@ -101,6 +101,33 @@ def _outcome(rule: RuleIR, facts: dict[str, Any]) -> str:
         expression_value(rule.requirement, facts)]
 
 
+def _rows(rules: Sequence[RuleIR], names: Sequence[str],
+          options: Sequence[list[Any]]) -> Iterator[tuple[tuple[int, ...], tuple[str, ...]]]:
+    """Every input of a tool with the outcome of each rule for it. An input is given as the position, for each fact
+    of `names`, of its value among that fact's `options` (None there: unknown); `_input` turns it into facts. A rule
+    reads few of a tool's facts, so its outcome is worked out once per combination of the values of those and looked
+    up for every other input."""
+    reads = []
+    for rule in rules:
+        mentioned = set(_facts_of([rule.when] if rule.requirement is None else [rule.when, rule.requirement]))
+        reads.append([position for position, name in enumerate(names) if name in mentioned])
+    seen: list[dict[tuple[int, ...], str]] = [{} for _ in rules]
+    for picked in itertools.product(*(range(len(choice)) for choice in options)):
+        row = []
+        for rule, places, known in zip(rules, reads, seen):
+            key = tuple([picked[position] for position in places])
+            outcome = known.get(key)
+            if outcome is None:
+                outcome = known[key] = _outcome(rule, _input([names[position] for position in places],
+                                                             [options[position] for position in places], key))
+            row.append(outcome)
+        yield picked, tuple(row)
+
+
+def _input(names: Sequence[str], options: Sequence[list[Any]], picked: Sequence[int]) -> dict[str, Any]:
+    return {name: choice[index] for name, choice, index in zip(names, options, picked) if choice[index] is not None}
+
+
 def _literals(draft: PolicyDraft, allowed: dict[str, list[str]]) -> Iterator[Finding]:
     for rule in draft.rules:
         for node in _nodes(rule.when) if rule.requirement is None else (*_nodes(rule.when), *_nodes(rule.requirement)):
@@ -214,16 +241,18 @@ def _tools(draft: PolicyDraft, leaks: list[Leak] | None = None) -> Iterator[Find
             changes = dict.fromkeys((rule.rule_id for rule in rules), False)
             allowed = False
             blocks = Counter[str]()
-            for facts in _assignments(names, dict(zip(names, options))):
-                outcomes = [_outcome(rule, facts) for rule in rules]
-                counts = Counter(outcomes)
+            # what follows depends on the rules' outcomes alone, and the inputs share few distinct rows of them
+            for row, times in Counter(row for _, row in _rows(rules, names, options)).items():
+                counts = Counter(row)
                 decision = _combine(counts)
                 allowed = allowed or decision == "ALLOW"
                 if decision == "ALLOW" and len(escaped) < len(groups):
                     escaped.update(key for key, found in groups.items()
-                                   if not any(outcomes[position] == "PERMIT" for position in found))
-                blocks.update(rule.rule_id for rule, outcome in zip(rules, outcomes) if outcome == "BLOCK")
-                for rule, outcome in zip(rules, outcomes):
+                                   if not any(row[position] == "PERMIT" for position in found))
+                for rule, outcome in zip(rules, row):
+                    if outcome == "BLOCK":
+                        blocks[rule.rule_id] += times
+                for rule, outcome in zip(rules, row):
                     if not changes[rule.rule_id] and outcome != "IRRELEVANT" and outcome != "SATISFIED":
                         counts[outcome] -= 1
                         changes[rule.rule_id] = _combine(counts) != decision
