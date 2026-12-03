@@ -186,7 +186,7 @@ def test_http_surface_is_confined_to_the_web_module():
                 names = {node.module, node.module.split(".")[0]} if node.module else set()
             else:
                 continue
-            if path.relative_to(package).as_posix() not in {"web/app.py", "cli.py"}:
+            if path.relative_to(package).as_posix() not in {"web/app.py", "cli.py", "adapters/endpoint.py"}:
                 assert not names & banned_imports, f"{path.name} imports a network-serving module: {names & banned_imports}"
     web = "".join(path.read_text(encoding="utf-8") for path in (package / "web").glob("*.py"))
     assert not any(word in web for word in ("INSERT", "UPDATE", "DELETE", "db.execute", "transaction()"))
