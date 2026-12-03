@@ -319,7 +319,7 @@ def _conditions(tool: str, rules: Sequence[RuleIR], quotes: dict[str, str], name
         quote = quotes.get(rule.clause_id, "")
         if rule.kind == "permission" and (NORMATIVE.search(quote) or CONDITIONAL.search(quote)):
             (worded if NORMATIVE.search(quote) else stated).setdefault(rule.clause_id, []).append(position)
-    relied = lambda found: _unrestricted(tool, [rules[position] for position in found], rules)
+    relied = lambda found: _unrestricted(tool, [rules[position] for position in found], rules, names, options)
     groups = {clause: found for clause, found in worded.items() if relied(found)}
     cases = [position for found in stated.values() if all(_facts_of([rules[position].when]) for position in found)
              for position in found]
@@ -374,15 +374,41 @@ def outright(rule: RuleIR) -> bool:
     return rule.kind == "prohibition" and not _facts_of([rule.when]) and expression_value(rule.when, {}) == "TRUE"
 
 
-def _unrestricted(tool: str, granted: Sequence[RuleIR], rules: Sequence[RuleIR]) -> bool:
-    """Whether the permissions for a tool, of one clause or of several, are all conditional and none of their clauses
-    also restricts the tool on one of the facts they test: then those permissions alone are relied on to restrict."""
-    facts = set(_facts_of([rule.when for rule in granted]))
+def _unrestricted(tool: str, granted: Sequence[RuleIR], rules: Sequence[RuleIR], names: Sequence[str],
+                  options: Sequence[list[Any]]) -> bool:
+    """Whether the permissions for a tool, of one clause or of several, are all conditional and are alone relied on
+    to restrict. They are when no clause of theirs also restricts the tool on a fact they test: a clause that does
+    states its own limits ("only when the manager asks", written with a prohibition of "neither the owner nor the
+    manager"). Such a clause is still relied on when a sentence permits the tool with no condition and so lets
+    through a call that none of the permissions covers, no rule of their clauses refuses and no other sentence
+    grants on a condition: "allowed after the bills are paid; not allowed once the contract has ended" refuses an
+    ended contract itself and leaves the unpaid bills to the permission's condition, which "you can help with line
+    suspension" would otherwise lift."""
+    if not all(_facts_of([rule.when]) for rule in granted):
+        return False
     owners = {rule.clause_id for rule in granted}
-    return all(_facts_of([rule.when]) for rule in granted) and not any(
-        other.clause_id in owners and other.kind != "permission" and tool in other.tools
-        and facts.intersection(_facts_of([other.when] if other.requirement is None else [other.when, other.requirement]))
-        for other in rules)
+    limits = [other for other in rules if other.clause_id in owners and other.kind != "permission" and tool in other.tools]
+    tested = set(_facts_of([rule.when for rule in granted]))
+    reads = lambda other: _facts_of([other.when] if other.requirement is None else [other.when, other.requirement])
+    if not any(tested.intersection(reads(other)) for other in limits):
+        return True
+    elsewhere = [other for other in rules if other.kind == "permission" and other.clause_id not in owners and tool in other.tools]
+    cases = [other for other in elsewhere if _facts_of([other.when])]
+    if not any(expression_value(other.when, {}) == "TRUE" for other in elsewhere if other not in cases):
+        return False
+    read = tested.union(*(reads(other) for other in [*limits, *cases]))
+    kept = [(name, [value for value in choice if value is not None]) for name, choice in zip(names, options) if name in read]
+    if not all(choice for _, choice in kept) or math.prod(len(choice) for _, choice in kept) > MAX_INPUTS_PER_TOOL:
+        return False
+    refuses = lambda other, facts: expression_value(other.when, facts) == "TRUE" and (
+        other.requirement is None or expression_value(other.requirement, facts) != "TRUE")
+    for picked in itertools.product(*(choice for _, choice in kept)):
+        facts = {name: value for (name, _), value in zip(kept, picked)}
+        if (all(expression_value(rule.when, facts) == "FALSE" for rule in granted)
+                and not any(refuses(other, facts) for other in limits)
+                and not any(expression_value(other.when, facts) == "TRUE" for other in cases)):
+            return True
+    return False
 
 
 def _always(rule: RuleIR, names: Sequence[str], options: Sequence[list[Any]], size: int) -> bool:
