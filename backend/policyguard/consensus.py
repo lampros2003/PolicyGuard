@@ -12,7 +12,7 @@ from collections import Counter
 from collections.abc import Sequence
 from typing import Any
 
-from .models import PolicyDraft, SourceDocument, fact_types
+from .models import PolicyDraft, SourceDocument, carried_facts, fact_types
 from .reference import checked_draft, decide
 from .witnesses import joint_plan
 
@@ -25,6 +25,9 @@ def _inputs(drafts: Sequence[PolicyDraft], limit: int) -> list[tuple[str, dict[s
     share = max(1, limit // max(1, len(plan)))
     inputs: list[tuple[str, dict[str, Any]]] = []
     for tool, names, values in plan:
+        carried = carried_facts(tool)
+        if carried is not None:  # a fact no call of the tool carries is unknown there, not one more value to try
+            values = [options if name in carried else [None] for name, options in zip(names, values)]
         size = 1
         for options in values:
             size *= len(options)

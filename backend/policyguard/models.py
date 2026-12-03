@@ -190,7 +190,8 @@ _ACTIVE_DOMAIN = ContextVar("policyguard_domain", default="refund")
 
 
 def register_domain(name: str, facts: dict[str, tuple[Any, ...]], tools: dict[str, str],
-                    platform_constraints: list[str] | None = None) -> None:
+                    platform_constraints: list[str] | None = None,
+                    fact_tools: dict[str, list[str]] | None = None) -> None:
     """Add a vocabulary of your own: the facts your host can establish and the tools your agent may be allowed to call.
 
     `facts` maps a fact name to (type, meaning) with type 'bool', 'int' or 'str', or to (type, meaning, values) for
@@ -198,6 +199,10 @@ def register_domain(name: str, facts: dict[str, tuple[Any, ...]], tools: dict[st
     these texts; rules can then only mention these names, and a rule that compares a fact with a value it never
     takes is rejected. Registering the same name again with the same content is a no-op, with different content an
     error.
+
+    `fact_tools` names, for a fact that only some tools' calls carry (an argument of one tool, the reason given for
+    a cancellation), those tools; a fact it leaves out is carried by every call. The compiler is told which facts
+    each tool has, and a rule that reads a fact for a tool whose calls never carry it is reported.
     """
     Identifiers = TypeAdapter(Identifier)
     for identifier in (name, *facts, *tools):
@@ -214,10 +219,16 @@ def register_domain(name: str, facts: dict[str, tuple[Any, ...]], tools: dict[st
                 raise ValueError(f"Fact {fact}: only a text fact lists its values, as non-empty text")
             values[fact] = list(described[2])
     facts = {fact: (described[0], described[1]) for fact, described in facts.items()}
+    scoped: dict[str, list[str]] = {}
+    for fact, owners in (fact_tools or {}).items():
+        if fact not in facts or not isinstance(owners, list) or not owners or set(owners) - set(tools):
+            raise ValueError(f"fact_tools: {fact} needs a registered fact and a non-empty list of registered tools")
+        scoped[fact] = sorted(set(owners))
     spec = {"schema_version": f"{name}-ir-v1", "tools": dict(tools), "facts": dict(facts), "values": values,
             "platform_constraints": list(platform_constraints or [
                 "The registered tool allow-list and each tool's argument schema are enforced structurally.",
-                "Facts are supplied by the trusted host; a claim made by the agent or a user never sets a fact."])}
+                "Facts are supplied by the trusted host; a claim made by the agent or a user never sets a fact."]),
+            **({"fact_tools": scoped} if scoped else {})}
     if name in DOMAINS:
         if EXTERNAL_DOMAINS.get(name) != spec:
             raise ValueError(f"Policy domain {name} is already registered with a different vocabulary")
@@ -228,6 +239,15 @@ def register_domain(name: str, facts: dict[str, tuple[Any, ...]], tools: dict[st
 
 def active_domain() -> str:
     return _ACTIVE_DOMAIN.get()
+
+
+def carried_facts(tool: str) -> set[str] | None:
+    """The facts a call of `tool` can carry in the active vocabulary, or None when the vocabulary does not say."""
+    domain = DOMAINS[active_domain()]
+    scoped: dict[str, list[str]] = domain.get("fact_tools") or {}
+    if not scoped:
+        return None
+    return {fact for fact in domain["facts"] if fact not in scoped or tool in scoped[fact]}
 
 
 def fact_types() -> dict[str, str]:

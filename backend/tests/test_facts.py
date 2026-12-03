@@ -6,7 +6,7 @@ import pytest
 
 from policyguard import Bindings, Guard, check_bindings, domain_from_tools
 from policyguard.facts import MISSING, argument_bindings, evaluate
-from policyguard.models import SourceDocument
+from policyguard.models import SourceDocument, carried_facts, use_domain
 
 from test_web import OPA
 
@@ -43,6 +43,7 @@ def test_argument_facts_come_straight_from_tool_schemas():
                                               "notify": True})
     assert facts == {"order_id": "o1", "amount_x100": 1999, "refund_order.reason": "late", "items.count": 2, "notify": True}
     assert bindings.compute("close_ticket", {"order_id": "o1", "reason": "late"}) == {"order_id": "o1"}
+    assert bindings.fact_tools()["amount_x100"] == ["refund_order"] and bindings.fact_tools()["order_id"] == ["refund_order", "close_ticket"]
 
 
 LOOKUPS = {"facts": {
@@ -142,6 +143,9 @@ def test_a_policy_over_call_arguments_needs_no_host_code(tmp_path):
     assert guard.decide_call("refund_order", {"order_id": "missing", "amount": 5, "reason": "late"}, state())["kind"] == "ESCALATE"
     with pytest.raises(ValueError, match="no bindings"):
         Guard.load("shop-tools", tmp_path / "rules.json", tmp_path / "policy.md", OPA).decide_call("refund_order", {})
+    with use_domain("shop-tools"):  # the vocabulary knows which tool each argument belongs to
+        assert "amount_x100" in carried_facts("refund_order") and "amount_x100" not in carried_facts("close_ticket")
+        assert "order.status" in carried_facts("close_ticket")
 
 
 def test_drafted_bindings_are_repaired_in_spelling_checked_on_examples_and_rejected_ones_go_back_once():

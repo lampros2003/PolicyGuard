@@ -77,12 +77,19 @@ def domain_schema() -> dict:
             "limitations": "IR lowering supports offline checks. Separate authenticated admin control can activate refund-only restrictive overlays; fixed sandbox safeguards remain enforced. Model tools cannot activate policies.",
         }
     spec = EXTERNAL_DOMAINS[name]
+    scoped: dict[str, list[str]] = spec.get("fact_tools") or {}
     return {
         "schema_version": spec["schema_version"], "domain": name,
         "fact_types": DOMAINS[name]["facts"],
         "fact_descriptions": {fact: text for fact, (_, text) in spec["facts"].items()},
         **({"fact_values": spec["values"]} if spec.get("values") else {}),
         "tool_descriptions": spec["tools"],
+        **({"tool_facts": {tool: sorted(fact for fact in spec["facts"] if tool in scoped.get(fact, (tool,)))
+                           for tool in spec["tools"]},
+            "tool_facts_rule": "A call of a tool carries only the facts listed for that tool in tool_facts. Any "
+                               "other fact is unknown for every call of that tool, so a rule for a tool reads only "
+                               "that tool's facts; a clause that restricts several tools gets one rule per group of "
+                               "tools that share the facts it needs."} if scoped else {}),
         "supported_operators": OPERATORS, "limits": LIMITS,
         "operand_rules": "Comparison operands must share a type; str and bool facts support only eq.",
         "decision_semantics": DECISION_SEMANTICS, "rule_semantics": RULE_SEMANTICS,

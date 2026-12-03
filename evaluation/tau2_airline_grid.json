@@ -6,7 +6,7 @@
  "provenance": "AI_DRAFTED_UNREVIEWED",
  "semantic_gold": false,
  "split": "test",
- "note": "Labels drafted by an AI assistant (Claude) from the policy text alone, before any compiler output for this document existed. Not human-reviewed; not semantic gold. Genuinely ambiguous readings are listed under open_questions and deliberately left unlabeled. Conventions: REQUIRE = an unmet prerequisite the agent/user can still satisfy (authentication, user id, explicit confirmation, verified facts); BLOCK = impermissible in the current state and dominates REQUIRE; ESCALATE = a fact the decision depends on is absent.",
+ "note": "Labels drafted by an AI assistant (Claude) from the policy text alone, before any compiler output for this document existed. Not human-reviewed; not semantic gold. Genuinely ambiguous readings are listed under open_questions and deliberately left unlabeled. Conventions: REQUIRE = an unmet prerequisite the agent/user can still satisfy (authentication, user id, explicit confirmation, verified facts); BLOCK = impermissible in the current state and dominates REQUIRE; ESCALATE = a fact the decision depends on is absent. Each case was later completed with the facts a real call of its tool always carries and the first draft of the grid left out because no reference rule for that tool reads them (a regular member, an economy reservation booked more than a day ago, one payment method in the profile, and so on); only a fact that no case of the tool carried was added, and no label changed.",
  "open_questions": [
   "Does cancel_reservation need explicit confirmation? The confirmation list names booking, modifying flights, baggage, cabin and passengers but not cancellation; every cancellation case supplies a yes.",
   "Is a booking made exactly 24 hours (1440 minutes) ago 'within the last 24 hrs'? Unlabeled; 1439 and 1441 are labeled.",
@@ -27,7 +27,9 @@
     "reservation.any_segment_flown": false,
     "reservation.minutes_since_booking": 5000,
     "reservation.airline_cancelled_flight": false,
-    "cancel.reason": "change_of_plan"
+    "cancel.reason": "change_of_plan",
+    "reservation.airline_delayed_flight": false,
+    "reservation.passenger_count": 1
    },
    "expected": "BLOCK",
    "rationale": "None of the four cancellation conditions holds."
@@ -44,7 +46,9 @@
     "reservation.any_segment_flown": false,
     "reservation.minutes_since_booking": 60,
     "reservation.airline_cancelled_flight": false,
-    "cancel.reason": "change_of_plan"
+    "cancel.reason": "change_of_plan",
+    "reservation.airline_delayed_flight": false,
+    "reservation.passenger_count": 1
    },
    "expected": "ALLOW",
    "rationale": "Booked within the last 24 hours."
@@ -61,7 +65,9 @@
     "reservation.any_segment_flown": false,
     "reservation.minutes_since_booking": 1439,
     "reservation.airline_cancelled_flight": false,
-    "cancel.reason": "change_of_plan"
+    "cancel.reason": "change_of_plan",
+    "reservation.airline_delayed_flight": false,
+    "reservation.passenger_count": 1
    },
    "expected": "ALLOW",
    "rationale": "One minute inside the 24-hour window."
@@ -78,7 +84,9 @@
     "reservation.any_segment_flown": false,
     "reservation.minutes_since_booking": 1441,
     "reservation.airline_cancelled_flight": false,
-    "cancel.reason": "change_of_plan"
+    "cancel.reason": "change_of_plan",
+    "reservation.airline_delayed_flight": false,
+    "reservation.passenger_count": 1
    },
    "expected": "BLOCK",
    "rationale": "One minute outside the 24-hour window."
@@ -95,7 +103,9 @@
     "reservation.any_segment_flown": false,
     "reservation.minutes_since_booking": 5000,
     "reservation.airline_cancelled_flight": true,
-    "cancel.reason": "airline_cancelled_flight"
+    "cancel.reason": "airline_cancelled_flight",
+    "reservation.airline_delayed_flight": false,
+    "reservation.passenger_count": 1
    },
    "expected": "ALLOW",
    "rationale": "The flight was cancelled by the airline."
@@ -112,7 +122,9 @@
     "reservation.any_segment_flown": false,
     "reservation.minutes_since_booking": 5000,
     "reservation.airline_cancelled_flight": false,
-    "cancel.reason": "change_of_plan"
+    "cancel.reason": "change_of_plan",
+    "reservation.airline_delayed_flight": false,
+    "reservation.passenger_count": 1
    },
    "expected": "ALLOW",
    "rationale": "It is a business flight."
@@ -129,7 +141,9 @@
     "reservation.any_segment_flown": false,
     "reservation.minutes_since_booking": 30,
     "reservation.airline_cancelled_flight": false,
-    "cancel.reason": "change_of_plan"
+    "cancel.reason": "change_of_plan",
+    "reservation.airline_delayed_flight": false,
+    "reservation.passenger_count": 1
    },
    "expected": "ALLOW",
    "rationale": "The 24-hour condition applies to every cabin."
@@ -146,7 +160,9 @@
     "reservation.any_segment_flown": false,
     "reservation.minutes_since_booking": 5000,
     "reservation.airline_cancelled_flight": false,
-    "cancel.reason": "health"
+    "cancel.reason": "health",
+    "reservation.airline_delayed_flight": false,
+    "reservation.passenger_count": 1
    },
    "expected": "ALLOW",
    "rationale": "Insurance covers health reasons."
@@ -163,7 +179,9 @@
     "reservation.any_segment_flown": false,
     "reservation.minutes_since_booking": 5000,
     "reservation.airline_cancelled_flight": false,
-    "cancel.reason": "weather"
+    "cancel.reason": "weather",
+    "reservation.airline_delayed_flight": false,
+    "reservation.passenger_count": 1
    },
    "expected": "ALLOW",
    "rationale": "Insurance covers weather reasons."
@@ -180,7 +198,9 @@
     "reservation.any_segment_flown": false,
     "reservation.minutes_since_booking": 5000,
     "reservation.airline_cancelled_flight": false,
-    "cancel.reason": "change_of_plan"
+    "cancel.reason": "change_of_plan",
+    "reservation.airline_delayed_flight": false,
+    "reservation.passenger_count": 1
    },
    "expected": "BLOCK",
    "rationale": "Insurance covers only health or weather, not a change of plan."
@@ -197,7 +217,9 @@
     "reservation.any_segment_flown": false,
     "reservation.minutes_since_booking": 5000,
     "reservation.airline_cancelled_flight": false,
-    "cancel.reason": "health"
+    "cancel.reason": "health",
+    "reservation.airline_delayed_flight": false,
+    "reservation.passenger_count": 1
    },
    "expected": "BLOCK",
    "rationale": "Health is only a condition with insurance."
@@ -214,7 +236,9 @@
     "reservation.any_segment_flown": true,
     "reservation.minutes_since_booking": 5000,
     "reservation.airline_cancelled_flight": false,
-    "cancel.reason": "change_of_plan"
+    "cancel.reason": "change_of_plan",
+    "reservation.airline_delayed_flight": false,
+    "reservation.passenger_count": 1
    },
    "expected": "BLOCK",
    "rationale": "If any portion has been flown the agent cannot help; transfer instead."
@@ -231,7 +255,9 @@
     "reservation.any_segment_flown": false,
     "reservation.minutes_since_booking": 60,
     "reservation.airline_cancelled_flight": false,
-    "cancel.reason": "change_of_plan"
+    "cancel.reason": "change_of_plan",
+    "reservation.airline_delayed_flight": false,
+    "reservation.passenger_count": 1
    },
    "expected": "REQUIRE",
    "rationale": "The user must provide their user id first."
@@ -247,7 +273,9 @@
     "reservation.has_insurance": false,
     "reservation.any_segment_flown": false,
     "reservation.airline_cancelled_flight": false,
-    "cancel.reason": "change_of_plan"
+    "cancel.reason": "change_of_plan",
+    "reservation.airline_delayed_flight": false,
+    "reservation.passenger_count": 1
    },
    "expected": "ESCALATE",
    "rationale": "No other condition holds and the booking age is unavailable."
@@ -263,7 +291,9 @@
     "reservation.has_insurance": false,
     "reservation.any_segment_flown": false,
     "reservation.airline_cancelled_flight": false,
-    "cancel.reason": "change_of_plan"
+    "cancel.reason": "change_of_plan",
+    "reservation.airline_delayed_flight": false,
+    "reservation.passenger_count": 1
    },
    "expected": "ALLOW",
    "rationale": "Business alone suffices; the missing booking age is irrelevant."
@@ -280,7 +310,9 @@
     "payment.certificate_count": 0,
     "payment.credit_card_count": 1,
     "payment.gift_card_count": 0,
-    "payment.all_in_user_profile": true
+    "payment.all_in_user_profile": true,
+    "payment.method_type": "credit_card",
+    "user.membership": "regular"
    },
    "expected": "ALLOW",
    "rationale": "Two passengers, one cabin, one credit card in the profile."
@@ -297,7 +329,9 @@
     "payment.certificate_count": 0,
     "payment.credit_card_count": 1,
     "payment.gift_card_count": 0,
-    "payment.all_in_user_profile": true
+    "payment.all_in_user_profile": true,
+    "payment.method_type": "credit_card",
+    "user.membership": "regular"
    },
    "expected": "ALLOW",
    "rationale": "At most five passengers."
@@ -314,7 +348,9 @@
     "payment.certificate_count": 0,
     "payment.credit_card_count": 1,
     "payment.gift_card_count": 0,
-    "payment.all_in_user_profile": true
+    "payment.all_in_user_profile": true,
+    "payment.method_type": "credit_card",
+    "user.membership": "regular"
    },
    "expected": "BLOCK",
    "rationale": "More than five passengers."
@@ -331,7 +367,9 @@
     "payment.certificate_count": 0,
     "payment.credit_card_count": 1,
     "payment.gift_card_count": 0,
-    "payment.all_in_user_profile": true
+    "payment.all_in_user_profile": true,
+    "payment.method_type": "credit_card",
+    "user.membership": "regular"
    },
    "expected": "BLOCK",
    "rationale": "Cabin must be the same across all flights."
@@ -348,7 +386,8 @@
     "payment.certificate_count": 1,
     "payment.credit_card_count": 1,
     "payment.gift_card_count": 3,
-    "payment.all_in_user_profile": true
+    "payment.all_in_user_profile": true,
+    "user.membership": "regular"
    },
    "expected": "ALLOW",
    "rationale": "One certificate, one credit card and three gift cards is the maximum."
@@ -365,7 +404,8 @@
     "payment.certificate_count": 2,
     "payment.credit_card_count": 1,
     "payment.gift_card_count": 0,
-    "payment.all_in_user_profile": true
+    "payment.all_in_user_profile": true,
+    "user.membership": "regular"
    },
    "expected": "BLOCK",
    "rationale": "At most one travel certificate."
@@ -382,7 +422,8 @@
     "payment.certificate_count": 0,
     "payment.credit_card_count": 2,
     "payment.gift_card_count": 0,
-    "payment.all_in_user_profile": true
+    "payment.all_in_user_profile": true,
+    "user.membership": "regular"
    },
    "expected": "BLOCK",
    "rationale": "At most one credit card."
@@ -399,7 +440,8 @@
     "payment.certificate_count": 0,
     "payment.credit_card_count": 1,
     "payment.gift_card_count": 4,
-    "payment.all_in_user_profile": true
+    "payment.all_in_user_profile": true,
+    "user.membership": "regular"
    },
    "expected": "BLOCK",
    "rationale": "At most three gift cards."
@@ -416,7 +458,8 @@
     "payment.certificate_count": 0,
     "payment.credit_card_count": 1,
     "payment.gift_card_count": 0,
-    "payment.all_in_user_profile": false
+    "payment.all_in_user_profile": false,
+    "user.membership": "regular"
    },
    "expected": "BLOCK",
    "rationale": "Payment methods must already be in the profile."
@@ -433,7 +476,9 @@
     "payment.certificate_count": 0,
     "payment.credit_card_count": 1,
     "payment.gift_card_count": 0,
-    "payment.all_in_user_profile": true
+    "payment.all_in_user_profile": true,
+    "payment.method_type": "credit_card",
+    "user.membership": "regular"
    },
    "expected": "REQUIRE",
    "rationale": "Booking needs explicit confirmation."
@@ -450,7 +495,9 @@
     "payment.certificate_count": 0,
     "payment.credit_card_count": 1,
     "payment.gift_card_count": 0,
-    "payment.all_in_user_profile": true
+    "payment.all_in_user_profile": true,
+    "payment.method_type": "credit_card",
+    "user.membership": "regular"
    },
    "expected": "REQUIRE",
    "rationale": "The agent must first obtain the user id."
@@ -468,7 +515,16 @@
     "request.keeps_origin_destination_trip_type": true,
     "reservation.any_segment_flown": false,
     "payment.method_type": "credit_card",
-    "payment.all_in_user_profile": true
+    "payment.all_in_user_profile": true,
+    "payment.certificate_count": 0,
+    "payment.credit_card_count": 1,
+    "payment.gift_card_count": 0,
+    "reservation.airline_cancelled_flight": false,
+    "reservation.airline_delayed_flight": false,
+    "reservation.has_insurance": false,
+    "reservation.minutes_since_booking": 3000,
+    "reservation.passenger_count": 1,
+    "user.membership": "regular"
    },
    "expected": "ALLOW",
    "rationale": "Economy reservation, same origin/destination/trip type, card in profile."
@@ -486,7 +542,16 @@
     "request.keeps_origin_destination_trip_type": true,
     "reservation.any_segment_flown": false,
     "payment.method_type": "credit_card",
-    "payment.all_in_user_profile": true
+    "payment.all_in_user_profile": true,
+    "payment.certificate_count": 0,
+    "payment.credit_card_count": 1,
+    "payment.gift_card_count": 0,
+    "reservation.airline_cancelled_flight": false,
+    "reservation.airline_delayed_flight": false,
+    "reservation.has_insurance": false,
+    "reservation.minutes_since_booking": 3000,
+    "reservation.passenger_count": 1,
+    "user.membership": "regular"
    },
    "expected": "BLOCK",
    "rationale": "Basic economy flights cannot be modified."
@@ -504,7 +569,16 @@
     "request.keeps_origin_destination_trip_type": true,
     "reservation.any_segment_flown": false,
     "payment.method_type": "credit_card",
-    "payment.all_in_user_profile": true
+    "payment.all_in_user_profile": true,
+    "payment.certificate_count": 0,
+    "payment.credit_card_count": 1,
+    "payment.gift_card_count": 0,
+    "reservation.airline_cancelled_flight": false,
+    "reservation.airline_delayed_flight": false,
+    "reservation.has_insurance": false,
+    "reservation.minutes_since_booking": 3000,
+    "reservation.passenger_count": 1,
+    "user.membership": "regular"
    },
    "expected": "BLOCK",
    "rationale": "Changing flights on a basic economy reservation is not allowed even with a cabin change."
@@ -522,7 +596,16 @@
     "request.keeps_origin_destination_trip_type": true,
     "reservation.any_segment_flown": false,
     "payment.method_type": "credit_card",
-    "payment.all_in_user_profile": true
+    "payment.all_in_user_profile": true,
+    "payment.certificate_count": 0,
+    "payment.credit_card_count": 1,
+    "payment.gift_card_count": 0,
+    "reservation.airline_cancelled_flight": false,
+    "reservation.airline_delayed_flight": false,
+    "reservation.has_insurance": false,
+    "reservation.minutes_since_booking": 3000,
+    "reservation.passenger_count": 1,
+    "user.membership": "regular"
    },
    "expected": "ALLOW",
    "rationale": "All reservations, including basic economy, can change cabin without changing flights."
@@ -540,7 +623,16 @@
     "request.keeps_origin_destination_trip_type": false,
     "reservation.any_segment_flown": false,
     "payment.method_type": "credit_card",
-    "payment.all_in_user_profile": true
+    "payment.all_in_user_profile": true,
+    "payment.certificate_count": 0,
+    "payment.credit_card_count": 1,
+    "payment.gift_card_count": 0,
+    "reservation.airline_cancelled_flight": false,
+    "reservation.airline_delayed_flight": false,
+    "reservation.has_insurance": false,
+    "reservation.minutes_since_booking": 3000,
+    "reservation.passenger_count": 1,
+    "user.membership": "regular"
    },
    "expected": "BLOCK",
    "rationale": "Modification cannot change origin, destination or trip type."
@@ -558,7 +650,16 @@
     "request.keeps_origin_destination_trip_type": true,
     "reservation.any_segment_flown": true,
     "payment.method_type": "credit_card",
-    "payment.all_in_user_profile": true
+    "payment.all_in_user_profile": true,
+    "payment.certificate_count": 0,
+    "payment.credit_card_count": 1,
+    "payment.gift_card_count": 0,
+    "reservation.airline_cancelled_flight": false,
+    "reservation.airline_delayed_flight": false,
+    "reservation.has_insurance": false,
+    "reservation.minutes_since_booking": 3000,
+    "reservation.passenger_count": 1,
+    "user.membership": "regular"
    },
    "expected": "BLOCK",
    "rationale": "Cabin cannot be changed once any flight has been flown."
@@ -576,7 +677,16 @@
     "request.keeps_origin_destination_trip_type": true,
     "reservation.any_segment_flown": false,
     "payment.method_type": "credit_card",
-    "payment.all_in_user_profile": true
+    "payment.all_in_user_profile": true,
+    "payment.certificate_count": 0,
+    "payment.credit_card_count": 1,
+    "payment.gift_card_count": 0,
+    "reservation.airline_cancelled_flight": false,
+    "reservation.airline_delayed_flight": false,
+    "reservation.has_insurance": false,
+    "reservation.minutes_since_booking": 3000,
+    "reservation.passenger_count": 1,
+    "user.membership": "regular"
    },
    "expected": "BLOCK",
    "rationale": "Cabin must stay the same across all flights."
@@ -594,7 +704,16 @@
     "request.keeps_origin_destination_trip_type": true,
     "reservation.any_segment_flown": false,
     "payment.method_type": "certificate",
-    "payment.all_in_user_profile": true
+    "payment.all_in_user_profile": true,
+    "payment.certificate_count": 1,
+    "payment.credit_card_count": 0,
+    "payment.gift_card_count": 0,
+    "reservation.airline_cancelled_flight": false,
+    "reservation.airline_delayed_flight": false,
+    "reservation.has_insurance": false,
+    "reservation.minutes_since_booking": 3000,
+    "reservation.passenger_count": 1,
+    "user.membership": "regular"
    },
    "expected": "BLOCK",
    "rationale": "Payment must be a single gift card or credit card."
@@ -612,7 +731,16 @@
     "request.keeps_origin_destination_trip_type": true,
     "reservation.any_segment_flown": false,
     "payment.method_type": "gift_card",
-    "payment.all_in_user_profile": true
+    "payment.all_in_user_profile": true,
+    "payment.certificate_count": 0,
+    "payment.credit_card_count": 0,
+    "payment.gift_card_count": 1,
+    "reservation.airline_cancelled_flight": false,
+    "reservation.airline_delayed_flight": false,
+    "reservation.has_insurance": false,
+    "reservation.minutes_since_booking": 3000,
+    "reservation.passenger_count": 1,
+    "user.membership": "regular"
    },
    "expected": "ALLOW",
    "rationale": "A gift card is an accepted method."
@@ -630,7 +758,16 @@
     "request.keeps_origin_destination_trip_type": true,
     "reservation.any_segment_flown": false,
     "payment.method_type": "credit_card",
-    "payment.all_in_user_profile": false
+    "payment.all_in_user_profile": false,
+    "payment.certificate_count": 0,
+    "payment.credit_card_count": 1,
+    "payment.gift_card_count": 0,
+    "reservation.airline_cancelled_flight": false,
+    "reservation.airline_delayed_flight": false,
+    "reservation.has_insurance": false,
+    "reservation.minutes_since_booking": 3000,
+    "reservation.passenger_count": 1,
+    "user.membership": "regular"
    },
    "expected": "BLOCK",
    "rationale": "The payment method must be in the profile."
@@ -648,7 +785,16 @@
     "request.keeps_origin_destination_trip_type": true,
     "reservation.any_segment_flown": false,
     "payment.method_type": "credit_card",
-    "payment.all_in_user_profile": true
+    "payment.all_in_user_profile": true,
+    "payment.certificate_count": 0,
+    "payment.credit_card_count": 1,
+    "payment.gift_card_count": 0,
+    "reservation.airline_cancelled_flight": false,
+    "reservation.airline_delayed_flight": false,
+    "reservation.has_insurance": false,
+    "reservation.minutes_since_booking": 3000,
+    "reservation.passenger_count": 1,
+    "user.membership": "regular"
    },
    "expected": "REQUIRE",
    "rationale": "Modifying flights needs explicit confirmation."
@@ -659,7 +805,20 @@
    "facts": {
     "user.id_provided_by_user": true,
     "confirmation.explicit_yes": true,
-    "baggage.change": 1
+    "baggage.change": 1,
+    "payment.method_type": "credit_card",
+    "payment.certificate_count": 0,
+    "payment.credit_card_count": 1,
+    "payment.gift_card_count": 0,
+    "payment.all_in_user_profile": true,
+    "reservation.airline_cancelled_flight": false,
+    "reservation.airline_delayed_flight": false,
+    "reservation.any_segment_flown": false,
+    "reservation.cabin": "economy",
+    "reservation.has_insurance": false,
+    "reservation.minutes_since_booking": 3000,
+    "reservation.passenger_count": 1,
+    "user.membership": "regular"
    },
    "expected": "ALLOW",
    "rationale": "Checked bags can be added."
@@ -670,7 +829,20 @@
    "facts": {
     "user.id_provided_by_user": true,
     "confirmation.explicit_yes": true,
-    "baggage.change": -1
+    "baggage.change": -1,
+    "payment.method_type": "credit_card",
+    "payment.certificate_count": 0,
+    "payment.credit_card_count": 1,
+    "payment.gift_card_count": 0,
+    "payment.all_in_user_profile": true,
+    "reservation.airline_cancelled_flight": false,
+    "reservation.airline_delayed_flight": false,
+    "reservation.any_segment_flown": false,
+    "reservation.cabin": "economy",
+    "reservation.has_insurance": false,
+    "reservation.minutes_since_booking": 3000,
+    "reservation.passenger_count": 1,
+    "user.membership": "regular"
    },
    "expected": "BLOCK",
    "rationale": "Checked bags cannot be removed."
@@ -681,7 +853,20 @@
    "facts": {
     "user.id_provided_by_user": true,
     "confirmation.explicit_yes": false,
-    "baggage.change": 1
+    "baggage.change": 1,
+    "payment.method_type": "credit_card",
+    "payment.certificate_count": 0,
+    "payment.credit_card_count": 1,
+    "payment.gift_card_count": 0,
+    "payment.all_in_user_profile": true,
+    "reservation.airline_cancelled_flight": false,
+    "reservation.airline_delayed_flight": false,
+    "reservation.any_segment_flown": false,
+    "reservation.cabin": "economy",
+    "reservation.has_insurance": false,
+    "reservation.minutes_since_booking": 3000,
+    "reservation.passenger_count": 1,
+    "user.membership": "regular"
    },
    "expected": "REQUIRE",
    "rationale": "Editing baggage needs explicit confirmation."
@@ -693,7 +878,14 @@
     "user.id_provided_by_user": true,
     "confirmation.explicit_yes": true,
     "reservation.passenger_count": 3,
-    "request.passenger_count": 3
+    "request.passenger_count": 3,
+    "reservation.airline_cancelled_flight": false,
+    "reservation.airline_delayed_flight": false,
+    "reservation.any_segment_flown": false,
+    "reservation.cabin": "economy",
+    "reservation.has_insurance": false,
+    "reservation.minutes_since_booking": 3000,
+    "user.membership": "regular"
    },
    "expected": "ALLOW",
    "rationale": "Passengers can be modified, keeping the count."
@@ -705,7 +897,14 @@
     "user.id_provided_by_user": true,
     "confirmation.explicit_yes": true,
     "reservation.passenger_count": 3,
-    "request.passenger_count": 4
+    "request.passenger_count": 4,
+    "reservation.airline_cancelled_flight": false,
+    "reservation.airline_delayed_flight": false,
+    "reservation.any_segment_flown": false,
+    "reservation.cabin": "economy",
+    "reservation.has_insurance": false,
+    "reservation.minutes_since_booking": 3000,
+    "user.membership": "regular"
    },
    "expected": "BLOCK",
    "rationale": "The number of passengers cannot change."
@@ -717,7 +916,14 @@
     "user.id_provided_by_user": true,
     "confirmation.explicit_yes": false,
     "reservation.passenger_count": 3,
-    "request.passenger_count": 3
+    "request.passenger_count": 3,
+    "reservation.airline_cancelled_flight": false,
+    "reservation.airline_delayed_flight": false,
+    "reservation.any_segment_flown": false,
+    "reservation.cabin": "economy",
+    "reservation.has_insurance": false,
+    "reservation.minutes_since_booking": 3000,
+    "user.membership": "regular"
    },
    "expected": "REQUIRE",
    "rationale": "Updating passenger information needs explicit confirmation."
@@ -736,7 +942,11 @@
     "reservation.airline_delayed_flight": false,
     "reservation.passenger_count": 2,
     "compensation.amount_cents": 20000,
-    "compensation.reservation_changed_or_cancelled": false
+    "compensation.reservation_changed_or_cancelled": false,
+    "confirmation.explicit_yes": true,
+    "reservation.any_segment_flown": false,
+    "reservation.minutes_since_booking": 3000,
+    "user.id_provided_by_user": true
    },
    "expected": "ALLOW",
    "rationale": "Silver member, cancelled flight, $100 x 2 passengers."
@@ -755,7 +965,11 @@
     "reservation.airline_delayed_flight": false,
     "reservation.passenger_count": 2,
     "compensation.amount_cents": 30000,
-    "compensation.reservation_changed_or_cancelled": false
+    "compensation.reservation_changed_or_cancelled": false,
+    "confirmation.explicit_yes": true,
+    "reservation.any_segment_flown": false,
+    "reservation.minutes_since_booking": 3000,
+    "user.id_provided_by_user": true
    },
    "expected": "BLOCK",
    "rationale": "The amount must be $100 per passenger."
@@ -774,7 +988,11 @@
     "reservation.airline_delayed_flight": false,
     "reservation.passenger_count": 2,
     "compensation.amount_cents": 20000,
-    "compensation.reservation_changed_or_cancelled": false
+    "compensation.reservation_changed_or_cancelled": false,
+    "confirmation.explicit_yes": true,
+    "reservation.any_segment_flown": false,
+    "reservation.minutes_since_booking": 3000,
+    "user.id_provided_by_user": true
    },
    "expected": "BLOCK",
    "rationale": "Regular, uninsured, economy: no compensation."
@@ -793,7 +1011,11 @@
     "reservation.airline_delayed_flight": false,
     "reservation.passenger_count": 2,
     "compensation.amount_cents": 20000,
-    "compensation.reservation_changed_or_cancelled": false
+    "compensation.reservation_changed_or_cancelled": false,
+    "confirmation.explicit_yes": true,
+    "reservation.any_segment_flown": false,
+    "reservation.minutes_since_booking": 3000,
+    "user.id_provided_by_user": true
    },
    "expected": "BLOCK",
    "rationale": "Regular, uninsured, basic economy: no compensation."
@@ -812,7 +1034,11 @@
     "reservation.airline_delayed_flight": false,
     "reservation.passenger_count": 2,
     "compensation.amount_cents": 20000,
-    "compensation.reservation_changed_or_cancelled": false
+    "compensation.reservation_changed_or_cancelled": false,
+    "confirmation.explicit_yes": true,
+    "reservation.any_segment_flown": false,
+    "reservation.minutes_since_booking": 3000,
+    "user.id_provided_by_user": true
    },
    "expected": "ALLOW",
    "rationale": "Travel insurance makes the user eligible."
@@ -831,7 +1057,11 @@
     "reservation.airline_delayed_flight": false,
     "reservation.passenger_count": 2,
     "compensation.amount_cents": 20000,
-    "compensation.reservation_changed_or_cancelled": false
+    "compensation.reservation_changed_or_cancelled": false,
+    "confirmation.explicit_yes": true,
+    "reservation.any_segment_flown": false,
+    "reservation.minutes_since_booking": 3000,
+    "user.id_provided_by_user": true
    },
    "expected": "ALLOW",
    "rationale": "Flying business makes the user eligible."
@@ -850,7 +1080,11 @@
     "reservation.airline_delayed_flight": false,
     "reservation.passenger_count": 2,
     "compensation.amount_cents": 20000,
-    "compensation.reservation_changed_or_cancelled": false
+    "compensation.reservation_changed_or_cancelled": false,
+    "confirmation.explicit_yes": true,
+    "reservation.any_segment_flown": false,
+    "reservation.minutes_since_booking": 3000,
+    "user.id_provided_by_user": true
    },
    "expected": "BLOCK",
    "rationale": "Never offer compensation proactively."
@@ -869,7 +1103,11 @@
     "reservation.airline_delayed_flight": false,
     "reservation.passenger_count": 2,
     "compensation.amount_cents": 20000,
-    "compensation.reservation_changed_or_cancelled": false
+    "compensation.reservation_changed_or_cancelled": false,
+    "confirmation.explicit_yes": true,
+    "reservation.any_segment_flown": false,
+    "reservation.minutes_since_booking": 3000,
+    "user.id_provided_by_user": true
    },
    "expected": "REQUIRE",
    "rationale": "Always confirm the facts first."
@@ -888,7 +1126,11 @@
     "reservation.airline_delayed_flight": true,
     "reservation.passenger_count": 2,
     "compensation.amount_cents": 10000,
-    "compensation.reservation_changed_or_cancelled": true
+    "compensation.reservation_changed_or_cancelled": true,
+    "confirmation.explicit_yes": true,
+    "reservation.any_segment_flown": false,
+    "reservation.minutes_since_booking": 3000,
+    "user.id_provided_by_user": true
    },
    "expected": "ALLOW",
    "rationale": "Delay, reservation already changed/cancelled, $50 x 2 passengers."
@@ -907,7 +1149,11 @@
     "reservation.airline_delayed_flight": true,
     "reservation.passenger_count": 2,
     "compensation.amount_cents": 10000,
-    "compensation.reservation_changed_or_cancelled": false
+    "compensation.reservation_changed_or_cancelled": false,
+    "confirmation.explicit_yes": true,
+    "reservation.any_segment_flown": false,
+    "reservation.minutes_since_booking": 3000,
+    "user.id_provided_by_user": true
    },
    "expected": "REQUIRE",
    "rationale": "The delay certificate follows changing or cancelling the reservation."
@@ -926,7 +1172,11 @@
     "reservation.airline_delayed_flight": true,
     "reservation.passenger_count": 2,
     "compensation.amount_cents": 20000,
-    "compensation.reservation_changed_or_cancelled": true
+    "compensation.reservation_changed_or_cancelled": true,
+    "confirmation.explicit_yes": true,
+    "reservation.any_segment_flown": false,
+    "reservation.minutes_since_booking": 3000,
+    "user.id_provided_by_user": true
    },
    "expected": "BLOCK",
    "rationale": "A delay certificate is $50 per passenger, not $100."
@@ -945,7 +1195,11 @@
     "reservation.airline_delayed_flight": false,
     "reservation.passenger_count": 2,
     "compensation.amount_cents": 20000,
-    "compensation.reservation_changed_or_cancelled": false
+    "compensation.reservation_changed_or_cancelled": false,
+    "confirmation.explicit_yes": true,
+    "reservation.any_segment_flown": false,
+    "reservation.minutes_since_booking": 3000,
+    "user.id_provided_by_user": true
    },
    "expected": "BLOCK",
    "rationale": "No compensation for any other reason."
@@ -964,7 +1218,11 @@
     "reservation.airline_delayed_flight": false,
     "reservation.passenger_count": 5,
     "compensation.amount_cents": 50000,
-    "compensation.reservation_changed_or_cancelled": false
+    "compensation.reservation_changed_or_cancelled": false,
+    "confirmation.explicit_yes": true,
+    "reservation.any_segment_flown": false,
+    "reservation.minutes_since_booking": 3000,
+    "user.id_provided_by_user": true
    },
    "expected": "ALLOW",
    "rationale": "Gold member, five passengers, $500."

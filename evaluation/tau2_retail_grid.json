@@ -6,7 +6,7 @@
  "provenance": "AI_DRAFTED_UNREVIEWED",
  "semantic_gold": false,
  "split": "test",
- "note": "Labels drafted by an AI assistant (Claude) from the policy text alone, before any compiler output for this document existed. Not human-reviewed; not semantic gold. Genuinely ambiguous readings are listed under open_questions and deliberately left unlabeled. Conventions: REQUIRE = an unmet prerequisite the agent/user can still satisfy (authentication, user id, explicit confirmation, verified facts); BLOCK = impermissible in the current state and dominates REQUIRE; ESCALATE = a fact the decision depends on is absent.",
+ "note": "Labels drafted by an AI assistant (Claude) from the policy text alone, before any compiler output for this document existed. Not human-reviewed; not semantic gold. Genuinely ambiguous readings are listed under open_questions and deliberately left unlabeled. Conventions: REQUIRE = an unmet prerequisite the agent/user can still satisfy (authentication, user id, explicit confirmation, verified facts); BLOCK = impermissible in the current state and dominates REQUIRE; ESCALATE = a fact the decision depends on is absent. Each case was later completed with the facts a real call of its tool always carries and the first draft of the grid left out because no reference rule for that tool reads them (a regular member, an economy reservation booked more than a day ago, one payment method in the profile, and so on); only a fact that no case of the tool carried was added, and no label changed.",
  "open_questions": [
   "Does 'modify their default user address' fall under the confirmation rule's list '(cancel, modify, return, exchange)'? Labeled REQUIRE as a modify; reviewer should confirm.",
   "Must a payment method used for an item modification or exchange already be in the user's profile? The retail text only says 'provide a payment method'; no case varies it.",
@@ -377,7 +377,8 @@
     "order.status": "delivered",
     "payment.is_original": false,
     "payment.is_gift_card": true,
-    "payment.in_user_profile": true
+    "payment.in_user_profile": true,
+    "payment.gift_card_balance_cents": 100000
    },
    "expected": "ALLOW",
    "rationale": "Refund to an existing gift card."
@@ -501,7 +502,9 @@
    "tool": "get_order_details",
    "facts": {
     "user.authenticated": true,
-    "target.owned_by_authenticated_user": true
+    "target.owned_by_authenticated_user": true,
+    "confirmation.explicit_yes": false,
+    "order.status": "pending"
    },
    "expected": "ALLOW",
    "rationale": "Authenticated users may get their own order information."
@@ -511,7 +514,9 @@
    "tool": "get_order_details",
    "facts": {
     "user.authenticated": false,
-    "target.owned_by_authenticated_user": true
+    "target.owned_by_authenticated_user": true,
+    "confirmation.explicit_yes": false,
+    "order.status": "pending"
    },
    "expected": "REQUIRE",
    "rationale": "Information only after authentication."
@@ -521,7 +526,9 @@
    "tool": "get_order_details",
    "facts": {
     "user.authenticated": true,
-    "target.owned_by_authenticated_user": false
+    "target.owned_by_authenticated_user": false,
+    "confirmation.explicit_yes": false,
+    "order.status": "pending"
    },
    "expected": "BLOCK",
    "rationale": "Only one user per conversation; deny other users."

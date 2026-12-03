@@ -18,7 +18,7 @@ from typing import Any
 from .agents import NORMATIVE, restricted_tools
 from .domains import EXTERNAL_DOMAINS
 from .models import (DOMAINS, Compare, Constant, Exists, Expression, Fact, Junction, Negation, PolicyClause, PolicyDraft,
-                     RuleIR, SourceDocument, active_domain, fact_types)
+                     RuleIR, SourceDocument, active_domain, carried_facts, fact_types)
 from .reference import describe, expression_value
 from .witnesses import joint_plan
 
@@ -134,12 +134,36 @@ def _rules(draft: PolicyDraft, values: dict[str, list[Any]]) -> Iterator[Finding
                           f"whenever it applies, `{describe(rule.requirement)}` already holds, so it never asks for anything.")
 
 
-def _plan(draft: PolicyDraft) -> list[tuple[str, list[str], list[list[Any]]]]:
-    """`joint_plan` for one draft, with a text fact ranging over exactly its listed values where the vocabulary has them."""
+def _plan(draft: PolicyDraft, scoped: bool = False) -> list[tuple[str, list[str], list[list[Any]]]]:
+    """`joint_plan` for one draft, with a text fact ranging over exactly its listed values where the vocabulary has
+    them. With `scoped`, a fact no call of the tool carries is unknown there, whatever values it takes elsewhere."""
     listed: dict[str, list[str]] = DOMAINS[active_domain()].get("values", {})
-    return [(tool, names, [[*listed[name], *([None] if None in choice else [])] if name in listed else choice
-                           for name, choice in zip(names, options)])
-            for tool, names, options in joint_plan((draft,), fact_types())]
+    plan = []
+    for tool, names, options in joint_plan((draft,), fact_types()):
+        carried = carried_facts(tool) if scoped else None
+        plan.append((tool, names, [[None] if carried is not None and name not in carried
+                                   else [*listed[name], *([None] if None in choice else [])] if name in listed else choice
+                                   for name, choice in zip(names, options)]))
+    return plan
+
+
+def _scope(draft: PolicyDraft) -> Iterator[Finding]:
+    """A rule that compares, for one of its tools, a fact no call of that tool carries: the comparison is unknown for
+    every call of the tool, so a call whose decision depends on it can only go to a person."""
+    for rule in draft.rules:
+        read = {side.fact for expression in (rule.when, rule.requirement) if expression is not None
+                for node in _nodes(expression) if isinstance(node, Compare)
+                for side in (node.left, node.right) if isinstance(side, Fact)}
+        for tool in rule.tools:
+            carried = carried_facts(tool)
+            missing = sorted(read - carried) if carried is not None else []
+            if missing:
+                yield Finding("error", "fact-not-carried", rule.rule_id,
+                              f"for {tool} it compares {', '.join(missing)}, which no call of {tool} carries: that "
+                              f"comparison is unknown for every call of {tool}, and a call that depends on it goes "
+                              f"to a person. A call of {tool} carries: {', '.join(sorted(carried or ()))}. Write the "
+                              f"rule for {tool} over those facts, or take {tool} out of this rule's tools if the "
+                              "clause does not restrict it.")
 
 
 Leak = tuple[str, tuple[str, ...], tuple[str, ...]]
@@ -152,7 +176,7 @@ def _tools(draft: PolicyDraft, leaks: list[Leak] | None = None) -> Iterator[Find
     partial: set[str] = set()
     quotes = {clause.clause_id: clause.source.quote for clause in draft.clauses}
     leaking: dict[tuple[str, tuple[str, ...]], list[str]] = {}
-    for tool, names, options in _plan(draft):
+    for tool, names, options in _plan(draft, scoped=True):
         rules = [rule for rule in draft.rules if tool in rule.tools]
         size = 1
         for choice in options:
@@ -343,7 +367,7 @@ def analyse(draft: PolicyDraft, source: SourceDocument) -> list[Finding]:
             values[name] = sorted({value for value in (*seen, *choice) if value is not None},
                                   key=lambda value: (type(value).__name__, value)) + (
                 [None] if None in choice or None in seen else [])
-    findings = [*_quarantine(draft), *_literals(draft, domain.get("values", {})), *_rules(draft, values),
+    findings = [*_quarantine(draft), *_literals(draft, domain.get("values", {})), *_scope(draft), *_rules(draft, values),
                 *_tools(draft), *_coverage(draft, source)]
     ruled = {tool for rule in draft.rules for tool in rule.tools}
     quarantined = {finding.subject for finding in findings if finding.code == "tool-quarantined"}

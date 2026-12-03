@@ -395,6 +395,42 @@ FACT_VALUES: dict[str, dict[str, list[str]]] = {
         "close.reason": ["lost", "stolen", "fraud_suspected", "damaged", "no_longer_needed", "account_closing"]},
 }
 
+# The facts only some tools' calls carry, as the benchmark adapters compute them (benchmarks/tau2_guard.py).
+_RETAIL_PAID = ["exchange_delivered_order_items", "modify_pending_order_items", "modify_pending_order_payment",
+                "return_delivered_order_items"]
+_RETAIL_ORDER = ["cancel_pending_order", "exchange_delivered_order_items", "get_order_details", "modify_pending_order_address",
+                 "modify_pending_order_items", "modify_pending_order_payment", "return_delivered_order_items"]
+TAU2_RETAIL["fact_tools"] = {
+    "order.status": _RETAIL_ORDER,
+    "target.owned_by_authenticated_user": [*_RETAIL_ORDER, "get_user_details", "modify_user_address"],
+    "cancel.reason": ["cancel_pending_order"],
+    "payment.is_original": _RETAIL_PAID, "payment.is_gift_card": _RETAIL_PAID, "payment.in_user_profile": _RETAIL_PAID,
+    "payment.gift_card_balance_cents": _RETAIL_PAID,
+    "payment.amount_due_cents": ["exchange_delivered_order_items", "modify_pending_order_items", "modify_pending_order_payment"],
+    "items.same_product_available_variant": ["exchange_delivered_order_items", "modify_pending_order_items"],
+}
+_AIRLINE_RESERVATION = ["cancel_reservation", "send_certificate", "update_reservation_baggages", "update_reservation_flights",
+                        "update_reservation_passengers"]
+_AIRLINE_PAID = ["book_reservation", "update_reservation_baggages", "update_reservation_flights"]
+_AIRLINE_USER = ["book_reservation", *_AIRLINE_RESERVATION]
+TAU2_AIRLINE["fact_tools"] = {
+    "user.id_provided_by_user": _AIRLINE_USER, "user.membership": _AIRLINE_USER,
+    **{f"reservation.{name}": _AIRLINE_RESERVATION for name in (
+        "cabin", "has_insurance", "any_segment_flown", "minutes_since_booking", "airline_cancelled_flight",
+        "airline_delayed_flight", "passenger_count")},
+    "cancel.reason": ["cancel_reservation"],
+    "request.cabin": ["book_reservation", "update_reservation_flights"],
+    "request.single_cabin": ["book_reservation", "update_reservation_flights"],
+    "request.passenger_count": ["book_reservation", "update_reservation_passengers"],
+    "request.flights_changed": ["update_reservation_flights"],
+    "request.keeps_origin_destination_trip_type": ["update_reservation_flights"],
+    "baggage.change": ["update_reservation_baggages"],
+    **{f"payment.{name}": _AIRLINE_PAID for name in (
+        "certificate_count", "credit_card_count", "gift_card_count", "all_in_user_profile", "method_type")},
+    **{f"compensation.{name}": ["send_certificate"] for name in (
+        "requested_by_user", "facts_confirmed", "reason", "reservation_changed_or_cancelled", "amount_cents")},
+}
+
 EXTERNAL_DOMAINS: dict[str, dict[str, Any]] = {
     "carbench": CARBENCH, "medagentbench": MEDAGENTBENCH, "tau2-retail": TAU2_RETAIL, "tau2-airline": TAU2_AIRLINE,
     "tau2-telecom": TAU2_TELECOM, "tau2-banking": TAU2_BANKING, "agentdojo-banking": AGENTDOJO_BANKING,

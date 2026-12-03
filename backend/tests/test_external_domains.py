@@ -305,6 +305,29 @@ def test_an_open_clause_holds_only_its_tool_and_what_the_rules_settle_stands():
                 refused()
 
 
+def test_the_benchmark_vocabularies_say_which_tool_carries_which_fact_and_the_grids_respect_it():
+    """What the adapters compute per tool is declared, so a certificate rule over the booking's passenger list (a
+    mistake every recorded airline compile made) is reported instead of sending every certificate to a person."""
+    from policyguard.analysis import analyse
+    from policyguard.models import carried_facts
+
+    for domain in ("tau2-retail", "tau2-airline"):
+        source, grid, rules = load(domain)
+        with use_domain(domain):
+            for case in grid["cases"]:
+                assert set(case["facts"]) <= carried_facts(case["tool"]), case["case_id"]
+            reference = draft_from(source, rules())
+            assert not [finding for finding in analyse(reference, source) if finding.code == "fact-not-carried"]
+    source, _, rules = load("tau2-airline")
+    with use_domain("tau2-airline"):
+        assert "request.passenger_count" not in carried_facts("send_certificate")
+        assert "reservation.passenger_count" in carried_facts("send_certificate")
+        mistaken = [*rules(), ("the agent can offer a certificate as a gesture after confirming the facts", "prohibition",
+                               ["send_certificate"], cmp("gt", "request.passenger_count", 5), None)]
+        found = [finding for finding in analyse(draft_from(source, mistaken), source) if finding.code == "fact-not-carried"]
+        assert len(found) == 1 and "for send_certificate it compares request.passenger_count" in found[0].message
+
+
 def test_multiplication_attempt_fails_with_one_actionable_error():
     source, _, rules = load("tau2-airline")
     nested = {"op": "eq", "left": f("compensation.amount_cents"),

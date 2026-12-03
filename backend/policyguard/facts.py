@@ -70,6 +70,10 @@ class Bindings(StrictModel):
         return {name: (binding.type, binding.meaning, binding.values) if binding.values else (binding.type, binding.meaning)
                 for name, binding in self.facts.items()}
 
+    def fact_tools(self) -> dict[str, list[str]]:
+        """The facts only some tools' calls carry, in the form `register_domain` takes."""
+        return {name: list(binding.tools) for name, binding in self.facts.items() if binding.tools is not None}
+
     def compute(self, tool: str, arguments: Mapping[str, Any], state: Any = None,
                 session: Mapping[str, Any] | None = None) -> dict[str, Any]:
         """The facts for one proposed call. A fact that does not resolve to its declared type is left out (unknown)."""
@@ -300,7 +304,7 @@ def domain_from_tools(name: str, tools: Iterable[Mapping[str, Any]], more: Bindi
     described, bindings = argument_bindings(tools)
     if more is not None:
         bindings = bindings.merged(more)
-    register_domain(name, bindings.vocabulary(), described)
+    register_domain(name, bindings.vocabulary(), described, fact_tools=bindings.fact_tools())
     return bindings
 
 

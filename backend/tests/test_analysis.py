@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from policyguard import register_domain
@@ -47,6 +49,47 @@ def codes(findings):
 GOOD = [("pay", "permission", compare("order.paid", "eq", True), ["ship"]),
         ("big", "requirement", (compare("order.units", "gt", 500), compare("manager.present", "eq", True)), ["ship"]),
         ("gone", "prohibition", compare("order.status", "eq", "cancelled"), ["ship"])]
+
+
+def test_a_rule_reading_a_fact_its_tool_never_carries_is_reported_and_the_compiler_is_told_the_facts_per_tool():
+    """`fact_tools` says which calls carry a fact. A rule for another tool that compares it could never be decided
+    there, so it is an error with the facts that tool does carry; `exists` on it is definite and is not."""
+    from policyguard.agents import domain_schema
+    from policyguard.analysis import shortfalls
+    from policyguard.models import carried_facts
+
+    facts = {"order.paid": ("bool", "The order is paid."), "refund.reason": ("str", "Reason given in the refund call."),
+             "ship.units": ("int", "Units in the shipping call.")}
+    tools = {"ship": "Ship an order.", "refund": "Refund an order."}
+    register_domain("depot", facts, tools, fact_tools={"refund.reason": ["refund"], "ship.units": ["ship"]})
+    for bad in ({"refund.reason": []}, {"refund.reason": ["wire"]}, {"made.up": ["ship"]}):
+        with pytest.raises(ValueError, match="fact_tools"):
+            register_domain("depot-2", facts, tools, fact_tools=bad)
+    source = SourceDocument.from_bytes("depot", TEXT.encode())
+    with use_domain("depot"):
+        assert carried_facts("ship") == {"order.paid", "ship.units"} and carried_facts("refund") == {"order.paid", "refund.reason"}
+        schema = domain_schema()
+        assert schema["tool_facts"] == {"ship": ["order.paid", "ship.units"], "refund": ["order.paid", "refund.reason"]}
+        assert "tool_facts" in schema["tool_facts_rule"]
+
+        def made(*rules):
+            return PolicyDraft.model_validate(json.loads(draft(*rules).model_dump_json().replace('"shop"', '"depot"')))
+
+        base = [("pay", "permission", compare("order.paid", "eq", True), ["ship", "refund"]),
+                ("big", "prohibition", compare("ship.units", "gt", 500), ["ship"])]
+        assert not [finding for finding in analyse(made(*base), source) if finding.code == "fact-not-carried"]
+        wrong = analyse(made(*base, ("many", "prohibition", compare("ship.units", "gt", 500), ["ship", "refund"])), source)
+        found = [finding for finding in wrong if finding.code == "fact-not-carried"]
+        assert [(finding.severity, finding.subject) for finding in found] == [("error", "many")] and found[0] in shortfalls(wrong)
+        assert "for refund it compares ship.units" in found[0].message and "order.paid, refund.reason" in found[0].message
+        present = {"op": "exists", "operand": {"fact": "ship.units"}}
+        assert not [finding for finding in analyse(made(*base, ("seen", "prohibition", present, ["refund"])), source)
+                    if finding.code == "fact-not-carried"]
+        # The tool whose only permission depends on a fact it never carries can never be allowed.
+        stuck = analyse(made(("pay", "permission", compare("ship.units", "gt", 0), ["refund"])), source)
+        assert {"fact-not-carried", "tool-never-allowed"} <= {finding.code for finding in stuck}
+    with use_domain("shop"):
+        assert carried_facts("ship") is None and "tool_facts" not in domain_schema()
 
 
 def test_a_sound_draft_has_no_findings_and_untouched_policy_text_is_pointed_out():
