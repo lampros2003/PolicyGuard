@@ -392,7 +392,8 @@ def test_repair_whose_additions_exceed_the_extension_cap_is_held(run_case, monke
 
 CONFIG = {"base_url": "https://example.invalid", "model": "offline-fixture",
           "rates": {"label": "test", "input_microusd_per_million": 1, "output_microusd_per_million": 1},
-          "reservation": {"tokens": 100000, "cost_microusd": 10000}, "contract_retries": 1, "follow_ups": 0}
+          "reservation": {"tokens": 100000, "cost_microusd": 10000}, "contract_retries": 1, "follow_ups": 0,
+          "concurrency": 1}
 
 
 SMALL = {**CONFIG, "reservation": RESERVATION}
@@ -744,3 +745,103 @@ def test_a_clause_the_compiler_left_open_is_asked_about_on_its_own_and_only_a_so
 
     result, transport, kept, still, notes, _ = attempt("off", {}, {"follow_ups": 0})
     assert still == ["P02", "P04"] and len(transport.packets) == 1 and notes == []
+
+
+def test_a_draft_whose_open_clauses_all_get_a_call_of_their_own_is_not_sent_back_whole(run_case):
+    """A whole-policy answer is the expensive call. An open clause that a follow-up call takes up is no reason for
+    another one; more open clauses than follow-ups cover still are."""
+    from policyguard.transport import live_attempt_from_config
+
+    _, path, config, challenge, draft = run_case
+    config = {**config, "max_tokens": 400000, "max_cost_microusd": 40000}
+    left = json.loads(json.dumps(draft))
+    left["rules"] = [rule for rule in left["rules"] if rule["clause_id"] not in {"P02", "P04"}]
+    for clause in left["clauses"]:
+        if clause["clause_id"] in {"P02", "P04"}:
+            clause.update(disposition="UNSUPPORTED", clarification="I did not see how to write this.")
+    answers = {rule["clause_id"]: [{"disposition": "SUPPORTED", "affected_tools": ["issue_refund"], "clarification": None,
+                                    "rules": [{key: rule[key] for key in ("rule_id", "kind", "tools", "when", "requirement")}]}]
+               for rule in draft["rules"] if rule["clause_id"] in {"P02", "P04"}}
+
+    def attempt(name, follow_ups):
+        runs = AuthoringRuns(path.with_name(f"{name}.sqlite3"))
+        identifier = runs.create(config)
+        finish(runs, identifier, "challenger", challenge)
+        transport = ByClause([left, left, left], answers)
+        result = live_attempt_from_config(runs, identifier, "compiler", {**CONFIG, "contract_retries": 2,
+                                                                         "follow_ups": follow_ups}, transport)
+        row = runs.inspect(identifier)["attempts"][1]
+        kept = json.loads(row["artifact_json"])
+        return (result["status"], [packet.get("stage", "whole policy") for packet in transport.packets],
+                sorted(clause["clause_id"] for clause in kept["clauses"] if clause["disposition"] == "UNSUPPORTED"),
+                len(json.loads(row["telemetry_json"]).get("contract_rejections", [])))
+
+    assert attempt("covered", 16) == ("CONTRACT_VALID", ["whole policy", "clause-follow-up", "clause-follow-up"], [], 0)
+    status, calls, still, sent_back = attempt("too-many", 1)
+    assert calls[:2] == ["whole policy", "whole policy"] and sent_back and calls.count("clause-follow-up") == 1
+    assert status == "CONTRACT_VALID" and still == ["P04"]
+    status, calls, still, sent_back = attempt("none", 0)
+    assert set(calls) == {"whole policy"} and len(calls) > 1 and still == ["P02", "P04"]
+
+
+def test_several_compiles_run_at_once_and_what_they_all_left_open_is_asked_about_once(run_case, tmp_path):
+    import threading
+
+    from policyguard.compile import compile_policy
+
+    _, _, _, challenge, draft = run_case
+    source_bytes = (ROOT / "policies/examples/refund-ir/source.md").read_bytes()
+    left = json.loads(json.dumps(draft))
+    left["rules"] = [rule for rule in left["rules"] if rule["clause_id"] != "P04"]
+    next(clause for clause in left["clauses"] if clause["clause_id"] == "P04").update(
+        disposition="UNSUPPORTED", clarification="I did not see how to write this.")
+    written = next(rule for rule in draft["rules"] if rule["clause_id"] == "P04")
+    answer = {"disposition": "SUPPORTED", "affected_tools": ["issue_refund"], "clarification": None,
+              "rules": [{key: written[key] for key in ("rule_id", "kind", "tools", "when", "requirement")}]}
+
+    class Together:
+        """Answers by what is asked, from any thread, and holds each whole-policy compile until all three are in."""
+        name = "fixture"
+
+        def __init__(self):
+            self.calls, self.lock, self.all_in = [], threading.Lock(), threading.Barrier(3, timeout=20)
+
+        def send(self, packet, max_tokens):
+            kind = packet.get("stage") or packet["agent_id"]
+            with self.lock:
+                self.calls.append(kind)
+            if kind == "compiler":
+                self.all_in.wait()
+            output = {"challenger": challenge, "compiler": left, "clause-follow-up": answer}[kind]
+            return json.dumps(output), {"tokens": 10, "cost_microusd": 1}
+
+    transport = Together()
+    result = compile_policy(source_bytes, "refund-ir-example", {**CONFIG, "contract_retries": 2, "follow_ups": 16,
+                                                              "concurrency": 3},
+                            tmp_path / "run.sqlite3", tmp_path / "bundle", transport, samples=3)
+    assert transport.calls == ["challenger", "compiler", "compiler", "compiler", "clause-follow-up"]
+    assert result["completed"] == 3 and result["asked_again"] == ["P04: resolved"] and result["open_clauses"] == []
+    report = json.loads((tmp_path / "bundle/consensus.json").read_text())
+    assert report["follow_ups"] == [{"clause_id": "P04", "outcome": "resolved", "problem": None}]
+    assert [note["outcome"] for note in report["settled"]] == ["unsettled"]
+    delivered = json.loads((tmp_path / "bundle/draft.json").read_text())
+    assert sorted(rule["clause_id"] for rule in delivered["rules"]) == sorted(rule["clause_id"] for rule in draft["rules"])
+
+    # One compile of three came through: there is nothing to settle it with, and its open clause is still asked about.
+    class OneLeft(Together):
+        def send(self, packet, max_tokens):
+            kind = packet.get("stage") or packet["agent_id"]
+            with self.lock:
+                self.calls.append(kind)
+                if kind == "compiler" and self.calls.count("compiler") > 1:
+                    raise ProviderRefusal("PROVIDER_UNREACHABLE: reset")
+            return json.dumps({"challenger": challenge, "compiler": left, "clause-follow-up": answer}[kind]), \
+                {"tokens": 10, "cost_microusd": 1}
+
+    from policyguard.transport import ProviderRefusal
+    result = compile_policy(source_bytes, "refund-ir-example", {**CONFIG, "contract_retries": 0, "follow_ups": 16,
+                                                              "concurrency": 3},
+                            tmp_path / "one.sqlite3", tmp_path / "one", OneLeft(), samples=3)
+    assert result["completed"] == 1 and result["asked_again"] == ["P04: resolved"] and result["open_clauses"] == []
+    report = json.loads((tmp_path / "one/consensus.json").read_text())
+    assert report["completed"] == 1 and len(report["failed"]) == 2 and report["agreements"] == []

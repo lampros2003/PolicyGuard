@@ -14,12 +14,12 @@ enforces those rules on every tool call the agent proposes.
   its answers is kept, and a restriction that still cannot apply is quarantined. A restriction the compiler wrote
   as a permission ("only if paid" as "permitted when paid") is enforced: the opposite case is blocked as well.
   "Only for reason A or B" written as "not A or not B", which refuses every call, is read as "neither A nor B".
-- **Several compiles settle each other.** With `--samples 3` the policy is compiled three times and the draft that
-  decides like the majority is kept. Each sentence it left unsettled is then settled the way the other drafts settled
-  it, with no further model call: a clause left open or a rule static analysis faulted takes the rules another
-  compile wrote for the sentence; a restriction most compiles wrote and this one did not is added; and only what most
-  compiles agree on may dismiss a sentence or replace a rule that forbids a permitted tool outright. Every such
-  change passes the same host checks, and `consensus.json` in the bundle lists them.
+- **Several compiles settle each other.** With `--samples 3` the policy is compiled three times, at once, and the
+  draft that decides like the majority is kept. Each sentence it left unsettled is then settled the way the other
+  drafts settled it, with no further model call: a clause left open or a rule static analysis faulted takes the rules
+  another compile wrote for the sentence; a restriction most compiles wrote and this one did not is added; and only
+  what most compiles agree on may dismiss a sentence or replace a rule that forbids a permitted tool outright. Every
+  such change passes the same host checks, and `consensus.json` in the bundle lists them.
 - **Facts come from your system, not from the agent.** Facts are derived from your tool schemas (every argument of a
   call) or declared as data: a read-only expression over the call, your state and the session. The vocabulary knows
   which tool's calls carry which fact, and the compiler is told. A model can draft
@@ -37,7 +37,8 @@ enforces those rules on every tool call the agent proposes.
   and every clause whose rules static analysis faulted is sent back alone, all at once: the policy, that one
   sentence, the facts its tools carry and the rules those tools already have. The answer is taken only if the draft
   stays valid, no new defect appears, a sentence that restricts a tool ends up restricting it, and corrected rules
-  still refuse every call the old ones refused.
+  still refuse every call the old ones refused. The whole policy is compiled again only for what such a call cannot
+  fix, and with several compiles only the clauses they could not settle among themselves are asked about.
 - **The vocabulary says what your platform already enforces.** `platform_constraints` lists what your tools reject
   themselves and what no call can do. A policy sentence that only restates one of them gets no rule and holds no
   tool, instead of waiting for a person because no fact expresses it.
@@ -94,7 +95,8 @@ policyguard draft-facts --tools tools.json --state-schema state.json --policy po
 ```
 
 `model.json` names any OpenAI-compatible endpoint, the model and the environment variable that holds its key;
-`follow_ups` in it caps the clauses asked about again after a compile (16 by default, 0 for none).
+`follow_ups` in it caps the clauses asked about again after a compile (16 by default, 0 for none) and `concurrency`
+the model calls made at once (6 by default).
 [`providers/nvidia.json`](providers/nvidia.json) is ready for the NVIDIA API catalog (`export NVIDIA_API_KEY=...`);
 it reads the answer as a stream, which a slow reasoning model needs.
 

@@ -16,7 +16,7 @@ refused. Anything else leaves the clause exactly as it was.
 
 import itertools
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from .agents import UNRESOLVED, domain_schema, merge_patch, restricted_tools, validate_output
@@ -89,12 +89,13 @@ def answer_schema() -> dict[str, Any]:
                                                                 "properties": {key: rule[key] for key in RULE_FIELDS}}}}}
 
 
-def to_ask(draft: PolicyDraft, source: SourceDocument) -> dict[str, list[str]]:
+def to_ask(draft: PolicyDraft, source: SourceDocument, findings: Sequence[Finding] | None = None) -> dict[str, list[str]]:
     """The clauses of a checked draft worth a call of their own, in the policy's order: clause id to what static
-    analysis found wrong with its rules (nothing for a clause that is open). Open clauses come first."""
+    analysis found wrong with its rules (nothing for a clause that is open). Open clauses come first. `findings` is
+    the draft's static analysis when the caller already has it."""
     wrong: dict[str, list[str]] = {}
     owner = {rule.rule_id: rule.clause_id for rule in draft.rules}
-    for finding in analyse(draft, source):
+    for finding in analyse(draft, source) if findings is None else findings:
         if finding.code in REWRITE and finding.subject in owner:
             wrong.setdefault(owner[finding.subject], []).append(finding.text()[:1200])
     ordered = sorted(draft.clauses, key=lambda clause: clause.source.start)

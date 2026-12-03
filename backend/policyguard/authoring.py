@@ -7,8 +7,9 @@ from typing import Annotated, Literal
 from pydantic import Field, field_validator
 
 from .agents import digest, load_agents, merge_patch, prepare, prepare_authoring, validate_draft, validate_output
-from .analysis import DRAFT_DEFECTS, alternatives, analyse, defects, feedback, quarantine, refusal_kinds, shortfalls, tighten
-from .followup import clause_packet, take, to_ask
+from .analysis import (DRAFT_DEFECTS, WORTH_ANOTHER_TRY, alternatives, analyse, defects, feedback, quarantine,
+                       refusal_kinds, shortfalls, tighten)
+from .followup import REWRITE, clause_packet, take, to_ask
 from .models import DOMAINS, ChallengeSet, PolicyDraft, RepairInput, SourceDocument, StrictModel, fact_types, use_domain
 from .reference import checked_draft
 from .store import Store
@@ -157,10 +158,13 @@ class AuthoringRuns:
             config, _ = self._load(db, identifier)
         return lambda payload: self._validated(config, "compiler", payload, "final")
 
-    def review(self, identifier, agent, raw_output):
+    def review(self, identifier, agent, raw_output, later=0):
         """How an output stands before it is recorded. `error` is what to send back while tries remain: contract
         problems, and for a draft what static analysis shows. `acceptable` says whether it could be recorded as it
-        is, and `shortfall` counts what is wrong with it, to keep the best of several answers."""
+        is, and `shortfall` counts what is wrong with it, to keep the best of several answers.
+
+        `later` is how many clauses of a draft get a call of their own afterwards. When that covers every clause
+        left open and every clause whose rules are faulted, those are no reason to send the whole draft back."""
         with self.store.transaction() as db:
             config, _ = self._load(db, identifier)
         try:
@@ -169,7 +173,7 @@ class AuthoringRuns:
             return {"error": f"Not JSON: {exc}"[:8000], "acceptable": False, "shortfall": None}
         with use_domain(config.domain):
             try:
-                self._validated(config, agent, payload, "feedback")
+                self._validated(config, agent, payload, "feedback", later)
                 return {"error": None, "acceptable": True, "shortfall": 0}
             except (ValueError, RecursionError) as exc:
                 error = str(exc)[:8000]
@@ -182,12 +186,12 @@ class AuthoringRuns:
             return {"error": error, "acceptable": True, "shortfall": len(found)}
 
     @staticmethod
-    def _validated(config, agent, payload, mode="final"):
+    def _validated(config, agent, payload, mode="final", later=0):
         """The validated artifact. For a draft, every refusal first gets the kind its cause calls for
         (`refusal_kinds`), and static analysis runs too: in "feedback" mode every defect and every
-        unresolved clause is an error to send back; in "strict" mode a draft that enforces or allows nothing, or left
-        most of the policy unread, is refused and defective rules are quarantined; in "final" mode defective rules
-        are quarantined."""
+        unresolved clause is an error to send back, except what up to `later` calls for single clauses will take up
+        (see `review`); in "strict" mode a draft that enforces or allows nothing, or left most of the policy unread,
+        is refused and defective rules are quarantined; in "final" mode defective rules are quarantined."""
         artifact = validate_output(agent, payload, config.source)
         if agent == "repair" and not (artifact.change_rationale or "").strip():
             raise ValueError("Repair requires a change rationale")
@@ -203,6 +207,13 @@ class AuthoringRuns:
             found = defects(everything)
             if mode == "feedback":
                 refused = shortfalls(everything)
+                asked = to_ask(artifact, config.source, everything) if later else {}
+                if asked and len(asked) <= later:
+                    owner = {rule.rule_id: rule.clause_id for rule in artifact.rules}
+                    refused = [finding for finding in refused
+                               if not (finding.code in WORTH_ANOTHER_TRY and finding.subject in asked
+                                       or finding.code in REWRITE and owner.get(finding.subject) in asked
+                                       or finding.code == "all-tools-quarantined")]  # the open clauses, once more
             else:
                 refused = [finding for finding in found if mode == "strict" and finding.code in DRAFT_DEFECTS]
             if refused:

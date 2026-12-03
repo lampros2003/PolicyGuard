@@ -137,7 +137,8 @@ class HttpTransport:
             headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"})
         try:
             with self._opener(request, timeout=self.timeout) as response:
-                payload = self._collect(response) if streamed else json.loads(response.read().decode("utf-8"))
+                payload = (self._collect(response, len(request.data)) if streamed
+                           else json.loads(response.read().decode("utf-8")))
         except urllib.error.HTTPError as error:
             detail = ""
             try:
@@ -153,10 +154,14 @@ class HttpTransport:
         return self._parse(payload)
 
     @staticmethod
-    def _collect(response):
+    def _collect(response, sent=0):
         """The one completion a server-sent event stream spells out, in the shape of a reply that was not streamed.
-        A stream that ends without its usage is not a reply: `_parse` refuses it."""
-        text, arguments, name, finish, usage = [], [], None, None, None
+
+        A stream that the server cut before the answer finished is refused, with how long it ran and how much had
+        arrived. One that finished its answer and lost only the closing usage line is kept: its usage is then
+        estimated from the `sent` request bytes and the characters received, three characters to a token, which
+        charges more than the provider would have."""
+        text, arguments, name, finish, usage, thought, started = [], [], None, None, None, 0, time.monotonic()
         for raw in response:
             line = raw.decode("utf-8").strip()
             if not line.startswith("data:") or line[5:].strip() == "[DONE]":
@@ -164,17 +169,27 @@ class HttpTransport:
             chunk = json.loads(line[5:])
             if not isinstance(chunk, dict):
                 continue
+            if chunk.get("error"):
+                raise ProviderRefusal(f"PROVIDER_STREAM_ERROR: {json.dumps(chunk['error'], ensure_ascii=True)[:300]}")
             usage = chunk["usage"] if isinstance(chunk.get("usage"), dict) else usage
             for choice in chunk.get("choices") or []:
                 delta = choice.get("delta") or {}
                 if isinstance(delta.get("content"), str):
                     text.append(delta["content"])
+                if isinstance(delta.get("reasoning_content"), str):
+                    thought += len(delta["reasoning_content"])
                 for call in delta.get("tool_calls") or []:
                     function = call.get("function") or {}
                     name = function.get("name") or name
                     if isinstance(function.get("arguments"), str):
                         arguments.append(function["arguments"])
                 finish = choice.get("finish_reason") or finish
+        received = sum(map(len, text)) + sum(map(len, arguments)) + thought
+        if usage is None and finish is None:
+            raise ProviderRefusal(f"PROVIDER_STREAM_CUT: the stream ended after {round(time.monotonic() - started)} s "
+                                  f"and {received} characters, before the answer was finished")
+        if usage is None:
+            usage = {"prompt_tokens": -(-sent // 3), "completion_tokens": -(-received // 3)}
         message = {"content": "".join(text)}
         if name:
             message["tool_calls"] = [{"function": {"name": name, "arguments": "".join(arguments)}}]
@@ -221,13 +236,24 @@ def _telemetry(transport, started, outcome, rejected=()):
 
 
 CONFIG_KEYS = {"base_url", "model", "rates", "reservation", "key_env", "path", "timeout",
-               "extra_body", "max_output_tokens", "contract_retries", "structured", "follow_ups"}
+               "extra_body", "max_output_tokens", "contract_retries", "structured", "follow_ups", "concurrency"}
 FOLLOW_UPS = 16  # clauses asked about again after a compile, unless the config says otherwise
 FOLLOW_UP_TOKENS = 8000
-FOLLOW_UP_WORKERS = 6
+CONCURRENCY = 6  # model calls made at once, unless the config says otherwise
 
 
-def live_attempt_from_config(runs, identifier, agent, config, transport=None, findings=None):
+def call_limits(config):
+    """(follow_ups, concurrency) of a provider config: how many clauses are asked about again after a compile, and
+    how many model calls are made at once."""
+    follow_ups, concurrency = config.get("follow_ups", FOLLOW_UPS), config.get("concurrency", CONCURRENCY)
+    if type(follow_ups) is not int or not 0 <= follow_ups <= 64:
+        raise ProviderRefusal("LIVE_CONFIG_INVALID: follow_ups is an integer between 0 and 64")
+    if type(concurrency) is not int or not 1 <= concurrency <= 32:
+        raise ProviderRefusal("LIVE_CONFIG_INVALID: concurrency is an integer between 1 and 32")
+    return follow_ups, concurrency
+
+
+def live_attempt_from_config(runs, identifier, agent, config, transport=None, findings=None, defer_follow_ups=False):
     if not isinstance(config, dict) or set(config) - CONFIG_KEYS:
         raise ProviderRefusal(f"LIVE_CONFIG_INVALID: exactly {sorted(CONFIG_KEYS)} are accepted")
     for required in ("base_url", "model", "rates", "reservation"):
@@ -240,9 +266,7 @@ def live_attempt_from_config(runs, identifier, agent, config, transport=None, fi
     if "max_output_tokens" in config and (type(config["max_output_tokens"]) is not int
                                           or config["max_output_tokens"] <= 0):
         raise ProviderRefusal("LIVE_CONFIG_INVALID: max_output_tokens must be a positive integer")
-    follow_ups = config.get("follow_ups", FOLLOW_UPS)
-    if type(follow_ups) is not int or not 0 <= follow_ups <= 64:
-        raise ProviderRefusal("LIVE_CONFIG_INVALID: follow_ups is an integer between 0 and 64")
+    follow_ups, concurrency = call_limits(config)
     if transport is None:
         transport = HttpTransport(config["base_url"], config["model"], config["rates"],
                                   key_env=config.get("key_env", DEFAULT_KEY_ENV),
@@ -251,11 +275,12 @@ def live_attempt_from_config(runs, identifier, agent, config, transport=None, fi
                                   extra_body=config.get("extra_body"), structured=config.get("structured"))
     return run_live_attempt(runs, identifier, agent, reservation, transport, findings,
                             max_output_tokens=config.get("max_output_tokens"),
-                            contract_retries=config.get("contract_retries", 2), follow_ups=follow_ups)
+                            contract_retries=config.get("contract_retries", 2), follow_ups=follow_ups,
+                            concurrency=concurrency, defer_follow_ups=defer_follow_ups)
 
 
 def run_live_attempt(runs, identifier, agent, reservation, transport, findings=None, max_output_tokens=None,
-                     contract_retries=0, follow_ups=0):
+                     contract_retries=0, follow_ups=0, concurrency=CONCURRENCY, defer_follow_ups=False):
     """One reserved model call, with up to `contract_retries` further tries inside the same reservation.
 
     Each answer is reviewed before it is recorded. While tries remain, an answer with problems goes back to the model
@@ -265,8 +290,11 @@ def run_live_attempt(runs, identifier, agent, reservation, transport, findings=N
     for and costs one. The best answer that could be recorded is kept: a later try that is worse, invalid or lost
     never replaces it.
 
-    With `follow_ups` above 0, the compiler's draft then has up to that many of the clauses it left open asked about
-    again, one small call each, inside the same reservation (see `followup`).
+    With `follow_ups` above 0, the compiler's draft then has up to that many of its clauses asked about again, one
+    small call each and `concurrency` at once, inside the same reservation (see `followup`): those it left open and
+    those whose rules static analysis faulted. A draft whose only problems are such clauses is therefore not sent
+    back whole. With `defer_follow_ups` the calls are left to the caller (`follow_up_draft`), who makes them once
+    several drafts have settled each other.
     """
     if contract_retries not in (0, 1, 2, 3):
         raise ValueError("contract_retries must be between 0 and 3")
@@ -277,15 +305,18 @@ def run_live_attempt(runs, identifier, agent, reservation, transport, findings=N
     usage = {"tokens": 0, "cost_microusd": 0}
     packet, best, raw_output, base, lost = call["packet"], None, None, None, None
     patches = agent in {"compiler", "repair"} and getattr(transport, "structured", None) != "strict_tool"
+    later = follow_ups if agent == "compiler" else 0
     tries, resends = contract_retries + 1, 2 if contract_retries else 0
     try:
         while tries:
+            sent = time.monotonic()
             try:
                 answer, spent = transport.send(packet, max_output_tokens)
             except ProviderRefusal as refusal:
                 lost = refusal
                 spent = getattr(refusal, "usage", None)  # set when the answer was cut off: the call was still paid for
-                rejected.append({"output": None, "error": str(refusal), "usage": spent})
+                rejected.append({"output": None, "error": str(refusal), "usage": spent,
+                                 "seconds": round(time.monotonic() - sent)})
                 if spent:
                     usage = {key: usage[key] + spent[key] for key in usage}
                     if any(usage[key] + spent[key] > reservation[key] for key in usage):
@@ -300,11 +331,12 @@ def run_live_attempt(runs, identifier, agent, reservation, transport, findings=N
             raw_output = runs.merged(identifier, base, answer) if base is not None else answer
             if not contract_retries:
                 break
-            review = runs.review(identifier, agent, raw_output)
+            review = runs.review(identifier, agent, raw_output, later)
             if review["error"] is None:
                 best = (0, raw_output)
                 break
-            rejected.append({"output": answer, "error": review["error"], "usage": spent})
+            rejected.append({"output": answer, "error": review["error"], "usage": spent,
+                             "seconds": round(time.monotonic() - sent)})
             if review["acceptable"] and (best is None or review["shortfall"] < best[0]):
                 best = (review["shortfall"], raw_output)
             elif best is not None:
@@ -325,25 +357,35 @@ def run_live_attempt(runs, identifier, agent, reservation, transport, findings=N
         runs.interrupt(identifier, call["attempt_id"], _telemetry(transport, started, "ERROR", rejected))
         raise
     chosen, notes = best[1] if best else raw_output, []
-    if follow_ups and agent == "compiler":
-        # `kept` receives the draft after each answer that is taken, and `usage` and `notes` grow as the calls are
-        # made: what was paid for and what was settled is recorded whatever a later call does.
-        kept = [chosen]
-        try:
-            _follow_up(runs, identifier, kept, transport, reservation, usage, notes, max_output_tokens, follow_ups)
-        except Exception as error:
-            notes.append({"outcome": "stopped", "problem": f"{type(error).__name__}: {error}"[:400]})
-        try:
-            if kept[-1] != chosen and runs.review(identifier, agent, kept[-1])["acceptable"]:
-                chosen = kept[-1]
-        except Exception as error:
-            notes.append({"outcome": "stopped", "problem": f"{type(error).__name__}: {error}"[:400]})
+    if later and not defer_follow_ups:
+        chosen, notes = follow_up_draft(runs, identifier, chosen, transport, reservation, usage, max_output_tokens,
+                                        follow_ups, concurrency)
     telemetry = _telemetry(transport, started, "OK", rejected)
     return runs.complete(identifier, call["attempt_id"], chosen, usage,
                          telemetry={**telemetry, **({"follow_ups": notes} if notes else {})}, strict=True)
 
 
-def _follow_up(runs, identifier, kept, transport, reservation, usage, notes, max_output_tokens, limit):
+def follow_up_draft(runs, identifier, chosen, transport, reservation, usage, max_output_tokens, limit,
+                    concurrency=CONCURRENCY):
+    """The compiler draft `chosen` (text) after up to `limit` of its clauses were asked about again, and what became
+    of each clause asked. `usage` grows by what the calls cost, which stays inside `reservation`. Whatever a call
+    does, the draft returned is one the run can record: `chosen` itself when no sound answer came."""
+    kept, notes = [chosen], []
+    # `kept` receives the draft after each answer that is taken, and `usage` and `notes` grow as the calls are made:
+    # what was paid for and what was settled is recorded whatever a later call does.
+    try:
+        _follow_up(runs, identifier, kept, transport, reservation, usage, notes, max_output_tokens, limit, concurrency)
+    except Exception as error:
+        notes.append({"outcome": "stopped", "problem": f"{type(error).__name__}: {error}"[:400]})
+    try:
+        if kept[-1] != chosen and runs.review(identifier, "compiler", kept[-1], limit)["acceptable"]:
+            chosen = kept[-1]
+    except Exception as error:
+        notes.append({"outcome": "stopped", "problem": f"{type(error).__name__}: {error}"[:400]})
+    return chosen, notes
+
+
+def _follow_up(runs, identifier, kept, transport, reservation, usage, notes, max_output_tokens, limit, concurrency):
     """Asks again about up to `limit` clauses of the draft `kept[-1]`, each in a call of its own and all at once:
     those it leaves open, then those whose rules static analysis faulted. A clause is asked once more when its answer
     was refused or lost. `kept` receives the draft after each answer that is taken, `usage` grows by what the calls
@@ -381,7 +423,7 @@ def _follow_up(runs, identifier, kept, transport, reservation, usage, notes, max
             jobs.append((clause_id, packet, previous))
         if not jobs:
             break
-        with ThreadPoolExecutor(max_workers=FOLLOW_UP_WORKERS) as pool:
+        with ThreadPoolExecutor(max_workers=concurrency) as pool:
             answers = list(pool.map(ask, jobs))
         pending = []
         for (clause_id, _, previous), (answer, spent, lost) in zip(jobs, answers):

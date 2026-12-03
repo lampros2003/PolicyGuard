@@ -439,7 +439,7 @@ class FakeStream(FakeResponse):
         return iter(self._lines)
 
 
-def test_a_streamed_answer_is_put_together_and_one_without_usage_is_refused(monkeypatch):
+def test_a_streamed_answer_is_put_together_and_one_cut_short_is_refused(monkeypatch):
     monkeypatch.setenv(KEY_ENV, CREDENTIAL)
     piece = lambda delta, finish=None: {"choices": [{"index": 0, "delta": delta, "finish_reason": finish}]}
     events = [piece({"role": "assistant"}), piece({"reasoning_content": "thinking"}), piece({"content": '{"ok":'}),
@@ -455,8 +455,15 @@ def test_a_streamed_answer_is_put_together_and_one_without_usage_is_refused(monk
     text, usage = transport(opener, extra_body={"stream": True}).send(PACKET, 128)
     assert text == '{"ok": true}' and usage["tokens"] == 1200
     assert opener.calls[0]["body"]["stream"] is True and opener.calls[0]["body"]["stream_options"] == {"include_usage": True}
-    with pytest.raises(ProviderRefusal, match="PROVIDER_MALFORMED_RESPONSE"):
-        transport(Streaming(payload=events[:4]), extra_body={"stream": True}).send(PACKET, 128)
+    with pytest.raises(ProviderRefusal, match="PROVIDER_STREAM_CUT: the stream ended after 0 s and 14 characters"):
+        transport(Streaming(payload=events[:3]), extra_body={"stream": True}).send(PACKET, 128)
+    with pytest.raises(ProviderRefusal, match="PROVIDER_STREAM_ERROR.*overloaded"):
+        transport(Streaming(payload=[*events[:3], {"error": {"message": "overloaded"}}]), extra_body={"stream": True}).send(PACKET, 128)
+    # The answer finished and only the usage line was lost: the answer is kept and charged by its length.
+    opener = Streaming(payload=events[:4])
+    text, usage = transport(opener, extra_body={"stream": True}).send(PACKET, 128)
+    sent = len(json.dumps(opener.calls[0]["body"], allow_nan=False).encode())
+    assert text == '{"ok": true}' and usage["tokens"] == -(-sent // 3) + -(-(len("thinking") + len(text)) // 3)
     cut = [*events[:3], piece({"content": " tr"}, "length"), events[4]]
     with pytest.raises(ProviderRefusal, match="PROVIDER_OUTPUT_TRUNCATED"):
         transport(Streaming(payload=cut), extra_body={"stream": True}).send(PACKET, 128)

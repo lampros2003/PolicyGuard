@@ -1,6 +1,7 @@
 """Compile a written policy into a reviewable rule bundle with a live model (challenger, compiler, one repair)."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from .analysis import analyse, feedback
@@ -10,7 +11,8 @@ from .lowering import save_lowered
 from .models import PolicyDraft, SourceDocument, use_domain
 from .review import compatible
 from .settle import settle
-from .transport import CONFIG_KEYS, HttpTransport, ProviderRefusal, live_attempt_from_config
+from .transport import (CONFIG_KEYS, HttpTransport, ProviderRefusal, call_limits, follow_up_draft,
+                        live_attempt_from_config)
 from .witnesses import development_finding_texts
 
 
@@ -24,12 +26,13 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
     A clause the compiler could not turn into rules does not stop the bundle: it holds its tools, whose calls go to
     a person instead of being allowed, and the result lists it under `open_clauses` with the compiler's question.
 
-    With `samples` above 1 the policy is compiled that many times and the draft whose decisions agree most with the
-    majority is delivered, with each sentence it left unsettled settled the way the other drafts settled it
-    (`settle`). `consensus.json` in the bundle says how much the drafts agreed, where they differ and what was
-    settled. A compiler's output varies from run to run; this removes the unlucky drafts and the unlucky sentences
-    without any labels. With one sample the draft gets one repair pass over what static analysis and the challenger
-    found.
+    With `samples` above 1 the policy is compiled that many times, at once, and the draft whose decisions agree most
+    with the majority is delivered, with each sentence it left unsettled settled the way the other drafts settled it
+    (`settle`). Only what is still open or faulted after that is asked about again, one call per clause.
+    `consensus.json` in the bundle says how much the drafts agreed, where they differ, what was settled and what
+    became of each clause asked about again. A compiler's output varies from run to run; this removes the unlucky
+    drafts and the unlucky sentences without any labels. With one sample the clauses are asked about again right
+    after the compile, and the draft gets one repair pass over what static analysis and the challenger found.
     """
     if Path(database).exists() or Path(output).exists():
         raise ValueError("Choose fresh database and output paths")
@@ -55,7 +58,8 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
     settings = {"source": source.model_dump(), "model": config["model"], "domain": domain,
                 "max_calls": 3, "max_tokens": 3 * reservation["tokens"],
                 "max_cost_microusd": 3 * reservation["cost_microusd"], "treatment": "C3_CHALLENGE"}
-    candidates, failures, challenge = [], [], None
+    follow_ups, concurrency = call_limits(config)
+    started, candidates, failures, challenge = [], [], [], None
     for index in range(samples):
         runs = AuthoringRuns(database if index == 0 else database.with_name(f"{database.stem}.s{index}{database.suffix}"))
         run_id = runs.create(settings)
@@ -68,27 +72,52 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
             if result["status"] != "CONTRACT_VALID":
                 raise ValueError(f"challenger {result['status']}: {result['error']}")
             challenge = runs.inspect(run_id)["attempts"][0]["raw_output"]
-            result = live_attempt_from_config(runs, run_id, "compiler", config, transport=transport)
-            if result["status"] != "CONTRACT_VALID":
-                raise ValueError(f"compiler {result['status']}: {result['error']}")
         except (ValueError, ProviderRefusal) as exc:
             if samples == 1:
                 raise
             failures.append(f"sample {index}: {exc}"[:300])
             continue
-        candidates.append((runs, run_id))
+        started.append((index, runs, run_id))
+
+    def compiled(job):
+        """The compile of one sample: None, or why it produced no draft."""
+        _, runs, run_id = job
+        try:
+            result = live_attempt_from_config(runs, run_id, "compiler", config, transport=transport,
+                                              defer_follow_ups=samples > 1)
+            if result["status"] != "CONTRACT_VALID":
+                raise ValueError(f"compiler {result['status']}: {result['error']}")
+        except (ValueError, ProviderRefusal) as exc:
+            return exc
+        return None
+
+    with ThreadPoolExecutor(max_workers=max(1, min(concurrency, len(started)))) as pool:
+        problems = list(pool.map(compiled, started))
+    for (index, runs, run_id), problem in zip(started, problems):
+        if problem is None:
+            candidates.append((runs, run_id))
+        elif samples == 1:
+            raise problem
+        else:
+            failures.append(f"sample {index}: {problem}"[:300])
     if not candidates:
         raise ValueError("No sample produced a valid draft: " + " | ".join(failures))
-    report, settled, settlements = None, None, []
-    if len(candidates) > 1:
-        with use_domain(domain):
+    report, settled, settlements, asked = None, None, [], []
+    with use_domain(domain):
+        if len(candidates) > 1:
             drafts = [PolicyDraft.model_validate_json(runs.inspect(run_id)["attempts"][1]["artifact_json"])
                       for runs, run_id in candidates]
             report = consensus(drafts, source)
             runs, run_id = candidates[report["index"]]
             settled, settlements = settle(drafts, report["index"], report["agreements"], source, runs.checker(run_id))
-    else:
-        runs, run_id = candidates[0]
+        else:
+            runs, run_id = candidates[0]
+        if samples > 1 and follow_ups:
+            before = settled or PolicyDraft.model_validate_json(runs.inspect(run_id)["attempts"][1]["artifact_json"])
+            text, asked = follow_up_draft(runs, run_id, before.model_dump_json(), transport, reservation,
+                                          {"tokens": 0, "cost_microusd": 0},
+                                          config.get("max_output_tokens", reservation["tokens"]), follow_ups, concurrency)
+            settled = runs.checker(run_id)(json.loads(text))
     attempts = runs.inspect(run_id)["attempts"]
     selected = attempts[1]
     if samples == 1:
@@ -111,15 +140,18 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
     (Path(output) / "analysis.json").write_text(json.dumps(remaining, indent=1) + "\n", encoding="utf-8")
     (Path(output) / "open_clauses.json").write_text(json.dumps(unresolved, indent=1, ensure_ascii=False) + "\n",
                                                    encoding="utf-8")
-    if report is not None:
+    followed = [{key: note.get(key) for key in ("clause_id", "outcome", "problem")} for note in asked]
+    if samples > 1:
+        agreed = report or {"index": 0, "agreements": [], "inputs": None, "contested": {}}
         (Path(output) / "consensus.json").write_text(json.dumps(
-            {"samples": samples, "completed": len(candidates), "failed": failures, "chosen": report["index"],
-             "agreements": report["agreements"], "inputs": report["inputs"], "contested": report["contested"],
-             "settled": settlements},
+            {"samples": samples, "completed": len(candidates), "failed": failures, "chosen": agreed["index"],
+             "agreements": agreed["agreements"], "inputs": agreed["inputs"], "contested": agreed["contested"],
+             "settled": settlements, "follow_ups": followed},
             indent=1) + "\n", encoding="utf-8")
     return {**manifest, "domain": domain, "run_id": run_id, "selected_attempt": selected["id"], "output": str(output),
             "samples": samples, "completed": len(candidates),
             "agreement": report["agreement"] if report else None, "findings": len(remaining),
             "settled": [f"{note['clause_id']}: {note['outcome']}" for note in settlements if note["outcome"] not in {"unsettled", "kept"}],
+            "asked_again": [f"{note['clause_id']}: {note['outcome']}" for note in followed if note["clause_id"]],
             "open_clauses": [clause["clause_id"] for clause in unresolved],
             "held_tools": sorted({tool for clause in unresolved for tool in clause["tools"]})}
