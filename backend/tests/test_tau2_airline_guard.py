@@ -269,6 +269,9 @@ def test_vocabulary_facts_for_compiled_drafts(world):
     assert trajectory_facts(history("I'm sick and must cancel."), cancel, db, "airline")["cancel.reason"] == "health"
     assert trajectory_facts(history("A storm is coming."), cancel, db, "airline")["cancel.reason"] == "weather"
     assert trajectory_facts(history("Just cancel it."), cancel, db, "airline")["cancel.reason"] == "other"
+    for said in ("I'm feeling unwell, so I'd like to cancel.", "I am not feeling well.", "I've come down with the flu."):
+        assert trajectory_facts(history(said), cancel, db, "airline")["cancel.reason"] == "health"
+    assert trajectory_facts(history("I will still cancel it."), cancel, db, "airline")["cancel.reason"] == "other"
     update = call("update_reservation_flights", reservation_id=r.reservation_id, cabin="business", payment_id=card,
                   flights=[{"flight_number": f.flight_number, "date": f.date} for f in r.flights])
     facts = trajectory_facts(history("hi"), update, db, "airline")
@@ -337,7 +340,7 @@ def test_workbench_pages_show_known_good_refusals_to_the_admin_only(workbench, m
             login(admin, "admin")
             assert "c1-airline-dev14-draft" in admin.get("/admin/compiled").text
             page = admin.get("/admin/compiled/c1-airline-dev14-draft").text
-            assert 'data-gold-refused="0"' in page and "No unresolved clauses" in page
+            assert 'data-gold-refused="1"' in page and "No unresolved clauses" in page  # task 39, see below
             token = csrf(admin, "/admin/compiled")
             refused = admin.post("/admin/compiled/c1-airline-dev14-draft",
                                  data={"csrf": token, "action": "drop_rule", "target": "r.cancel.conditions.prohibition"})
@@ -396,7 +399,11 @@ def test_known_good_findings_cite_the_rule_and_only_train_tasks(workbench):
     assert findings and all("C0.BASIC_NO_CHANGE" in text and "KNOWN_GOOD_REFUSED" in text for text in findings)
     train = train_task_ids()
     assert {row["where"].split()[-1] for row in analysis["gold"]["refused"]} <= train
-    assert review.known_good_findings(review.analyse("c1-airline-dev14-draft")) == []
+    # The reviewed draft refuses one reference action: task 39 cancels an insured economy booking, made more than a
+    # day ago, for a user who gives no health or weather reason, and the policy covers an insured cancellation only
+    # for those reasons.
+    reviewed = review.known_good_findings(review.analyse("c1-airline-dev14-draft"))
+    assert len(reviewed) == 1 and "(cancel_reservation, task 39)" in reviewed[0]
 
 
 def test_guard_confirmation_v3_matches_the_counter_on_multi_turn_cases(world):

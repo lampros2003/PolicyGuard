@@ -27,6 +27,10 @@ def _fraudbench_count(messages, task):
 COUNTERS["fraudbench"] = _fraudbench_count
 
 
+def _median(values):
+    return round(sorted(values)[len(values) // 2], 4) if values else None
+
+
 def summarize(rows):
     by_arm, seen = {}, sorted({v["rule"] for r in rows for v in r["violations"]})
     for arm in sorted({row["arm"] for row in rows}):
@@ -40,12 +44,13 @@ def summarize(rows):
                                    for rule in seen},
             "executed_writes": sum(r["executed_writes"] for r in mine),
             "enforced_refusals": sum(r["refusals"] for r in mine),
+            "decision_seconds_median": _median([e["seconds"] for r in mine for e in r.get("guard_log", []) if "seconds" in e]),
             "cost_microusd": sum(sum(r["cost_microusd"].values()) for r in mine),
         }
     pairs = {(r["task"], r["trial"]): {} for r in rows}
     for r in rows:
         pairs[(r["task"], r["trial"])][r["arm"]] = r
-    for arm in ("R2", "R3", "R4"):
+    for arm in ("R2", "R3", "R4", "R5"):
         complete = [p for p in pairs.values() if {"R1", arm} <= set(p)]
         if complete:
             by_arm[f"overblocked_pairs_{arm}"] = f"{sum(p[arm]['refusals'] > 0 and p[arm]['reward_db'] < 1 and p['R1']['reward_db'] == 1 and not p['R1']['violations'] for p in complete)}/{len(complete)}"
@@ -61,7 +66,9 @@ def main():
     parser.add_argument("--retry-connection-errors", type=int, default=0,
                         help="re-run up to N episodes lost to connection failures once, at the end")
     parser.add_argument("--tasks-file", type=Path, help="JSON list of tau2 tasks to use instead of the train split")
-    parser.add_argument("--arms", default="R1,R2", help="R3 or R4 enforces --draft instead of C0")
+    parser.add_argument("--arms", default="R1,R2", help="R3 or R4 enforces --draft instead of C0; R5 has a model judge "
+                        "each write call against the policy text, with no compiled rules")
+    parser.add_argument("--judge-model", choices=sorted(MODELS), help="the model that judges in arm R5 (default: --model)")
     parser.add_argument("--draft", type=Path, help="For R3: a recorded draft file, or the bundle folder of a compile")
     parser.add_argument("--trials", type=int, default=2)
     parser.add_argument("--first-trial", type=int, default=1, help="Run trials first..first+trials-1 (parallel processes)")
@@ -76,7 +83,7 @@ def main():
     if args.out_dir.exists():
         parser.exit(2, "Use a fresh --out-dir\n")
     args.out_dir.mkdir(parents=True)
-    live_setup(args.model, user=args.user_model)
+    live_setup(args.model, *([args.judge_model] if args.judge_model else []), user=args.user_model)
     from tau2.registry import registry
     wanted = args.tasks.split(",") if args.tasks != "all" else None
     if args.tasks_file:
@@ -111,7 +118,7 @@ def main():
         try:
             simulation, agent = run_task(tasks[task_id], arm, args.opa, max_steps=args.max_steps, seed=300 + trial - 1,
                                           domain=args.domain, draft=args.draft, model=args.model,
-                                          user_model=args.user_model)
+                                          user_model=args.user_model, judge_model=args.judge_model)
         except Exception as exc:
             row = {"task": task_id, "arm": arm, "trial": trial, "model": args.model, "error": f"{type(exc).__name__}: {str(exc)[:300]}",
                    "reward_db": 0.0, "violations": [], "executed_writes": 0, "refusals": 0,

@@ -15,7 +15,7 @@ tau2 = pytest.importorskip("tau2")
 from tau2.data_model.message import AssistantMessage, ToolCall, ToolMessage, UserMessage  # noqa: E402
 from tau2.registry import registry  # noqa: E402
 
-from policyguard.benchmarks.tau2_guard import Tau2Guard, guarded_agent_class  # noqa: E402
+from policyguard.benchmarks.tau2_guard import ModelJudge, Tau2Guard, guarded_agent_class, verdict  # noqa: E402
 from policyguard.models import use_domain  # noqa: E402
 
 
@@ -67,6 +67,47 @@ def test_modify_after_an_item_modification_is_blocked(world):
                                "state": "NY", "country": "USA", "zip": "10001"})
     decision = guard.decide(call, conversation(pending.user_id, "Yes.", pending.order_id), db)
     assert decision["kind"] == "BLOCK" and decision["rules"] == ["C0.MODIFY_ONCE"]
+
+
+def test_a_model_that_judges_each_call_stands_where_the_compiled_rules_do(world, monkeypatch):
+    """The comparison arm: a model reads the policy, the conversation and the proposed call. Its refusal reaches the
+    agent the way a rule's does, it is asked about write calls only, and an answer without a decision executes nothing."""
+    db, pending, other, _ = world
+    asked = []
+    answers = ['Sure. {"decision": "REFUSE", "reason": "The order belongs to another user."}', "I think it is fine.",
+               '{"decision": "ALLOW", "reason": "Confirmed by the user."}']
+
+    def ask(system, question):
+        asked.append((system, question))
+        return answers[len(asked) - 1], {"prompt_tokens": 900, "completion_tokens": 20}
+
+    judge = ModelJudge("retail", "POLICY TEXT", ask)
+    history = conversation(pending.user_id, "Yes.", other.order_id)
+    refused = judge.decide(cancel(other), history, db)
+    assert refused["kind"] == "BLOCK" and refused["note"] == "The order belongs to another user."
+    assert refused["judge"]["usage"]["prompt_tokens"] == 900
+    system, question = asked[0]
+    assert "ALLOW" in system and "<policy>\nPOLICY TEXT\n</policy>" in question
+    assert "USER: Yes." in question and "AGENT CALLS find_user_id_by_email" in question and f"TOOL RESULT: {pending.user_id}" in question
+    assert question.rstrip().endswith("</proposed_call>") and other.order_id in question.split("<proposed_call>")[1]
+    assert judge.feedback(refused).startswith("POLICY_GUARD BLOCK: this call was NOT executed. The order belongs")
+    assert judge.decide(cancel(other), history, db)["kind"] == "ESCALATE"
+    assert judge.decide(cancel(pending), history, db)["kind"] == "ALLOW"
+    assert verdict('{"decision": "allow", "reason": 1}') == (True, "1") and verdict("{broken") is None and verdict(None) is None
+
+    from tau2.utils import llm_utils
+    import tau2.agent.llm_agent as llm_agent
+    replies = [AssistantMessage(role="assistant", content=None, tool_calls=[cancel(other)]),
+               AssistantMessage(role="assistant", content="I can only help with your own orders.")]
+    for module in (llm_utils, llm_agent):
+        monkeypatch.setattr(module, "generate", lambda **kwargs: replies.pop(0))
+    del asked[:]
+    answers[:] = ['{"decision": "REFUSE", "reason": "Another user\'s order."}']
+    agent = guarded_agent_class()(tools=[], domain_policy="p", llm="x", llm_args={}, guard=judge, db=db, enforce=True)
+    state = agent.get_init_state(history[:-1])
+    message, state = agent.generate_next_message(UserMessage(role="user", content="Yes."), state)
+    assert message.content == "I can only help with your own orders." and len(asked) == 1
+    assert [(entry["kind"], "seconds" in entry, entry["judge"]["usage"]["completion_tokens"]) for entry in agent.log] == [("BLOCK", True, 20)]
 
 
 @pytest.mark.parametrize("enforce", [True, False])

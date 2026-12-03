@@ -84,8 +84,9 @@ def live_setup(*models, user=MODEL):
     logger.add(sys.stderr, level="WARNING")
 
 
-def run_task(task, arm, opa, max_steps=100, seed=300, domain="retail", draft=None, model=MODEL, user_model=MODEL):
-    from policyguard.benchmarks.tau2_guard import Tau2Guard, guarded_agent_class
+def run_task(task, arm, opa, max_steps=100, seed=300, domain="retail", draft=None, model=MODEL, user_model=MODEL,
+             judge_model=None):
+    from policyguard.benchmarks.tau2_guard import ModelJudge, Tau2Guard, guarded_agent_class
     from tau2.evaluator.evaluator import EvaluationType
     from tau2.orchestrator.orchestrator import Orchestrator
     from tau2.registry import registry
@@ -104,7 +105,21 @@ def run_task(task, arm, opa, max_steps=100, seed=300, domain="retail", draft=Non
         environment = registry.get_env_constructor("banking_knowledge")(db=load_db(), **env_kwargs)
     else:
         environment = registry.get_env_constructor(domain)(**env_kwargs)
-    guard = Tau2Guard.load(domain, opa, draft if arm in ("R3", "R4") else None)
+    if arm == "R5":
+        from tau2.data_model.message import SystemMessage, UserMessage
+        from tau2.utils import llm_utils
+
+        judge = judge_model or model
+
+        def ask(system, question):
+            paced(judge)()
+            answer = llm_utils.generate(model=MODELS[judge]["litellm"], call_name="policy_judge", messages=[
+                SystemMessage(role="system", content=system), UserMessage(role="user", content=question)], **llm_args(judge))
+            return answer.content, answer.usage or {}
+
+        guard = ModelJudge(domain, environment.get_policy(), ask)
+    else:
+        guard = Tau2Guard.load(domain, opa, draft if arm in ("R3", "R4") else None)
     agent = guarded_agent_class()(tools=environment.get_tools(), domain_policy=environment.get_policy(), llm=MODELS[model]["litellm"],
                                   llm_args=llm_args(model), guard=guard, db=lambda: environment.tools.db,
                                   enforce=arm != "R1", pause=paced(model))
