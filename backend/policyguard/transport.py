@@ -326,26 +326,32 @@ def run_live_attempt(runs, identifier, agent, reservation, transport, findings=N
         raise
     chosen, notes = best[1] if best else raw_output, []
     if follow_ups and agent == "compiler":
-        try:  # `usage` and `notes` grow as the calls are made: what was paid for is recorded whatever happens next
-            resolved = _follow_up(runs, identifier, chosen, transport, reservation, usage, notes,
-                                  max_output_tokens, follow_ups)
-            if resolved != chosen and runs.review(identifier, agent, resolved)["acceptable"]:
-                chosen = resolved
-        except Exception as error:  # the draft itself was paid for and is recorded, whatever a follow-up call does
+        # `kept` receives the draft after each answer that is taken, and `usage` and `notes` grow as the calls are
+        # made: what was paid for and what was settled is recorded whatever a later call does.
+        kept = [chosen]
+        try:
+            _follow_up(runs, identifier, kept, transport, reservation, usage, notes, max_output_tokens, follow_ups)
+        except Exception as error:
+            notes.append({"outcome": "stopped", "problem": f"{type(error).__name__}: {error}"[:400]})
+        try:
+            if kept[-1] != chosen and runs.review(identifier, agent, kept[-1])["acceptable"]:
+                chosen = kept[-1]
+        except Exception as error:
             notes.append({"outcome": "stopped", "problem": f"{type(error).__name__}: {error}"[:400]})
     telemetry = _telemetry(transport, started, "OK", rejected)
     return runs.complete(identifier, call["attempt_id"], chosen, usage,
                          telemetry={**telemetry, **({"follow_ups": notes} if notes else {})}, strict=True)
 
 
-def _follow_up(runs, identifier, raw_output, transport, reservation, usage, notes, max_output_tokens, limit):
-    """`raw_output` with up to `limit` of its clauses asked about again, each in a call of its own and all at once:
+def _follow_up(runs, identifier, kept, transport, reservation, usage, notes, max_output_tokens, limit):
+    """Asks again about up to `limit` clauses of the draft `kept[-1]`, each in a call of its own and all at once:
     those it leaves open, then those whose rules static analysis faulted. A clause is asked once more when its answer
-    was refused or lost. `usage` grows by what the calls cost and `notes` by what became of each. A call is made only
-    while the most it can cost still fits what is left of the reservation."""
-    base, asked = runs.follow_up(identifier, raw_output)
+    was refused or lost. `kept` receives the draft after each answer that is taken, `usage` grows by what the calls
+    cost and `notes` by what became of each. A call is made only while the most it can cost still fits what is left
+    of the reservation."""
+    base, asked = runs.follow_up(identifier, kept[-1])
     if base is None or not asked:
-        return raw_output
+        return
     cap = min(max_output_tokens, FOLLOW_UP_TOKENS)
     rates = getattr(transport, "rates", None) or {}
 
@@ -361,7 +367,6 @@ def _follow_up(runs, identifier, raw_output, transport, reservation, usage, note
         except ProviderRefusal as refusal:
             return None, getattr(refusal, "usage", None), str(refusal)
 
-    changed = False
     pending = [(clause_id, None, None) for clause_id in list(asked)[:limit]]
     for last in (False, True):
         jobs, committed = [], dict(usage)
@@ -390,10 +395,10 @@ def _follow_up(runs, identifier, raw_output, transport, reservation, usage, note
             taken, outcome, problem = runs.take_clause(identifier, base, clause_id, answer)
             notes.append({"clause_id": clause_id, "outcome": outcome, "problem": problem, "usage": spent, "output": answer})
             if taken is not None:
-                base, changed = taken, True
+                base = taken
+                kept.append(json.dumps(base, ensure_ascii=False, separators=(",", ":")))
             elif outcome == "refused" and not last:
                 pending.append((clause_id, answer, problem))
-    return json.dumps(base, ensure_ascii=False, separators=(",", ":")) if changed else raw_output
 
 
 def _patch_base(raw_output):

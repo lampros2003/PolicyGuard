@@ -146,6 +146,18 @@ def test_a_rule_static_analysis_faulted_is_corrected_by_a_call_of_its_own_that_c
         assert outcome == "dismissed" and [rule["rule_id"] for rule in taken["rules"]] == ["pay"]
         assert gone["disposition"] == "NON_NORMATIVE" and "never decided a call" in gone["clarification"]
 
+        # A clause the compiler left open on the wrong tool: the answer attaches it to the tool that carries its fact.
+        opened = made.model_dump(mode="json")
+        opened["rules"] = opened["rules"][:1]
+        opened["clauses"][1].update(disposition="UNSUPPORTED", affected_tools=["refund"], clarification="No refund fact says this.")
+        assert to_ask(PolicyDraft.model_validate(opened), source) == {"many": []}
+        assert "ship.units" in clause_packet(source, opened, opened["clauses"][1])["context"]["vocabulary"]["fact_types"]
+        taken, outcome, problem = take(source, opened, "many", answer(("many", ["ship"], compare("ship.units", "gt", 500))), checked)
+        moved = next(clause for clause in taken["clauses"] if clause["clause_id"] == "many")
+        assert outcome == "resolved" and moved["disposition"] == "SUPPORTED" and moved["affected_tools"] == ["ship"]
+        taken, outcome, problem = take(source, opened, "many", answer(("many", ["fly"], compare("ship.units", "gt", 500))), checked)
+        assert taken is None and "fly is not a registered tool" in problem and "refund, ship" in problem
+
         rules = {rule.rule_id: rule for rule in made.rules}
         loose = rules["many"].model_copy(update={"kind": "permission"})
         assert weakening(made.clauses[1], [rules["many"]], [rules["many"]]) is None

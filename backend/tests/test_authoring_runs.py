@@ -699,13 +699,13 @@ def test_a_clause_the_compiler_left_open_is_asked_about_on_its_own_and_only_a_so
     never = rule("P04", requirement={"op": "all", "operands": [written["P04"]["requirement"],
                                                              {"op": "not", "operand": written["P04"]["requirement"]}]})
     mistyped = rule("P02", when={"op": "eq", "left": {"fact": "payment.is_original"}, "right": {"literal": "no"}})
-    elsewhere = rule("P04", tools=["send_message"])
-    result, transport, kept, still, notes, _ = attempt("unsound", {"P02": [idle, mistyped], "P04": [never, elsewhere]})
+    nowhere = rule("P04", tools=["launch_rocket"])
+    result, transport, kept, still, notes, _ = attempt("unsound", {"P02": [idle, mistyped], "P04": [never, nowhere]})
     assert result["status"] == "CONTRACT_VALID" and still == ["P02", "P04"]
     assert sorted(rule["rule_id"] for rule in kept["rules"]) == ["P01", "P03", "P05"]
     problems = {(note["clause_id"], position): note["problem"] for position, note in enumerate(notes)}
-    assert "changes a decision" in problems["P02", 0] and "requirement-never-holds" in problems["P04", 1]
-    assert "incompatible comparison" in problems["P02", 2] and "does not name" in problems["P04", 3]
+    assert "refuses a call" in problems["P02", 0] and "requirement-never-holds" in problems["P04", 1]
+    assert "incompatible comparison" in problems["P02", 2] and "launch_rocket" in problems["P04", 3]
 
     missing = {"disposition": "UNSUPPORTED", "affected_tools": [], "rules": [],
                "clarification": "Needs a fact payment.method_matches_original (bool) on issue_refund."}
@@ -723,6 +723,9 @@ def test_a_clause_the_compiler_left_open_is_asked_about_on_its_own_and_only_a_so
     result, transport, kept, still, notes, _ = attempt("broken", {"P02": [], "P04": []})
     assert result["status"] == "CONTRACT_VALID" and still == ["P02", "P04"], "the draft is recorded whatever a follow-up does"
     assert notes[-1]["outcome"] == "stopped"
+    result, transport, kept, still, notes, _ = attempt("half", {"P02": [rule("P02")], "P04": [dismissed]})
+    assert still == ["P04"] and [note["outcome"] for note in notes] == ["resolved", "refused", "stopped"], \
+        "what was taken before a follow-up broke is kept"
 
     result, transport, kept, still, notes, _ = attempt("off", {}, {"follow_ups": 0})
     assert still == ["P02", "P04"] and len(transport.packets) == 1 and notes == []
