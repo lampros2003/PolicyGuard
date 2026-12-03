@@ -987,6 +987,36 @@ def test_a_long_policy_is_compiled_in_parts_and_put_together(tmp_path):
                        tmp_path / "bad", whole, samples=2)
 
 
+def test_no_more_model_calls_run_at_once_than_the_provider_file_allows(tmp_path):
+    """Three compiles of a policy in two parts each are six calls; `concurrency` 2 lets two of them run at a time."""
+    import threading
+    import time
+
+    from policyguard.compile import compile_policy
+
+    text, clauses, rules, _ = parted_policy()
+
+    class Counting:
+        name = "fixture"
+
+        def __init__(self):
+            self.lock, self.running, self.most, self.calls = threading.Lock(), 0, 0, 0
+
+        def send(self, packet, max_tokens):
+            with self.lock:
+                self.running, self.calls = self.running + 1, self.calls + 1
+                self.most = max(self.most, self.running)
+            time.sleep(0.05)
+            with self.lock:
+                self.running -= 1
+            return json.dumps(part_answer(packet, clauses, rules)), {"tokens": 10, "cost_microusd": 1}
+
+    transport = Counting()
+    result = compile_policy(text.encode(), "refund-parts", {**CONFIG, "part_characters": 500, "concurrency": 2},
+                            tmp_path / "run.sqlite3", tmp_path / "bundle", transport, samples=3)
+    assert result["completed"] == 3 and transport.calls == 6 and transport.most == 2
+
+
 def test_a_part_the_provider_lost_is_sent_again_and_one_that_stays_lost_loses_the_answer():
     from policyguard.agents import passages
     from policyguard.transport import ProviderRefusal, _in_parts

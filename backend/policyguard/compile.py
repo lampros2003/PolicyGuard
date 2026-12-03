@@ -3,6 +3,7 @@ several compiles that check and settle each other."""
 
 import itertools
 import json
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -20,10 +21,12 @@ from .witnesses import development_finding_texts
 
 
 class _Reported:
-    """A provider transport that says what each model call is for and what became of it."""
+    """A provider transport that says what each model call is for and what became of it, and makes at most `at_once`
+    calls at a time, whoever asks: the compiles, the parts of each and the clauses asked about again."""
 
-    def __init__(self, inner, say):
+    def __init__(self, inner, say, at_once):
         self._inner, self._say, self._calls = inner, say, itertools.count(1)
+        self._free = threading.BoundedSemaphore(at_once)
 
     def __getattr__(self, name):
         return getattr(self._inner, name)
@@ -34,18 +37,19 @@ class _Reported:
                 {"compiler": "compile", "repair": "repair"}.get(packet.get("agent_id"), str(packet.get("agent_id"))))
         if isinstance(context.get("part"), dict):
             what += f" part {context['part']['number']} of {context['part']['of']}"
-        what = f"call {next(self._calls)}, {what}{' (corrections)' if 'contract_feedback' in context else ''}"
-        self._say(f"{what}: sent")
-        started = time.monotonic()
-        try:
-            with listening(lambda seconds, characters, answered: self._say(
-                    f"{what}: {characters} characters after {seconds} s, {answered} of them the answer")):
-                answer, usage = self._inner.send(packet, max_tokens)
-        except Exception as error:
-            self._say(f"{what}: no answer after {round(time.monotonic() - started)} s: {str(error)[:200]}")
-            raise
-        self._say(f"{what}: answered after {round(time.monotonic() - started)} s, {usage['tokens']} tokens")
-        return answer, usage
+        with self._free:
+            what = f"call {next(self._calls)}, {what}{' (corrections)' if 'contract_feedback' in context else ''}"
+            self._say(f"{what}: sent")
+            started = time.monotonic()
+            try:
+                with listening(lambda seconds, characters, answered: self._say(
+                        f"{what}: {characters} characters after {seconds} s, {answered} of them the answer")):
+                    answer, usage = self._inner.send(packet, max_tokens)
+            except Exception as error:
+                self._say(f"{what}: no answer after {round(time.monotonic() - started)} s: {str(error)[:200]}")
+                raise
+            self._say(f"{what}: answered after {round(time.monotonic() - started)} s, {usage['tokens']} tokens")
+            return answer, usage
 
 
 def compile_policy(source_bytes, document_id, config, database, output, transport=None, domain="refund", samples=1,
@@ -92,14 +96,14 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
                                   timeout=config.get("timeout", 60.0), extra_body=config.get("extra_body"),
                                   structured=config.get("structured"), transcripts=transcripts)
     say = progress or (lambda line: None)
-    transport = _Reported(transport, say)
+    follow_ups, concurrency, _ = call_limits(config)
+    transport = _Reported(transport, say, concurrency)
     source = SourceDocument.from_bytes(document_id, source_bytes)
     database = Path(database)
     database.parent.mkdir(parents=True, exist_ok=True)
     settings = {"source": source.model_dump(), "model": config["model"], "domain": domain,
                 "max_calls": 3, "max_tokens": 3 * reservation["tokens"],
                 "max_cost_microusd": 3 * reservation["cost_microusd"], "treatment": "C3_CHALLENGE"}
-    follow_ups, concurrency, _ = call_limits(config)
     started, candidates, failures = [], [], []
     for index in range(samples):
         runs = AuthoringRuns(database if index == 0 else database.with_name(f"{database.stem}.s{index}{database.suffix}"))
