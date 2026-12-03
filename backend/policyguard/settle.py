@@ -10,7 +10,9 @@ write. Each such sentence is found in the other drafts by its place in the polic
 - a rule that refuses every call of a permitted tool is replaced when most compiles do not read the sentence so;
 - a sentence most compiles restrict and this draft does not gets their refusing rules;
 - a tool most compiles restrict under a sentence, and this draft restricts only other tools under it, gets their
-  refusing rules for that tool.
+  refusing rules for that tool;
+- a clause whose rules refuse a call that most compiles allow takes another compile's rules for the sentence, when
+  every call this lets through is one that most compiles allow.
 
 Nothing here is a model call, and every change passes the checks a follow-up answer passes (`followup.take`): the
 draft stays valid and gains no error, and rules taken on one other compile's word still refuse every call the old
@@ -37,6 +39,11 @@ NO_RESTRICTION = "Host: most compiles of this policy found that this sentence re
 MOST_RESTRICT = "Host: most compiles of this policy restrict this sentence; its refusing rule(s) are taken from one of them."
 MOST_RESTRICT_TOOL = ("Host: most compiles of this policy apply this sentence to {tools} as well; the rule(s) for "
                       "{them} are taken from one of them.")
+MOST_ALLOW = ("Host: this clause's rule(s) refused calls that most compiles of this policy allow; its rule(s) are "
+              "those another compile wrote for the sentence.")
+MOST_ALLOW_NONE = ("Host: this clause's rule(s) refused calls that most compiles of this policy allow; most of them "
+                   "found that the sentence restricts no tool call.")
+STRICTER = "refusing a call most compiles allow"
 WAS = {"open": "open", "faulted": "with rules static analysis faulted", "banning": "refusing every call of a permitted tool"}
 DISPUTE_INPUTS = 20_000
 
@@ -61,6 +68,17 @@ def _reading(start: int, end: int, draft: PolicyDraft) -> tuple[str, list[RuleIR
     if any(outright(rule) for rule in rules):
         return "bans", rules, ids
     return ("restricts" if any(rule.kind != "permission" for rule in rules) else "grants"), rules, ids
+
+
+def _settled(start: int, end: int, draft: PolicyDraft) -> set[str] | None:
+    """The clauses of a draft that has made up its mind about the sentence at a span: they cover at least half of it
+    and none of them is open. None when the draft has not. A call none of their rules refuses is one this draft's
+    reading of the sentence does not refuse."""
+    over = [clause for clause in draft.clauses if min(end, clause.source.end) > max(start, clause.source.start)]
+    covered = sum(min(end, clause.source.end) - max(start, clause.source.start) for clause in over)
+    if covered * 2 < end - start or any(clause.disposition in UNRESOLVED or not clause.scope_known for clause in over):
+        return None
+    return {clause.clause_id for clause in over}
 
 
 def _answer(rules: Sequence[RuleIR | dict[str, Any]]) -> str:
@@ -194,6 +212,66 @@ def settle(drafts: Sequence[PolicyDraft], index: int, agreements: Sequence[float
                 base = taken
                 votes = Counter(_reading(*span, drafts[other])[0] for other in others)
                 note(ids[0], clause.source.quote, "not applied to " + ", ".join(missing), "restriction added", position, votes)
+
+    # A clause whose rules refuse a call that most compiles allow. A tool an open clause holds is decided as if
+    # released, in every draft: the hold would hide what the rules themselves say.
+    current = PolicyDraft.model_validate(base)
+    inputs = _inputs([current, *(drafts[position] for position in others)], DISPUTE_INPUTS)
+    Rows = list[tuple[bool, set[str]]]
+
+    def decided(draft: PolicyDraft) -> Rows:
+        """Per input: whether the draft allows it, and the clauses whose rules refuse it."""
+        checked, _ = checked_draft(draft, source)
+        home = {rule.rule_id: rule.clause_id for rule in checked.rules}
+        rows = []
+        for tool, facts in inputs:
+            got = decide(checked, set(), tool, facts)
+            rows.append((got["kind"] == "ALLOW", {home[row["rule_id"]] for row in got["rules"]
+                                                  if row["outcome"] in {"BLOCK", "REQUIRE"} and row["rule_id"] in home}))
+        return rows
+
+    theirs = {position: decided(drafts[position]) for position in others}
+    now = decided(current)
+    for clause in sorted(current.clauses, key=lambda clause: clause.source.start):
+        identifier, span = clause.clause_id, (clause.source.start, clause.source.end)
+        if clause.disposition != "SUPPORTED" or not any(identifier in refusing for _, refusing in now):
+            continue
+        readers = {position: over for position in others
+                   if (over := _settled(*span, drafts[position])) is not None}
+        # most compiles allow the call; most compiles' reading of this sentence does not refuse it
+        allowed = [sum(theirs[position][index][0] for position in readers) * 2 > total for index in range(len(inputs))]
+        lighter = [sum(not theirs[position][index][1] & over for position, over in readers.items()) * 2 > total
+                   for index in range(len(inputs))]
+
+        def excess(rows: Rows, allowed: list[bool] = allowed, identifier: str = identifier) -> int:
+            return sum(1 for index, (_, refusing) in enumerate(rows) if allowed[index] and identifier in refusing)
+
+        if not excess(now):
+            continue
+        readings = [(position, *_reading(*span, drafts[position])[:2]) for position in readers]
+        kinds = Counter(kind for _, kind, _ in readings)
+        outcome, origin = "kept", None
+        for wanted in ("restricts", "grants", "dismissed"):
+            for position, kind, rules in readings:
+                if kind != wanted or outcome != "kept":
+                    continue
+                answer = _answer(rules) if rules else json.dumps(
+                    {"disposition": "NON_NORMATIVE", "affected_tools": [], "clarification": None, "rules": []})
+                taken, _, _ = take(source, base, identifier, answer, validated, agreed=True,
+                                   why=MOST_ALLOW if rules else MOST_ALLOW_NONE)
+                if taken is None:
+                    continue
+                then = decided(PolicyDraft.model_validate(taken))
+                # Fewer such refusals remain. Every call the clause stops refusing is one most compiles do not refuse
+                # under the sentence. No call becomes refused, and a call that becomes allowed is allowed by most
+                # compiles, this one counted as changed.
+                if excess(then) < excess(now) and all(
+                        lighter[index] for index in range(len(inputs))
+                        if identifier in now[index][1] and identifier not in then[index][1]) and all(
+                        was == new or (new and (1 + sum(theirs[other][index][0] for other in others)) * 2 > total)
+                        for index, ((was, _), (new, _)) in enumerate(zip(now, then))):
+                    base, now, outcome, origin = taken, then, "rules adopted" if rules else "dismissed", position
+        note(identifier, clause.source.quote, STRICTER, outcome, origin, kinds)
     return PolicyDraft.model_validate(base), notes
 
 

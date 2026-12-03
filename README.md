@@ -27,8 +27,12 @@ enforces those rules on every tool call the agent proposes.
   drafts settled it, with no further model call: a clause left open or a rule static analysis faulted takes the rules
   another compile wrote for the sentence; a restriction most compiles wrote and this one did not is added, for the
   whole sentence or for the one tool this compile left out of it; and only what most compiles agree on may dismiss a
-  sentence or replace a rule that forbids a permitted tool outright. Every such change passes the same host checks,
-  and `consensus.json` in the bundle lists them.
+  sentence or replace a rule that forbids a permitted tool outright. A rule that reads its sentence too broadly
+  ("basic economy flights cannot be modified" written as a ban on every change to such a reservation) is valid on
+  its own and shows beside the others as a refusal of calls that most compiles allow: the clause then takes another
+  compile's rules for the sentence, when every call this lets through is one that most compiles' reading of the
+  sentence lets through, and no call becomes refused. Every such change passes the same host checks, and
+  `consensus.json` in the bundle lists them.
 - **Facts come from your system, not from the agent.** Facts are derived from your tool schemas (every argument of a
   call) or declared as data: a read-only expression over the call, your state and the session. The vocabulary knows
   which tool's calls carry which fact, and the compiler is told. A model can draft

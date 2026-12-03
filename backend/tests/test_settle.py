@@ -145,6 +145,40 @@ def test_a_tool_most_compiles_restrict_under_a_sentence_is_restricted_here_too()
 
 
 
+def test_a_rule_that_refuses_calls_most_compiles_allow_takes_another_compiles_rules_for_the_sentence():
+    """One compile read "orders above 500 units need a manager" as "every order needs a manager". The rule is valid
+    and no check of one draft faults it; beside the others it refuses calls that most compiles allow."""
+    always = ("big", BIG, [("requirement", TRUE, is_("manager.present", True))])
+    mine = made(PAY, always, CANCELLED)
+    exact = lambda prefix: made(PAY, MANAGER, CANCELLED, prefix=prefix)
+    small = {"order.paid": True, "order.units": 3, "order.status": "open", "manager.present": False}
+    assert decided(mine, **small) == "REQUIRE"
+    assert settled(mine, exact("b-")) == (mine, {}), "one other compile is not most compiles"
+    assert settled(mine, exact("b-"), made(PAY, always, CANCELLED, prefix="c-")) == (mine, {})
+    assert settled(mine, exact("b-"), made(PAY, ("big", BIG, OPEN), CANCELLED, prefix="c-")) == (mine, {}), (
+        "a compile that left the sentence open has no reading of it")
+    draft, notes = settled(mine, exact("b-"), exact("c-"))
+    assert notes == {"big": ("refusing a call most compiles allow", "rules adopted", 1)}
+    clause = next(clause for clause in draft.clauses if clause.clause_id == "big")
+    assert clause.disposition == "SUPPORTED" and "most compiles of this policy allow" in clause.clarification
+    assert decided(draft, **small) == "ALLOW"
+    assert decided(draft, **{**small, "order.units": 900}) == "REQUIRE"
+    assert decided(draft, **{**small, "order.status": "cancelled"}) == "BLOCK", "the other sentences are as they were"
+    assert settled(draft, exact("b-"), exact("c-")) == (draft, {}), "settling again changes nothing"
+
+    # Two lighter readings that differ: the rules taken let through only what both of them let through.
+    above = lambda units, prefix: made(PAY, ("big", BIG, [("requirement", is_("order.units", units, "gt"),
+                                                           is_("manager.present", True))]), CANCELLED, prefix=prefix)
+    draft, notes = settled(mine, exact("b-"), above(100, "c-"))
+    assert notes == {"big": ("refusing a call most compiles allow", "rules adopted", 2)}
+    assert decided(draft, **small) == "ALLOW" and decided(draft, **{**small, "order.units": 300}) == "REQUIRE"
+
+    # Rules that would also refuse a call this draft allows are not taken: that is one compile's word.
+    capped = lambda prefix: made(PAY, ("big", BIG, [("requirement", is_("order.units", 500, "gt"), is_("manager.present", True)),
+                                                   ("prohibition", is_("order.units", 800, "gt"), None)]), CANCELLED, prefix=prefix)
+    assert settled(mine, capped("b-"), capped("c-")) == (mine, {"big": ("refusing a call most compiles allow", "kept", None)})
+
+
 def test_a_sentence_another_compile_reads_more_strictly_is_found_with_the_call_it_refuses():
     """Both drafts restrict the sentence, one of them too little: "refuse a cancelled order that is also unpaid". No
     check of one draft sees that. Beside the other draft it is a call the other refuses under the same sentence."""
