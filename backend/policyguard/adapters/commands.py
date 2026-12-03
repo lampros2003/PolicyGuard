@@ -27,7 +27,11 @@ def _guarded(command: argparse.ArgumentParser) -> None:
     session.add_argument("--session-file", type=Path, help="JSON file with that object")
     command.add_argument("--pass", dest="passing", action="append", default=[], metavar="TOOL",
                          help="A tool outside the vocabulary that runs without a decision (repeatable)")
-    command.add_argument("--log", type=Path, help="The guard's log of decisions and of calls that ran")
+    command.add_argument("--log", type=Path, help="The guard's log of decisions, of calls that ran and of calls "
+                                                  "held for a person (`policyguard queue`)")
+    command.add_argument("--wait", type=float, default=0.0, metavar="SECONDS",
+                         help="How long a call held for a person waits for the answer before the agent is told that "
+                              "it waits; a call approved in that time runs (needs --log)")
     command.add_argument("--shadow", action="store_true", help="Decide and log every call, refuse none")
     command.add_argument("--engine", help="What evaluates the rules (as Guard takes it)")
 
@@ -40,6 +44,8 @@ def gate_from_args(args: argparse.Namespace) -> Gate:
     guard = Guard.from_files(args.domain_file, args.draft, **options)
     if guard.bindings is None:
         raise ValueError("--domain-file needs tool_schemas: their bindings compute the facts of each call")
+    if args.wait and args.log is None:
+        raise ValueError("--wait needs --log: the calls held for a person are kept in the guard's log")
     state = StateFile(args.state_file) if args.state_file else load_callable(args.state) if args.state else None
     text = args.session_file.read_text(encoding="utf-8") if args.session_file else args.session
     try:
@@ -48,7 +54,7 @@ def gate_from_args(args: argparse.Namespace) -> Gate:
         raise ValueError(f"The session is not JSON ({exc}); give an object such as {{\"requester_id\": \"ana\"}}") from exc
     if not isinstance(session, dict):
         raise ValueError("The session is a JSON object of fact names and values")
-    return Gate(guard, state, session, args.passing)
+    return Gate(guard, state, session, args.passing, args.wait)
 
 
 def mcp_proxy(args: argparse.Namespace, domain: str) -> None:
@@ -68,9 +74,21 @@ def mcp_tools(args: argparse.Namespace, domain: str) -> list[dict[str, Any]]:
     return server_tools(_server_command(args))
 
 
+def reviewer_token(name: str | None) -> str | None:
+    """The reviewer token, from the environment variable `name`: a token given on the command line would show in
+    every process listing."""
+    if name is None:
+        return None
+    token = os.environ.get(name, "").strip()
+    if not token:
+        raise ValueError(f"--reviewer-token-env names {name}, which is not set in this environment: set it to the "
+                         "reviewers' token, or leave the option out to keep the queue's HTTP routes off")
+    return token
+
+
 def gate(args: argparse.Namespace, domain: str) -> None:
     from .endpoint import GateServer
-    server = GateServer(gate_from_args(args), args.host, args.port)
+    server = GateServer(gate_from_args(args), args.host, args.port, reviewer_token(args.reviewer_token_env))
     print(f"policyguard gate on http://{args.host}:{server.server_address[1]}", file=sys.stderr, flush=True)
     try:
         server.serve_forever()
@@ -92,4 +110,8 @@ def add_commands(commands: Any, with_vocabulary: Any) -> dict[str, Any]:
     _guarded(endpoint)
     endpoint.add_argument("--host", default="127.0.0.1", help="Address to bind (default: loopback only)")
     endpoint.add_argument("--port", type=int, default=8700)
+    endpoint.add_argument("--reviewer-token-env", metavar="NAME",
+                          help="The environment variable that holds the reviewers' token. GET /queue and answering "
+                               "held calls over HTTP need it (Authorization: Bearer <token>); without it those routes "
+                               "are off and held calls are answered with `policyguard queue`")
     return {"mcp-proxy": mcp_proxy, "mcp-tools": mcp_tools, "gate": gate}

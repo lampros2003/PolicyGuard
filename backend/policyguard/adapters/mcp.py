@@ -8,6 +8,10 @@ this call is all it lacks and the client takes elicitation, the proxy asks the u
 confirms the call in the conversation and decides again. Both protocol eras are spoken: with the initialize handshake
 the proxy sends an `elicitation/create` request; with per-request metadata it answers with an `input_required` result
 and reads the user's answer from the retried call.
+
+A call the guard holds for a person (a guard with a log) is answered with the guard's feedback, which names its queue
+item. A gate that waits (`Gate(wait=...)`, `mcp-proxy --wait`) first waits that long for a person's answer, while other
+calls go on, and a call approved in that time is decided again and sent to the server.
 """
 import itertools
 import json
@@ -290,7 +294,7 @@ class McpProxy:
             return
         meta: dict[str, Any] = params["_meta"] if isinstance(params.get("_meta"), dict) else {}
         modern = VERSION_META in meta
-        with self.serial:
+        with self.serial:  # one decided call at a time, from its decision to its result
             asked = False
             token = params.get("requestState")
             if isinstance(token, str) and token.startswith(STATE_PREFIX):
@@ -301,7 +305,7 @@ class McpProxy:
                     self.conversation.confirm(tool, arguments)
                 params = {name: value for name, value in params.items() if name not in ("requestState", "inputResponses")}
             state = self.gate.state()
-            decision = self.gate.decide(tool, arguments, self.conversation, state)
+            decision = self.gate.decide(tool, arguments, self.conversation, state, wait=False)
             if decision["kind"] != "ALLOW" and not asked and self.gate.needs_confirmation(decision, self.conversation, state):
                 if modern and _takes_forms((meta.get(CAPABILITIES_META) or {}).get("elicitation")):
                     self._ask_in_result(identifier, decision)
@@ -310,20 +314,36 @@ class McpProxy:
                     asked = True
                     if _accepted(self._ask(decision)):
                         self.conversation.confirm(tool, arguments)
-                        decision = self.gate.decide(tool, arguments, self.conversation, self.gate.state())
-            if decision["kind"] != "ALLOW":
-                self._refuse(identifier, decision, modern, asked)
+                        decision = self.gate.decide(tool, arguments, self.conversation, self.gate.state(), wait=False)
+            held = self.gate.waits(decision)
+            if held is None:
+                self._settle(message, params, decision, modern, asked)
                 return
-            done = threading.Event()
+        # The call waits for a person outside the lock, so the agent's other calls go on meanwhile.
+        if not self.gate.wait_for(held, lambda: self.closed):
+            self._refuse(identifier, decision, modern, asked)
+            return
+        with self.serial:
+            self._settle(message, params, self.gate.decide(tool, arguments, self.conversation, self.gate.state(),
+                                                           wait=False), modern, asked)
+
+    def _settle(self, message: dict[str, Any], params: dict[str, Any], decision: dict[str, Any], modern: bool,
+                asked: bool) -> None:
+        """Refuse the call, or send it to the server and wait for its result."""
+        identifier = message["id"]
+        if decision["kind"] != "ALLOW":
+            self._refuse(identifier, decision, modern, asked)
+            return
+        done = threading.Event()
+        with self.state_lock:
+            self.forwarded[_key(identifier)] = (decision, done)
+        # What the guard decided is exactly what the server gets: the call is sent as it was parsed.
+        if self._to_server({**message, "params": params}):
+            done.wait()
+        else:
             with self.state_lock:
-                self.forwarded[_key(identifier)] = (decision, done)
-            # What the guard decided is exactly what the server gets: the call is sent as it was parsed.
-            if self._to_server({**message, "params": params}):
-                done.wait()
-            else:
-                with self.state_lock:
-                    self.forwarded.pop(_key(identifier), None)
-                self.gate.dropped(decision)
+                self.forwarded.pop(_key(identifier), None)
+            self.gate.dropped(decision)
 
     def _question(self, decision: Mapping[str, Any]) -> dict[str, Any]:
         call = json.dumps(decision["arguments"], ensure_ascii=False, sort_keys=True)
@@ -359,8 +379,9 @@ class McpProxy:
         text = self.gate.feedback(decision)
         if asked:
             text += " The user was asked to confirm this call and did not."
-        result: dict[str, Any] = {"content": [{"type": "text", "text": text}], "isError": True,
-                                  "_meta": {"policyguard/decision": {"kind": decision["kind"], "rules": decision["rules"]}}}
+        told = {mark: decision[mark] for mark in ("held", "denied") if mark in decision}
+        result: dict[str, Any] = {"content": [{"type": "text", "text": text}], "isError": True, "_meta": {
+            "policyguard/decision": {"kind": decision["kind"], "rules": decision["rules"], **told}}}
         if modern:
             result["resultType"] = "complete"
         self.client.send({"jsonrpc": "2.0", "id": identifier, "result": result})

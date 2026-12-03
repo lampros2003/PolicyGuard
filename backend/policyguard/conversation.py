@@ -20,6 +20,7 @@ built-in judge; `model_affirms(ask)` builds one that asks a model.
 """
 import json
 import re
+import secrets
 import threading
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -204,12 +205,17 @@ def model_affirms(ask: Callable[[str, str], Any], context: int = 6) -> Affirms:
 class Conversation(Mapping[str, Any]):
     """The facts the host set, readable as a Mapping; `called.<tool>` also reads whether that tool ran in this
     conversation (True or False). Safe to use from several threads; `to_json` and `from_json` keep it between
-    requests."""
+    requests. `id` names the conversation (a random one unless given): a person's approval of a call the guard held is
+    bound to the conversation the call came from."""
 
-    def __init__(self, facts: Mapping[str, Any] | None = None, *, affirms: Affirms | None = None, turns: int = 1,
-                 seconds: float = 600.0, clock: Callable[[], float] = time.time) -> None:
+    def __init__(self, facts: Mapping[str, Any] | None = None, *, id: str | None = None,
+                 affirms: Affirms | None = None, turns: int = 1, seconds: float = 600.0,
+                 clock: Callable[[], float] = time.time) -> None:
         if type(turns) is not int or turns < 1 or type(seconds) not in (int, float) or not seconds > 0:
             raise ValueError("turns is a whole number of user messages (at least 1) and seconds a positive number")
+        if id is not None and (not isinstance(id, str) or not id):
+            raise ValueError("A conversation's id is a non-empty text")
+        self.id: str = id if id is not None else secrets.token_hex(8)
         self.facts: dict[str, Any] = dict(facts or {})
         self.affirms: Affirms = affirms or explicit_yes
         self.turns, self.seconds, self.clock = turns, float(seconds), clock
@@ -315,7 +321,7 @@ class Conversation(Mapping[str, Any]):
     def to_json(self) -> str:
         """The whole conversation as JSON text; the facts must be JSON values."""
         with self._lock:
-            state = {"facts": self.facts, "turns": self.turns, "seconds": self.seconds, "turn": self._turn,
+            state = {"id": self.id, "facts": self.facts, "turns": self.turns, "seconds": self.seconds, "turn": self._turn,
                      "history": self._history, "agent_from": self._agent_from, "confirmed": self._confirmed,
                      "called": self._called, "asked": self._asked, "offer": self._offer}
             try:
@@ -329,8 +335,8 @@ class Conversation(Mapping[str, Any]):
         """A conversation saved with `to_json`. The host gives its judge and clock again."""
         try:
             state = json.loads(text)
-            conversation = cls(state["facts"], affirms=affirms, turns=state["turns"], seconds=state["seconds"],
-                               clock=clock)
+            conversation = cls(state["facts"], id=state.get("id"), affirms=affirms, turns=state["turns"],
+                               seconds=state["seconds"], clock=clock)
             conversation._turn, conversation._agent_from = int(state["turn"]), int(state["agent_from"])
             conversation._history = [(str(role), str(said)) for role, said in state["history"]]
             conversation._confirmed = {str(key): dict(value) for key, value in state["confirmed"].items()}

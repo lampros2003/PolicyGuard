@@ -35,7 +35,7 @@ def policy_hooks(guard: Guard | Gate, state: Any = None, session: Mapping[str, A
         tool, arguments = name(data["tool_name"]), data.get("tool_input") or {}
         if gate.passes(tool):
             return {}
-        decision = gate.decide(tool, arguments, session)
+        decision = await gate.decide_async(tool, arguments, session)
         identifier = tool_use_id or data.get("tool_use_id") or ""
         if decision["kind"] == "ALLOW":
             waiting[identifier] = (decision, False)
@@ -57,7 +57,7 @@ def policy_hooks(guard: Guard | Gate, state: Any = None, session: Mapping[str, A
             confirm = getattr(session, "confirm", None)
             if callable(confirm):
                 confirm(decision["tool"], decision["arguments"])
-            decision = gate.decide(decision["tool"], decision["arguments"], session)
+            decision = gate.decide(decision["tool"], decision["arguments"], session, wait=False)
         gate.ran(decision, session)
         return {}
 
