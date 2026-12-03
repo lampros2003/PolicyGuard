@@ -8,8 +8,8 @@ import time
 from pathlib import Path
 
 from .agents import load_agents, prepare, prepare_authoring, validate_output
-from .facts import Bindings, domain_from_tools
-from .models import PolicyDraft, SourceDocument, TOOL_MODELS, register_domain, use_domain
+from .facts import load_vocabulary
+from .models import PolicyDraft, SourceDocument, TOOL_MODELS, use_domain
 from .paths import OPA, POLICIES
 from .transport import ProviderRefusal
 
@@ -33,29 +33,12 @@ def demo():
 
 
 def load_domain(path):
-    """Register the vocabulary in a JSON file and return its name.
-
-    Either {"name", "facts": {name: [type, meaning] or [type, meaning, values]}, "tools": {name: text}} with an
-    optional "fact_tools": {fact: [the tools whose calls carry it]} for facts that not every call has and an optional
-    "prerequisites": [the yes/no facts the agent or user can still make true in the conversation], or
-    {"name", "tool_schemas": [function-calling tool schemas], "bindings": {"facts": {...}} (optional)}: then every
-    scalar argument of every tool is a fact, plus the bound ones, and BINDINGS[name] can compute them for a call.
-    """
-    spec = json.loads(Path(path).read_text(encoding="utf-8"))
-    if not isinstance(spec, dict) or "name" not in spec:
-        raise ValueError("A domain file needs a name")
-    if "tool_schemas" in spec:
-        if set(spec) - {"name", "tool_schemas", "bindings"}:
-            raise ValueError("With tool_schemas a domain file holds name, tool_schemas and optionally bindings")
-        more = Bindings.model_validate(spec["bindings"]) if spec.get("bindings") else None
-        BINDINGS[spec["name"]] = domain_from_tools(spec["name"], spec["tool_schemas"], more)
-        return spec["name"]
-    if set(spec) - {"name", "facts", "tools", "platform_constraints", "fact_tools", "prerequisites"}:
-        raise ValueError("A domain file holds name, facts, tools and optionally platform_constraints, fact_tools "
-                         "and prerequisites")
-    register_domain(spec["name"], {fact: tuple(described) for fact, described in spec["facts"].items()},
-                    spec["tools"], spec.get("platform_constraints"), spec.get("fact_tools"), spec.get("prerequisites"))
-    return spec["name"]
+    """Register the vocabulary in a JSON file (see `facts.load_vocabulary`) and return its name. The bindings of a
+    vocabulary made from tool schemas are kept in BINDINGS[name], to compute the facts of a call."""
+    name, bindings = load_vocabulary(path)
+    if bindings is not None:
+        BINDINGS[name] = bindings
+    return name
 
 
 BINDINGS: dict = {}
@@ -95,6 +78,8 @@ def main():
     drafting.add_argument("--samples", type=int, default=1,
                           help="Draft this many times and keep, per fact, the binding the drafts agree on "
                                "(needs --vocabulary and --examples)")
+    drafting.add_argument("--name", help="Write the whole vocabulary file under this name (the tool schemas and the "
+                                         "bindings), ready for --domain-file and Guard.from_files")
     drafting.add_argument("--output", type=Path, required=True)
     deciding = commands.add_parser("decide", help="Decide one tool call against a draft with OPA")
     deciding.add_argument("--draft", type=Path, required=True, help="A recorded draft file, or a compiled bundle folder")
@@ -210,7 +195,10 @@ def main():
                 examples=(lambda: examples) if examples else None, max_tokens=config.get("max_output_tokens", 8000),
                 samples=args.samples)
             if bindings is not None:
-                args.output.write_text(bindings.model_dump_json(indent=1, by_alias=True, exclude_none=True) + "\n", encoding="utf-8")
+                written = bindings.model_dump(mode="json", by_alias=True, exclude_none=True)
+                if args.name:
+                    written = {"name": args.name, "tool_schemas": read(args.tools), "bindings": written}
+                args.output.write_text(json.dumps(written, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
             output = {**report, "output": str(args.output) if bindings is not None else None}
         elif args.command == "decide":
             from .guard import Guard

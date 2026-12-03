@@ -15,7 +15,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from .facts import Bindings
+from .facts import Bindings, load_vocabulary
 from .lowering import evaluate_lowered, lower
 from .models import DOMAINS, PolicyDraft, SourceDocument, load_recorded_draft, use_domain
 from .paths import OPA
@@ -75,6 +75,14 @@ class Guard:
         with use_domain(domain):
             draft = PolicyDraft.model_validate(json.loads((folder / "draft.json").read_text(encoding="utf-8")))
         return cls(domain, draft, source, executable, timeout, server, bindings)
+
+    @classmethod
+    def from_files(cls, vocabulary: str | Path, bundle: str | Path, executable: str | Path | None = None,
+                   timeout: float = 3.0, server: bool = True) -> "Guard":
+        """From the two things `policyguard compile` works with: the vocabulary file it was given as --domain-file
+        and the folder it wrote. A vocabulary made from tool schemas brings its bindings, so `decide_call` works."""
+        domain, bindings = load_vocabulary(vocabulary)
+        return cls.from_bundle(domain, bundle, executable, timeout, server, bindings)
 
     def _evaluate(self, tool: str, facts: dict[str, Any]) -> dict[str, Any]:
         return evaluate_lowered(self.draft, self.source, tool, facts, self.engine, self.timeout)

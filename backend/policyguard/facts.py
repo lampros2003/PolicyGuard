@@ -308,6 +308,31 @@ def domain_from_tools(name: str, tools: Iterable[Mapping[str, Any]], more: Bindi
     return bindings
 
 
+def load_vocabulary(path: str | Path) -> tuple[str, Bindings | None]:
+    """Register the vocabulary in a JSON file; return its name and, when it is made from tool schemas, its bindings.
+
+    Either {"name", "facts": {name: [type, meaning] or [type, meaning, values]}, "tools": {name: text}} with an
+    optional "fact_tools": {fact: [the tools whose calls carry it]} for facts that not every call has and an optional
+    "prerequisites": [the yes/no facts the agent or user can still make true in the conversation], or
+    {"name", "tool_schemas": [function-calling tool schemas], "bindings": {"facts": {...}} (optional)}: then every
+    scalar argument of every tool is a fact, plus the bound ones, and the bindings compute them for a call.
+    """
+    spec = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(spec, dict) or "name" not in spec:
+        raise ValueError("A domain file needs a name")
+    if "tool_schemas" in spec:
+        if set(spec) - {"name", "tool_schemas", "bindings"}:
+            raise ValueError("With tool_schemas a domain file holds name, tool_schemas and optionally bindings")
+        more = Bindings.model_validate(spec["bindings"]) if spec.get("bindings") else None
+        return spec["name"], domain_from_tools(spec["name"], spec["tool_schemas"], more)
+    if set(spec) - {"name", "facts", "tools", "platform_constraints", "fact_tools", "prerequisites"}:
+        raise ValueError("A domain file holds name, facts, tools and optionally platform_constraints, fact_tools "
+                         "and prerequisites")
+    register_domain(spec["name"], {fact: tuple(described) for fact, described in spec["facts"].items()},
+                    spec["tools"], spec.get("platform_constraints"), spec.get("fact_tools"), spec.get("prerequisites"))
+    return spec["name"], None
+
+
 def check_bindings(bindings: Bindings, examples: Sequence[Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
     """Run every binding on real examples ({"tool", "arguments", "state", "session"}) and report per fact how often
     it resolved (overall and per tool), the values seen, and whether it ever resolved at all. A binding that never

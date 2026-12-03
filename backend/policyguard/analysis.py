@@ -219,7 +219,7 @@ def _tools(draft: PolicyDraft, leaks: list[Leak] | None = None) -> Iterator[Find
             size *= len(choice)
         permissions = [rule.rule_id for rule in rules if rule.kind == "permission"]
         permitted = bool(permissions)
-        groups = _conditions(tool, rules, quotes) if permitted else {}
+        groups = _conditions(tool, rules, quotes, names, options) if permitted else {}
         escaped: set[str] = set()
         if size > MAX_INPUTS_PER_TOOL or not permitted:
             partial.update(rule.rule_id for rule in rules)
@@ -299,12 +299,18 @@ def _tools(draft: PolicyDraft, leaks: list[Leak] | None = None) -> Iterator[Find
                           "narrower permission is overridden by any broader one.")
 
 
-def _conditions(tool: str, rules: Sequence[RuleIR], quotes: dict[str, str]) -> dict[str, list[int]]:
+def _conditions(tool: str, rules: Sequence[RuleIR], quotes: dict[str, str], names: Sequence[str],
+                options: Sequence[list[Any]]) -> dict[str, list[int]]:
     """The permissions of a tool that carry a condition the policy means as a limit, as positions in `rules`. Under
     a clause's id: the permissions of a clause whose sentence restricts ("only if paid"), which all have to hold.
     Under "": the permissions of the sentences that state when the tool is permitted ("can be cancelled if..."),
     which are alternatives to each other. Another permission of the tool, with no condition or from a sentence that
-    restricts ("only for members"), allows calls none of them covers and so makes them idle."""
+    restricts ("only for members"), allows calls none of them covers and so makes them idle.
+
+    A sentence that restricts speaks of the calls it names: "another employee's password only when the manager
+    asks" says nothing of one's own password. So each group also holds, after its own permissions, the conditional
+    permissions of other clauses that can never apply to the same call as one of its own: the policy grants those
+    cases apart from it, and a call one of them covers is not a call the group let through."""
     worded: dict[str, list[int]] = {}
     stated: dict[str, list[int]] = {}
     for position, rule in enumerate(rules):
@@ -315,7 +321,28 @@ def _conditions(tool: str, rules: Sequence[RuleIR], quotes: dict[str, str]) -> d
     groups = {clause: found for clause, found in worded.items() if relied(found)}
     cases = [position for found in stated.values() if all(_facts_of([rules[position].when]) for position in found)
              for position in found]
-    return {**groups, **({"": cases} if cases and relied(cases) else {})}
+    groups = {**groups, **({"": cases} if cases and relied(cases) else {})}
+    apart = lambda found: [position for position, rule in enumerate(rules)
+                           if rule.kind == "permission" and position not in found and _facts_of([rule.when])
+                           and all(_apart(rules[own], rule, names, options) for own in found)]
+    return {name: [*found, *apart(found)] for name, found in groups.items()}
+
+
+def _apart(own: RuleIR, other: RuleIR, names: Sequence[str], options: Sequence[list[Any]]) -> bool:
+    """Whether the other rule's condition holds for some input of the tool and never for one where the own rule's
+    does, decided over the facts the two read. Too many inputs to decide each one: not shown, so no."""
+    read = set(_facts_of([own.when, other.when]))
+    kept = [(name, choice) for name, choice in zip(names, options) if name in read]
+    if math.prod(len(choice) for _, choice in kept) > MAX_INPUTS_PER_TOOL:
+        return False
+    holds = False
+    for picked in itertools.product(*(choice for _, choice in kept)):
+        facts = {name: value for (name, _), value in zip(kept, picked) if value is not None}
+        if expression_value(other.when, facts) == "TRUE":
+            if expression_value(own.when, facts) == "TRUE":
+                return False
+            holds = True
+    return holds
 
 
 def _sample(tool: str, names: Sequence[str], options: Sequence[list[Any]]) -> Iterator[dict[str, Any]]:
@@ -527,8 +554,10 @@ def tighten(draft: PolicyDraft, findings: Sequence[Finding], source: SourceDocum
     permissions), and the clause says so. The same goes for a tool one sentence permits outright while others
     state when it is permitted ("can be cancelled if..."): the stated cases are alternatives, so one prohibition of
     "none of them" is added for the tool. Permissions stay as they are, so this only takes ALLOWs away where the
-    stated condition does not hold. A prohibition that could never apply, or that would leave a tool no call is
-    allowed for, is not added."""
+    stated condition does not hold. A case another clause grants apart from the restriction ("can reset the
+    password of the person asking" beside "another employee's only when the manager asks") stays allowed: it joins
+    the cases the prohibition leaves alone. A prohibition that could never apply, or that would leave a tool no
+    call is allowed for, is not added."""
     if not any(finding.code == "restriction-as-permission" for finding in findings):
         return draft
     leaks: list[Leak] = []

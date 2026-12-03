@@ -1,0 +1,203 @@
+{
+ "samples": 3,
+ "completed": 3,
+ "failed": [],
+ "chosen": 1,
+ "agreements": [
+  0.8900883218842002,
+  0.9470068694798822,
+  0.6378802747791953
+ ],
+ "unusable_tools": [
+  [],
+  [],
+  []
+ ],
+ "inputs": 1052,
+ "contested": {
+  "close_account": {
+   "inputs": 2,
+   "examples": [
+    {
+     "facts": {
+      "close.eligible": false,
+      "identity_verified": false
+     },
+     "decisions": [
+      "BLOCK",
+      "REQUIRE",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "close.eligible": false,
+      "identity_verified": true
+     },
+     "decisions": [
+      "BLOCK",
+      "REQUIRE",
+      "BLOCK"
+     ]
+    }
+   ]
+  },
+  "grant_access": {
+   "inputs": 560,
+   "examples": [
+    {
+     "facts": {
+      "access.level": "admin",
+      "access.system": "production",
+      "access.target_employment": "contractor",
+      "access.ticket_approved": false,
+      "access.ticket_kind_access": false,
+      "access.ticket_matches": false,
+      "identity_verified": false,
+      "level": "admin",
+      "system": "unlisted-value"
+     },
+     "decisions": [
+      "REQUIRE",
+      "BLOCK",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "access.level": "admin",
+      "access.system": "production",
+      "access.target_employment": "contractor",
+      "access.ticket_approved": false,
+      "access.ticket_kind_access": false,
+      "access.ticket_matches": false,
+      "identity_verified": false,
+      "level": "read",
+      "system": "production"
+     },
+     "decisions": [
+      "REQUIRE",
+      "BLOCK",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "access.level": "admin",
+      "access.system": "production",
+      "access.target_employment": "contractor",
+      "access.ticket_approved": false,
+      "access.ticket_kind_access": false,
+      "access.ticket_matches": false,
+      "identity_verified": false,
+      "level": "read",
+      "system": "unlisted-value"
+     },
+     "decisions": [
+      "REQUIRE",
+      "BLOCK",
+      "BLOCK"
+     ]
+    }
+   ]
+  },
+  "order_hardware": {
+   "inputs": 4,
+   "examples": [
+    {
+     "facts": {
+      "hardware.total_confirmed": false,
+      "hardware.total_within_limit": false,
+      "identity_verified": false
+     },
+     "decisions": [
+      "BLOCK",
+      "REQUIRE",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "hardware.total_confirmed": false,
+      "hardware.total_within_limit": false,
+      "identity_verified": true
+     },
+     "decisions": [
+      "BLOCK",
+      "REQUIRE",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "hardware.total_confirmed": true,
+      "hardware.total_within_limit": false,
+      "identity_verified": false
+     },
+     "decisions": [
+      "BLOCK",
+      "REQUIRE",
+      "BLOCK"
+     ]
+    }
+   ]
+  },
+  "reset_password": {
+   "inputs": 2,
+   "examples": [
+    {
+     "facts": {
+      "identity_verified": false,
+      "reset.is_manager": false,
+      "reset.is_self": true,
+      "reset.within_limit": true
+     },
+     "decisions": [
+      "REQUIRE",
+      "REQUIRE",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "identity_verified": true,
+      "reset.is_manager": false,
+      "reset.is_self": true,
+      "reset.within_limit": true
+     },
+     "decisions": [
+      "ALLOW",
+      "ALLOW",
+      "BLOCK"
+     ]
+    }
+   ]
+  }
+ },
+ "settled": [],
+ "disputed": [
+  "CL5",
+  "CL2"
+ ],
+ "overread": [
+  "CL5",
+  "CL4"
+ ],
+ "follow_ups": [
+  {
+   "clause_id": "CL2",
+   "outcome": "rewritten",
+   "problem": null
+  },
+  {
+   "clause_id": "CL4",
+   "outcome": "rewritten",
+   "problem": null
+  },
+  {
+   "clause_id": "CL5",
+   "outcome": "rewritten",
+   "problem": null
+  }
+ ]
+}

@@ -249,3 +249,34 @@ def test_a_binding_that_never_resolves_for_one_tool_goes_back_and_is_replaced_on
     source, report, _ = drafted(narrow, other)
     assert source == narrow["facts"]["order.status"]["from"], "the second answer resolves less often, so the first stays"
     assert "never for close_ticket" in report["incomplete"]["order.status"] and report["accepted"] == ["order.status"]
+
+
+def test_the_command_line_writes_the_whole_vocabulary_file_a_compile_and_a_guard_take(tmp_path, monkeypatch, capsys):
+    """With --name, draft-facts writes the tool schemas and the bindings it kept as one vocabulary file: the file
+    compile takes as --domain-file and Guard.from_files opens."""
+    from policyguard import cli
+    from policyguard.facts import load_vocabulary
+
+    drafted = {"facts": {"order.status": {"type": "str", "meaning": "Status.", "from": LOOKUPS["facts"]["order.status"]["from"]}}}
+
+    class Fake:
+        def send(self, packet, max_tokens):
+            return json.dumps(drafted), {"tokens": 10, "cost_microusd": 0}
+
+    monkeypatch.setattr(cli, "_provider", lambda config: Fake())
+    for name, value in (("tools.json", TOOLS), ("state.json", {"orders": "map of id to order"}), ("model.json", {}),
+                        ("wanted.json", {"order.status": ["str", "Status."]})):
+        (tmp_path / name).write_text(json.dumps(value), encoding="utf-8")
+    monkeypatch.setattr("sys.argv", ["policyguard", "draft-facts", "--tools", str(tmp_path / "tools.json"), "--state-schema",
+                                     str(tmp_path / "state.json"), "--vocabulary", str(tmp_path / "wanted.json"), "--config",
+                                     str(tmp_path / "model.json"), "--name", "shop-file", "--output", str(tmp_path / "shop.json")])
+    cli.main()
+    assert json.loads(capsys.readouterr().out)["accepted"] == ["order.status"]
+    written = json.loads((tmp_path / "shop.json").read_text(encoding="utf-8"))
+    assert set(written) == {"name", "tool_schemas", "bindings"} and written["tool_schemas"] == TOOLS
+    name, bindings = load_vocabulary(tmp_path / "shop.json")
+    assert name == "shop-file" and cli.load_domain(tmp_path / "shop.json") == "shop-file" and "shop-file" in cli.BINDINGS
+    computed = bindings.compute("refund_order", {"order_id": "o1", "reason": "late"}, state(), {})
+    assert computed["order.status"] == "shipped" and computed["refund_order.reason"] == "late"
+    with use_domain("shop-file"):
+        assert "order.status" in carried_facts("refund_order")

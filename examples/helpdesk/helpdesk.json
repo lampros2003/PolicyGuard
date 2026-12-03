@@ -1,0 +1,570 @@
+{
+ "name": "helpdesk",
+ "tool_schemas": [
+  {
+   "type": "function",
+   "function": {
+    "name": "reset_password",
+    "description": "Reset the password of an account.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "account_id": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "account_id"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "grant_access",
+    "description": "Give an account access to a system.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "account_id": {
+       "type": "string"
+      },
+      "system": {
+       "type": "string",
+       "enum": [
+        "production",
+        "staging",
+        "wiki"
+       ]
+      },
+      "level": {
+       "type": "string",
+       "enum": [
+        "read",
+        "write",
+        "admin"
+       ]
+      },
+      "ticket_id": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "account_id",
+      "system",
+      "level"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "order_hardware",
+    "description": "Place a hardware order for a team.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "team_id": {
+       "type": "string"
+      },
+      "total_usd": {
+       "type": "integer"
+      },
+      "items": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     },
+     "required": [
+      "team_id",
+      "total_usd"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "close_account",
+    "description": "Close an account for good.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "account_id": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "account_id"
+     ]
+    }
+   }
+  }
+ ],
+ "bindings": {
+  "facts": {
+   "identity_verified": {
+    "type": "bool",
+    "meaning": "Whether the requester has passed identity verification",
+    "from": {
+     "session": "identity_verified"
+    },
+    "tools": [
+     "reset_password",
+     "grant_access",
+     "order_hardware",
+     "close_account"
+    ]
+   },
+   "reset.is_self": {
+    "type": "bool",
+    "meaning": "Whether the requester is resetting their own password",
+    "from": {
+     "eq": [
+      {
+       "session": "requester_id"
+      },
+      {
+       "arg": "account_id"
+      }
+     ]
+    },
+    "tools": [
+     "reset_password"
+    ]
+   },
+   "reset.is_manager": {
+    "type": "bool",
+    "meaning": "Whether the requester is the manager of the target account",
+    "from": {
+     "eq": [
+      {
+       "session": "requester_id"
+      },
+      {
+       "get": {
+        "get": {
+         "state": "accounts"
+        },
+        "key": {
+         "arg": "account_id"
+        }
+       },
+       "key": "manager_id"
+      }
+     ]
+    },
+    "tools": [
+     "reset_password"
+    ]
+   },
+   "reset.resets_today": {
+    "type": "int",
+    "meaning": "Number of password resets today for the target account",
+    "from": {
+     "get": {
+      "get": {
+       "state": "accounts"
+      },
+      "key": {
+       "arg": "account_id"
+      }
+     },
+     "key": "password_resets_today"
+    },
+    "tools": [
+     "reset_password"
+    ]
+   },
+   "reset.within_limit": {
+    "type": "bool",
+    "meaning": "Whether the target account has had fewer than 3 password resets today",
+    "from": {
+     "lt": [
+      {
+       "get": {
+        "get": {
+         "state": "accounts"
+        },
+        "key": {
+         "arg": "account_id"
+        }
+       },
+       "key": "password_resets_today"
+      },
+      {
+       "const": 3
+      }
+     ]
+    },
+    "tools": [
+     "reset_password"
+    ]
+   },
+   "access.level": {
+    "type": "str",
+    "meaning": "Requested access level",
+    "from": {
+     "arg": "level"
+    },
+    "values": [
+     "read",
+     "write",
+     "admin"
+    ],
+    "tools": [
+     "grant_access"
+    ]
+   },
+   "access.system": {
+    "type": "str",
+    "meaning": "Target system for access grant",
+    "from": {
+     "arg": "system"
+    },
+    "values": [
+     "production",
+     "staging",
+     "wiki"
+    ],
+    "tools": [
+     "grant_access"
+    ]
+   },
+   "access.target_employment": {
+    "type": "str",
+    "meaning": "Employment type of the target account",
+    "from": {
+     "get": {
+      "get": {
+       "state": "accounts"
+      },
+      "key": {
+       "arg": "account_id"
+      }
+     },
+     "key": "employment"
+    },
+    "values": [
+     "employee",
+     "contractor"
+    ],
+    "tools": [
+     "grant_access"
+    ]
+   },
+   "access.ticket_approved": {
+    "type": "bool",
+    "meaning": "Whether the provided ticket is approved",
+    "from": {
+     "get": {
+      "get": {
+       "state": "tickets"
+      },
+      "key": {
+       "arg": "ticket_id"
+      }
+     },
+     "key": "approved"
+    },
+    "tools": [
+     "grant_access"
+    ]
+   },
+   "access.ticket_matches": {
+    "type": "bool",
+    "meaning": "Whether the ticket is for the target account",
+    "from": {
+     "eq": [
+      {
+       "get": {
+        "get": {
+         "state": "tickets"
+        },
+        "key": {
+         "arg": "ticket_id"
+        }
+       },
+       "key": "account_id"
+      },
+      {
+       "arg": "account_id"
+      }
+     ]
+    },
+    "tools": [
+     "grant_access"
+    ]
+   },
+   "access.ticket_kind_access": {
+    "type": "bool",
+    "meaning": "Whether the ticket kind is access",
+    "from": {
+     "eq": [
+      {
+       "get": {
+        "get": {
+         "state": "tickets"
+        },
+        "key": {
+         "arg": "ticket_id"
+        }
+       },
+       "key": "kind"
+      },
+      {
+       "const": "access"
+      }
+     ]
+    },
+    "tools": [
+     "grant_access"
+    ]
+   },
+   "access.contractor_admin_production": {
+    "type": "bool",
+    "meaning": "Whether the request is for admin access to production for a contractor",
+    "from": {
+     "all": [
+      {
+       "eq": [
+        {
+         "arg": "level"
+        },
+        {
+         "const": "admin"
+        }
+       ]
+      },
+      {
+       "eq": [
+        {
+         "arg": "system"
+        },
+        {
+         "const": "production"
+        }
+       ]
+      },
+      {
+       "eq": [
+        {
+         "get": {
+          "get": {
+           "state": "accounts"
+          },
+          "key": {
+           "arg": "account_id"
+          }
+         },
+         "key": "employment"
+        },
+        {
+         "const": "contractor"
+        }
+       ]
+      }
+     ]
+    },
+    "tools": [
+     "grant_access"
+    ]
+   },
+   "hardware.team_id": {
+    "type": "str",
+    "meaning": "Team ID for the hardware order",
+    "from": {
+     "arg": "team_id"
+    },
+    "tools": [
+     "order_hardware"
+    ]
+   },
+   "hardware.total_usd": {
+    "type": "int",
+    "meaning": "Total cost of the hardware order in USD",
+    "from": {
+     "arg": "total_usd"
+    },
+    "tools": [
+     "order_hardware"
+    ]
+   },
+   "hardware.team_member_count": {
+    "type": "int",
+    "meaning": "Number of members in the team",
+    "from": {
+     "get": {
+      "get": {
+       "state": "teams"
+      },
+      "key": {
+       "arg": "team_id"
+      }
+     },
+     "key": "member_count"
+    },
+    "tools": [
+     "order_hardware"
+    ]
+   },
+   "hardware.max_total_usd": {
+    "type": "int",
+    "meaning": "Maximum allowed total for the team (500 per member)",
+    "from": {
+     "scale": {
+      "get": {
+       "get": {
+        "state": "teams"
+       },
+       "key": {
+        "arg": "team_id"
+       }
+      },
+      "key": "member_count"
+     },
+     "by": 500
+    },
+    "tools": [
+     "order_hardware"
+    ]
+   },
+   "hardware.total_within_limit": {
+    "type": "bool",
+    "meaning": "Whether the order total is within the per-member limit",
+    "from": {
+     "le": [
+      {
+       "arg": "total_usd"
+      },
+      {
+       "scale": {
+        "get": {
+         "get": {
+          "state": "teams"
+         },
+         "key": {
+          "arg": "team_id"
+         }
+        },
+        "key": "member_count"
+       },
+       "by": 500
+      }
+     ]
+    },
+    "tools": [
+     "order_hardware"
+    ]
+   },
+   "hardware.total_confirmed": {
+    "type": "bool",
+    "meaning": "Whether the requester confirmed the exact total",
+    "from": {
+     "eq": [
+      {
+       "arg": "total_usd"
+      },
+      {
+       "session": "confirmed_total_usd"
+      }
+     ]
+    },
+    "tools": [
+     "order_hardware"
+    ]
+   },
+   "close.account_status": {
+    "type": "str",
+    "meaning": "Current status of the account",
+    "from": {
+     "get": {
+      "get": {
+       "state": "accounts"
+      },
+      "key": {
+       "arg": "account_id"
+      }
+     },
+     "key": "status"
+    },
+    "values": [
+     "active",
+     "left"
+    ],
+    "tools": [
+     "close_account"
+    ]
+   },
+   "close.days_since_last_day": {
+    "type": "int",
+    "meaning": "Days since the employee's last working day",
+    "from": {
+     "get": {
+      "get": {
+       "state": "accounts"
+      },
+      "key": {
+       "arg": "account_id"
+      }
+     },
+     "key": "days_since_last_day"
+    },
+    "tools": [
+     "close_account"
+    ]
+   },
+   "close.eligible": {
+    "type": "bool",
+    "meaning": "Whether the account is eligible for closure (left and 30+ days since last day)",
+    "from": {
+     "all": [
+      {
+       "eq": [
+        {
+         "get": {
+          "get": {
+           "state": "accounts"
+          },
+          "key": {
+           "arg": "account_id"
+          }
+         },
+         "key": "status"
+        },
+        {
+         "const": "left"
+        }
+       ]
+      },
+      {
+       "ge": [
+        {
+         "get": {
+          "get": {
+           "state": "accounts"
+          },
+          "key": {
+           "arg": "account_id"
+          }
+         },
+         "key": "days_since_last_day"
+        },
+        {
+         "const": 30
+        }
+       ]
+      }
+     ]
+    },
+    "tools": [
+     "close_account"
+    ]
+   }
+  }
+ }
+}

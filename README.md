@@ -107,6 +107,30 @@ enforces those rules on every tool call the agent proposes.
 
 ## Use it in front of your own agent
 
+From a policy document and the tool schemas your agent already has, two commands make the gate and two lines use it:
+
+```bash
+policyguard draft-facts --tools tools.json --state-schema state.json --session session.json --policy policy.md \
+    --examples calls.json --config model.json --name helpdesk --output helpdesk.json
+policyguard compile --source policy.md --document-id helpdesk --config model.json --database runs.sqlite3 \
+    --samples 3 --domain-file helpdesk.json --output bundle
+```
+
+```python
+from policyguard import Guard
+
+guard = Guard.from_files("helpdesk.json", "bundle")
+decision = guard.decide_call("reset_password", {"account_id": "kit"}, state=database, session={"requester_id": "ana"})
+```
+
+The first command reads the policy and writes the vocabulary file: every argument of every tool is a fact, and for
+what the policy asks beyond the arguments (who is the manager, how many resets today) it drafts where the fact is
+read in your state and session, and keeps the ones that pass its checks on your example calls. The second compiles
+the policy over that vocabulary. [`examples/helpdesk`](examples/helpdesk) is that path run on an IT helpdesk policy,
+with the files as the commands wrote them and 21 calls to try: `python examples/helpdesk/run.py`.
+
+With a vocabulary and facts of your own:
+
 ```python
 from policyguard import Guard, register_domain
 
@@ -146,8 +170,6 @@ policyguard resolve --domain-file vault.json --draft bundle/ --clause hours --co
     --answer "After closing time the vault stays shut, whoever asks."
 policyguard resolve --domain-file vault.json --draft bundle/ --clause greeting --dismiss --why "It is about tone."
 policyguard decide --domain-file vault.json --draft bundle/ --tool open_vault --facts facts.json
-policyguard draft-facts --tools tools.json --state-schema state.json --policy policy.md \
-    --config model.json --examples calls.json --output state-facts.json
 ```
 
 `model.json` names any OpenAI-compatible endpoint, the model and the environment variable that holds its key;

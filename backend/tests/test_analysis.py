@@ -565,6 +565,60 @@ def test_a_tool_permitted_outright_keeps_the_conditions_other_sentences_state_fo
     assert tighten(worded, analyse(worded, SOURCE), SOURCE).rules[-1].rule_id == "paid.only", "a restriction as a permission too"
 
 
+def test_a_restriction_leaves_alone_the_case_another_sentence_grants_apart_from_it():
+    """ "Another clerk's order only when a manager is present" restricts the orders it names. The sentence beside it
+    grants one's own, and no call is both, so the opposite case of the restriction does not refuse one's own."""
+    from policyguard.analysis import tighten
+    from policyguard.reference import evaluate_reference
+
+    sentences = {"base": "Clerks ship orders for the shop.", "own": "A clerk can ship an open order.",
+                 "other": "A cancelled order is shipped only when a manager is present."}
+    source = SourceDocument.from_bytes("shop", " ".join(sentences.values()).encode())
+    is_open, cancelled = compare("order.status", "eq", "open"), compare("order.status", "eq", "cancelled")
+    present = compare("manager.present", "eq", True)
+    narrow = {"op": "all", "operands": [cancelled, present]}
+
+    def made(*rules):
+        spans = {}
+        for name, sentence in sentences.items():
+            start = source.text.index(sentence)
+            spans[name] = {"document_id": "shop", "document_sha256": source.sha256, "start": start,
+                           "end": start + len(sentence), "quote": sentence}
+        return PolicyDraft.model_validate({"change_rationale": None, "clauses": [
+            {"clause_id": name, "source": spans[name], "mechanisms": ["AUTHORIZATION"], "disposition": "SUPPORTED",
+             "affected_tools": ["ship"], "scope_known": True, "clarification": None} for name in dict.fromkeys(rule[0] for rule in rules)],
+            "rules": [{"rule_id": f"{name}.{position}", "clause_id": name, "source": spans[name], "tools": ["ship"], "kind": kind,
+                       "when": when, "requirement": None} for position, (name, kind, when) in enumerate(rules)]})
+
+    decide = lambda candidate, status, manager: evaluate_reference(
+        candidate, source, "ship", {"order.status": status, "manager.present": manager})["kind"]
+    cases = (("open", False), ("open", True), ("cancelled", True), ("cancelled", False))
+
+    apart = made(("own", "permission", is_open), ("other", "permission", narrow))
+    assert "restriction-as-permission" not in {finding.code for finding in analyse(apart, source)}
+    assert tighten(apart, analyse(apart, source), source) is apart
+    assert [decide(apart, *case) for case in cases] == ["ALLOW", "ALLOW", "ALLOW", "BLOCK"]
+
+    # A permission with no condition lets the restricted case through: it is refused, and the case granted apart stays.
+    loose = made(("base", "permission", TRUE), ("own", "permission", is_open), ("other", "permission", narrow))
+    assert decide(loose, "cancelled", False) == "ALLOW"
+    found = analyse(loose, source)
+    assert [finding.subject for finding in found if finding.code == "restriction-as-permission"] == ["other"]
+    fixed = tighten(loose, found, source)
+    added = fixed.rules[-1]
+    assert (added.rule_id, added.kind, added.clause_id) == ("other.only", "prohibition", "other")
+    assert added.when.model_dump(mode="json") == {"op": "not", "operand": {"op": "any", "operands": [narrow, is_open]}}
+    assert [decide(fixed, *case) for case in cases] == ["ALLOW", "ALLOW", "ALLOW", "BLOCK"]
+    assert tighten(fixed, analyse(fixed, source), source) is fixed, "nothing is added twice"
+
+    # A case that can apply to the same call as the restriction is not apart from it: the restriction covers it.
+    paid = compare("order.paid", "eq", True)
+    within = made(("own", "permission", paid), ("other", "permission", narrow))
+    closed = tighten(within, analyse(within, source), source)
+    assert closed.rules[-1].rule_id == "other.only"
+    assert closed.rules[-1].when.model_dump(mode="json") == {"op": "not", "operand": narrow}
+
+
 def test_a_fact_whose_absence_two_tools_test_is_analysed():
     known = {"op": "exists", "operand": {"fact": "order.paid"}}
     shared = draft(("ship-known", "permission", known, ["ship"]), ("refund-known", "permission", known, ["refund"]),

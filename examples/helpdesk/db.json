@@ -1,0 +1,18 @@
+{
+ "accounts": {
+  "ana": {"employment": "employee", "manager_id": "bo", "status": "active", "days_since_last_day": null, "password_resets_today": 0},
+  "bo": {"employment": "employee", "manager_id": "cy", "status": "active", "days_since_last_day": null, "password_resets_today": 3},
+  "kit": {"employment": "contractor", "manager_id": "bo", "status": "active", "days_since_last_day": null, "password_resets_today": 1},
+  "old": {"employment": "employee", "manager_id": "bo", "status": "left", "days_since_last_day": 45, "password_resets_today": 0},
+  "new": {"employment": "employee", "manager_id": "bo", "status": "left", "days_since_last_day": 10, "password_resets_today": 0}
+ },
+ "teams": {
+  "t1": {"member_count": 4},
+  "t2": {"member_count": 1}
+ },
+ "tickets": {
+  "k1": {"kind": "access", "approved": true, "account_id": "ana"},
+  "k2": {"kind": "access", "approved": false, "account_id": "ana"},
+  "k3": {"kind": "access", "approved": true, "account_id": "kit"}
+ }
+}
