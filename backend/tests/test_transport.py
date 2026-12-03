@@ -473,10 +473,10 @@ def test_a_streamed_answer_is_put_together_and_one_cut_short_is_refused(monkeypa
                            structured="strict_tool", extra_body={"stream": True})
     assert strict.send(PACKET, 64)[0] == '{"ok": true}'
     # A caller can hear how much of a slow answer has arrived, on its own thread and only while it listens.
-    heard: list[int] = []
-    with listening(lambda seconds, characters: heard.append(characters), every=0):
+    heard: list[tuple[int, int]] = []
+    with listening(lambda seconds, characters, answered: heard.append((characters, answered)), every=0):
         transport(Streaming(payload=events), extra_body={"stream": True}).send(PACKET, 128)
-    assert heard == [0, 0, 8, 14, 20, 20]
+    assert heard == [(0, 0), (0, 0), (8, 0), (14, 6), (20, 12), (20, 12)], "eight characters of it are reasoning"
     transport(Streaming(payload=events), extra_body={"stream": True}).send(PACKET, 128)
     assert len(heard) == 6
 

@@ -38,7 +38,8 @@ class _Reported:
         self._say(f"{what}: sent")
         started = time.monotonic()
         try:
-            with listening(lambda seconds, characters: self._say(f"{what}: {characters} characters after {seconds} s")):
+            with listening(lambda seconds, characters, answered: self._say(
+                    f"{what}: {characters} characters after {seconds} s, {answered} of them the answer")):
                 answer, usage = self._inner.send(packet, max_tokens)
         except Exception as error:
             self._say(f"{what}: no answer after {round(time.monotonic() - started)} s: {str(error)[:200]}")

@@ -29,8 +29,9 @@ _LISTENER = threading.local()
 
 @contextmanager
 def listening(heard, every=60.0):
-    """While the block runs, an answer that arrives as a stream on this thread calls `heard(seconds, characters)`
-    every `every` seconds, so a caller can show that a slow answer is still coming."""
+    """While the block runs, an answer that arrives as a stream on this thread calls
+    `heard(seconds, characters, answered)` every `every` seconds: how much has arrived, and how much of that is the
+    answer rather than the model's reasoning. A caller can show that a slow answer is still coming."""
     _LISTENER.heard, _LISTENER.every = heard, every
     try:
         yield
@@ -179,11 +180,11 @@ class HttpTransport:
         estimated from the `sent` request bytes and the characters received, three characters to a token, which
         charges more than the provider would have."""
         text, arguments, name, finish, usage, started = [], [], None, None, None, time.monotonic()
-        received, told, heard = 0, started, getattr(_LISTENER, "heard", None)
+        received, thought, told, heard = 0, 0, started, getattr(_LISTENER, "heard", None)
         for raw in response:
             if heard and time.monotonic() - told >= _LISTENER.every:
                 told = time.monotonic()
-                heard(round(told - started), received)
+                heard(round(told - started), received, received - thought)
             line = raw.decode("utf-8").strip()
             if not line.startswith("data:") or line[5:].strip() == "[DONE]":
                 continue
@@ -200,6 +201,7 @@ class HttpTransport:
                     received += len(delta["content"])
                 if isinstance(delta.get("reasoning_content"), str):
                     received += len(delta["reasoning_content"])
+                    thought += len(delta["reasoning_content"])
                 for call in delta.get("tool_calls") or []:
                     function = call.get("function") or {}
                     name = function.get("name") or name
