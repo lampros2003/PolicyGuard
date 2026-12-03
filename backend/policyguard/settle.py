@@ -11,12 +11,15 @@ write. Each such sentence is found in the other drafts by its place in the polic
 - a sentence most compiles restrict and this draft does not gets their refusing rules;
 - a tool most compiles restrict under a sentence, and this draft restricts only other tools under it, gets their
   refusing rules for that tool;
+- a tool one compile makes wait for something the conversation can still supply (the user's yes), under a sentence
+  where this draft asks the same of other tools, waits for it here too;
 - a clause whose rules refuse a call that most compiles allow takes another compile's rules for the sentence, when
   every call this lets through is one that most compiles allow.
 
 Nothing here is a model call, and every change passes the checks a follow-up answer passes (`followup.take`): the
 draft stays valid and gains no error, and rules taken on one other compile's word still refuse every call the old
-ones refused. Only what most compiles agree on may dismiss a sentence or make a rule refuse less.
+ones refused. Only what most compiles agree on may dismiss a sentence or make a rule refuse less, and only a
+requirement the conversation can meet is taken from one compile alone.
 
 What is left is a sentence this draft and another compile read differently. `disputed` finds a call the other's
 rule refuses and this draft allows, `overread` a call this draft's clause stands in the way of and the other allows,
@@ -32,7 +35,7 @@ from .agents import UNRESOLVED
 from .analysis import BAN, _facts_of, analyse, derived, outright
 from .consensus import _inputs
 from .followup import REWRITE, RULE_FIELDS, Validated, take
-from .models import PolicyDraft, RuleIR, SourceDocument
+from .models import PolicyDraft, RuleIR, SourceDocument, prerequisite_facts
 from .reference import checked_draft, decide, describe
 
 FROM_ANOTHER = "Host: this compile left the clause {was}; its rule(s) are those another compile of the same policy wrote for the sentence."
@@ -40,6 +43,9 @@ NO_RESTRICTION = "Host: most compiles of this policy found that this sentence re
 MOST_RESTRICT = "Host: most compiles of this policy restrict this sentence; its refusing rule(s) are taken from one of them."
 MOST_RESTRICT_TOOL = ("Host: most compiles of this policy apply this sentence to {tools} as well; the rule(s) for "
                       "{them} are taken from one of them.")
+ASKED_OF_TOOL = ("Host: another compile of this policy asks the same of {tools} under this sentence. What the "
+                 "conversation can still supply is asked of every tool a compile asks it of; the rule(s) for {them} are "
+                 "taken from that compile.")
 MOST_ALLOW = ("Host: this clause's rule(s) refused calls that most compiles of this policy allow; its rule(s) are "
               "those another compile wrote for the sentence.")
 MOST_ALLOW_NONE = ("Host: this clause's rule(s) refused calls that most compiles of this policy allow; most of them "
@@ -53,6 +59,13 @@ def _same(start: int, end: int, other_start: int, other_end: int) -> bool:
     """Whether two spans of the policy text are the same sentence: they share at least half of what they cover."""
     shared = min(end, other_end) - max(start, other_start)
     return shared > 0 and shared * 2 >= max(end, other_end) - min(start, other_start)
+
+
+def _same_rule(one: RuleIR, other: RuleIR) -> bool:
+    """Whether two rules say the same of the calls they apply to, whatever tools each names."""
+    said = lambda rule: (rule.kind, rule.when.model_dump(mode="json"),
+                         rule.requirement.model_dump(mode="json") if rule.requirement is not None else None)
+    return said(one) == said(other)
 
 
 def _reading(start: int, end: int, draft: PolicyDraft) -> tuple[str, list[RuleIR], list[str]]:
@@ -104,6 +117,7 @@ def settle(drafts: Sequence[PolicyDraft], index: int, agreements: Sequence[float
     if not others:
         return chosen, notes
     total = len(drafts)
+    prerequisites = prerequisite_facts()
     owner = {rule.rule_id: rule.clause_id for rule in chosen.rules}
     found = analyse(chosen, source)
     faulted = {owner[finding.subject] for finding in found if finding.code in REWRITE and finding.subject in owner}
@@ -191,18 +205,29 @@ def settle(drafts: Sequence[PolicyDraft], index: int, agreements: Sequence[float
             mine, _, ids = _reading(*span, current)
             if not refusing or mine != "restricts" or len(ids) != 1:
                 continue
-            covered = {tool for rule in restricting(current, span) for tool in rule.tools}
-            missing = sorted(tool for tool in {tool for rule in refusing for tool in rule.tools} - covered
-                             if sum(any(tool in rule.tools for rule in restricting(drafts[other], span))
-                                    for other in others) * 2 > total)
+            here = restricting(current, span)
+            covered = {tool for rule in here for tool in rule.tools}
+            wanted = {tool for rule in refusing for tool in rule.tools} - covered
+            most = {tool for tool in wanted if sum(any(tool in rule.tools for rule in restricting(drafts[other], span))
+                                                   for other in others) * 2 > total}
+            # A requirement that only waits for what the conversation can still supply, which this draft writes for
+            # the sentence too and another compile asks of one more tool. One compile is enough: asked for nothing,
+            # the requirement costs the agent a question, and left out, it lets the call go unasked.
+            waiting = [rule for rule in refusing if rule.kind == "requirement" and rule.requirement is not None
+                       and set(_facts_of([rule.requirement])) <= prerequisites
+                       and any(_same_rule(rule, mine_rule) for mine_rule in here)]
+            also = {tool for rule in waiting for tool in rule.tools if tool in wanted} - most
+            missing = sorted(most | also)
             if not missing:
                 continue
             kept = [rule for rule in base["rules"] if rule["clause_id"] == ids[0]]
-            extra = [{**rule.model_dump(mode="json"), "rule_id": f"{ids[0]}.also{count}",
-                      "tools": [tool for tool in rule.tools if tool in missing]}
-                     for count, rule in enumerate((rule for rule in refusing if set(rule.tools) & set(missing)), 1)]
-            taken, _, _ = take(source, base, ids[0], _answer([*kept, *extra]), validated,
-                               why=MOST_RESTRICT_TOOL.format(tools=", ".join(missing), them="them" if len(missing) > 1 else "it"))
+            extra = [{**rule.model_dump(mode="json"), "rule_id": f"{ids[0]}.also{count}", "tools": tools}
+                     for count, (rule, tools) in enumerate(
+                         ((rule, [tool for tool in rule.tools if tool in most or (tool in also and rule in waiting)])
+                          for rule in refusing), 1) if tools]
+            reason = (MOST_RESTRICT_TOOL if set(missing) <= most else ASKED_OF_TOOL).format(
+                tools=", ".join(missing), them="them" if len(missing) > 1 else "it")
+            taken, _, _ = take(source, base, ids[0], _answer([*kept, *extra]), validated, why=reason)
             if taken is None:
                 continue
             added = ({rule["rule_id"] for rule in taken["rules"] if rule["clause_id"] == ids[0]}

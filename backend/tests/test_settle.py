@@ -146,6 +146,34 @@ def test_a_tool_most_compiles_restrict_under_a_sentence_is_restricted_here_too()
     assert settled(elsewhere, wide("b-"), wide("c-")) == (elsewhere, {})
 
 
+def test_a_tool_one_compile_makes_wait_for_what_the_conversation_can_supply_waits_for_it_here_too():
+    """"Before any change, get a yes" written for some of the tools that change something: every compile may leave
+    the same tool out, and the one that did not is outvoted. A requirement that only waits for a prerequisite costs the
+    agent a question when it is asked for nothing, and lets a call go unasked when it is left out, so one compile is
+    enough to ask it of a tool, where this draft asks the same of other tools under the sentence."""
+    both = ["ship", "hand_over"]
+    grant = ("pay", PAID, [("permission", is_("order.paid", True), None, both)])
+    signed = lambda tools: ("big", BIG, [("requirement", is_("order.units", 500, "gt"), is_("manager.present", True), tools)])
+    mine, narrow = made(grant, signed(["ship"])), made(grant, signed(["ship"]), prefix="c-")
+    large = {"order.paid": True, "order.units": 900, "manager.present": False}
+    assert (decided(mine, **large), decided(mine, "hand_over", **large)) == ("REQUIRE", "ALLOW")
+    draft, notes = settled(mine, made(grant, signed(both), prefix="b-"), narrow)
+    assert notes == {"big": ("not applied to hand_over", "restriction added", 1)}
+    clause = next(clause for clause in draft.clauses if clause.clause_id == "big")
+    assert clause.affected_tools == both and "asks the same of hand_over under this sentence" in clause.clarification
+    assert [(rule.rule_id, rule.tools) for rule in draft.rules if rule.clause_id == "big"] == [
+        ("big.0", ["ship"]), ("big.also1", ["hand_over"])]
+    assert (decided(draft, **large), decided(draft, "hand_over", **large)) == ("REQUIRE", "REQUIRE")
+    assert decided(draft, "hand_over", **{**large, "manager.present": True}) == "ALLOW"
+    # Not the same requirement as this draft's for the sentence: one compile's word does not add it.
+    lower = ("big", BIG, [("requirement", is_("order.units", 100, "gt"), is_("manager.present", True), both)])
+    assert settled(mine, made(grant, lower, prefix="b-"), narrow)[1] == {}
+    # A refusal the conversation cannot lift is added on most compiles' word only.
+    banned = lambda tools: ("gone", GONE, [("prohibition", is_("order.status", "cancelled"), None, tools)])
+    assert settled(made(grant, banned(["ship"])), made(grant, banned(both), prefix="b-"),
+                   made(grant, banned(["ship"]), prefix="c-"))[1] == {}
+
+
 
 def test_a_rule_that_refuses_calls_most_compiles_allow_takes_another_compiles_rules_for_the_sentence():
     """One compile read "orders above 500 units need a manager" as "every order needs a manager". The rule is valid

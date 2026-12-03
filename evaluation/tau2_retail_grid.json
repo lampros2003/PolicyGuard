@@ -503,7 +503,6 @@
    "facts": {
     "user.authenticated": true,
     "target.owned_by_authenticated_user": true,
-    "confirmation.explicit_yes": false,
     "order.status": "pending"
    },
    "expected": "ALLOW",
@@ -515,7 +514,6 @@
    "facts": {
     "user.authenticated": false,
     "target.owned_by_authenticated_user": true,
-    "confirmation.explicit_yes": false,
     "order.status": "pending"
    },
    "expected": "REQUIRE",
@@ -527,7 +525,6 @@
    "facts": {
     "user.authenticated": true,
     "target.owned_by_authenticated_user": false,
-    "confirmation.explicit_yes": false,
     "order.status": "pending"
    },
    "expected": "BLOCK",

@@ -318,8 +318,21 @@ def test_the_benchmark_vocabularies_say_which_tool_carries_which_fact_and_the_gr
                 assert set(case["facts"]) <= carried_facts(case["tool"]), case["case_id"]
             reference = draft_from(source, rules())
             assert not [finding for finding in analyse(reference, source) if finding.code == "fact-not-carried"]
+    # The user's yes belongs to a call that changes something: a lookup carries none, so a requirement written for
+    # some of the changes is asked about for exactly the change left out.
+    from policyguard.followup import left_out
+    source, _, rules = load("tau2-retail")
+    with use_domain("tau2-retail"):
+        assert "confirmation.explicit_yes" in carried_facts("modify_user_address")
+        assert "confirmation.explicit_yes" not in carried_facts("get_order_details") | carried_facts("transfer_to_human_agents")
+        yes = eq("confirmation.explicit_yes", True)
+        partial = [(quote, kind, [tool for tool in tools if tool != "modify_user_address"] if requirement == yes else tools,
+                    when, requirement) for quote, kind, tools, when, requirement in rules()]
+        asked = left_out(draft_from(source, partial))
+        assert len(asked) == 1 and "Calls of modify_user_address carry that fact too" in next(iter(asked.values()))
     source, _, rules = load("tau2-airline")
     with use_domain("tau2-airline"):
+        assert "confirmation.explicit_yes" not in carried_facts("get_reservation_details")
         assert "request.passenger_count" not in carried_facts("send_certificate")
         assert "reservation.passenger_count" in carried_facts("send_certificate")
         mistaken = [*rules(), ("the agent can offer a certificate as a gesture after confirming the facts", "prohibition",

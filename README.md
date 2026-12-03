@@ -27,7 +27,10 @@ enforces those rules on every tool call the agent proposes.
   drafts settled it, with no further model call: a clause left open or a rule static analysis faulted takes the rules
   another compile wrote for the sentence; a restriction most compiles wrote and this one did not is added, for the
   whole sentence or for the one tool this compile left out of it; and only what most compiles agree on may dismiss a
-  sentence or replace a rule that forbids a permitted tool outright. A rule that reads its sentence too broadly
+  sentence or replace a rule that forbids a permitted tool outright. One requirement is taken from a single compile:
+  "get the user's yes before any change" that another compile also asks of a tool this draft left out. Such a
+  requirement waits for something the conversation can still supply, so asked for nothing it costs the agent a
+  question, and left out it lets the change go through unasked. A rule that reads its sentence too broadly
   ("basic economy flights cannot be modified" written as a ban on every change to such a reservation) is valid on
   its own and shows beside the others as a refusal of calls that most compiles allow: the clause then takes another
   compile's rules for the sentence, when every call this lets through is one that most compiles' reading of the

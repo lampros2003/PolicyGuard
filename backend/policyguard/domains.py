@@ -414,7 +414,12 @@ _RETAIL_PAID = ["exchange_delivered_order_items", "modify_pending_order_items", 
                 "return_delivered_order_items"]
 _RETAIL_ORDER = ["cancel_pending_order", "exchange_delivered_order_items", "get_order_details", "modify_pending_order_address",
                  "modify_pending_order_items", "modify_pending_order_payment", "return_delivered_order_items"]
+# The user confirms an action that changes something; a lookup or a hand-over has nothing to confirm.
+_RETAIL_WRITES = ["cancel_pending_order", "exchange_delivered_order_items", "modify_pending_order_address",
+                  "modify_pending_order_items", "modify_pending_order_payment", "modify_user_address",
+                  "return_delivered_order_items"]
 TAU2_RETAIL["fact_tools"] = {
+    "confirmation.explicit_yes": _RETAIL_WRITES,
     "order.status": _RETAIL_ORDER,
     "target.owned_by_authenticated_user": [*_RETAIL_ORDER, "get_user_details", "modify_user_address"],
     "cancel.reason": ["cancel_pending_order"],
@@ -428,6 +433,7 @@ _AIRLINE_RESERVATION = ["cancel_reservation", "send_certificate", "update_reserv
 _AIRLINE_PAID = ["book_reservation", "update_reservation_baggages", "update_reservation_flights"]
 _AIRLINE_USER = ["book_reservation", *_AIRLINE_RESERVATION]
 TAU2_AIRLINE["fact_tools"] = {
+    "confirmation.explicit_yes": _AIRLINE_USER,
     "user.id_provided_by_user": _AIRLINE_USER, "user.membership": _AIRLINE_USER,
     **{f"reservation.{name}": _AIRLINE_RESERVATION for name in (
         "cabin", "has_insurance", "any_segment_flown", "minutes_since_booking", "airline_cancelled_flight",
