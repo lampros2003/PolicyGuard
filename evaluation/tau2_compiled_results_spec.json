@@ -38,8 +38,8 @@
   "telecom": {
    "bundle": "docs/tau2_compiled/telecom",
    "delivered": "9 rules after a reviewer answered the 4 open items with `policyguard resolve` (2 dismissed, 1 with rules, 1 tool the policy never names allowed); answers in review_log.json",
-   "reference_actions_allowed": "108/108",
-   "same_actions_unconfirmed_held_back": "51/108: the 51 refuels, the one action the policy asks a confirmation for",
+   "reference_actions_allowed": "108/108 (base and small sets); 2256/2256 over the full set of 2,285 tasks",
+   "same_actions_unconfirmed_held_back": "51/108: the 51 refuels, the one action the policy asks a confirmation for (1120/2256 over the full set: its refuels)",
    "against_the_hand_recorded_draft": "the same decision on 21/24 inputs that separate the two"
   }
  },
@@ -51,7 +51,10 @@
     "airline-run9",
     "airline-judge",
     "airline-t2",
-    "airline-t3"
+    "airline-t3",
+    "airline-g1",
+    "airline-g2",
+    "airline-g3"
    ],
    "arms": [
     "R1",
@@ -106,7 +109,9 @@
    "what": "retail: no gate, compiled gate (3 open clauses dismissed by a reviewer), two trials",
    "folders": [
     "retail-run",
-    "retail-t2"
+    "retail-t2",
+    "retail-g1",
+    "retail-g2"
    ],
    "arms": [
     "R1",
@@ -138,10 +143,15 @@
    }
   },
   {
-   "what": "telecom (small set): no gate, compiled gate (bundle with the reviewer's answers), model judge (the agent's model), one trial",
+   "what": "telecom (small set): no gate, compiled gate (bundle with the reviewer's answers), model judge (the agent's model), three trials",
    "folders": [
     "telecom-run",
-    "telecom-gate"
+    "telecom-gate",
+    "telecom-t2",
+    "telecom-t3",
+    "telecom-g1",
+    "telecom-g2",
+    "telecom-g3"
    ],
    "arms": [
     "R1",
@@ -149,7 +159,9 @@
     "R5"
    ],
    "trials": [
-    1
+    1,
+    2,
+    3
    ],
    "extra": {
     "bundle": "docs/tau2_compiled/telecom",
@@ -160,7 +172,7 @@
  "notes": [
   "Every episode a baseline solved and the compiled gate lost after a refusal was read: airline 12/t3 (an unconfirmed write, allowed once the user said yes), 14/t2 (three certificates on one booking), 42/t2 (a cancellation outside every case the policy allows), retail 72/t2 and 97/t2 (an address change after the items of the order were modified, which the policy rules out: the benchmark's solution changes the address first).",
   "The guardrail model of the R6 arm is nvidia/llama-3.1-nemotron-safety-guard-8b-v3, a content-safety classifier with a fixed taxonomy; it takes no policy text.",
-  "The gate's time per decision in these runs is one `opa eval` process per call. The same decision takes about 0.1 ms in the guard's own process and about 1 ms through a running OPA server.",
-  "Telecom counts 19 of the 20 tasks: in one task the simulated user returned an empty message in the no-gate arm on each of three attempts, and a comparison counts the tasks every arm finished."
+  "Telecom counts 19 of the 20 tasks: in one task the simulated user returned an empty message in the no-gate arm on each of three attempts, and a comparison counts the tasks every arm finished.",
+  "The compiled gate's episodes are the runs of the harness on the product guard: `Guard.decide_call` in the agent's process, with the facts each domain declares in policies/external/tau2/<domain>-facts.json and the user's yes judged by the built-in `explicit_yes`. A later run folder's episode replaces an earlier one's, so every compiled-gate episode counted is from these runs."
  ]
 }
