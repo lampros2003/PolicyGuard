@@ -68,6 +68,8 @@ def main():
                            help="Compile this many times and deliver the draft that agrees most with the others")
     compiling.add_argument("--previous", type=Path,
                            help="An earlier bundle of this document: compile only the sentences that changed since")
+    compiling.add_argument("--cases", type=Path,
+                           help="Signed cases (policyguard cases): check the new bundle against them, exit 1 if one differs")
     compiling.add_argument("--transcripts", type=Path,
                            help="Folder for one file per model call: what was sent, the reasoning and the answer")
     linting = commands.add_parser("lint", help="Static analysis of a draft: defects shown without a model or a test")
@@ -175,6 +177,12 @@ def main():
                                     transcripts=args.transcripts, previous=args.previous,
                                     progress=lambda line: sys.stderr.write(  # one write: calls report from threads
                                         f"[{round(time.monotonic() - began):5d} s] {line}\n") and sys.stderr.flush())
+            if args.cases:
+                from .cases import check_bundle
+                output["cases"] = check_bundle(domain, args.output, args.cases, BINDINGS.get(domain))
+                if not output["cases"]["ok"]:
+                    print(json.dumps(output, indent=2, ensure_ascii=False))
+                    parser.exit(1, "the bundle decides signed cases otherwise than signed: see \"cases\"\n")
         elif args.command == "lint":
             from .analysis import analyse
             from .guard import Guard
