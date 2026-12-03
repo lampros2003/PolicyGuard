@@ -202,6 +202,7 @@ def test_a_person_answers_an_open_clause_and_the_bundle_releases_its_tool(guard,
     from policyguard.lowering import save_lowered
     from policyguard.models import PolicyDraft, use_domain
     from policyguard.resolve import resolve_clause, write_findings
+    from policyguard.transport import ProviderRefusal
 
     source = SourceDocument.from_bytes("vault", POLICY.encode())
 
@@ -255,10 +256,13 @@ def test_a_person_answers_an_open_clause_and_the_bundle_releases_its_tool(guard,
 
     class Model:
         def __init__(self, *answers):
-            self.answers, self.packets = list(answers), []
+            self.answers, self.packets, self.rooms = list(answers), [], []
 
         def send(self, packet, max_tokens):
             self.packets.append(packet)
+            self.rooms.append(max_tokens)
+            if isinstance(self.answers[0], Exception):
+                raise self.answers.pop(0)
             return self.answers.pop(0), {"tokens": 10, "cost_microusd": 1}
 
     folder = bundle("answered")
@@ -281,6 +285,16 @@ def test_a_person_answers_an_open_clause_and_the_bundle_releases_its_tool(guard,
     with pytest.raises(ValueError, match="open_safe"):
         resolve_clause("vault", folder, "hours", answer=said, transport=Model(*[reply([{**closed, "tools": ["open_safe"]}])] * 2))
     assert (folder / "draft.json").read_bytes() == untouched and not (folder / "review_log.json").exists()
+    # a call that is lost (a model can spend its allowance thinking) is sent once more with twice the room
+    cut = ProviderRefusal("PROVIDER_EMPTY_OUTPUT (finish_reason='length')")
+    model = Model(cut, reply([closed]))
+    assert resolve_clause("vault", folder, "hours", answer=said, transport=model)["outcome"] == "resolved"
+    assert model.rooms == [8000, 16000] and "why_it_was_not_taken" not in model.packets[1]["context"]
+    model = Model(cut, reply([closed]))
+    resolve_clause("vault", bundle("small"), "hours", answer=said, transport=model, max_tokens=6000)
+    assert model.rooms == [6000, 6000], "never more than the provider's own limit"
+    with pytest.raises(ProviderRefusal):
+        resolve_clause("vault", bundle("twice"), "hours", answer=said, transport=Model(cut, cut))
 
     # the same from the command line, dismissing: the sentence then restricts nothing and its tool is released
     folder = bundle("dismissed")

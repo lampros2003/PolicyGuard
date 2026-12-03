@@ -655,9 +655,11 @@ class ByClause:
 
     def __init__(self, drafts, answers):
         self.drafts, self.answers, self.packets = list(drafts), {key: list(value) for key, value in answers.items()}, []
+        self.rooms = []
 
     def send(self, packet, max_tokens):
         self.packets.append(packet)
+        self.rooms.append(max_tokens)
         if packet.get("stage") == "clause-follow-up":
             output = self.answers[packet["context"]["clause"]["clause_id"]].pop(0)
         else:
@@ -736,6 +738,9 @@ def test_a_clause_the_compiler_left_open_is_asked_about_on_its_own_and_only_a_so
     open_clause = next(clause for clause in kept["clauses"] if clause["clause_id"] == "P02")
     assert open_clause["clarification"].startswith("Needs a fact") and open_clause["affected_tools"] == ["issue_refund"]
     assert usage == {"tokens": 30, "cost_microusd": 3}, "a lost call cost nothing and was sent again"
+    assert transport.rooms[1:] == [8000, 8000, 16000], "a clause asked once more gets twice the room for its answer"
+    _, transport, _, _, _, _ = attempt("small", {"P02": [missing], "P04": [lost, rule("P04")]}, {"max_output_tokens": 5000})
+    assert transport.rooms[1:] == [5000, 5000, 5000], "and never more than the provider's own limit"
 
     result, transport, kept, still, notes, _ = attempt("no-room", {}, {"reservation": {"tokens": 5000, "cost_microusd": 100}})
     assert result["status"] == "CONTRACT_VALID" and still == ["P02", "P04"] and len(transport.packets) == 1

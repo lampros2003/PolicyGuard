@@ -24,6 +24,7 @@ from .followup import RULE_FIELDS, clause_packet, take
 from .lowering import save_lowered
 from .models import PolicyDraft, SourceDocument, use_domain
 from .reference import describe
+from .transport import ProviderRefusal
 
 ANSWERED = """
 This clause comes with `reviewer_answer`. The person who owns the policy has read the sentence and the question it was
@@ -51,13 +52,14 @@ def write_findings(draft: PolicyDraft, source: SourceDocument, output: Path) -> 
 
 def resolve_clause(domain: str, folder: str | Path, clause_id: str, why: str | None = None, dismiss: bool = False,
                    rules: list[dict[str, Any]] | None = None, answer: str | None = None, transport: Any = None,
-                   max_tokens: int = ANSWER_TOKENS) -> dict[str, Any]:
+                   max_tokens: int = 2 * ANSWER_TOKENS) -> dict[str, Any]:
     """Settle one open clause of the bundle in `folder` and rewrite the bundle.
 
     `dismiss` says the sentence restricts no call the gate decides; `rules` are the clause's rules, each
     {"kind", "tools", "when", "requirement"} with an optional "rule_id"; `answer` is the person's answer to the
-    clause's question in plain words, and `transport` then makes the model call that writes the rules (once more
-    with the host's objection when the first rules are refused). `why` is the person's reason (with `answer`, the
+    clause's question in plain words, and `transport` then makes the model call that writes the rules (once more,
+    with twice the room for the answer and never more than `max_tokens`, when the first call is lost or its rules
+    are refused; the host's objection goes with it). `why` is the person's reason (with `answer`, the
     answer itself) and stays with the clause and in `review_log.json`. Returns what became of the clause, its
     rules in words and what is still open.
     """
@@ -88,11 +90,16 @@ def resolve_clause(domain: str, folder: str | Path, clause_id: str, why: str | N
         else:
             clause = next(clause for clause in base["clauses"] if clause["clause_id"] == clause_id)
             taken, outcome, problem, previous = None, "refused", None, None
-            for _ in range(2):
+            for last in (False, True):
                 packet = clause_packet(source, base, clause, previous=previous, problems=problem)
                 packet["instructions"] += "\n\n" + ANSWERED
                 packet["context"]["clause"]["reviewer_answer"] = " ".join(answer.split())[:4000]
-                previous, _ = transport.send(packet, max_tokens)
+                try:
+                    previous, _ = transport.send(packet, min(max_tokens, ANSWER_TOKENS * (2 if last else 1)))
+                except ProviderRefusal:
+                    if last:
+                        raise
+                    continue
                 taken, outcome, problem = take(source, base, clause_id, previous, checker, agreed=True, why=note)
                 if taken is not None:
                     break

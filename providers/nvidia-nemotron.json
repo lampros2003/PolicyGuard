@@ -11,7 +11,7 @@
   "tokens": 300000,
   "cost_microusd": 1
  },
- "max_output_tokens": 32000,
+ "max_output_tokens": 48000,
  "contract_retries": 2,
  "concurrency": 3,
  "structured": "json_object",

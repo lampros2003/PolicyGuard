@@ -512,22 +512,22 @@ def follow_up_draft(runs, identifier, chosen, transport, reservation, usage, max
 def _follow_up(runs, identifier, kept, transport, reservation, usage, notes, max_output_tokens, limit, concurrency):
     """Asks again about up to `limit` clauses of the draft `kept[-1]`, each in a call of its own and all at once:
     those it leaves open, then those whose rules static analysis faulted. A clause is asked once more when its answer
-    was refused or lost. `kept` receives the draft after each answer that is taken, `usage` grows by what the calls
-    cost and `notes` by what became of each. A call is made only while the most it can cost still fits what is left
-    of the reservation."""
+    was refused or lost, with twice the room for the answer: a model that thinks before it answers can spend the
+    first allowance on thinking. `kept` receives the draft after each answer that is taken, `usage` grows by what
+    the calls cost and `notes` by what became of each. A call is made only while the most it can cost still fits
+    what is left of the reservation."""
     base, asked = runs.follow_up(identifier, kept[-1])
     if base is None or not asked:
         return
-    cap = min(max_output_tokens, FOLLOW_UP_TOKENS)
     rates = getattr(transport, "rates", None) or {}
 
-    def ceiling(packet):
+    def ceiling(packet, cap):
         prompt = len(json.dumps(packet, ensure_ascii=True)) // 3 + 64
         cost = -(-(prompt * rates.get("input_microusd_per_million", 0)
                    + cap * rates.get("output_microusd_per_million", 0)) // 1_000_000)
         return {"tokens": prompt + cap, "cost_microusd": cost}
 
-    def ask(job):
+    def ask(job, cap):
         try:
             return (*transport.send(job[1], cap), None)
         except ProviderRefusal as refusal:
@@ -536,9 +536,10 @@ def _follow_up(runs, identifier, kept, transport, reservation, usage, notes, max
     pending = [(clause_id, None, None) for clause_id in list(asked)[:limit]]
     for last in (False, True):
         jobs, committed = [], dict(usage)
+        cap = min(max_output_tokens, FOLLOW_UP_TOKENS * (2 if last else 1))
         for clause_id, previous, problems in pending:
             packet = runs.clause_packet(identifier, base, clause_id, asked[clause_id], previous, problems)
-            most = ceiling(packet)
+            most = ceiling(packet, cap)
             if any(committed[key] + most[key] > reservation[key] for key in committed):
                 notes.append({"clause_id": clause_id, "outcome": "not asked",
                               "problem": "the reservation has no room for another call"})
@@ -548,7 +549,7 @@ def _follow_up(runs, identifier, kept, transport, reservation, usage, notes, max
         if not jobs:
             break
         with ThreadPoolExecutor(max_workers=concurrency) as pool:
-            answers = list(pool.map(ask, jobs))
+            answers = list(pool.map(ask, jobs, [cap] * len(jobs)))
         pending = []
         for (clause_id, _, previous), (answer, spent, lost) in zip(jobs, answers):
             for key in usage if spent else ():

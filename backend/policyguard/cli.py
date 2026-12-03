@@ -196,7 +196,7 @@ def main():
             output = resolve_clause(domain, args.draft, args.clause, args.why, dismiss=args.dismiss,
                                     rules=json.loads(args.rules.read_text(encoding="utf-8")) if args.rules else None,
                                     answer=args.answer, transport=_provider(config) if args.config else None,
-                                    max_tokens=min(config.get("max_output_tokens", 8000), 8000))
+                                    max_tokens=config.get("max_output_tokens", 16000))
         elif args.command == "draft-facts":
             from .fact_authoring import draft_bindings
             read = lambda path: json.loads(Path(path).read_text(encoding="utf-8"))
