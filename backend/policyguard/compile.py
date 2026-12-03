@@ -150,7 +150,7 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
                 f"{report['agreements'][report['index']]:.0%} of the inputs they were compared on")
             for tools in report["unusable_tools"]:
                 if len(tools) > len(report["unusable_tools"][report["index"]]):
-                    say(f"a draft was passed over: its rules could never allow a call of {', '.join(tools)}")
+                    say(f"a draft was passed over: it has rules and no permission for {', '.join(tools)}")
             settled, settlements = settle(drafts, report["index"], report["agreements"], source, runs.checker(run_id))
             for note in settlements:
                 if note["outcome"] not in {"unsettled", "kept"}:

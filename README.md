@@ -20,9 +20,9 @@ enforces those rules on every tool call the agent proposes.
   permitted ("can be cancelled if...") keeps those conditions: a call outside every stated case is blocked. For a
   tool with too many inputs to decide each one, a fixed sample of them is the proof.
 - **Several compiles settle each other.** With `--samples 3` the policy is compiled three times, at once, and the
-  draft that decides like the majority is kept. A draft whose rules could never allow a call of some tool, without
-  banning it, is passed over while another draft can use the tool, however many drafts share that hole. Each
-  sentence the kept draft left unsettled is then settled the way the other
+  draft that decides like the majority is kept. A draft that wrote rules and no permission for some tool, so that
+  no call of it could ever be allowed, is passed over while another draft can use the tool, however many drafts
+  share that hole. Each sentence the kept draft left unsettled is then settled the way the other
   drafts settled it, with no further model call: a clause left open or a rule static analysis faulted takes the rules
   another compile wrote for the sentence; a restriction most compiles wrote and this one did not is added, for the
   whole sentence or for the one tool this compile left out of it; and only what most compiles agree on may dismiss a
@@ -119,9 +119,10 @@ answered or lost, once a minute how much of a slow streamed answer has arrived a
 model's reasoning, what the drafts settled among
 themselves and what was asked again. `--transcripts <folder>` keeps one file per model call with what was sent,
 the model's reasoning and its answer.
-[`providers/nvidia.json`](providers/nvidia.json) is ready for the NVIDIA API catalog (`export NVIDIA_API_KEY=...`);
-it reads the answer as a stream, which a slow reasoning model needs, and makes one call at a time, because that
-endpoint shares one token rate among the calls of a key.
+[`providers/nvidia.json`](providers/nvidia.json) and [`providers/nvidia-nemotron.json`](providers/nvidia-nemotron.json)
+are ready for the NVIDIA API catalog (`export NVIDIA_API_KEY=...`). Both read the answer as a stream, which a slow
+reasoning model needs. The first makes one call at a time; the second names a faster model and makes three calls at
+once: with `--samples 3` it compiles a 1,300-word policy three times and settles the drafts in about 20 minutes.
 
 ## Install
 

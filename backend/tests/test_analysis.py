@@ -317,6 +317,12 @@ def test_a_draft_that_leaves_a_tool_unusable_is_passed_over_however_many_drafts_
     assert consensus([holed, holed], SOURCE)["index"] == 0, "among drafts with the same holes agreement decides as before"
     banned = draft(GOOD[0], ("gone", "prohibition", TRUE, ["ship"]))
     assert consensus([banned, banned, usual], SOURCE)["index"] == 0, "a tool the rules ban outright is a reading"
+    # rules that contradict each other are a fault of single rules, which settling repairs: only a missing permission counts
+    clashing = draft(GOOD[0], ("big", "prohibition", compare("order.units", "gt", 500), ["ship"]),
+                     ("small", "prohibition", compare("order.units", "le", 500), ["ship"]))
+    assert ("error", "tool-never-allowed", "ship") in codes(analyse(clashing, SOURCE))
+    chosen = consensus([clashing, clashing, usual], SOURCE)
+    assert chosen["unusable_tools"] == [[], [], []] and chosen["index"] == 0
 
 
 def test_an_unresolved_clause_scoped_to_every_tool_leaves_nothing_allowed_and_is_a_defect():

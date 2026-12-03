@@ -18,7 +18,7 @@ from .reference import checked_draft, decide
 from .witnesses import joint_plan
 
 MAX_INPUTS = 60_000
-UNUSABLE = {"tool-without-permission", "tool-never-allowed"}
+UNUSABLE = {"tool-without-permission"}
 
 
 def _inputs(drafts: Sequence[PolicyDraft], limit: int) -> list[tuple[str, dict[str, Any]]]:
@@ -48,9 +48,11 @@ def consensus(drafts: Sequence[PolicyDraft], source: SourceDocument, limit: int 
 
     Call it inside `use_domain(...)` for the drafts' domain. With a tie the draft that allows less is preferred.
 
-    A draft whose rules leave a tool no call it could ever allow, without banning the tool outright, has a hole
-    where a permission belongs (`unusable_tools`). That is a defect for certain and no reading of the policy, so the
-    draft with the fewest such tools is kept, however many drafts share the hole; agreement decides among those.
+    A draft that has rules for a tool and no permission, without banning the tool outright, can never allow a call
+    of it (`unusable_tools`). That hole is a defect for certain and no reading of the policy, and nothing after the
+    pick fills it, so the draft with the fewest such tools is kept, however many drafts share the hole; agreement
+    decides among those. A tool whose rules contradict each other is not counted: settling and the calls for single
+    clauses repair rules.
     """
     if len(drafts) < 2:
         raise ValueError("Consensus needs at least two drafts")
