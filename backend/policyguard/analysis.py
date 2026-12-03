@@ -289,9 +289,9 @@ def _quarantine(draft: PolicyDraft) -> Iterator[Finding]:
     if ruled and ruled <= held.keys():
         blame = sorted({clause_id for tool in ruled for clause_id in held[tool]})
         yield Finding("error", "all-tools-quarantined", "draft",
-                      f"every tool the draft has rules for is quarantined by unresolved clause(s) {', '.join(blame[:8])}, "
-                      "so no call can ever be allowed. Give each unresolved clause only the tools it really restricts "
-                      "(scope_known true) and write its rule where the registered facts can express it.")
+                      f"every tool the draft has rules for is held by unresolved clause(s) {', '.join(blame[:8])}, "
+                      "so no call is allowed without a person. Give each unresolved clause only the tools it really "
+                      "restricts (scope_known true) and write its rule where the registered facts can express it.")
     else:
         for tool in sorted(ruled & held.keys()):
             yield Finding("warning", "tool-quarantined", tool,
@@ -362,7 +362,7 @@ def errors(findings: Sequence[Finding]) -> list[Finding]:
 
 
 RULE_DEFECTS = {"rule-never-fires", "requirement-never-holds"}
-DRAFT_DEFECTS = {"no-rules", "policy-mostly-unread", "all-tools-quarantined", "no-tool-allowed"}
+DRAFT_DEFECTS = {"no-rules", "policy-mostly-unread", "no-tool-allowed"}
 WORTH_ANOTHER_TRY = {"clause-unresolved"}
 
 

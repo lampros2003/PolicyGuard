@@ -435,6 +435,25 @@ def test_several_compilations_deliver_the_draft_that_decides_like_the_majority(r
                        tmp_path / "none", Scripted([challenge, ProviderRefusal("down"), ProviderRefusal("down")]), samples=2)
 
 
+def test_a_draft_whose_tools_all_wait_for_a_person_is_sent_back_and_then_kept(run_case):
+    """One open clause over every tool is worth another try, but it is not a reason to deliver nothing: the rules
+    still block and require, and each call they would allow goes to a person."""
+    from policyguard.transport import live_attempt_from_config
+
+    runs, _, config, challenge, draft = run_case
+    held = json.loads(json.dumps(draft))
+    tools = sorted({tool for rule in held["rules"] for tool in rule["tools"]})
+    held["clauses"].append({**held["clauses"][0], "clause_id": "open", "disposition": "NEEDS_CLARIFICATION",
+                            "affected_tools": tools, "scope_known": True, "clarification": "Who decides this?"})
+    identifier = runs.create(config)
+    finish(runs, identifier, "challenger", challenge)
+    transport = Scripted([held, held])
+    assert live_attempt_from_config(runs, identifier, "compiler", SMALL, transport)["status"] == "CONTRACT_VALID"
+    assert "all-tools-quarantined" in transport.packets[1]["context"]["contract_feedback"]["validation_errors"]
+    kept = json.loads(runs.inspect(identifier)["attempts"][1]["artifact_json"])
+    assert [clause["clause_id"] for clause in kept["clauses"] if clause["disposition"] == "NEEDS_CLARIFICATION"] == ["open"]
+
+
 def test_a_live_draft_with_no_rules_is_sent_back_with_the_reason_and_never_called_valid(run_case):
     from policyguard.transport import live_attempt_from_config
 
