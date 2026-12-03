@@ -90,6 +90,12 @@ def domain_schema() -> dict:
                                "other fact is unknown for every call of that tool, so a rule for a tool reads only "
                                "that tool's facts; a clause that restricts several tools gets one rule per group of "
                                "tools that share the facts it needs."} if scoped else {}),
+        **({"prerequisite_facts": list(spec["prerequisites"]),
+            "prerequisite_rule": "These facts record something the agent or the user can still do in this "
+                                 "conversation. A restriction that only waits for one of them is a requirement on "
+                                 "it, so the refused call gets REQUIRE. A restriction on any other fact is a "
+                                 "prohibition, so the call gets BLOCK. The host sets the kind accordingly whichever "
+                                 "way a rule is written."} if spec.get("prerequisites") else {}),
         "supported_operators": OPERATORS, "limits": LIMITS,
         "operand_rules": "Comparison operands must share a type; str and bool facts support only eq.",
         "decision_semantics": DECISION_SEMANTICS, "rule_semantics": RULE_SEMANTICS,
@@ -151,7 +157,7 @@ def _operand_type(operand):
     raise ValueError("Unknown operand")
 
 
-def _check_expressions(rule):
+def check_expressions(rule):
     nodes = list(_expression_nodes(rule.when))
     if rule.requirement is not None:
         nodes += list(_expression_nodes(rule.requirement))
@@ -192,7 +198,7 @@ def validate_draft(draft: PolicyDraft, source: SourceDocument) -> list[str]:
         elif rule.source != clause.source or not set(rule.tools) <= set(clause.affected_tools):
             problems.append(f"Rule {rule.rule_id} source/tool scope differs from its clause {rule.clause_id}: "
                             "copy the clause's span and use only its affected_tools")
-        collect(f"Rule {rule.rule_id}: ", _check_expressions, rule)
+        collect(f"Rule {rule.rule_id}: ", check_expressions, rule)
     supported = {clause.clause_id for clause in draft.clauses if clause.disposition == "SUPPORTED"}
     missing = sorted(supported - {rule.clause_id for rule in draft.rules})
     if missing:

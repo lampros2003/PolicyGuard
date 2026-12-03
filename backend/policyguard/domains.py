@@ -21,7 +21,8 @@ RULE_SEMANTICS = {
                    "Use it only for a prerequisite the agent or user can still satisfy (see decision_semantics); "
                    "a state that makes the call impermissible is a prohibition.",
     "combination": "Any BLOCK wins; else an unknown fact in a relevant rule gives ESCALATE; else no PERMIT "
-                   "gives BLOCK; else an unmet requirement gives REQUIRE; else ALLOW.",
+                   "gives BLOCK; else an unmet requirement gives REQUIRE; else ALLOW. For a tool an unresolved "
+                   "clause holds, ESCALATE takes the place of ALLOW and of the BLOCK for no PERMIT.",
     "expression_shape": "Every condition node has an `op`. A fact is never a condition on its own: compare it, "
                         "e.g. {\"op\": \"eq\", \"left\": {\"fact\": \"user.authenticated\"}, \"right\": "
                         "{\"literal\": true}}. An always-true condition is {\"op\": \"eq\", \"left\": "
@@ -42,13 +43,13 @@ DISPOSITION_SEMANTICS = {
                      "of an action (refund timing, emails sent), conversational style, or instructions about "
                      "messages rather than tool calls. It carries no rule.",
     "NEEDS_CLARIFICATION": "The clause restricts tool calls but its meaning is genuinely ambiguous. Requires a "
-                           "non-empty clarification. Its affected_tools are never ALLOWed until reviewed and the "
-                           "draft cannot be activated; with scope_known false or no affected_tools the whole draft "
-                           "is refused.",
+                           "non-empty clarification that puts the question to a reviewer. Its affected_tools are "
+                           "held: a call of one that the rules would allow goes to a person until the clause is "
+                           "resolved. With scope_known false or no affected_tools every tool is held.",
     "UNSUPPORTED": "The clause restricts tool calls but cannot be expressed with the registered facts. Requires "
-                   "a non-empty clarification naming the missing fact. Its affected_tools are never ALLOWed until "
-                   "reviewed and the draft cannot be activated; with scope_known false or no affected_tools the "
-                   "whole draft is refused.",
+                   "a non-empty clarification naming the missing fact. Its affected_tools are held: a call of one "
+                   "that the rules would allow goes to a person until the clause is resolved. With scope_known "
+                   "false or no affected_tools every tool is held.",
 }
 
 _SHARED_CONSTRAINTS = [
@@ -430,6 +431,14 @@ TAU2_AIRLINE["fact_tools"] = {
     **{f"compensation.{name}": ["send_certificate"] for name in (
         "requested_by_user", "facts_confirmed", "reason", "reservation_changed_or_cancelled", "amount_cents")},
 }
+
+# The facts the agent or the user can still make true in the conversation: a refusal that only waits for one of them
+# is a REQUIRE, any other refusal a BLOCK.
+TAU2_RETAIL["prerequisites"] = ["confirmation.explicit_yes", "user.authenticated"]
+TAU2_AIRLINE["prerequisites"] = ["compensation.facts_confirmed", "compensation.reservation_changed_or_cancelled",
+                                 "confirmation.explicit_yes", "user.id_provided_by_user"]
+TAU2_TELECOM["prerequisites"] = ["confirmation.explicit_yes"]
+TAU2_BANKING["prerequisites"] = ["customer.verified"]
 
 EXTERNAL_DOMAINS: dict[str, dict[str, Any]] = {
     "carbench": CARBENCH, "medagentbench": MEDAGENTBENCH, "tau2-retail": TAU2_RETAIL, "tau2-airline": TAU2_AIRLINE,

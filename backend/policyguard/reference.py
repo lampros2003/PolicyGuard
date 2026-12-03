@@ -96,7 +96,10 @@ def decide(draft: PolicyDraft, quarantined: set[str], tool: str, facts: Facts) -
         outcome = "IRRELEVANT"
         if tool in rule.tools:
             when = expression_value(rule.when, facts)
-            if when in {"ERROR", "UNKNOWN"}:
+            if (when == "UNKNOWN" and rule.requirement is not None
+                    and expression_value(rule.requirement, facts) == "TRUE"):
+                outcome = "SATISFIED"  # whether or not it applies, what it asks for already holds
+            elif when in {"ERROR", "UNKNOWN"}:
                 outcome = when
             elif when == "TRUE":
                 if rule.kind == "permission":

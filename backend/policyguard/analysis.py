@@ -9,16 +9,17 @@ Errors are defects for certain: the draft does not do what its own text says. Wa
 """
 
 import itertools
+import math
 import re
 from collections import Counter
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from .agents import NORMATIVE, restricted_tools
+from .agents import NORMATIVE, check_expressions, restricted_tools
 from .domains import EXTERNAL_DOMAINS
 from .models import (DOMAINS, Compare, Constant, Exists, Expression, Fact, Junction, Negation, PolicyClause, PolicyDraft,
-                     RuleIR, SourceDocument, active_domain, carried_facts, fact_types)
+                     RuleIR, SourceDocument, active_domain, carried_facts, fact_types, prerequisite_facts)
 from .reference import describe, expression_value
 from .witnesses import joint_plan
 
@@ -81,6 +82,8 @@ def _combine(counts: Counter[str]) -> str:
 
 def _outcome(rule: RuleIR, facts: dict[str, Any]) -> str:
     when = expression_value(rule.when, facts)
+    if when == "UNKNOWN" and rule.requirement is not None and expression_value(rule.requirement, facts) == "TRUE":
+        return "SATISFIED"
     if when in {"ERROR", "UNKNOWN"}:
         return when
     if when == "FALSE":
@@ -473,6 +476,151 @@ def tighten(draft: PolicyDraft, findings: Sequence[Finding], source: SourceDocum
             return candidate
         chosen = {name for name in chosen if name not in broken and not broken.intersection(added[name]["tools"])}
     return draft
+
+
+Node = dict[str, Any]
+Part = tuple[str, Node, Node | None]
+TRUE: Node = {"op": "eq", "left": {"literal": True}, "right": {"literal": True}}
+
+
+def _read(node: Node) -> set[str]:
+    """The facts a condition, as a plain object, reads."""
+    if node["op"] in {"all", "any"}:
+        return {fact for operand in node["operands"] for fact in _read(operand)}
+    if node["op"] == "not":
+        return _read(node["operand"])
+    return {side["fact"] for side in (node.get("left"), node.get("right"), node.get("operand")) if side and "fact" in side}
+
+
+def _conjuncts(node: Node) -> list[Node]:
+    return [part for operand in node["operands"] for part in _conjuncts(operand)] if node["op"] == "all" else [node]
+
+
+def _both(nodes: Sequence[Node]) -> Node:
+    kept = [node for node in nodes if node != TRUE]
+    return TRUE if not kept else kept[0] if len(kept) == 1 else {"op": "all", "operands": kept}
+
+
+def _negated(node: Node) -> Node:
+    inner: Node = node["operand"] if node["op"] == "not" else {"op": "not", "operand": node}
+    return inner
+
+
+def _met(node: Node, prerequisites: set[str]) -> Node | None:
+    """For a condition that says one prerequisite does not hold yet (`not (P = true)` or `P = false`), the condition
+    that it holds; None for any other condition."""
+    if node["op"] == "not":
+        inner = node["operand"]
+        sides = [inner.get("left"), inner.get("right")] if inner["op"] == "eq" else []
+        if {"literal": True} in sides and any(side.get("fact") in prerequisites for side in sides if side):
+            met: Node = inner
+            return met
+    elif node["op"] == "eq":
+        for fact, literal in ((node["left"], node["right"]), (node["right"], node["left"])):
+            if fact.get("fact") in prerequisites and literal == {"literal": False}:
+                return {"op": "eq", "left": fact, "right": {"literal": True}}
+    return None
+
+
+def _refusals(when: Node, prerequisites: set[str]) -> list[Part]:
+    """A prohibition's condition as (kind, when, requirement) parts that together refuse exactly the same calls: the
+    cases that only wait for a prerequisite as requirements, every other case as a prohibition."""
+    if when["op"] == "any":
+        return [part for operand in when["operands"] for part in _refusals(operand, prerequisites)]
+    if when["op"] == "not" and when["operand"]["op"] == "all":
+        return [part for operand in when["operand"]["operands"] for part in _refusals(_negated(operand), prerequisites)]
+    if when["op"] == "not" and when["operand"]["op"] == "any":
+        when = {"op": "all", "operands": [_negated(operand) for operand in when["operand"]["operands"]]}
+    conjuncts = _conjuncts(when)
+    waits = [(conjunct, _met(conjunct, prerequisites)) for conjunct in conjuncts]
+    needed = [met for _, met in waits if met is not None]
+    if not needed:
+        return [("prohibition", when, None)]
+    rest = _both([conjunct for conjunct, met in waits if met is None])
+    return [("requirement", rest, needed[0] if len(needed) == 1 else {"op": "any", "operands": needed})]
+
+
+def _kinds(rule: Node, prerequisites: set[str]) -> list[Part]:
+    """One rule as the parts that refuse the same calls with the kind each cause calls for."""
+    if rule["kind"] == "prohibition":
+        parts = _refusals(rule["when"], prerequisites)
+        blocks = [when for kind, when, _ in parts if kind == "prohibition"]
+        if len(blocks) == len(parts):
+            return [("prohibition", rule["when"], None)]
+        merged: list[Part] = [("prohibition", blocks[0] if len(blocks) == 1 else {"op": "any", "operands": blocks}, None)] if blocks else []
+        return [*merged, *(part for part in parts if part[0] == "requirement")]
+    if rule["kind"] == "requirement":
+        asked = _conjuncts(rule["requirement"])
+        waiting = [conjunct for conjunct in asked if _read(conjunct) & prerequisites]
+        fixed = [conjunct for conjunct in asked if not _read(conjunct) & prerequisites]
+        if not fixed:
+            return [("requirement", rule["when"], rule["requirement"])]
+        block: Part = ("prohibition", _both([rule["when"], {"op": "not", "operand": _both(fixed)}]), None)
+        return [block, *([("requirement", rule["when"], _both(waiting))] if waiting else [])]
+    return [(rule["kind"], rule["when"], rule.get("requirement"))]
+
+
+def refusal_kinds(draft: PolicyDraft) -> PolicyDraft:
+    """The draft with every refusal given the kind its cause calls for, where the vocabulary names its prerequisites:
+    the facts the agent or user can still make true in the conversation. A call refused only because such a fact does
+    not hold yet gets REQUIRE, and a call refused for any other reason gets BLOCK, whichever way the compiler wrote
+    the rule. Exactly the same calls are refused as before. A rule whose parts would not fit the draft's limits is
+    left as it was written."""
+    prerequisites = prerequisite_facts()
+    if not prerequisites:
+        return draft
+    payload = draft.model_dump(mode="json")
+    taken = {rule["rule_id"] for rule in payload["rules"]}
+    room = 100 - len(payload["rules"])
+    rules: list[Node] = []
+    for rule in payload["rules"]:
+        parts = _kinds(rule, prerequisites)
+        if parts == [(rule["kind"], rule["when"], rule.get("requirement"))]:
+            rules.append(rule)
+            continue
+        seen: Counter[str] = Counter()
+        names = []
+        for kind, _, _ in parts:
+            seen[kind] += 1
+            names.append(rule["rule_id"] if len(parts) == 1 else
+                         f"{rule['rule_id']}.{'need' if kind == 'requirement' else 'block'}{'' if seen[kind] == 1 else seen[kind]}")
+        split = [{**rule, "rule_id": name, "kind": kind, "when": when, "requirement": requirement}
+                 for name, (kind, when, requirement) in zip(names, parts)]
+        try:
+            for part in split:
+                check_expressions(RuleIR.model_validate(part))
+        except ValueError:  # a part deeper or larger than the expression limits
+            split = []
+        if not split or (set(names) - {rule["rule_id"]}) & taken or len(parts) - 1 > room:
+            rules.append(rule)
+            continue
+        room -= len(parts) - 1
+        taken.update(names)
+        rules += split
+    return draft if rules == payload["rules"] else PolicyDraft.model_validate({**payload, "rules": rules})
+
+
+def weakening(clause: PolicyClause, before: Sequence[RuleIR], after: Sequence[RuleIR]) -> str | None:
+    """A call that one clause's rules `before` refuse (BLOCK or REQUIRE) and its rules `after` let through: the first
+    one found, described, or None. The clause is looked at on its own, once as the tool's only clause and once next to
+    another permission, so what is reported is a restriction this clause stops enforcing whatever the rest of the
+    draft does. A call the old rules sent to a person, for a fact they could not know, may be decided either way."""
+    renamed = [rule.model_copy(update={"rule_id": f"after:{position}"}) for position, rule in enumerate(after)]
+    probe = PolicyDraft(clauses=[clause], rules=[*before, *renamed], change_rationale=None)
+    for tool, names, options in _plan(probe, scoped=True):
+        if math.prod(len(choice) for choice in options) > MAX_INPUTS_PER_TOOL:
+            return f"the rules for {tool} have too many cases to compare with the old ones"
+        old, new = ([rule for rule in rules if tool in rule.tools] for rules in (before, after))
+        for facts in _assignments(names, dict(zip(names, options))):
+            was, now = (Counter(_outcome(rule, facts) for rule in rules) for rules in (old, new))
+            for permitted in (0, 1):
+                extra = Counter({"PERMIT": permitted})
+                refused = _combine(was + extra)
+                if refused in {"BLOCK", "REQUIRE"} and _combine(now + extra) == "ALLOW":
+                    shown = ", ".join(f"{name}={value!r}" for name, value in facts.items()) or "any input"
+                    return (f"for {tool} with {shown}, the old rules gave {refused} and these allow the call. "
+                            "Corrected rules must still refuse every call the old ones refused.")
+    return None
 
 
 def feedback(findings: Sequence[Finding], limit: int = 40) -> list[str]:

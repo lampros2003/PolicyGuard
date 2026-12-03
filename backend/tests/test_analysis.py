@@ -92,6 +92,67 @@ def test_a_rule_reading_a_fact_its_tool_never_carries_is_reported_and_the_compil
         assert carried_facts("ship") is None and "tool_facts" not in domain_schema()
 
 
+def test_a_rule_static_analysis_faulted_is_corrected_by_a_call_of_its_own_that_cannot_weaken_it():
+    from policyguard.agents import validate_output
+    from policyguard.analysis import weakening
+    from policyguard.followup import clause_packet, take, to_ask
+
+    facts = {"order.paid": ("bool", "The order is paid."), "refund.reason": ("str", "Reason given in the refund call."),
+             "ship.units": ("int", "Units in the shipping call.")}
+    register_domain("depot", facts, {"ship": "Ship an order.", "refund": "Refund an order."},
+                    fact_tools={"refund.reason": ["refund"], "ship.units": ["ship"]})
+    source = SourceDocument.from_bytes("depot", TEXT.encode())
+    with use_domain("depot"):
+        made = PolicyDraft.model_validate(json.loads(draft(
+            ("pay", "permission", compare("order.paid", "eq", True), ["ship", "refund"]),
+            ("many", "prohibition", compare("ship.units", "gt", 500), ["ship", "refund"])).model_dump_json().replace('"shop"', '"depot"')))
+        asked = to_ask(made, source)
+        assert list(asked) == ["many"] and "fact-not-carried" in asked["many"][0]
+        base = made.model_dump(mode="json")
+        clause = next(clause for clause in base["clauses"] if clause["clause_id"] == "many")
+        packet = clause_packet(source, base, clause, asked["many"])
+        sent = packet["context"]
+        assert sent["clause"]["its_rules"][0]["rule_id"] == "many" and sent["clause"]["problems"] == asked["many"]
+        assert [rule["rule_id"] for rule in sent["rules_these_tools_already_have"]] == ["pay"]
+        assert "left_open_because" not in sent["clause"] and packet["stage"] == "clause-follow-up"
+        checked = lambda payload: validate_output("compiler", payload, source)
+        answer = lambda *rules, disposition="SUPPORTED": json.dumps(
+            {"disposition": disposition, "affected_tools": ["ship"], "clarification": None,
+             "rules": [{"rule_id": name, "kind": "prohibition", "tools": tools, "when": when, "requirement": None}
+                       for name, tools, when in rules]})
+
+        taken, outcome, problem = take(source, base, "many", answer(("many", ["ship"], compare("ship.units", "gt", 500))), checked)
+        assert outcome == "rewritten" and problem is None
+        assert [rule["tools"] for rule in taken["rules"] if rule["clause_id"] == "many"] == [["ship"]]
+        assert not to_ask(PolicyDraft.model_validate(taken), source)
+        assert "corrected by a follow-up" in next(c for c in taken["clauses"] if c["clause_id"] == "many")["clarification"]
+
+        taken, outcome, problem = take(source, base, "many", answer(("many", ["ship"], compare("ship.units", "gt", 900))), checked)
+        assert taken is None and outcome == "refused" and "old rules gave BLOCK" in problem and "ship.units=501" in problem
+        taken, outcome, problem = take(source, base, "many", answer(("many", ["ship", "refund"], compare("ship.units", "gt", 500))), checked)
+        assert taken is None and outcome == "refused" and "fact-not-carried [many]" in problem
+        split = answer(("many", ["ship"], compare("ship.units", "gt", 500)), ("pay", ["refund"], compare("refund.reason", "eq", "none")))
+        taken, outcome, problem = take(source, base, "many", split, checked)
+        assert outcome == "rewritten" and sorted(rule["rule_id"] for rule in taken["rules"]) == ["many", "many.1", "pay"], \
+            "a rule id another clause uses is not taken over"
+        assert take(source, base, "many", answer(disposition="UNSUPPORTED"), checked) == (None, "kept", None)
+        assert take(source, base, "many", "not json", checked)[1] == "refused"
+        taken, outcome, problem = take(source, base, "many", answer(disposition="NON_NORMATIVE"), checked)
+        assert taken is None and outcome == "refused" and "refuse calls today" in problem, "it blocks large shipments"
+        astray = made.model_dump(mode="json")
+        astray["rules"][1]["tools"] = ["refund"]  # the rule was written only for the tool that never carries the fact
+        taken, outcome, problem = take(source, astray, "many", answer(disposition="NON_NORMATIVE"), checked)
+        gone = next(clause for clause in taken["clauses"] if clause["clause_id"] == "many")
+        assert outcome == "dismissed" and [rule["rule_id"] for rule in taken["rules"]] == ["pay"]
+        assert gone["disposition"] == "NON_NORMATIVE" and "never decided a call" in gone["clarification"]
+
+        rules = {rule.rule_id: rule for rule in made.rules}
+        loose = rules["many"].model_copy(update={"kind": "permission"})
+        assert weakening(made.clauses[1], [rules["many"]], [rules["many"]]) is None
+        assert "gave BLOCK" in weakening(made.clauses[1], [rules["many"]], [])
+        assert "gave BLOCK" in weakening(made.clauses[1], [rules["many"]], [loose]), "a new permission where the clause gave none"
+
+
 def test_a_sound_draft_has_no_findings_and_untouched_policy_text_is_pointed_out():
     assert codes(analyse(draft(*GOOD), SOURCE)) == []
     partial = [finding for finding in analyse(draft(*GOOD, covered="Clerks may ship an order only when it is paid."), SOURCE)

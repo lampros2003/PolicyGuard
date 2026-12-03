@@ -27,6 +27,15 @@ enforces those rules on every tool call the agent proposes.
   a call the rules would allow goes to a person together with the clause to settle, and a call the rules already
   block, or hold for a missing prerequisite, keeps that decision. The compiled bundle lists the open clauses with
   the compiler's question for each.
+- **Each clause that came out wrong gets a call of its own.** After the whole-policy compile, every clause left open
+  and every clause whose rules static analysis faulted is sent back alone, all at once: the policy, that one
+  sentence, the facts its tools carry and the rules those tools already have. The answer is taken only if the draft
+  stays valid, no new defect appears, a sentence that restricts a tool ends up restricting it, and corrected rules
+  still refuse every call the old ones refused.
+- **A refusal says whether it can still be fixed.** The vocabulary names its prerequisites: the facts the agent or
+  the user can still make true in the conversation, such as an explicit confirmation. Whatever kind of rule the
+  compiler wrote, a call refused only for a missing prerequisite gets REQUIRE with the prerequisite to meet, and
+  every other refusal gets BLOCK. The same calls are refused either way.
 - **People stay in control.** A reviewer checks, edits and activates rules in the web application. Customer
   confirmations and manager approvals are bound to one exact operation, expire, and are consumed once. Escalated
   calls wait in a manager's queue.
@@ -75,7 +84,8 @@ policyguard draft-facts --tools tools.json --state-schema state.json --policy po
     --config model.json --examples calls.json --output state-facts.json
 ```
 
-`model.json` names any OpenAI-compatible endpoint, the model and the environment variable that holds its key.
+`model.json` names any OpenAI-compatible endpoint, the model and the environment variable that holds its key;
+`follow_ups` in it caps the clauses asked about again after a compile (16 by default, 0 for none).
 [`providers/nvidia.json`](providers/nvidia.json) is ready for the NVIDIA API catalog (`export NVIDIA_API_KEY=...`);
 it reads the answer as a stream, which a slow reasoning model needs.
 

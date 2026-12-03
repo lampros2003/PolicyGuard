@@ -7,7 +7,8 @@ from typing import Annotated, Literal
 from pydantic import Field, field_validator
 
 from .agents import digest, load_agents, merge_patch, prepare, prepare_authoring, validate_draft, validate_output
-from .analysis import DRAFT_DEFECTS, analyse, defects, feedback, quarantine, shortfalls, tighten
+from .analysis import DRAFT_DEFECTS, analyse, defects, feedback, quarantine, refusal_kinds, shortfalls, tighten
+from .followup import clause_packet, take, to_ask
 from .models import DOMAINS, ChallengeSet, PolicyDraft, RepairInput, SourceDocument, StrictModel, fact_types, use_domain
 from .reference import checked_draft
 from .store import Store
@@ -119,6 +120,36 @@ class AuthoringRuns:
         except (ValueError, RecursionError, TypeError, KeyError, AttributeError):
             return answer
 
+    def follow_up(self, identifier, raw_output):
+        """The draft a compiler answer amounts to once the host has checked it, and its clauses worth a call of their
+        own: clause id to what static analysis found wrong with its rules (nothing for an open clause), open clauses
+        first. (None, {}) when the answer is not a draft that could be recorded."""
+        with self.store.transaction() as db:
+            config, _ = self._load(db, identifier)
+        with use_domain(config.domain):
+            try:
+                artifact = self._validated(config, "compiler", json.loads(raw_output), "final")
+            except (ValueError, RecursionError):
+                return None, {}
+            return artifact.model_dump(mode="json"), to_ask(artifact, config.source)
+
+    def clause_packet(self, identifier, base, clause_id, wrong=None, previous=None, problems=None):
+        """What the model is sent to write, or with `wrong` to correct, the rules of one clause of the draft `base`."""
+        with self.store.transaction() as db:
+            config, _ = self._load(db, identifier)
+        with use_domain(config.domain):
+            clause = next(clause for clause in base["clauses"] if clause["clause_id"] == clause_id)
+            return clause_packet(config.source, base, clause, wrong, previous, problems)
+
+    def take_clause(self, identifier, base, clause_id, answer):
+        """`base` with the model's answer for one clause taken, as `followup.take` describes: (draft, outcome,
+        problem), the draft None when the answer is not taken."""
+        with self.store.transaction() as db:
+            config, _ = self._load(db, identifier)
+        with use_domain(config.domain):
+            return take(config.source, base, clause_id, answer,
+                        lambda payload: self._validated(config, "compiler", payload, "final"))
+
     def review(self, identifier, agent, raw_output):
         """How an output stands before it is recorded. `error` is what to send back while tries remain: contract
         problems, and for a draft what static analysis shows. `acceptable` says whether it could be recorded as it
@@ -145,7 +176,8 @@ class AuthoringRuns:
 
     @staticmethod
     def _validated(config, agent, payload, mode="final"):
-        """The validated artifact. For a draft, static analysis runs too: in "feedback" mode every defect and every
+        """The validated artifact. For a draft, every refusal first gets the kind its cause calls for
+        (`refusal_kinds`), and static analysis runs too: in "feedback" mode every defect and every
         unresolved clause is an error to send back; in "strict" mode a draft that enforces or allows nothing, or left
         most of the policy unread, is refused and defective rules are quarantined; in "final" mode defective rules
         are quarantined."""
@@ -153,11 +185,12 @@ class AuthoringRuns:
         if agent == "repair" and not (artifact.change_rationale or "").strip():
             raise ValueError("Repair requires a change rationale")
         if agent in {"compiler", "repair"}:
+            artifact = refusal_kinds(artifact)
             checked_draft(artifact, config.source)
             everything = analyse(artifact, config.source)
             tightened = tighten(artifact, everything, config.source)
             if tightened is not artifact:
-                artifact = tightened
+                artifact = refusal_kinds(tightened)
                 checked_draft(artifact, config.source)
                 everything = analyse(artifact, config.source)
             found = defects(everything)

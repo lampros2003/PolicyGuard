@@ -5,6 +5,7 @@ import os
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from typing import Protocol
 
 from .agents import PATCH_INSTRUCTION, patch_schema, patchable
@@ -220,7 +221,10 @@ def _telemetry(transport, started, outcome, rejected=()):
 
 
 CONFIG_KEYS = {"base_url", "model", "rates", "reservation", "key_env", "path", "timeout",
-               "extra_body", "max_output_tokens", "contract_retries", "structured"}
+               "extra_body", "max_output_tokens", "contract_retries", "structured", "follow_ups"}
+FOLLOW_UPS = 16  # clauses asked about again after a compile, unless the config says otherwise
+FOLLOW_UP_TOKENS = 8000
+FOLLOW_UP_WORKERS = 6
 
 
 def live_attempt_from_config(runs, identifier, agent, config, transport=None, findings=None):
@@ -236,6 +240,9 @@ def live_attempt_from_config(runs, identifier, agent, config, transport=None, fi
     if "max_output_tokens" in config and (type(config["max_output_tokens"]) is not int
                                           or config["max_output_tokens"] <= 0):
         raise ProviderRefusal("LIVE_CONFIG_INVALID: max_output_tokens must be a positive integer")
+    follow_ups = config.get("follow_ups", FOLLOW_UPS)
+    if type(follow_ups) is not int or not 0 <= follow_ups <= 64:
+        raise ProviderRefusal("LIVE_CONFIG_INVALID: follow_ups is an integer between 0 and 64")
     if transport is None:
         transport = HttpTransport(config["base_url"], config["model"], config["rates"],
                                   key_env=config.get("key_env", DEFAULT_KEY_ENV),
@@ -244,11 +251,11 @@ def live_attempt_from_config(runs, identifier, agent, config, transport=None, fi
                                   extra_body=config.get("extra_body"), structured=config.get("structured"))
     return run_live_attempt(runs, identifier, agent, reservation, transport, findings,
                             max_output_tokens=config.get("max_output_tokens"),
-                            contract_retries=config.get("contract_retries", 2))
+                            contract_retries=config.get("contract_retries", 2), follow_ups=follow_ups)
 
 
 def run_live_attempt(runs, identifier, agent, reservation, transport, findings=None, max_output_tokens=None,
-                     contract_retries=0):
+                     contract_retries=0, follow_ups=0):
     """One reserved model call, with up to `contract_retries` further tries inside the same reservation.
 
     Each answer is reviewed before it is recorded. While tries remain, an answer with problems goes back to the model
@@ -257,6 +264,9 @@ def run_live_attempt(runs, identifier, agent, reservation, transport, findings=N
     call the provider lost is sent again, up to twice per attempt, without using up a try; a cut-off answer was paid
     for and costs one. The best answer that could be recorded is kept: a later try that is worse, invalid or lost
     never replaces it.
+
+    With `follow_ups` above 0, the compiler's draft then has up to that many of the clauses it left open asked about
+    again, one small call each, inside the same reservation (see `followup`).
     """
     if contract_retries not in (0, 1, 2, 3):
         raise ValueError("contract_retries must be between 0 and 3")
@@ -314,8 +324,76 @@ def run_live_attempt(runs, identifier, agent, reservation, transport, findings=N
     except Exception:
         runs.interrupt(identifier, call["attempt_id"], _telemetry(transport, started, "ERROR", rejected))
         raise
-    return runs.complete(identifier, call["attempt_id"], best[1] if best else raw_output, usage,
-                         telemetry=_telemetry(transport, started, "OK", rejected), strict=True)
+    chosen, notes = best[1] if best else raw_output, []
+    if follow_ups and agent == "compiler":
+        try:  # `usage` and `notes` grow as the calls are made: what was paid for is recorded whatever happens next
+            resolved = _follow_up(runs, identifier, chosen, transport, reservation, usage, notes,
+                                  max_output_tokens, follow_ups)
+            if resolved != chosen and runs.review(identifier, agent, resolved)["acceptable"]:
+                chosen = resolved
+        except Exception as error:  # the draft itself was paid for and is recorded, whatever a follow-up call does
+            notes.append({"outcome": "stopped", "problem": f"{type(error).__name__}: {error}"[:400]})
+    telemetry = _telemetry(transport, started, "OK", rejected)
+    return runs.complete(identifier, call["attempt_id"], chosen, usage,
+                         telemetry={**telemetry, **({"follow_ups": notes} if notes else {})}, strict=True)
+
+
+def _follow_up(runs, identifier, raw_output, transport, reservation, usage, notes, max_output_tokens, limit):
+    """`raw_output` with up to `limit` of its clauses asked about again, each in a call of its own and all at once:
+    those it leaves open, then those whose rules static analysis faulted. A clause is asked once more when its answer
+    was refused or lost. `usage` grows by what the calls cost and `notes` by what became of each. A call is made only
+    while the most it can cost still fits what is left of the reservation."""
+    base, asked = runs.follow_up(identifier, raw_output)
+    if base is None or not asked:
+        return raw_output
+    cap = min(max_output_tokens, FOLLOW_UP_TOKENS)
+    rates = getattr(transport, "rates", None) or {}
+
+    def ceiling(packet):
+        prompt = len(json.dumps(packet, ensure_ascii=True)) // 3 + 64
+        cost = -(-(prompt * rates.get("input_microusd_per_million", 0)
+                   + cap * rates.get("output_microusd_per_million", 0)) // 1_000_000)
+        return {"tokens": prompt + cap, "cost_microusd": cost}
+
+    def ask(job):
+        try:
+            return (*transport.send(job[1], cap), None)
+        except ProviderRefusal as refusal:
+            return None, getattr(refusal, "usage", None), str(refusal)
+
+    changed = False
+    pending = [(clause_id, None, None) for clause_id in list(asked)[:limit]]
+    for last in (False, True):
+        jobs, committed = [], dict(usage)
+        for clause_id, previous, problems in pending:
+            packet = runs.clause_packet(identifier, base, clause_id, asked[clause_id], previous, problems)
+            most = ceiling(packet)
+            if any(committed[key] + most[key] > reservation[key] for key in committed):
+                notes.append({"clause_id": clause_id, "outcome": "not asked",
+                              "problem": "the reservation has no room for another call"})
+                continue
+            committed = {key: committed[key] + most[key] for key in committed}
+            jobs.append((clause_id, packet, previous))
+        if not jobs:
+            break
+        with ThreadPoolExecutor(max_workers=FOLLOW_UP_WORKERS) as pool:
+            answers = list(pool.map(ask, jobs))
+        pending = []
+        for (clause_id, _, previous), (answer, spent, lost) in zip(jobs, answers):
+            for key in usage if spent else ():
+                usage[key] += spent[key]
+            if answer is None:
+                notes.append({"clause_id": clause_id, "outcome": "lost", "problem": lost, "usage": spent})
+                if not last:
+                    pending.append((clause_id, previous, None))
+                continue
+            taken, outcome, problem = runs.take_clause(identifier, base, clause_id, answer)
+            notes.append({"clause_id": clause_id, "outcome": outcome, "problem": problem, "usage": spent, "output": answer})
+            if taken is not None:
+                base, changed = taken, True
+            elif outcome == "refused" and not last:
+                pending.append((clause_id, answer, problem))
+    return json.dumps(base, ensure_ascii=False, separators=(",", ":")) if changed else raw_output
 
 
 def _patch_base(raw_output):

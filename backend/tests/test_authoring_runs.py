@@ -326,7 +326,7 @@ def test_recorded_live_relaxation_is_rejected_by_the_persisted_gate(run_case):
     finish(runs, identifier, "challenger", recorded["challenger"])
     finish(runs, identifier, "compiler", recorded["c1_draft"])
     baseline = json.loads(runs.inspect(identifier)["attempts"][1]["regression_json"])
-    assert baseline["combination_coverage"] == "FULL" and len(baseline["combination_kinds"]) == 7612
+    assert baseline["combination_coverage"] == "FULL" and len(baseline["combination_kinds"]) == 7356
     call = runs.reserve(identifier, "repair", RESERVATION, ["Development finding"])
     result = runs.complete(identifier, call["attempt_id"], json.dumps(recorded["c3_draft"]), USAGE)
     assert result["status"] == "NEEDS_REVIEW"
@@ -392,7 +392,7 @@ def test_repair_whose_additions_exceed_the_extension_cap_is_held(run_case, monke
 
 CONFIG = {"base_url": "https://example.invalid", "model": "offline-fixture",
           "rates": {"label": "test", "input_microusd_per_million": 1, "output_microusd_per_million": 1},
-          "reservation": {"tokens": 100000, "cost_microusd": 10000}, "contract_retries": 1}
+          "reservation": {"tokens": 100000, "cost_microusd": 10000}, "contract_retries": 1, "follow_ups": 0}
 
 
 SMALL = {**CONFIG, "reservation": RESERVATION}
@@ -626,3 +626,103 @@ def test_a_restriction_the_compiler_wrote_as_a_permission_is_stored_with_its_pro
     added = next(rule for rule in kept["rules"] if rule["rule_id"] == "P03.only")
     assert added["kind"] == "prohibition" and added["when"] == {"op": "not", "operand": within}
     assert added["clause_id"] == "P03" and "Host" in next(c for c in kept["clauses"] if c["clause_id"] == "P03")["clarification"]
+
+
+class ByClause:
+    """A provider that answers the whole-policy call from a script and each clause's follow-up from that clause's own."""
+    name = "fixture"
+
+    def __init__(self, drafts, answers):
+        self.drafts, self.answers, self.packets = list(drafts), {key: list(value) for key, value in answers.items()}, []
+
+    def send(self, packet, max_tokens):
+        self.packets.append(packet)
+        if packet.get("stage") == "clause-follow-up":
+            output = self.answers[packet["context"]["clause"]["clause_id"]].pop(0)
+        else:
+            output = self.drafts.pop(0)
+        if isinstance(output, Exception):
+            raise output
+        return json.dumps(output), {"tokens": 10, "cost_microusd": 1}
+
+
+def test_a_clause_the_compiler_left_open_is_asked_about_on_its_own_and_only_a_sound_answer_is_taken(run_case):
+    from policyguard.transport import ProviderRefusal, live_attempt_from_config
+
+    _, path, config, challenge, draft = run_case
+    config = {**config, "max_tokens": 400000, "max_cost_microusd": 40000}
+    left = json.loads(json.dumps(draft))
+    left["rules"] = [rule for rule in left["rules"] if rule["clause_id"] not in {"P02", "P04"}]
+    for clause in left["clauses"]:
+        if clause["clause_id"] in {"P02", "P04"}:
+            clause.update(disposition="UNSUPPORTED", clarification="I did not see how to write this.")
+    written = {rule["clause_id"]: {key: rule[key] for key in ("rule_id", "kind", "tools", "when", "requirement")}
+               for rule in draft["rules"]}
+    rule = lambda clause_id, **changes: {"disposition": "SUPPORTED", "affected_tools": ["issue_refund"], "clarification": None,
+                                         "rules": [{**written[clause_id], **changes}]}
+    always = {"op": "eq", "left": {"literal": True}, "right": {"literal": True}}
+
+    def attempt(name, answers, settings=None):
+        runs = AuthoringRuns(path.with_name(f"{name}.sqlite3"))
+        identifier = runs.create(config)
+        finish(runs, identifier, "challenger", challenge)
+        transport = ByClause([left], answers)
+        result = live_attempt_from_config(runs, identifier, "compiler", {**CONFIG, "contract_retries": 0, "follow_ups": 16,
+                                                                         **(settings or {})}, transport)
+        row = runs.inspect(identifier)["attempts"][1]
+        kept = json.loads(row["artifact_json"])
+        notes = json.loads(row["telemetry_json"]).get("follow_ups", [])
+        still = sorted(clause["clause_id"] for clause in kept["clauses"] if clause["disposition"] == "UNSUPPORTED")
+        return result, transport, kept, still, notes, json.loads(row["usage_json"])
+
+    result, transport, kept, still, notes, usage = attempt("written", {"P02": [rule("P02")], "P04": [rule("P04")]})
+    assert result["status"] == "CONTRACT_VALID" and still == [] and usage == {"tokens": 30, "cost_microusd": 3}
+    assert sorted(rule["rule_id"] for rule in kept["rules"]) == ["P01", "P02", "P03", "P04", "P05"]
+    assert [note["outcome"] for note in notes] == ["resolved", "resolved"]
+    asked = transport.packets[1]["context"]
+    assert asked["clause"]["sentence"] == "Refunds must use the original payment method."
+    assert asked["clause"]["tools"] == ["issue_refund"] and "I did not see" in asked["clause"]["left_open_because"]
+    assert [row["rule_id"] for row in asked["rules_these_tools_already_have"]] == ["P01", "P03", "P05"]
+    assert asked["policy"].startswith("Support may propose") and "fact_types" in asked["vocabulary"]
+    assert "follow-up" in next(clause for clause in kept["clauses"] if clause["clause_id"] == "P02")["clarification"]
+
+    dismissed = {"disposition": "NON_NORMATIVE", "affected_tools": [], "clarification": None, "rules": []}
+    result, transport, kept, still, notes, usage = attempt("dismissed", {"P02": [dismissed, rule("P02")], "P04": [dismissed, dismissed]})
+    assert still == ["P04"], "a sentence that restricts a tool cannot be dismissed, however often the model says so"
+    assert [(note["clause_id"], note["outcome"]) for note in notes] == [
+        ("P02", "refused"), ("P04", "refused"), ("P02", "resolved"), ("P04", "refused")]
+    again = next(packet["context"] for packet in transport.packets[3:] if packet["context"]["clause"]["clause_id"] == "P02")
+    assert "cannot be dismissed" in again["why_it_was_not_taken"] and json.loads(again["your_previous_answer"]) == dismissed
+    assert len(transport.packets) == 5 and usage == {"tokens": 50, "cost_microusd": 5}
+
+    idle = rule("P02", kind="permission", when=always)
+    never = rule("P04", requirement={"op": "all", "operands": [written["P04"]["requirement"],
+                                                             {"op": "not", "operand": written["P04"]["requirement"]}]})
+    mistyped = rule("P02", when={"op": "eq", "left": {"fact": "payment.is_original"}, "right": {"literal": "no"}})
+    elsewhere = rule("P04", tools=["send_message"])
+    result, transport, kept, still, notes, _ = attempt("unsound", {"P02": [idle, mistyped], "P04": [never, elsewhere]})
+    assert result["status"] == "CONTRACT_VALID" and still == ["P02", "P04"]
+    assert sorted(rule["rule_id"] for rule in kept["rules"]) == ["P01", "P03", "P05"]
+    problems = {(note["clause_id"], position): note["problem"] for position, note in enumerate(notes)}
+    assert "changes a decision" in problems["P02", 0] and "requirement-never-holds" in problems["P04", 1]
+    assert "incompatible comparison" in problems["P02", 2] and "does not name" in problems["P04", 3]
+
+    missing = {"disposition": "UNSUPPORTED", "affected_tools": [], "rules": [],
+               "clarification": "Needs a fact payment.method_matches_original (bool) on issue_refund."}
+    lost = ProviderRefusal("PROVIDER_UNREACHABLE: reset")
+    result, transport, kept, still, notes, usage = attempt("open", {"P02": [missing], "P04": [lost, rule("P04")]})
+    assert still == ["P02"] and [note["outcome"] for note in notes] == ["open", "lost", "resolved"]
+    open_clause = next(clause for clause in kept["clauses"] if clause["clause_id"] == "P02")
+    assert open_clause["clarification"].startswith("Needs a fact") and open_clause["affected_tools"] == ["issue_refund"]
+    assert usage == {"tokens": 30, "cost_microusd": 3}, "a lost call cost nothing and was sent again"
+
+    result, transport, kept, still, notes, _ = attempt("no-room", {}, {"reservation": {"tokens": 5000, "cost_microusd": 100}})
+    assert result["status"] == "CONTRACT_VALID" and still == ["P02", "P04"] and len(transport.packets) == 1
+    assert {note["outcome"] for note in notes} == {"not asked"}
+
+    result, transport, kept, still, notes, _ = attempt("broken", {"P02": [], "P04": []})
+    assert result["status"] == "CONTRACT_VALID" and still == ["P02", "P04"], "the draft is recorded whatever a follow-up does"
+    assert notes[-1]["outcome"] == "stopped"
+
+    result, transport, kept, still, notes, _ = attempt("off", {}, {"follow_ups": 0})
+    assert still == ["P02", "P04"] and len(transport.packets) == 1 and notes == []

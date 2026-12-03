@@ -191,7 +191,8 @@ _ACTIVE_DOMAIN = ContextVar("policyguard_domain", default="refund")
 
 def register_domain(name: str, facts: dict[str, tuple[Any, ...]], tools: dict[str, str],
                     platform_constraints: list[str] | None = None,
-                    fact_tools: dict[str, list[str]] | None = None) -> None:
+                    fact_tools: dict[str, list[str]] | None = None,
+                    prerequisites: list[str] | None = None) -> None:
     """Add a vocabulary of your own: the facts your host can establish and the tools your agent may be allowed to call.
 
     `facts` maps a fact name to (type, meaning) with type 'bool', 'int' or 'str', or to (type, meaning, values) for
@@ -203,6 +204,11 @@ def register_domain(name: str, facts: dict[str, tuple[Any, ...]], tools: dict[st
     `fact_tools` names, for a fact that only some tools' calls carry (an argument of one tool, the reason given for
     a cancellation), those tools; a fact it leaves out is carried by every call. The compiler is told which facts
     each tool has, and a rule that reads a fact for a tool whose calls never carry it is reported.
+
+    `prerequisites` names the yes/no facts that the agent or the user can still make true in the conversation: an
+    explicit confirmation, an authentication step, a check the agent runs first. A call refused only because one of
+    them does not hold yet gets REQUIRE (do that, then call again); a call refused for any other reason gets BLOCK.
+    With the list given, the kind no longer depends on how the compiler happened to write the rule.
     """
     Identifiers = TypeAdapter(Identifier)
     for identifier in (name, *facts, *tools):
@@ -224,11 +230,14 @@ def register_domain(name: str, facts: dict[str, tuple[Any, ...]], tools: dict[st
         if fact not in facts or not isinstance(owners, list) or not owners or set(owners) - set(tools):
             raise ValueError(f"fact_tools: {fact} needs a registered fact and a non-empty list of registered tools")
         scoped[fact] = sorted(set(owners))
+    required = sorted(set(prerequisites or []))
+    if any(fact not in facts or facts[fact][0] != "bool" for fact in required):
+        raise ValueError("prerequisites: each one is a registered fact of type 'bool'")
     spec = {"schema_version": f"{name}-ir-v1", "tools": dict(tools), "facts": dict(facts), "values": values,
             "platform_constraints": list(platform_constraints or [
                 "The registered tool allow-list and each tool's argument schema are enforced structurally.",
                 "Facts are supplied by the trusted host; a claim made by the agent or a user never sets a fact."]),
-            **({"fact_tools": scoped} if scoped else {})}
+            **({"fact_tools": scoped} if scoped else {}), **({"prerequisites": required} if required else {})}
     if name in DOMAINS:
         if EXTERNAL_DOMAINS.get(name) != spec:
             raise ValueError(f"Policy domain {name} is already registered with a different vocabulary")
@@ -248,6 +257,11 @@ def carried_facts(tool: str) -> set[str] | None:
     if not scoped:
         return None
     return {fact for fact in domain["facts"] if fact not in scoped or tool in scoped[fact]}
+
+
+def prerequisite_facts() -> set[str]:
+    """The facts of the active vocabulary that the agent or user can still make true in the conversation."""
+    return set(DOMAINS[active_domain()].get("prerequisites") or ())
 
 
 def fact_types() -> dict[str, str]:

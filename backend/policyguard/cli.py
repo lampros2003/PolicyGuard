@@ -34,7 +34,8 @@ def load_domain(path):
     """Register the vocabulary in a JSON file and return its name.
 
     Either {"name", "facts": {name: [type, meaning] or [type, meaning, values]}, "tools": {name: text}} with an
-    optional "fact_tools": {fact: [the tools whose calls carry it]} for facts that not every call has, or
+    optional "fact_tools": {fact: [the tools whose calls carry it]} for facts that not every call has and an optional
+    "prerequisites": [the yes/no facts the agent or user can still make true in the conversation], or
     {"name", "tool_schemas": [function-calling tool schemas], "bindings": {"facts": {...}} (optional)}: then every
     scalar argument of every tool is a fact, plus the bound ones, and BINDINGS[name] can compute them for a call.
     """
@@ -47,10 +48,11 @@ def load_domain(path):
         more = Bindings.model_validate(spec["bindings"]) if spec.get("bindings") else None
         BINDINGS[spec["name"]] = domain_from_tools(spec["name"], spec["tool_schemas"], more)
         return spec["name"]
-    if set(spec) - {"name", "facts", "tools", "platform_constraints", "fact_tools"}:
-        raise ValueError("A domain file holds name, facts, tools and optionally platform_constraints and fact_tools")
+    if set(spec) - {"name", "facts", "tools", "platform_constraints", "fact_tools", "prerequisites"}:
+        raise ValueError("A domain file holds name, facts, tools and optionally platform_constraints, fact_tools "
+                         "and prerequisites")
     register_domain(spec["name"], {fact: tuple(described) for fact, described in spec["facts"].items()},
-                    spec["tools"], spec.get("platform_constraints"), spec.get("fact_tools"))
+                    spec["tools"], spec.get("platform_constraints"), spec.get("fact_tools"), spec.get("prerequisites"))
     return spec["name"]
 
 

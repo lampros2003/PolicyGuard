@@ -418,3 +418,81 @@ def test_a_bulleted_passage_quoted_with_semicolons_anchors_to_the_exact_slice():
     assert "\n- The flight" in span["quote"]
     reworded = anchor_quotes({"quote": "The agent must first obtain the user id and reservation id.", "start": 0, "end": 1}, source)
     assert (reworded["start"], reworded["end"]) == (0, 1)
+
+
+def test_the_host_gives_each_refusal_the_kind_its_cause_calls_for():
+    """The vocabulary names the facts the agent or user can still make true in the conversation. A refusal that only
+    waits for one of them is a REQUIRE and any other a BLOCK, however the compiler wrote the rule; the calls refused
+    stay the same."""
+    from policyguard import register_domain
+    from policyguard.agents import domain_schema
+    from policyguard.analysis import refusal_kinds
+    from policyguard.models import prerequisite_facts
+
+    for domain in ("tau2-retail", "tau2-airline"):
+        source, grid, rules = load(domain)
+        with use_domain(domain):
+            assert prerequisite_facts() and domain_schema()["prerequisite_facts"] == sorted(prerequisite_facts())
+            reference = draft_from(source, rules())
+            assert refusal_kinds(reference) is reference, "the hand-written rules already have the right kinds"
+            miswritten = []
+            for quote, kind, tools, when, requirement in rules():
+                if kind == "requirement":  # "must X first" written as a ban of the opposite case
+                    miswritten.append((quote, "prohibition", tools, ALL(when, NOT(requirement)), None))
+                elif kind == "prohibition":  # a state nobody can change written as a prerequisite
+                    miswritten.append((quote, "requirement", tools, TRUE, NOT(when)))
+                else:
+                    miswritten.append((quote, kind, tools, when, requirement))
+            wrong = draft_from(source, miswritten)
+            fixed = refusal_kinds(wrong)
+            decided, as_written, expected = ([evaluate_reference(draft, source, case["tool"], case["facts"])["kind"]
+                                              for case in grid["cases"]] for draft in (fixed, wrong, reference))
+            assert decided == expected != as_written
+            assert [kind == "ALLOW" for kind in as_written] == [kind == "ALLOW" for kind in expected]
+            assert refusal_kinds(fixed) is fixed and validate_draft(fixed, source) == []
+
+    source, _, _ = load("tau2-retail")
+    with use_domain("tau2-retail"):
+        yes, known, paid = eq("confirmation.explicit_yes", True), eq("user.authenticated", True), eq("payment.in_user_profile", True)
+        quote = "obtain explicit user confirmation (yes) to proceed"
+        made = lambda *rules: refusal_kinds(draft_from(source, [(quote, kind, ["modify_user_address"], when, need)  # noqa: E731
+                                                                for kind, when, need in rules]))
+        shape = lambda draft: [(rule.rule_id, rule.kind, rule.when.model_dump(mode="json"),  # noqa: E731
+                                rule.requirement and rule.requirement.model_dump(mode="json")) for rule in draft.rules]
+        assert shape(made(("prohibition", NOT(yes), None))) == [("r0", "requirement", TRUE, yes)]
+        assert shape(made(("prohibition", eq("confirmation.explicit_yes", False), None))) == [("r0", "requirement", TRUE, yes)]
+        assert shape(made(("prohibition", ALL(paid, NOT(yes), NOT(known)), None))) == [("r0", "requirement", paid, ANY(yes, known))]
+        assert shape(made(("prohibition", NOT(ALL(yes, paid, known)), None))) == [
+            ("r0.block", "prohibition", NOT(paid), None), ("r0.need", "requirement", TRUE, yes), ("r0.need2", "requirement", TRUE, known)]
+        assert shape(made(("prohibition", ANY(NOT(paid), NOT(yes)), None))) == [
+            ("r0.block", "prohibition", NOT(paid), None), ("r0.need", "requirement", TRUE, yes)]
+        assert shape(made(("requirement", paid, ALL(yes, paid)))) == [
+            ("r0.block", "prohibition", ALL(paid, NOT(paid)), None), ("r0.need", "requirement", paid, yes)]
+        assert shape(made(("requirement", TRUE, paid))) == [("r0", "prohibition", NOT(paid), None)]
+        for same in (("prohibition", NOT(paid), None), ("requirement", TRUE, ALL(yes, known)), ("permission", NOT(yes), None),
+                     ("prohibition", NOT(eq("confirmation.explicit_yes", False)), None)):
+            assert shape(made(same)) == [("r0", *same)]
+    register_domain("counter", {"paid": ("bool", "Paid."), "asked": ("bool", "The clerk asked.")}, {"hand_over": "Hand over."})
+    with pytest.raises(ValueError, match="prerequisites"):
+        register_domain("counter-2", {"paid": ("bool", "Paid."), "units": ("int", "Units.")}, {"hand_over": "Hand over."},
+                        prerequisites=["units"])
+    with use_domain("counter"):
+        assert not prerequisite_facts() and "prerequisite_facts" not in domain_schema()
+
+
+def test_a_requirement_that_already_holds_asks_for_nothing_even_when_it_is_not_known_to_apply():
+    source, grid, _ = load("tau2-retail")
+    with use_domain("tau2-retail"):
+        quote = "obtain explicit user confirmation (yes) to proceed"
+        draft = draft_from(source, [
+            ("As a retail agent, you can help users:", "permission", ["cancel_pending_order"], TRUE, None),
+            (quote, "requirement", ["cancel_pending_order"], eq("order.status", "pending"), eq("confirmation.explicit_yes", True))])
+        for facts, kind, outcome in (({"confirmation.explicit_yes": True}, "ALLOW", "SATISFIED"),
+                                     ({"confirmation.explicit_yes": False}, "ESCALATE", "UNKNOWN"),
+                                     ({}, "ESCALATE", "UNKNOWN"),
+                                     ({"order.status": "pending", "confirmation.explicit_yes": False}, "REQUIRE", "REQUIRE"),
+                                     ({"order.status": "delivered", "confirmation.explicit_yes": False}, "ALLOW", "IRRELEVANT")):
+            expected = evaluate_reference(draft, source, "cancel_pending_order", facts)
+            assert (expected["kind"], expected["rules"][1]["outcome"]) == (kind, outcome), facts
+            lowered = evaluate_lowered(draft, source, "cancel_pending_order", facts, OPA)
+            assert {key: lowered[key] for key in ("kind", "rules")} == expected, facts

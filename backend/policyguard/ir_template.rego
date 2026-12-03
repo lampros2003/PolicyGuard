@@ -33,7 +33,13 @@ else := "TRUE" if "TRUE" in values
 else := "UNKNOWN" if "UNKNOWN" in values
 else := "FALSE"
 
-rule_value(kind, when, required) := when if when in {"ERROR", "UNKNOWN"}
+# A requirement that already holds asks for nothing, whether or not it is known to apply.
+rule_value(kind, when, required) := "SATISFIED" if {
+	kind == "requirement"
+	when == "UNKNOWN"
+	required == "TRUE"
+}
+else := when if when in {"ERROR", "UNKNOWN"}
 else := "IRRELEVANT" if when == "FALSE"
 else := "PERMIT" if kind == "permission"
 else := "BLOCK" if kind == "prohibition"
