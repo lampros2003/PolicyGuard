@@ -202,8 +202,8 @@ def test_missing_and_repeated_rules_are_normalized_fail_closed():
     ruleless["rules"] = []
     draft = validate_output("compiler", ruleless, SOURCE)
     assert {clause.disposition for clause in draft.clauses if clause.clause_id == DRAFT["rules"][0]["clause_id"]} == {"NEEDS_CLARIFICATION"}
-    with pytest.raises(ValueError, match="Unresolved clause"):
-        lower(draft, SOURCE)
+    held = sorted({tool for clause in draft.clauses if clause.disposition == "NEEDS_CLARIFICATION" for tool in clause.affected_tools})
+    assert held and f"held if input.tool in {json.dumps(held)}" in lower(draft, SOURCE)["rego"]
     repeated = copy.deepcopy(DRAFT)
     repeated["rules"].append(copy.deepcopy(repeated["rules"][0]))
     assert [rule.rule_id for rule in validate_output("compiler", repeated, SOURCE).rules][-1] == DRAFT["rules"][0]["rule_id"] + "-2"

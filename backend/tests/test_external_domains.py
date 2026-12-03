@@ -267,24 +267,42 @@ def test_quotes_are_anchored_to_exact_source_text_and_invented_ones_still_fail()
         SourceSpan.model_validate(joined).check(airline)
 
 
-def test_scoped_quarantine_escalates_only_its_tools_and_never_lowers():
-    from policyguard.lowering import lower
+def test_an_open_clause_holds_only_its_tool_and_what_the_rules_settle_stands():
+    """A clause left unresolved does not stop the policy from running. No call of its tool is allowed, a call the
+    rules block or hold for a prerequisite keeps that decision, and OPA decides exactly like the reference."""
     source, grid, rules = load("tau2-retail")
     with use_domain("tau2-retail"):
         raw = draft_from(source, rules()).model_dump(mode="json")
+        resolved = PolicyDraft.model_validate(raw)
         raw["clauses"].append({**raw["clauses"][5], "clause_id": "open", "disposition": "NEEDS_CLARIFICATION",
                                "affected_tools": ["cancel_pending_order"],
                                "clarification": "Which reasons count?"})
         draft = PolicyDraft.model_validate(raw)
         cases = {case["case_id"]: case for case in grid["cases"]}
         decide = lambda case_id: evaluate_reference(draft, source, cases[case_id]["tool"], cases[case_id]["facts"])["kind"]  # noqa: E731
-        assert decide("r-cancel-ok") == "ESCALATE"
+        assert decide("r-cancel-ok") == decide("r-cancel-mistake") == "ESCALATE"
+        assert decide("r-cancel-processed") == "BLOCK" and decide("r-cancel-no-yes") == "REQUIRE"
         assert decide("r-return-original") == "ALLOW" and decide("r-return-pending") == "BLOCK"
-        with pytest.raises(ValueError, match="Unresolved"):
-            lower(draft, source)
+        for case in grid["cases"]:
+            expected = evaluate_reference(draft, source, case["tool"], case["facts"])
+            before = evaluate_reference(resolved, source, case["tool"], case["facts"])["kind"]
+            assert expected["kind"] == ("ESCALATE" if before == "ALLOW" and case["tool"] == "cancel_pending_order" else before)
+            if case["tool"] == "cancel_pending_order":
+                lowered = evaluate_lowered(draft, source, case["tool"], case["facts"], OPA)
+                assert {key: lowered[key] for key in ("kind", "rules")} == expected, case["case_id"]
+        # A tool with no permission is blocked by default; held, the missing permission may be the open clause.
+        raw["rules"] = [rule for rule in raw["rules"] if not (rule["kind"] == "permission" and "cancel_pending_order" in rule["tools"])]
+        raw["clauses"] = [clause for clause in raw["clauses"] if clause["clause_id"] in {rule["clause_id"] for rule in raw["rules"]} | {"open"}]
+        unpermitted = PolicyDraft.model_validate(raw)
+        facts = cases["r-cancel-ok"]["facts"]
+        assert evaluate_reference(unpermitted, source, "cancel_pending_order", facts)["kind"] == "ESCALATE"
+        assert evaluate_lowered(unpermitted, source, "cancel_pending_order", facts, OPA)["kind"] == "ESCALATE"
+        assert evaluate_reference(unpermitted, source, "cancel_pending_order", cases["r-cancel-processed"]["facts"])["kind"] == "BLOCK"
         raw["clauses"][-1]["scope_known"] = False
-        with pytest.raises(ValueError, match="Unresolved"):
-            evaluate_reference(PolicyDraft.model_validate(raw), source, "return_delivered_order_items", {})
+        for refused in (lambda: evaluate_reference(PolicyDraft.model_validate(raw), source, "return_delivered_order_items", {}),
+                        lambda: lower(PolicyDraft.model_validate(raw), source)):
+            with pytest.raises(ValueError, match="Unresolved"):
+                refused()
 
 
 def test_multiplication_attempt_fails_with_one_actionable_error():
@@ -362,8 +380,8 @@ def test_unacceptable_rules_and_unknown_scope_send_their_clause_to_review():
         assert mismatched["rule_id"] not in {rule.rule_id for rule in draft.rules}
         unknown = clauses[raw["clauses"][1]["clause_id"]]
         assert unknown.scope_known and set(unknown.affected_tools) == set(tool_names()) and unknown.clarification
-        with pytest.raises(ValueError, match="Unresolved clause"):
-            lower(draft, source)
+        assert f"held if input.tool in {json.dumps(sorted(tool_names()))}" in lower(draft, source)["rego"]
+        assert all(evaluate_reference(draft, source, tool, {})["kind"] != "ALLOW" for tool in tool_names())
 
 
 def test_a_bulleted_passage_quoted_with_semicolons_anchors_to_the_exact_slice():

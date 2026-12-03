@@ -23,7 +23,8 @@ class ReferenceDecision(TypedDict):
 
 
 def checked_draft(draft: PolicyDraft, source: SourceDocument) -> tuple[PolicyDraft, set[str]]:
-    """The re-validated draft and the tools quarantined (always ESCALATE) by its unresolved clauses."""
+    """The re-validated draft and the tools its unresolved clauses hold: no call of a held tool is allowed until a
+    person resolves the clause. A clause that does not say which tools it holds refuses the whole draft."""
     draft = PolicyDraft.model_validate(draft.model_dump(mode="json"))
     unresolved = validate_draft(draft, source)
     clauses = {clause.clause_id: clause for clause in draft.clauses}
@@ -83,7 +84,11 @@ def evaluate_reference(draft: PolicyDraft, source: SourceDocument, tool: str, fa
 
 
 def decide(draft: PolicyDraft, quarantined: set[str], tool: str, facts: Facts) -> ReferenceDecision:
-    """Decide one tool call with the same rule outcomes and combination order as ir_template.rego."""
+    """Decide one tool call with the same rule outcomes and combination order as ir_template.rego.
+
+    For a held tool, what the rules settle stands: a prohibition that applies still blocks and a missing
+    prerequisite is still required. A call the rules would allow, or that only the unresolved clause could permit,
+    goes to a person."""
     if not isinstance(facts, dict) or set(facts) - fact_types().keys():
         raise ValueError("Facts must use the registered flat vocabulary")
     rows: list[RuleOutcome] = []
@@ -105,18 +110,17 @@ def decide(draft: PolicyDraft, quarantined: set[str], tool: str, facts: Facts) -
                                "UNKNOWN": "UNKNOWN", "ERROR": "ERROR"}[required]
         rows.append({"rule_id": rule.rule_id, "outcome": outcome})
     outcomes = {row["outcome"] for row in rows}
-    if tool in quarantined:
-        kind = "ESCALATE"
-    elif "BLOCK" in outcomes:
+    held = tool in quarantined
+    if "BLOCK" in outcomes:
         kind = "BLOCK"
     elif outcomes & {"UNKNOWN", "ERROR"}:
         kind = "ESCALATE"
     elif "PERMIT" not in outcomes:
-        kind = "BLOCK"
+        kind = "ESCALATE" if held else "BLOCK"
     elif "REQUIRE" in outcomes:
         kind = "REQUIRE"
     else:
-        kind = "ALLOW"
+        kind = "ESCALATE" if held else "ALLOW"
     return {"kind": kind, "rules": rows}
 
 

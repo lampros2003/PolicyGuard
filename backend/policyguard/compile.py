@@ -20,6 +20,9 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
     unreviewed and activates nothing: a refund-domain bundle is imported and reviewed in the web application, any
     other domain's bundle is loaded with `Guard.from_bundle`.
 
+    A clause the compiler could not turn into rules does not stop the bundle: it holds its tools, whose calls go to
+    a person instead of being allowed, and the result lists it under `open_clauses` with the compiler's question.
+
     With `samples` above 1 the policy is compiled that many times and the draft whose decisions agree most with the
     majority is delivered (`consensus.json` in the bundle says how much the drafts agreed and where they differ). A
     compiler's output varies from run to run; this removes the unlucky ones without any labels. With one sample the
@@ -97,8 +100,13 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
             compatible(draft)
         manifest = save_lowered(draft, source, Path(output))
         remaining = feedback(analyse(draft, source))
+        unresolved = [{"clause_id": clause.clause_id, "quote": clause.source.quote, "tools": list(clause.affected_tools),
+                       "question": clause.clarification}
+                      for clause in draft.clauses if clause.disposition in {"UNSUPPORTED", "NEEDS_CLARIFICATION"}]
     (Path(output) / "source.md").write_bytes(source_bytes)
     (Path(output) / "analysis.json").write_text(json.dumps(remaining, indent=1) + "\n", encoding="utf-8")
+    (Path(output) / "open_clauses.json").write_text(json.dumps(unresolved, indent=1, ensure_ascii=False) + "\n",
+                                                   encoding="utf-8")
     if report is not None:
         (Path(output) / "consensus.json").write_text(json.dumps(
             {"samples": samples, "completed": len(candidates), "failed": failures, "chosen": report["index"],
@@ -106,4 +114,6 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
             indent=1) + "\n", encoding="utf-8")
     return {**manifest, "domain": domain, "run_id": run_id, "selected_attempt": selected["id"], "output": str(output),
             "samples": samples, "completed": len(candidates),
-            "agreement": report["agreement"] if report else None, "findings": len(remaining)}
+            "agreement": report["agreement"] if report else None, "findings": len(remaining),
+            "open_clauses": [clause["clause_id"] for clause in unresolved],
+            "held_tools": sorted({tool for clause in unresolved for tool in clause["tools"]})}

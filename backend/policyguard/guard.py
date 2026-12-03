@@ -24,6 +24,7 @@ from .policy import OpaServer, guard_decision, opa_server
 ADVICE = {"REQUIRE": "Satisfy the requirement first, then propose the call again.",
           "BLOCK": "This call is not permitted as proposed; do not retry it unchanged.",
           "ESCALATE": "The guard could not decide; a person has to."}
+UNRESOLVED = {"UNSUPPORTED", "NEEDS_CLARIFICATION"}
 
 
 def _registered(domain: str) -> None:
@@ -43,9 +44,18 @@ class Guard:
         self.executable, self.timeout = Path(executable or OPA), timeout
         self.engine: Path | OpaServer = opa_server(self.executable, timeout) if server else self.executable
         with use_domain(domain):
-            self.draft_hash = lower(draft, source)["draft_hash"]  # refuses an invalid or unresolved draft up front
+            self.draft_hash = lower(draft, source)["draft_hash"]  # refuses an invalid draft up front
         self.tools = frozenset(DOMAINS[domain]["tools"])
         self.quotes = {rule.rule_id: rule.source.quote for rule in draft.rules}
+        # A clause the draft leaves unresolved holds its tools: none of their calls is allowed until a person
+        # resolves it. `open_clauses` is what that person has to settle.
+        unresolved = [clause for clause in draft.clauses if clause.disposition in UNRESOLVED]
+        self.open_clauses: list[dict[str, Any]] = [
+            {"clause_id": clause.clause_id, "quote": clause.source.quote, "tools": list(clause.affected_tools),
+             "question": clause.clarification} for clause in unresolved]
+        self.held: dict[str, list[str]] = {
+            tool: [clause.clause_id for clause in unresolved if tool in clause.affected_tools]
+            for tool in sorted({tool for clause in unresolved for tool in clause.affected_tools})}
 
     @classmethod
     def load(cls, domain: str, draft: str | Path, policy: str | Path, executable: str | Path | None = None,
@@ -73,11 +83,16 @@ class Guard:
         """{"kind": ALLOW | REQUIRE | BLOCK | ESCALATE, "rules": [the rules that stopped it], "facts": facts}.
 
         A tool outside the vocabulary is BLOCKed, and every engine failure is ESCALATE: nothing here can allow by accident.
+        A call that goes to a person because a clause about its tool is unresolved also names those clauses
+        ("open_clauses").
         """
         if tool not in self.tools:
             return {"kind": "BLOCK", "rules": [], "facts": facts, "error": f"{tool} is not a registered tool"}
         with use_domain(self.domain):
-            return guard_decision(self._evaluate, tool, facts)
+            decision = guard_decision(self._evaluate, tool, facts)
+        if decision["kind"] == "ESCALATE" and tool in self.held and not decision["rules"] and "error" not in decision:
+            decision["open_clauses"] = self.held[tool]
+        return decision
 
     def decide_call(self, tool: str, arguments: dict[str, Any], state: Any = None,
                     session: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -93,6 +108,9 @@ class Guard:
 
     def feedback(self, decision: dict[str, Any]) -> str:
         """What to hand back to the agent in place of the tool result when a call was not allowed."""
-        cited = "; ".join(f'{rule}: "{self.quotes.get(rule, "")}"' for rule in decision["rules"])
+        quotes = {clause["clause_id"]: clause["quote"] for clause in self.open_clauses}
+        cited = "; ".join([*(f'{rule}: "{self.quotes.get(rule, "")}"' for rule in decision["rules"]),
+                           *(f'unresolved clause {clause}: "{quotes.get(clause, "")}"'
+                             for clause in decision.get("open_clauses", ()))])
         return " ".join(part for part in (f"POLICY_GUARD {decision['kind']}: this call was NOT executed.", cited,
                                           ADVICE[decision["kind"]]) if part)

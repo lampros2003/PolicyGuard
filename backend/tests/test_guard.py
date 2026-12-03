@@ -64,6 +64,28 @@ def test_default_deny_covers_ruleless_and_unregistered_tools_and_a_missing_engin
     assert broken.decide("open_vault", {"keys.present": 2, "clock.after_closing": False})["kind"] == "ESCALATE"
 
 
+def test_a_clause_left_open_holds_its_tool_and_the_decision_names_it(guard, tmp_path):
+    """A draft with an unresolved clause still loads and decides. The tool the clause is about is never allowed: what
+    the rules block stays blocked, the rest goes to a person with the clause to settle."""
+    draft = recorded()
+    emergency = "Staff may open the vault only with two keys present."
+    draft["draft"]["clauses"].append({"clause_id": "who", "source": span(emergency), "mechanisms": ["AUTHORIZATION"],
+                                      "disposition": "NEEDS_CLARIFICATION", "affected_tools": ["open_vault"],
+                                      "scope_known": True, "clarification": "Who counts as staff?"})
+    (tmp_path / "open.json").write_text(json.dumps(draft), encoding="utf-8")
+    held = Guard.load("vault", tmp_path / "open.json", tmp_path / "policy.md", OPA)
+    assert held.held == {"open_vault": ["who"]} and held.open_clauses[0]["question"] == "Who counts as staff?"
+    waiting = held.decide("open_vault", {"keys.present": 2, "clock.after_closing": False})
+    assert (waiting["kind"], waiting["rules"], waiting["open_clauses"]) == ("ESCALATE", [], ["who"])
+    assert f'unresolved clause who: "{emergency}"' in held.feedback(waiting) and not held.allows("open_vault", waiting["facts"])
+    blocked = held.decide("open_vault", {"keys.present": 2, "clock.after_closing": True})
+    assert (blocked["kind"], blocked["rules"]) == ("BLOCK", ["closed"]) and "open_clauses" not in blocked
+    unknown = held.decide("open_vault", {"keys.present": 2})
+    assert unknown["kind"] == "ESCALATE" and unknown["rules"] == ["closed"] and "open_clauses" not in unknown
+    assert held.decide("open_vault", {"keys.present": 1, "clock.after_closing": False})["open_clauses"] == ["who"]
+    assert guard.held == {} and guard.decide("read_log", {})["kind"] == "BLOCK"
+
+
 def test_a_domain_cannot_be_redefined_and_a_bad_draft_is_refused_at_load(tmp_path):
     register_domain("vault", FACTS, TOOLS)
     with pytest.raises(ValueError, match="different vocabulary"):
@@ -114,8 +136,24 @@ def test_the_command_line_compiles_for_and_decides_with_a_vocabulary_file(guard,
                             domain="vault")
     assert result["domain"] == "vault" and result["activated"] is False
     compiled = Guard.from_bundle("vault", tmp_path / "bundle", OPA)
-    assert compiled.draft_hash == guard.draft_hash
+    assert compiled.draft_hash == guard.draft_hash and result["open_clauses"] == result["held_tools"] == []
     assert compiled.allows("open_vault", {"keys.present": 3, "clock.after_closing": False})
+
+    # A compile that leaves a clause open still delivers a gate: the clause's tool waits for a person.
+    partial = recorded()["draft"]
+    partial["clauses"][1].update(disposition="UNSUPPORTED", affected_tools=["read_log"],
+                                 clarification="May the log be read after closing time?")
+    partial["rules"] = partial["rules"][:1]
+    outputs[:] = [challenge, *[partial] * 6]
+    result = compile_policy(POLICY.encode(), "vault", config, tmp_path / "run2.sqlite3", tmp_path / "bundle2", Fixture(),
+                            domain="vault")
+    assert result["open_clauses"] == ["hours"] and result["held_tools"] == ["read_log"]
+    listed = json.loads((tmp_path / "bundle2" / "open_clauses.json").read_text(encoding="utf-8"))
+    assert listed[0]["quote"] == "The vault never opens after closing time." and listed[0]["tools"] == ["read_log"]
+    partly = Guard.from_bundle("vault", tmp_path / "bundle2", OPA)
+    waiting = partly.decide("read_log", {})
+    assert (waiting["kind"], waiting["open_clauses"]) == ("ESCALATE", ["hours"])
+    assert partly.allows("open_vault", {"keys.present": 3, "clock.after_closing": False})
 
 
 def test_the_command_line_lints_a_draft_and_decides_from_call_arguments(tmp_path, monkeypatch, capsys):

@@ -39,10 +39,16 @@ else := "PERMIT" if kind == "permission"
 else := "BLOCK" if kind == "prohibition"
 else := {"TRUE": "SATISFIED", "FALSE": "REQUIRE", "UNKNOWN": "UNKNOWN", "ERROR": "ERROR"}[required]
 
-combine(outcomes) := "BLOCK" if "BLOCK" in outcomes
+# `held`: an unresolved clause covers the tool. What the rules settle stands; a call they would allow, or that only the
+# unresolved clause could permit, goes to a person.
+combine(outcomes, held) := "BLOCK" if "BLOCK" in outcomes
 else := "ESCALATE" if "ERROR" in outcomes
 else := "ESCALATE" if "UNKNOWN" in outcomes
+else := "ESCALATE" if {
+	held
+	not "PERMIT" in outcomes
+}
 else := "BLOCK" if not "PERMIT" in outcomes
 else := "REQUIRE" if "REQUIRE" in outcomes
+else := "ESCALATE" if held
 else := "ALLOW"
-

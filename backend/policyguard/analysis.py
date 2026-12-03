@@ -278,7 +278,7 @@ def _coverage(draft: PolicyDraft, source: SourceDocument) -> Iterator[Finding]:
 
 
 def _quarantine(draft: PolicyDraft) -> Iterator[Finding]:
-    """An unresolved clause quarantines its tools: they escalate until a reviewer resolves it. One such clause
+    """An unresolved clause holds its tools: no call of one is allowed until a reviewer resolves it. One such clause
     scoped to every tool leaves a draft that refuses everything."""
     ruled = {tool for rule in draft.rules for tool in rule.tools}
     held: dict[str, list[str]] = {}
@@ -295,7 +295,8 @@ def _quarantine(draft: PolicyDraft) -> Iterator[Finding]:
     else:
         for tool in sorted(ruled & held.keys()):
             yield Finding("warning", "tool-quarantined", tool,
-                          f"always escalates until a reviewer resolves clause(s) {', '.join(held[tool][:6])}.")
+                          f"no call is allowed until a reviewer resolves clause(s) {', '.join(held[tool][:6])}: "
+                          "a call its rules would allow goes to a person.")
     for clause in draft.clauses:
         if (clause.disposition in {"UNSUPPORTED", "NEEDS_CLARIFICATION"} or not clause.scope_known) and clause.affected_tools:
             related = _related_facts(clause)

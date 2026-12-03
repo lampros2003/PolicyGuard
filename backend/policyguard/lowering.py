@@ -7,18 +7,19 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
-from .agents import digest, validate_draft
+from .agents import digest
 from .models import (DOMAINS, Compare, Constant, Exists, Expression, Fact, Junction, Negation, PolicyDraft,
                      SourceDocument, active_domain, fact_types)
 from .policy import OpaServer, run_opa
+from .reference import checked_draft
 
 
 def lower(draft: PolicyDraft, source: SourceDocument) -> dict[str, str]:
-    """Generate the draft's Rego from the fixed template. Returns {"draft_hash", "rego"}; refuses unresolved drafts."""
-    draft = PolicyDraft.model_validate(draft.model_dump(mode="json"))
-    unresolved = validate_draft(draft, source)
-    if unresolved:
-        raise ValueError(f"Unresolved clause scope/disposition: {', '.join(unresolved)}")
+    """Generate the draft's Rego from the fixed template. Returns {"draft_hash", "rego"}.
+
+    A clause the draft leaves unresolved holds its tools: the generated policy never allows a call of one. A draft
+    whose unresolved clause names no tools is refused."""
+    draft, held = checked_draft(draft, source)
     identity = digest({"schema": DOMAINS[active_domain()]["schema_version"], "source": source.model_dump(),
                        "draft": draft.model_dump()})
     lines = [files("policyguard").joinpath("ir_template.rego").read_text(encoding="utf-8")]
@@ -60,8 +61,9 @@ def lower(draft: PolicyDraft, source: SourceDocument) -> dict[str, str]:
                      f"if input.tool in {quoted(rule.tools)}\n"
                      f"else := {row}\"IRRELEVANT\"}}")
         names.append(name)
+    lines.append(f"default held := false\n\nheld if input.tool in {quoted(sorted(held))}")
     lines.append("decision := {\"kind\": combine([" + ", ".join(name + ".outcome" for name in names)
-                 + "]), \"rules\": [" + ", ".join(names) + "], \"draft_hash\": " + quoted(identity) + "}")
+                 + "], held), \"rules\": [" + ", ".join(names) + "], \"draft_hash\": " + quoted(identity) + "}")
     return {"draft_hash": identity, "rego": "\n\n".join(lines) + "\n"}
 
 

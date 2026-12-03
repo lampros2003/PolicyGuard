@@ -22,6 +22,10 @@ enforces those rules on every tool call the agent proposes.
   [OPA](https://www.openpolicyagent.org/) returns ALLOW, REQUIRE (a prerequisite is missing), BLOCK or ESCALATE. Only
   ALLOW executes; anything unknown or failing is never allowed. A long-lived, token-protected OPA server keeps a
   decision at about two milliseconds.
+- **A clause the compiler left open does not stop the policy from running.** The clause holds the tools it is about:
+  a call the rules would allow goes to a person together with the clause to settle, and a call the rules already
+  block, or hold for a missing prerequisite, keeps that decision. The compiled bundle lists the open clauses with
+  the compiler's question for each.
 - **People stay in control.** A reviewer checks, edits and activates rules in the web application. Customer
   confirmations and manager approvals are bound to one exact operation, expire, and are consumed once. Escalated
   calls wait in a manager's queue.
