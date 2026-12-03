@@ -3,6 +3,7 @@ several compiles that check and settle each other."""
 
 import itertools
 import json
+import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -55,6 +56,13 @@ class _Reported:
                 raise
             self._say(f"{what}: answered after {round(time.monotonic() - started)} s, {usage['tokens']} tokens")
             return answer, usage
+
+
+def stderr_progress():
+    """A `progress` for `compile_policy` that writes each line to stderr after the seconds since it was made, in one
+    write: model calls report from threads."""
+    began = time.monotonic()
+    return lambda line: sys.stderr.write(f"[{round(time.monotonic() - began):5d} s] {line}\n") and sys.stderr.flush()
 
 
 def compile_policy(source_bytes, document_id, config, database, output, transport=None, domain="refund", samples=1,

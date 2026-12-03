@@ -135,20 +135,39 @@ enforces those rules on every tool call the agent proposes.
 
 ## Use it in front of your own agent
 
-From a policy document and the tool schemas your agent already has, two commands make the gate and two lines use it:
+From a policy document and the tool schemas your agent already has, one command makes the gate:
 
 ```bash
 pip install .
-policyguard draft-facts --tools tools.json --state-schema state.json --session session.json --policy policy.md \
-    --examples calls.json --config model.json --name helpdesk --output helpdesk.json
-policyguard compile --source policy.md --document-id helpdesk --config model.json --database runs.sqlite3 \
-    --samples 3 --domain-file helpdesk.json --output bundle
+export NVIDIA_API_KEY=...    # the variable the provider file names
+policyguard init --policy policy.md --tools tools.json --config providers/nvidia-nemotron.json --out gate \
+    --state-schema state.json --session session.json --examples calls.json
+./gate/run.sh --state-file db.json    # the gate over HTTP
 ```
+
+`init` goes through six steps and saves each in `gate/` as it finishes, so running the same command again goes on
+where it stopped and does not redo a finished step:
+
+1. the vocabulary from the tool schemas: every argument of every tool is a fact (`--mcp "python server.py"` reads
+   the tools from the MCP server that command starts);
+2. the facts the policy asks about beyond the arguments (who is the manager, how many members the team has), drafted
+   by the model as readings of your state and session and checked on your example calls; each is shown in words,
+   and you keep or drop it;
+3. the compile, with `--samples 3` compiles that settle each other (several minutes; every model call is printed);
+4. every open item with its question: allow or refuse a tool the policy never names, dismiss a sentence, answer in
+   plain words (a model writes the rules), or skip it, and its calls go to a person until `policyguard resolve`
+   answers it;
+5. the cases a reviewer signs off, summed up per tool, signed with your name;
+6. `gate/README.md` and `gate/run.sh`, and the commands for the HTTP gate, the MCP proxy and Python.
+
+It stops at once when the key variable of the provider file is not set. `--yes --by NAME` asks nothing, for scripts
+and CI: it keeps every fact that passes the checks, leaves the open items held and signs the cases as NAME. In your
+own agent loop, the guard decides each call before it runs:
 
 ```python
 from policyguard import Conversation, Guard
 
-guard = Guard.from_files("helpdesk.json", "bundle", log="guard-log.sqlite3")
+guard = Guard.from_files("gate/vocabulary.json", "gate/bundle", log="guard-log.sqlite3")
 conversation = Conversation({"requester_id": "ana", "identity_verified": True})
 decision = guard.decide_call("order_hardware", {"team_id": "t1", "total_usd": 1800}, state=database, session=conversation)
 if decision["kind"] == "ALLOW":
@@ -158,11 +177,18 @@ else:
     reply_to_agent(guard.feedback(decision))   # names the rule and quotes the policy sentence
 ```
 
-The first command reads the policy and writes the vocabulary file: every argument of every tool is a fact, and for
-what the policy asks beyond the arguments (who is the manager, how many members the team has) it drafts where the
-fact is read in your state and session, and keeps the ones that pass its checks on your example calls. The second
-compiles the policy over that vocabulary. [`examples/helpdesk`](examples/helpdesk) is that path run on an IT helpdesk
-policy, with the files as the commands wrote them and 21 calls to try: `python examples/helpdesk/run.py`.
+The steps are commands of their own too, for a pipeline that runs them separately:
+
+```bash
+policyguard draft-facts --tools tools.json --state-schema state.json --session session.json --policy policy.md \
+    --examples calls.json --config model.json --name helpdesk --output helpdesk.json
+policyguard compile --source policy.md --document-id helpdesk --config model.json --database runs.sqlite3 \
+    --samples 3 --domain-file helpdesk.json --output bundle
+```
+
+The first reads the policy and writes the vocabulary file (`gate/vocabulary.json` above), the second compiles the
+policy over it. [`examples/helpdesk`](examples/helpdesk) is that path run on an IT helpdesk policy, with the files as
+the commands wrote them and 21 calls to try: `python examples/helpdesk/run.py`.
 
 ### The conversation and earlier calls
 
@@ -289,11 +315,11 @@ once: with `--samples 3` it compiles a 1,300-word policy three times and settles
 
 ```bash
 pip install ".[web]"               # from a checkout or a built wheel; without [web] it is the core alone
-policyguard serve --database demo.sqlite3 --scripted-agent
+policyguard lab serve --database demo.sqlite3 --scripted-agent
 policyguard install-opa            # optional: the pinned OPA binary, SHA-256 verified
 ```
 
-`serve` runs the refund application on http://127.0.0.1:8000 and prints one-time passwords for its four accounts:
+`lab serve` runs the refund application on http://127.0.0.1:8000 and prints one-time passwords for its four accounts:
 a customer asks for a refund, a support agent handles it, a manager approves large refunds and handles escalations,
 and a policy administrator reviews and activates rules. `--agent-config <file>` uses a live model as the support agent.
 The demo application and the benchmark adapters decide through OPA; `Guard` uses OPA when it is installed and its own
@@ -325,8 +351,11 @@ demos, all offline:
 uv run --locked python -m scripts.demo rule      # a policy sentence, its rule, its Rego, live OPA decisions
 uv run --locked python -m scripts.demo hijack    # the same injected attack without and with the gate
 uv run --locked python -m scripts.demo clinic    # a medication order checked against the record
-uv run --locked python -m policyguard.cli refund-demo
+uv run --locked python -m policyguard.cli lab refund-demo
 ```
+
+`policyguard lab --help` lists the research and demonstration commands: the refund application, its scripted
+refunds against OPA, the offline agent packets and contracts, and the checks of lowered rules.
 
 ## Layout
 

@@ -85,6 +85,7 @@ files = [
     "backend/policyguard/journal.py", "backend/policyguard/conversation.py", "backend/policyguard/incremental.py", "backend/policyguard/cases.py",
     "backend/policyguard/adapters/gate.py", "backend/policyguard/adapters/endpoint.py", "backend/policyguard/adapters/mcp.py",
     "backend/policyguard/adapters/functions.py", "backend/policyguard/adapters/commands.py",
+    "backend/policyguard/init.py", "backend/policyguard/lab.py",
 ]
 follow_imports = "silent"
 disallow_untyped_defs = true

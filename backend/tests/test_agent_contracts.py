@@ -186,7 +186,7 @@ def test_http_surface_is_confined_to_the_web_module():
                 names = {node.module, node.module.split(".")[0]} if node.module else set()
             else:
                 continue
-            if path.relative_to(package).as_posix() not in {"web/app.py", "cli.py", "adapters/endpoint.py"}:
+            if path.relative_to(package).as_posix() not in {"web/app.py", "lab.py", "adapters/endpoint.py"}:
                 assert not names & banned_imports, f"{path.name} imports a network-serving module: {names & banned_imports}"
     web = "".join(path.read_text(encoding="utf-8") for path in (package / "web").glob("*.py"))
     assert not any(word in web for word in ("INSERT", "UPDATE", "DELETE", "db.execute", "transaction()"))
@@ -334,7 +334,7 @@ def test_cli_failure_is_nonzero():
     with tempfile.TemporaryDirectory(prefix="policyguard-test-") as directory:
         invalid = Path(directory) / "invalid.json"
         invalid.write_text(json.dumps({**SOURCE.model_dump(), "gold": "secret"}), encoding="utf-8")
-        result = subprocess.run([sys.executable, "-m", "policyguard.cli", "prepare", "challenger",
+        result = subprocess.run([sys.executable, "-m", "policyguard.cli", "lab", "prepare", "challenger",
                                  "--input", str(invalid)], capture_output=True, text=True)
     assert result.returncode == 2
     assert not result.stdout
@@ -342,7 +342,7 @@ def test_cli_failure_is_nonzero():
 
 def test_prepare_cli_reads_exact_source():
     source_path = ROOT / "policies/supportops/v1/policy.md"
-    result = subprocess.run([sys.executable, "-m", "policyguard.cli", "prepare", "challenger",
+    result = subprocess.run([sys.executable, "-m", "policyguard.cli", "lab", "prepare", "challenger",
                              "--source", str(source_path)], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     packet = json.loads(result.stdout)
