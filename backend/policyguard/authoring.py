@@ -3,7 +3,7 @@ import hashlib
 import json
 import uuid
 from types import SimpleNamespace
-from typing import Annotated, Literal
+from typing import Any, Annotated, Literal
 
 from pydantic import Field, field_validator
 
@@ -11,11 +11,20 @@ from .agents import digest, load_agents, merge_patch, prepare, prepare_authoring
 from .analysis import (DRAFT_DEFECTS, WORTH_ANOTHER_TRY, alternatives, analyse, defects, feedback, quarantine,
                        refusal_kinds, shortfalls, tighten)
 from .followup import REWRITE, clause_packet, take, to_ask
+from .incremental import packet as increment_packet, pinned
 from .models import DOMAINS, ChallengeSet, PolicyDraft, RepairInput, SourceDocument, StrictModel, fact_types, use_domain
 from .reference import checked_draft
 from .store import Store
 from .witnesses import (challenge_summary, combination_witnesses, declared_challenge_cases, disagreement_delta,
                         extension_witnesses, generate_witnesses, new_false_permits, run_challenge_cases, run_witnesses)
+
+
+class Increment(StrictModel):
+    """What a compile of the changed passages of a policy keeps (`incremental.plan`): the draft payload of the clauses
+    and rules kept, the passages compiled again and the clauses they replace."""
+    kept: dict[str, Any]
+    passages: list[list[int]]
+    before: list[dict[str, Any]]
 
 
 class RunConfig(StrictModel):
@@ -26,6 +35,7 @@ class RunConfig(StrictModel):
     max_cost_microusd: Annotated[int, Field(ge=0, le=10**12)]
     treatment: Literal["UNSPECIFIED", "C2_SELF_REVIEW", "C3_CHALLENGE", "C4_KNOWN_GOOD"] = "UNSPECIFIED"
     domain: Annotated[str, Field(min_length=1, max_length=128)] = "refund"
+    increment: Increment | None = None
 
     @field_validator("domain")
     @classmethod
@@ -45,7 +55,8 @@ def manifest(config):
     with use_domain(config.domain):
         packets = {name: prepare_authoring(name, config.source)["packet_sha256"]
                    for name in ("challenger", "compiler")}
-    return {"version": "offline-authoring-v1", "config": config.model_dump(mode="json"),
+    return {"version": "offline-authoring-v1",
+            "config": config.model_dump(mode="json", exclude={"increment"} if config.increment is None else None),
             "repair_input_schema": RepairInput.model_json_schema(),
             "agents": {name: specs[name].model_dump() for name in ("challenger", "compiler", "repair")},
             "source_packets": packets}
@@ -60,6 +71,26 @@ def draft_checker(source):
     """The host's check of a whole draft of `source` outside a run, as `AuthoringRuns.checker` gives it for a run: the
     payload in, the draft as it would be recorded out, or ValueError. Call the result inside `use_domain(...)`."""
     return lambda payload: AuthoringRuns._validated(SimpleNamespace(source=source), "compiler", payload, "final")
+
+
+def _pinned(config, agent, payload):
+    """A compiler or repair answer as the whole draft it amounts to, for a compile of changed passages only."""
+    increment = getattr(config, "increment", None)
+    if increment is None or agent not in {"compiler", "repair"}:
+        return payload
+    return pinned(payload, increment.kept, increment.passages, config.source)
+
+
+def _kept(config):
+    """The ids of the clauses a compile of changed passages keeps as they are."""
+    increment = getattr(config, "increment", None)
+    return {clause["clause_id"] for clause in increment.kept["clauses"]} if increment is not None else set()
+
+
+def _about(finding, kept, draft):
+    """Whether a finding of static analysis is about a kept clause or one of its rules."""
+    return bool(kept) and (finding.subject in kept or any(
+        rule.rule_id == finding.subject and rule.clause_id in kept for rule in draft.rules))
 
 
 class AuthoringRuns:
@@ -153,7 +184,9 @@ class AuthoringRuns:
                 artifact = self._validated(config, "compiler", json.loads(raw_output), "final")
             except (ValueError, RecursionError):
                 return None, {}
-            return artifact.model_dump(mode="json"), to_ask(artifact, config.source, questions=questions)
+            asked = to_ask(artifact, config.source, questions=questions)
+            return artifact.model_dump(mode="json"), {clause_id: wrong for clause_id, wrong in asked.items()
+                                                      if clause_id not in _kept(config)}
 
     def clause_packet(self, identifier, base, clause_id, wrong=None, previous=None, problems=None):
         """What the model is sent to write, or with `wrong` to correct, the rules of one clause of the draft `base`."""
@@ -191,7 +224,7 @@ class AuthoringRuns:
         with self.store.transaction() as db:
             config, _ = self._load(db, identifier)
         try:
-            payload = json.loads(raw_output)
+            payload = _pinned(config, agent, json.loads(raw_output))
         except (ValueError, RecursionError) as exc:
             return {"error": f"Not JSON: {exc}"[:8000], "acceptable": False, "shortfall": None}
         with use_domain(config.domain):
@@ -205,7 +238,8 @@ class AuthoringRuns:
                 self._validated(config, agent, payload, "strict")
             except (ValueError, RecursionError):
                 return {"error": error, "acceptable": False, "shortfall": None}
-            found = shortfalls(analyse(artifact, config.source)) if agent in {"compiler", "repair"} else []
+            found = ([finding for finding in shortfalls(analyse(artifact, config.source))
+                      if not _about(finding, _kept(config), artifact)] if agent in {"compiler", "repair"} else [])
             return {"error": error, "acceptable": True, "shortfall": len(found)}
 
     @staticmethod
@@ -214,7 +248,12 @@ class AuthoringRuns:
         (`refusal_kinds`), and static analysis runs too: in "feedback" mode every defect and every
         unresolved clause is an error to send back, except what up to `later` calls for single clauses will take up
         (see `review`); in "strict" mode a draft that enforces or allows nothing, or left most of the policy unread,
-        is refused and defective rules are quarantined; in "final" mode defective rules are quarantined."""
+        is refused and defective rules are quarantined; in "final" mode defective rules are quarantined.
+
+        For a compile of the changed passages of a policy (`config.increment`) the answer is first made a whole draft
+        with the clauses and rules kept (`incremental.pinned`), and every check runs on that whole draft; only what is
+        wrong with the passages' own clauses is sent back, and only those are asked about again."""
+        payload = _pinned(config, agent, payload)
         artifact = validate_output(agent, payload, config.source)
         if agent == "repair" and not (artifact.change_rationale or "").strip():
             raise ValueError("Repair requires a change rationale")
@@ -229,8 +268,9 @@ class AuthoringRuns:
                 everything = analyse(artifact, config.source)
             found = defects(everything)
             if mode == "feedback":
-                refused = shortfalls(everything)
-                asked = to_ask(artifact, config.source, everything) if later else {}
+                refused = [finding for finding in shortfalls(everything) if not _about(finding, _kept(config), artifact)]
+                asked = {clause_id: wrong for clause_id, wrong in to_ask(artifact, config.source, everything).items()
+                         if clause_id not in _kept(config)} if later else {}
                 if asked and len(asked) <= later:
                     owner = {rule.rule_id: rule.clause_id for rule in artifact.rules}
                     refused = [finding for finding in refused
@@ -260,6 +300,9 @@ class AuthoringRuns:
                                    "development_findings": findings, "attempt": len(attempts) - 1})
         if findings is not None:
             raise ValueError("Source-only agents cannot receive findings/candidate context")
+        if agent == "compiler" and config.increment is not None:
+            return increment_packet(prepare_authoring(agent, config.source), config.increment.kept,
+                                    config.increment.passages, config.increment.before, config.source)
         return prepare_authoring(agent, config.source)
 
     @staticmethod
