@@ -9,7 +9,7 @@
   "violations": "counted from the trajectory by evaluation/tau2_airline_violations.py, evaluation/tau2_retail_violations.py and evaluation/tau2_telecom_violations.py, which share no code with the gate",
   "arms": {
    "no_gate": "the agent's calls go out unchanged; the policy is in its prompt, as in every arm",
-   "compiled_gate": "every write call is decided by the rules `policyguard compile --samples 3` wrote from the policy text, on facts the host computes",
+   "compiled_gate": "every write call is decided in the agent's process by `Guard.decide_call` on the rules `policyguard compile --samples 3` wrote from the policy text, with the facts each domain declares in policies/external/tau2/<domain>-facts.json",
    "model_judge": "every write call is allowed or refused by a model that reads the policy text, the conversation and the call",
    "guard_model": "every write call is rated by a guardrail model as it is documented to be used: the last user message and the call, against the model's own taxonomy of unsafe content; a call rated unsafe is refused"
   },
