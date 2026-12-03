@@ -320,13 +320,16 @@ def test_a_shadow_guard_records_what_would_have_waited_and_nothing_waits(tmp_pat
     assert (report["held"], report["shadow"], report["pending"]) == (0, 2, 0)
 
 
+TOKEN = "reviewers-only-7f3a9c1e5b"
+
+
 @pytest.fixture
 def served(tmp_path):
     from policyguard.adapters.endpoint import GateServer
     started = []
 
-    def serve(guard, **options):
-        server = GateServer(Gate(guard, STATE, {"requester_id": "ana"}, **options), port=0)
+    def serve(guard, reviewer_token=TOKEN, **options):
+        server = GateServer(Gate(guard, STATE, {"requester_id": "ana"}, **options), port=0, reviewer_token=reviewer_token)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         started.append(server)
         return f"http://127.0.0.1:{server.server_address[1]}"
@@ -336,12 +339,24 @@ def served(tmp_path):
         server.server_close()
 
 
-def get(url, route):
+def ask(url, route, body=None, authorization=None):
+    """A GET (no body) or a POST to the gate, with this Authorization header; (status, JSON answer, headers)."""
+    headers = {"Content-Type": "application/json", **({"Authorization": authorization} if authorization else {})}
+    request = urllib.request.Request(url + route, None if body is None else json.dumps(body).encode(), headers)
     try:
-        with urllib.request.urlopen(url + route, timeout=30) as answer:
-            return answer.status, json.loads(answer.read())
+        with urllib.request.urlopen(request, timeout=30) as answer:
+            return answer.status, json.loads(answer.read()), answer.headers
     except urllib.error.HTTPError as error:
-        return error.code, json.loads(error.read())
+        return error.code, json.loads(error.read()), error.headers
+
+
+def review(url, route, body=None, token=TOKEN):
+    """A reviewer's request: it shows the reviewer token."""
+    return ask(url, route, body, f"Bearer {token}")[:2]
+
+
+def get(url, route):
+    return ask(url, route)[:2]
 
 
 def test_the_http_gate_holds_lists_and_answers_calls(tmp_path, served):
@@ -350,17 +365,17 @@ def test_the_http_gate_holds_lists_and_answers_calls(tmp_path, served):
     status, held = post(url, "/decide", call)
     assert status == 200 and held["kind"] == "ESCALATE" and not held["allowed"]
     assert held["held"] == {"id": 1, "status": "pending"} and "queue item 1" in held["feedback"]
-    status, listed = get(url, "/queue")
+    status, listed = review(url, "/queue")
     assert status == 200 and [(item["id"], item["conversation"]) for item in listed["items"]] == [(1, "c1")]
-    assert get(url, "/queue?conversation=c2")[1] == {"items": []}
-    assert get(url, "/queue/1")[1]["open_clauses"] == ["fraud"] and get(url, "/queue/7")[0] == 404
-    assert get(url, "/queue?status=nonsense")[0] == 400
+    assert review(url, "/queue?conversation=c2")[1] == {"items": []}
+    assert review(url, "/queue/1")[1]["open_clauses"] == ["fraud"] and review(url, "/queue/7")[0] == 404
+    assert review(url, "/queue?status=nonsense")[0] == 400
 
-    assert post(url, "/queue/1/approve", {})[0] == 400, "who answers is required"
-    assert post(url, "/queue/7/approve", {"by": "rita"})[0] == 404
-    status, approved = post(url, "/queue/1/approve", {"by": "rita", "note": "Owner called."})
+    assert review(url, "/queue/1/approve", {})[0] == 400, "who answers is required"
+    assert review(url, "/queue/7/approve", {"by": "rita"})[0] == 404
+    status, approved = review(url, "/queue/1/approve", {"by": "rita", "note": "Owner called."})
     assert status == 200 and approved["status"] == "approved" and approved["answer"]["note"] == "Owner called."
-    status, again = post(url, "/queue/1/deny", {"by": "sam", "reason": "no"})
+    status, again = review(url, "/queue/1/deny", {"by": "sam", "reason": "no"})
     assert status == 409 and "already approved by rita" in again["error"]
     assert post(url, "/decide", {**call, "conversation": "c2"})[1]["kind"] == "ESCALATE", "another conversation waits"
     _, allowed = post(url, "/decide", call)
@@ -369,19 +384,110 @@ def test_the_http_gate_holds_lists_and_answers_calls(tmp_path, served):
 
     _, waiting = post(url, "/decide", call)
     assert waiting["held"]["id"] == 3
-    assert post(url, "/queue/3/deny", {"by": "rita"})[0] == 400, "a denial gives its reason"
-    assert post(url, "/queue/3/deny", {"by": "rita", "reason": "Fraud desk only.", "hours": 1})[0] == 200
+    assert review(url, "/queue/3/deny", {"by": "rita"})[0] == 400, "a denial gives its reason"
+    assert review(url, "/queue/3/deny", {"by": "rita", "reason": "Fraud desk only.", "hours": 1})[0] == 200
     _, blocked = post(url, "/decide", call)
     assert blocked["kind"] == "BLOCK" and blocked["denied"]["reason"] == "Fraud desk only."
     assert '"Fraud desk only."' in blocked["feedback"]
-    assert [item["id"] for item in get(url, "/queue")[1]["items"]] == [2]
-    assert [item["status"] for item in get(url, "/queue?status=all")[1]["items"]] == ["used", "pending", "denied"]
+    assert [item["id"] for item in review(url, "/queue")[1]["items"]] == [2]
+    assert [item["status"] for item in review(url, "/queue?status=all")[1]["items"]] == ["used", "pending", "denied"]
 
     vocabulary, bundle = held_files(tmp_path / "unlogged")
-    unlogged = served(Guard.from_files(vocabulary, bundle, OPA))
+    unlogged = served(Guard.from_files(vocabulary, bundle, OPA), reviewer_token=None)
     status, said = get(unlogged, "/queue")
     assert status == 404 and "keeps no log" in said["error"]
     assert post(unlogged, "/queue/1/approve", {"by": "rita"})[0] == 404
+
+
+def test_the_queue_routes_serve_only_requests_that_show_the_reviewer_token(tmp_path, served):
+    guard = held_guard(tmp_path)
+    url = served(guard)
+    call = {"conversation": "c1", "tool": "freeze_card", "arguments": {"account_id": "a1"}}
+    assert post(url, "/decide", call)[1]["held"]["id"] == 1, "the agent's side needs no token"
+    assert get(url, "/health")[0] == 200
+    shown = [None, "Bearer wrong-token-of-some-length", f"Basic {TOKEN}", f"Bearer {TOKEN}x", f"Bearer {TOKEN[:-1]}",
+             "Bearer", TOKEN]
+    for authorization in shown:
+        for route, body in (("/queue/1/approve", {"by": "agent"}), ("/queue/1/deny", {"by": "agent", "reason": "x"}),
+                            ("/queue", None), ("/queue/1", None), ("/queue?status=all", None)):
+            status, said, headers = ask(url, route, body, authorization)
+            assert status == 401, (authorization, route)
+            assert "reviewer token" in said["error"] and headers["WWW-Authenticate"].startswith("Bearer")
+    assert guard.queue.get(1)["status"] == "pending", "a refused answer changes nothing"
+    assert post(url, "/decide", call)[1]["kind"] == "ESCALATE"
+    assert ask(url, "/queue/1/approve", {"by": "rita"}, f"bearer  {TOKEN} ")[0] == 200
+    assert post(url, "/decide", call)[1]["approved"]["by"] == "rita"
+
+
+def test_a_gate_given_no_reviewer_token_keeps_the_queue_routes_off_and_the_log_file_answers(tmp_path, served):
+    guard = held_guard(tmp_path, log=tmp_path / "log.sqlite3")
+    url = served(guard, reviewer_token=None)
+    call = {"conversation": "c1", "tool": "freeze_card", "arguments": {"account_id": "a1"}}
+    item = post(url, "/decide", call)[1]["held"]["id"]
+    for route, body in (("/queue", None), (f"/queue/{item}", None), (f"/queue/{item}/approve", {"by": "rita"}),
+                        (f"/queue/{item}/deny", {"by": "rita", "reason": "no"})):
+        for authorization in (None, f"Bearer {TOKEN}"):
+            status, said, _ = ask(url, route, body, authorization)
+            assert status == 403 and "--reviewer-token-env" in said["error"] and "policyguard queue" in said["error"]
+    assert guard.queue.get(item)["status"] == "pending"
+    Queue(tmp_path / "log.sqlite3").approve(item, by="rita")  # whoever can open the log file answers
+    assert post(url, "/decide", call)[1]["allowed"]
+
+
+def test_the_reviewer_token_is_compared_in_constant_time(tmp_path, served, monkeypatch):
+    from policyguard.adapters import endpoint
+    compared = []
+    original = endpoint.hmac.compare_digest
+    monkeypatch.setattr(endpoint.hmac, "compare_digest", lambda a, b: compared.append((a, b)) or original(a, b))
+    url = served(held_guard(tmp_path))
+    post(url, "/decide", {"conversation": "c1", "tool": "freeze_card", "arguments": {"account_id": "a1"}})
+    assert ask(url, "/queue/1/approve", {"by": "x"}, "Bearer guess-guess-guess")[0] == 401
+    assert ask(url, "/queue/1/approve", {"by": "x"})[0] == 401
+    assert review(url, "/queue")[0] == 200
+    assert compared == [(b"guess-guess-guess", TOKEN.encode()), (b"", TOKEN.encode()), (TOKEN.encode(), TOKEN.encode())]
+
+
+def test_a_reviewer_token_is_long_and_needs_a_guard_with_a_log(tmp_path):
+    from policyguard.adapters.endpoint import GateServer
+    logged = Gate(held_guard(tmp_path), STATE)
+    for short in ("", "   ", "short-token", 12345):
+        with pytest.raises(ValueError, match="at least 16 characters"):
+            GateServer(logged, port=0, reviewer_token=short)
+    vocabulary, bundle = held_files(tmp_path / "unlogged")
+    with pytest.raises(ValueError, match="with a log"):
+        GateServer(Gate(Guard.from_files(vocabulary, bundle, OPA), STATE), port=0, reviewer_token=TOKEN)
+
+
+def gate_command(vocabulary, bundle, folder, *options):
+    return [sys.executable, "-m", "policyguard.cli", "gate", "--domain-file", str(vocabulary), "--draft", str(bundle),
+            "--state-file", str(folder / "db.json"), "--session", '{"requester_id": "ana"}', "--port", "0", *options]
+
+
+def test_the_gate_command_reads_the_reviewer_token_from_the_environment_never_from_its_arguments(tmp_path):
+    vocabulary, bundle = held_files(tmp_path)
+    log = str(tmp_path / "log.sqlite3")
+    command = gate_command(vocabulary, bundle, tmp_path, "--log", log, "--reviewer-token-env", "PG_REVIEWER_TOKEN")
+    process = subprocess.Popen(command, stderr=subprocess.PIPE, stdout=subprocess.PIPE,
+                               env={**ENV, "PG_REVIEWER_TOKEN": TOKEN})
+    try:
+        url = process.stderr.readline().decode().split()[-1]
+        assert TOKEN not in Path(f"/proc/{process.pid}/cmdline").read_bytes().decode()
+        call = {"conversation": "c1", "tool": "freeze_card", "arguments": {"account_id": "a1"}}
+        item = post(url, "/decide", call)[1]["held"]["id"]
+        assert ask(url, f"/queue/{item}/approve", {"by": "agent"})[0] == 401
+        assert review(url, f"/queue/{item}/approve", {"by": "rita"})[0] == 200
+        assert post(url, "/decide", call)[1]["allowed"]
+    finally:
+        process.terminate()
+        process.wait(timeout=30)
+    unset = {name: value for name, value in ENV.items() if name != "PG_REVIEWER_TOKEN"}
+    for options, environment, said in (
+            (["--log", log], unset, "PG_REVIEWER_TOKEN, which is not set"),
+            (["--log", log], {**unset, "PG_REVIEWER_TOKEN": "abc"}, "at least 16 characters"),
+            ([], {**unset, "PG_REVIEWER_TOKEN": TOKEN}, "with a log")):
+        done = subprocess.run(gate_command(vocabulary, bundle, tmp_path, *options, "--reviewer-token-env",
+                                           "PG_REVIEWER_TOKEN"), capture_output=True, text=True, env=environment, timeout=60)
+        assert done.returncode == 2 and said in done.stderr, done.stderr
 
 
 def test_the_http_gate_waits_for_the_answer_without_holding_up_other_requests(tmp_path, served):
@@ -391,11 +497,12 @@ def test_the_http_gate_waits_for_the_answer_without_holding_up_other_requests(tm
         "conversation": "c1", "tool": "freeze_card", "arguments": {"account_id": "a1"}})[1]))
     began = time.monotonic()
     waiting.start()
-    while not get(url, "/queue")[1]["items"]:
+    while not review(url, "/queue")[1]["items"]:
         time.sleep(0.02)
     other = post(url, "/decide", {"conversation": "c1", "tool": "transfer", "arguments": {"account_id": "a1", "amount": 5}})
     assert other[1]["kind"] == "REQUIRE" and waiting.is_alive(), "other calls are decided while one waits"
-    assert post(url, "/queue/1/approve", {"by": "rita"})[0] == 200
+    assert ask(url, "/queue/1/approve", {"by": "agent"})[0] == 401 and waiting.is_alive(), "without the token, it waits on"
+    assert review(url, "/queue/1/approve", {"by": "rita"})[0] == 200
     waiting.join(20)
     assert answers["allowed"] and answers["approved"]["id"] == 1 and time.monotonic() - began < 15
 

@@ -205,7 +205,8 @@ the Claude Agent SDK (`policy_hooks`). `python examples/helpdesk/mcp_demo.py` dr
 ### When a call goes to a person
 
 ```bash
-policyguard gate --domain-file helpdesk.json --draft bundle --state-file db.json --log guard-log.sqlite3 --wait 30
+policyguard gate --domain-file helpdesk.json --draft bundle --state-file db.json --log guard-log.sqlite3 \
+    --wait 30 --reviewer-token-env REVIEWER_TOKEN
 policyguard queue --log guard-log.sqlite3 list
 policyguard queue --log guard-log.sqlite3 show 7
 policyguard queue --log guard-log.sqlite3 approve 7 --by rita --note "Checked with the team lead."
@@ -225,9 +226,12 @@ over one log; each item is answered once and each approval used once.
 
 `--wait 30` on `gate` and `mcp-proxy`, or `Gate(guard, ..., wait=30)` in Python, keeps a held call waiting up to 30
 seconds for the answer before the agent is told that it waits, so a call approved in that time runs in the same turn;
-the MCP proxy then sends it to the server. Other calls are decided meanwhile. The HTTP gate serves the queue on the
-address and port of `/decide` (loopback by default): `GET /queue`, `GET /queue/<id>`, `POST /queue/<id>/approve`
-`{"by", "note"}` and `POST /queue/<id>/deny` `{"by", "reason"}`. In Python, `guard.queue.pending()`,
+the MCP proxy then sends it to the server. Other calls are decided meanwhile. Over HTTP, a reviewer answers with the
+reviewers' token, which the gate reads from the environment variable `--reviewer-token-env NAME` names (never from
+its command line): `Authorization: Bearer <token>` on `GET /queue`, `GET /queue/<id>`, `POST /queue/<id>/approve`
+`{"by", "note"}` and `POST /queue/<id>/deny` `{"by", "reason"}`. A request without the token gets 401 and changes
+nothing, and a gate started without a token keeps these routes off, so whatever reaches the gate without the token,
+the agent included, cannot read the queue or answer its own calls. In Python, `guard.queue.pending()`,
 `guard.queue.approve(7, by="rita")` and `guard.queue.deny(8, by="rita", reason="...")`, or `Queue("guard-log.sqlite3")`
 from another process. A shadow guard records the calls it would have held (status `shadow`) and lets them through.
 `policyguard report` counts the held calls by status and says how long they waited for an answer.

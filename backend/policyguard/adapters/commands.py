@@ -74,9 +74,21 @@ def mcp_tools(args: argparse.Namespace, domain: str) -> list[dict[str, Any]]:
     return server_tools(_server_command(args))
 
 
+def reviewer_token(name: str | None) -> str | None:
+    """The reviewer token, from the environment variable `name`: a token given on the command line would show in
+    every process listing."""
+    if name is None:
+        return None
+    token = os.environ.get(name, "").strip()
+    if not token:
+        raise ValueError(f"--reviewer-token-env names {name}, which is not set in this environment: set it to the "
+                         "reviewers' token, or leave the option out to keep the queue's HTTP routes off")
+    return token
+
+
 def gate(args: argparse.Namespace, domain: str) -> None:
     from .endpoint import GateServer
-    server = GateServer(gate_from_args(args), args.host, args.port)
+    server = GateServer(gate_from_args(args), args.host, args.port, reviewer_token(args.reviewer_token_env))
     print(f"policyguard gate on http://{args.host}:{server.server_address[1]}", file=sys.stderr, flush=True)
     try:
         server.serve_forever()
@@ -98,4 +110,8 @@ def add_commands(commands: Any, with_vocabulary: Any) -> dict[str, Any]:
     _guarded(endpoint)
     endpoint.add_argument("--host", default="127.0.0.1", help="Address to bind (default: loopback only)")
     endpoint.add_argument("--port", type=int, default=8700)
+    endpoint.add_argument("--reviewer-token-env", metavar="NAME",
+                          help="The environment variable that holds the reviewers' token. GET /queue and answering "
+                               "held calls over HTTP need it (Authorization: Bearer <token>); without it those routes "
+                               "are off and held calls are answered with `policyguard queue`")
     return {"mcp-proxy": mcp_proxy, "mcp-tools": mcp_tools, "gate": gate}
