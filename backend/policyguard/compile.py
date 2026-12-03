@@ -1,6 +1,8 @@
 """Compile a written policy into a reviewable rule bundle with a live model (challenger, compiler, one repair)."""
 
+import itertools
 import json
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -16,7 +18,33 @@ from .transport import (CONFIG_KEYS, HttpTransport, ProviderRefusal, call_limits
 from .witnesses import development_finding_texts
 
 
-def compile_policy(source_bytes, document_id, config, database, output, transport=None, domain="refund", samples=1):
+class _Reported:
+    """A provider transport that says what each model call is for and what became of it."""
+
+    def __init__(self, inner, say):
+        self._inner, self._say, self._calls = inner, say, itertools.count(1)
+
+    def __getattr__(self, name):
+        return getattr(self._inner, name)
+
+    def send(self, packet, max_tokens):
+        context = packet.get("context") or {}
+        what = (f"clause {context['clause']['clause_id']}" if packet.get("stage") == "clause-follow-up" else
+                {"compiler": "compile", "repair": "repair"}.get(packet.get("agent_id"), str(packet.get("agent_id"))))
+        what = f"call {next(self._calls)}, {what}{' (corrections)' if 'contract_feedback' in context else ''}"
+        self._say(f"{what}: sent")
+        started = time.monotonic()
+        try:
+            answer, usage = self._inner.send(packet, max_tokens)
+        except Exception as error:
+            self._say(f"{what}: no answer after {round(time.monotonic() - started)} s: {str(error)[:200]}")
+            raise
+        self._say(f"{what}: answered after {round(time.monotonic() - started)} s, {usage['tokens']} tokens")
+        return answer, usage
+
+
+def compile_policy(source_bytes, document_id, config, database, output, transport=None, domain="refund", samples=1,
+                   progress=None):
     """Run the authoring pipeline on one policy document and write the bundle to `output`.
 
     The bundle holds `draft.json`, `source.json`, `source.md`, the generated `policy.rego` and a manifest. It is
@@ -33,6 +61,9 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
     became of each clause asked about again. A compiler's output varies from run to run; this removes the unlucky
     drafts and the unlucky sentences without any labels. With one sample the clauses are asked about again right
     after the compile, and the draft gets one repair pass over what static analysis and the challenger found.
+
+    `progress`, when given, is called with one line of text for every model call sent, answered or lost and for
+    every step that follows: a compile can take many minutes, and this says where it is.
     """
     if Path(database).exists() or Path(output).exists():
         raise ValueError("Choose fresh database and output paths")
@@ -52,6 +83,8 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
                                   path=config.get("path", "/chat/completions"),
                                   timeout=config.get("timeout", 60.0), extra_body=config.get("extra_body"),
                                   structured=config.get("structured"))
+    say = progress or (lambda line: None)
+    transport = _Reported(transport, say)
     source = SourceDocument.from_bytes(document_id, source_bytes)
     database = Path(database)
     database.parent.mkdir(parents=True, exist_ok=True)
@@ -109,7 +142,12 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
                       for runs, run_id in candidates]
             report = consensus(drafts, source)
             runs, run_id = candidates[report["index"]]
+            say(f"{len(candidates)} of {samples} compiles gave a draft; the one kept decides like the majority on "
+                f"{report['agreements'][report['index']]:.0%} of the inputs they were compared on")
             settled, settlements = settle(drafts, report["index"], report["agreements"], source, runs.checker(run_id))
+            for note in settlements:
+                if note["outcome"] not in {"unsettled", "kept"}:
+                    say(f"settled from the other drafts: clause {note['clause_id']} ({note['was']}): {note['outcome']}")
         else:
             runs, run_id = candidates[0]
         if samples > 1 and follow_ups:
@@ -118,6 +156,8 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
                                           {"tokens": 0, "cost_microusd": 0},
                                           config.get("max_output_tokens", reservation["tokens"]), follow_ups, concurrency)
             settled = runs.checker(run_id)(json.loads(text))
+            for note in asked:
+                say(f"asked again: {note.get('clause_id') or 'follow-up calls'}: {note['outcome']}")
     attempts = runs.inspect(run_id)["attempts"]
     selected = attempts[1]
     if samples == 1:
@@ -148,6 +188,8 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
              "agreements": agreed["agreements"], "inputs": agreed["inputs"], "contested": agreed["contested"],
              "settled": settlements, "follow_ups": followed},
             indent=1) + "\n", encoding="utf-8")
+    say(f"bundle written to {output}: {len(draft.rules)} rules, {len(unresolved)} open clause(s)"
+        + (f" holding {', '.join(sorted({tool for clause in unresolved for tool in clause['tools']}))}" if unresolved else ""))
     return {**manifest, "domain": domain, "run_id": run_id, "selected_attempt": selected["id"], "output": str(output),
             "samples": samples, "completed": len(candidates),
             "agreement": report["agreement"] if report else None, "findings": len(remaining),

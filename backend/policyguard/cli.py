@@ -3,6 +3,8 @@
 import argparse
 import json
 import subprocess
+import sys
+import time
 from pathlib import Path
 
 from .agents import load_agents, prepare, prepare_authoring, validate_output
@@ -145,9 +147,12 @@ def main():
             output = {"opa": VERSION, "path": str(install()), "sha256": "verified"}
         elif args.command == "compile":
             from .compile import compile_policy
+            began = time.monotonic()
             output = compile_policy(Path(args.source).read_bytes(), args.document_id,
                                     json.loads(Path(args.config).read_text(encoding="utf-8")),
-                                    Path(args.database), Path(args.output), domain=domain, samples=args.samples)
+                                    Path(args.database), Path(args.output), domain=domain, samples=args.samples,
+                                    progress=lambda line: sys.stderr.write(  # one write: calls report from threads
+                                        f"[{round(time.monotonic() - began):5d} s] {line}\n") and sys.stderr.flush())
         elif args.command == "lint":
             from .analysis import analyse
             from .guard import Guard
@@ -208,7 +213,6 @@ def main():
             from .demo import refund_demo
             output = refund_demo(args.opa)
         elif args.command == "serve":
-            import sys
             try:
                 import uvicorn
                 from .web.app import demo_app

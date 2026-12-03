@@ -815,11 +815,18 @@ def test_several_compiles_run_at_once_and_what_they_all_left_open_is_asked_about
             output = {"challenger": challenge, "compiler": left, "clause-follow-up": answer}[kind]
             return json.dumps(output), {"tokens": 10, "cost_microusd": 1}
 
-    transport = Together()
+    transport, said = Together(), []
     result = compile_policy(source_bytes, "refund-ir-example", {**CONFIG, "contract_retries": 2, "follow_ups": 16,
                                                               "concurrency": 3},
-                            tmp_path / "run.sqlite3", tmp_path / "bundle", transport, samples=3)
+                            tmp_path / "run.sqlite3", tmp_path / "bundle", transport, samples=3, progress=said.append)
     assert transport.calls == ["challenger", "compiler", "compiler", "compiler", "clause-follow-up"]
+    assert said[:2] == ["call 1, challenger: sent", "call 1, challenger: answered after 0 s, 10 tokens"]
+    assert sorted(said[2:8]) == sorted(f"call {number}, compile: {what}" for number in (2, 3, 4)
+                                       for what in ("sent", "answered after 0 s, 10 tokens"))
+    assert said[8].startswith("3 of 3 compiles gave a draft; the one kept decides like the majority on 100%")
+    assert said[9:12] == ["call 5, clause P04: sent", "call 5, clause P04: answered after 0 s, 10 tokens",
+                          "asked again: P04: resolved"]
+    assert said[12].startswith("bundle written to") and said[12].endswith("5 rules, 0 open clause(s)") and len(said) == 13
     assert result["completed"] == 3 and result["asked_again"] == ["P04: resolved"] and result["open_clauses"] == []
     report = json.loads((tmp_path / "bundle/consensus.json").read_text())
     assert report["follow_ups"] == [{"clause_id": "P04", "outcome": "resolved", "problem": None}]
