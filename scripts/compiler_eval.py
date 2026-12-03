@@ -18,6 +18,12 @@ have let through unconfirmed.
     python -m scripts.compiler_eval --grid evaluation/tau2_airline_grid.json --bundle .tools/compiler-eval/airline/bundle
 
 scores a bundle that exists, with no model call: after `policyguard resolve` it shows what the answers changed.
+
+    python -m scripts.compiler_eval --bundle <bundle> --against policies/external/tau2/c0-telecom-draft.json
+
+compares a bundle with a recorded draft of the same policy on every input that separates the two (the joint plan of
+their facts and boundary values) and decides the reference actions with both; with no grid the bundle's own document
+names the policy. The telecom reference actions are those of the default task set and of the `small` split.
 """
 
 import argparse
@@ -30,6 +36,7 @@ from pathlib import Path
 
 from evaluation.pilot import score_arm
 from policyguard.compile import compile_policy
+from policyguard.domains import EXTERNAL_DOMAINS
 from policyguard.models import PolicyDraft, SourceDocument, use_domain
 from policyguard.paths import ROOT
 from policyguard.reference import evaluate_reference
@@ -51,7 +58,8 @@ def scored(draft, source, cases):
                        if actual[case["case_id"]] != case["expected"]]}
 
 
-REPLAYED = {"tau2-airline": "airline", "tau2-retail": "retail"}
+REPLAYED = {"tau2-airline": "airline", "tau2-retail": "retail", "tau2-telecom": "telecom"}
+TASK_SETS = {"telecom": [None, "small"]}
 
 
 def reference_actions(document, draft, source):
@@ -66,10 +74,13 @@ def reference_actions(document, draft, source):
 
         from policyguard.benchmarks.tau2_guard import Tau2Guard
         from policyguard.benchmarks.tau2_replay import gold_decisions
+        from policyguard.benchmarks.tau2_replay import benchmark_tasks
         logger.disable("tau2")
-        guard = Tau2Guard(REPLAYED[document], draft, source, None)
+        domain = REPLAYED[document]
+        guard = Tau2Guard(domain, draft, source, None)
         guard.evaluate = lambda tool, facts: evaluate_reference(draft, source, tool, facts)
-        rows, unasked = gold_decisions(guard), gold_decisions(guard, confirmed=False)
+        tasks = [task for split in TASK_SETS.get(domain, [None]) for task in benchmark_tasks(domain, split)]
+        rows, unasked = gold_decisions(guard, tasks=tasks), gold_decisions(guard, confirmed=False, tasks=tasks)
     except (ImportError, OSError):
         return None
     refused = Counter((call.name, decision["kind"], ", ".join(decision["rules"]) or "open clause")
@@ -79,6 +90,27 @@ def reference_actions(document, draft, source):
             "refused": [[*key, count] for key, count in refused.most_common()],
             "unconfirmed": {"held_back": len(unasked) - sum(through.values()), "of": len(unasked),
                             "allowed": [list(item) for item in through.most_common()]}}
+
+
+def planned_comparison(draft, source, recorded, recorded_source):
+    """How the draft and a recorded draft of the same policy decide every input that separates them (the joint plan
+    of their facts and boundary values): how many they decide alike, and per tool and pair of decisions the inputs
+    they decide apart, with up to three examples each."""
+    from policyguard.consensus import MAX_INPUTS, _inputs
+    from policyguard.reference import checked_draft, decide
+
+    inputs = _inputs([draft, recorded], MAX_INPUTS)
+    checked = checked_draft(draft, source), checked_draft(recorded, recorded_source)
+    apart = {}
+    for tool, facts in inputs:
+        kinds = [decide(own, held, tool, facts)["kind"] for own, held in checked]
+        if kinds[0] != kinds[1]:
+            entry = apart.setdefault(f"{tool}: {kinds[0]} (bundle) / {kinds[1]} (recorded)", {"count": 0, "examples": []})
+            entry["count"] += 1
+            if len(entry["examples"]) < 3:
+                entry["examples"].append(facts)
+    return {"inputs": len(inputs), "same": len(inputs) - sum(entry["count"] for entry in apart.values()),
+            "apart": dict(sorted(apart.items(), key=lambda item: -item[1]["count"]))}
 
 
 def actions_lines(actions):
@@ -97,32 +129,68 @@ def line(label, score):
             + (f"  unscored {score['unscored']}" if score["unscored"] else ""))
 
 
+def bundle_report(args):
+    """Score a compiled bundle: on the grid, on the benchmark's reference actions, and against a recorded draft."""
+    from policyguard.models import load_recorded_draft
+
+    grid = json.loads(args.grid.read_text(encoding="utf-8")) if args.grid else None
+    source = SourceDocument.model_validate_json((args.bundle / "source.json").read_bytes())
+    document = grid["document_id"] if grid else source.document_id
+    domain = grid.get("domain", document) if grid else document
+    with use_domain(domain):
+        draft = PolicyDraft.model_validate_json((args.bundle / "draft.json").read_text(encoding="utf-8"))
+        report = {"grid": args.grid.as_posix() if args.grid else None, "document": document, "bundle": args.bundle.as_posix(),
+                  "rules": len(draft.rules), "open_clauses": [clause.clause_id for clause in draft.clauses
+                                                              if clause.disposition in {"UNSUPPORTED", "NEEDS_CLARIFICATION"}],
+                  "delivered": scored(draft, source, grid["cases"]) if grid else None,
+                  "reference_actions": reference_actions(document, draft, source)}
+        if args.against:
+            policy = json.loads(args.against.read_text(encoding="utf-8")).get("policy") or EXTERNAL_DOMAINS[domain]["source"]
+            recorded, recorded_source = load_recorded_draft(args.against, ROOT / policy, domain)[:2]
+            report["against"] = {"draft": args.against.as_posix(), "rules": len(recorded.rules),
+                                 **planned_comparison(draft, source, recorded, recorded_source)}
+            recorded_actions = reference_actions(document, recorded, recorded_source)
+            if recorded_actions is not None:
+                report["against"]["reference_actions"] = recorded_actions
+    print(f"{document} · {args.bundle}  ({len(draft.rules)} rules, {len(report['open_clauses'])} open clause(s))")
+    if report["delivered"]:
+        print(line("bundle", report["delivered"]))
+        for case_id, expected, decided in report["delivered"]["missed"]:
+            print(f"      {case_id}: expected {expected}, decided {decided}")
+    print("\n".join(actions_lines(report["reference_actions"])), end="\n" if report["reference_actions"] else "")
+    if args.against:
+        against = report["against"]
+        print(f"  against {args.against} ({against['rules']} rules): the same decision on {against['same']}/{against['inputs']} "
+              "inputs that separate the two")
+        for key, entry in against["apart"].items():
+            print(f"      {entry['count']} x {key}, e.g. {entry['examples'][0]}")
+        if "reference_actions" in against:
+            print("  the recorded draft on the same actions:")
+            print("\n".join("  " + text for text in actions_lines(against["reference_actions"])))
+    if args.report:
+        args.report.write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
+    return report
+
+
 def main(argv=None, transport=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--grid", type=Path, required=True, help="Label grid (its document_id and source name the policy)")
+    parser.add_argument("--grid", type=Path, help="Label grid (its document_id and source name the policy)")
     parser.add_argument("--config", type=Path, help="Provider config, as for `policyguard compile`")
     parser.add_argument("--samples", type=int, default=3)
     parser.add_argument("--out", type=Path)
     parser.add_argument("--bundle", type=Path, help="Score this compiled bundle instead of compiling")
+    parser.add_argument("--against", type=Path, help="With --bundle: a recorded draft of the same policy to compare with "
+                        "on every input that separates the two")
+    parser.add_argument("--report", type=Path, help="With --bundle: write the report as JSON here")
     args = parser.parse_args(argv)
     if (args.bundle is None) == (args.config is None or args.out is None) or (args.bundle and (args.config or args.out)):
         parser.exit(2, "Give --config and --out to compile, or --bundle to score a bundle that exists\n")
+    if args.grid is None and not (args.bundle and args.against):
+        parser.exit(2, "Give --grid, or --bundle with --against to compare a bundle with a recorded draft\n")
+    if args.bundle:
+        return bundle_report(args)
     grid = json.loads(args.grid.read_text(encoding="utf-8"))
     document, domain, cases = grid["document_id"], grid.get("domain", grid["document_id"]), grid["cases"]
-    if args.bundle:
-        source = SourceDocument.model_validate_json((args.bundle / "source.json").read_bytes())
-        with use_domain(domain):
-            draft = PolicyDraft.model_validate_json((args.bundle / "draft.json").read_text(encoding="utf-8"))
-            report = {"grid": args.grid.as_posix(), "document": document, "bundle": args.bundle.as_posix(),
-                      "open_clauses": [clause.clause_id for clause in draft.clauses
-                                       if clause.disposition in {"UNSUPPORTED", "NEEDS_CLARIFICATION"}],
-                      "delivered": scored(draft, source, cases), "reference_actions": reference_actions(document, draft, source)}
-        print(f"{document} · {args.bundle}")
-        print(line("bundle", report["delivered"]) + f"  ({len(draft.rules)} rules, {len(report['open_clauses'])} open clause(s))")
-        for case_id, expected, decided in report["delivered"]["missed"]:
-            print(f"      {case_id}: expected {expected}, decided {decided}")
-        print("\n".join(actions_lines(report["reference_actions"])), end="\n" if report["reference_actions"] else "")
-        return report
     if args.out.exists():
         parser.exit(2, "Use a fresh --out path\n")
     source_bytes = (ROOT / grid["source"]).read_bytes()

@@ -9,21 +9,50 @@ def train_task_ids(domain="airline"):
     return set(registry.get_task_splits_loader(domain)()["train"])
 
 
-def gold_decisions(guard, task_ids=None, confirmed=True):
-    """(task, call, decision) for every write action of the benchmark's own solutions, each proposed after the user
-    was identified and said yes to it. With `confirmed=False` the user was never asked: the same calls, which the
-    policy then holds back until the user confirms."""
-    from tau2.data_model.message import AssistantMessage, ToolCall, ToolMessage, UserMessage
+def benchmark_tasks(domain, split=None):
+    """The benchmark's tasks of a domain: those of one split, or all of the default task set. A split with a task set
+    of its own (telecom's `small`) is loaded from it."""
     from tau2.registry import registry
 
+    base = registry.get_tasks_loader(domain)()
+    if split is None:
+        return base
+    wanted = list(registry.get_task_splits_loader(domain)()[split])
+    known = {task.id: task for task in base}
+    if not set(wanted) <= set(known):
+        known = {task.id: task for task in registry.get_tasks_loader(domain)(split)}
+    return [known[task_id] for task_id in wanted]
+
+
+def task_environment(domain, task):
+    """A fresh environment of the domain in the task's initial state."""
+    from tau2.registry import registry
+
+    environment = registry.get_env_constructor(domain)()
+    initial = task.initial_state
+    if initial is not None:
+        environment.set_state(initial.initialization_data, initial.initialization_actions, [])
+    return environment
+
+
+def gold_decisions(guard, task_ids=None, confirmed=True, tasks=None):
+    """(task, call, decision) for every write action of the benchmark's own solutions, each proposed after the user
+    was identified and said yes to it. With `confirmed=False` the user was never asked: the same calls, which the
+    policy then holds back until the user confirms. `tasks` replaces the domain's default task set."""
+    from tau2.data_model.message import AssistantMessage, ToolCall, ToolMessage, UserMessage
+
     rows, domain = [], guard.domain
-    for task in registry.get_tasks_loader(domain)():
+    for task in tasks if tasks is not None else benchmark_tasks(domain):
         if task_ids is not None and task.id not in task_ids:
             continue
-        environment = registry.get_env_constructor(domain)()
+        environment = task_environment(domain, task)
         history = [UserMessage(role="user", content=str(task.user_scenario))]
         for index, action in enumerate((task.evaluation_criteria.actions or []) if task.evaluation_criteria else []):
-            call = ToolCall(id=f"a{index}", name=action.name, arguments=action.arguments, requestor="assistant")
+            call = ToolCall(id=f"a{index}", name=action.name, arguments=action.arguments,
+                            requestor=action.requestor or "assistant")
+            if call.requestor == "user":
+                environment.get_response(call)
+                continue
             if action.name in guard.spec["writes"]:
                 listed = [token for group in guard.spec["target"](call)[1] for token in group]
                 if domain == "airline":
@@ -31,8 +60,9 @@ def gold_decisions(guard, task_ids=None, confirmed=True):
                     owner = action.arguments.get("user_id") or reservation.user_id
                     listed = [action.arguments.get("reservation_id")] + [f["flight_number"] for f in action.arguments.get("flights") or []]
                     history.append(UserMessage(role="user", content=f"My user id is {owner}."))
-                elif not any(m.role == "assistant" and any(c.name in guard.spec["auth_tools"] for c in m.tool_calls or [])
-                             for m in history):
+                elif guard.spec["auth_tools"] and not any(
+                        m.role == "assistant" and any(c.name in guard.spec["auth_tools"] for c in m.tool_calls or [])
+                        for m in history):
                     order = environment.tools.db.orders.get(action.arguments.get("order_id"))
                     owner = order.user_id if order is not None else action.arguments.get("user_id")
                     lookup = ToolCall(id=f"auth{index}", name="find_user_id_by_email", arguments={"email": "(reference)"},

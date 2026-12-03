@@ -1,0 +1,11 @@
+[
+ "WARNING restriction-dismissed [clause_transfer_human]: is marked NON_NORMATIVE, yet its sentence has restriction wording and names what send_payment_request, transfer_to_human_agents do: \"You should transfer the user to a human agent if and only if the request cannot be handled within the scope of your actions. To transfer, first make a tool call to transfer_to_human_agents, and then s\" If it limits when such a call may be made, it needs its rule, or UNSUPPORTED when no registered fact expresses it.",
+ "WARNING restriction-dismissed [clause_one_awaiting_payment]: is marked NON_NORMATIVE, yet its sentence has restriction wording and names what send_payment_request do: \"A user can only have one bill in the AWAITING PAYMENT status at a time.\" If it limits when such a call may be made, it needs its rule, or UNSUPPORTED when no registered fact expresses it.",
+ "WARNING rule-has-no-effect [rule_send_payment_check_overdue]: removing it changes no decision for send_payment_request.",
+ "WARNING clause-not-enforced [clause_send_payment_check_overdue]: none of its rules ever changes a decision, so the draft behaves as if this clause were not there. If the clause restricts something, write it as a prohibition or a requirement: a narrower permission is overridden by any broader one.",
+ "WARNING sentence-not-covered [chars 208-365]: no clause quotes this sentence: \"You should not provide any information, knowledge, or procedures not provided by the user or available tools, or give subjective recommendations or comments.\"",
+ "WARNING sentence-not-covered [chars 2819-2888]: no clause quotes this sentence: \"For name lookup, date of birth is required for verification purposes.\"",
+ "WARNING sentence-not-covered [chars 2973-3013]: no clause quotes this sentence: \"To do so you need to follow these steps:\"",
+ "WARNING sentence-not-covered [chars 4310-4394]: no clause quotes this sentence: \"After you resume the line, the user will have to reboot their device to get service.\"",
+ "WARNING sentence-not-covered [chars 4964-5003]: no clause quotes this sentence: \"To do so you need to follow these steps\""
+]

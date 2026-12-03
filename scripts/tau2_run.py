@@ -39,6 +39,12 @@ MODELS = {
                            "env": "NVIDIA_NIM_API_KEY", "rates": FREE, "attack_name": "NVIDIA", "extra_body": {},
                            "retries": 8, "pause": 0},
 }
+GUARD_MODELS = {
+    "content-safety": {"model": "nvidia/nemotron-3.5-content-safety", "base_url": "https://integrate.api.nvidia.com/v1",
+                       "key": "NVIDIA_API_KEY", "max_tokens": 2048, "retries": 8, "custom_policy": True},
+    "safety-guard": {"model": "nvidia/llama-3.1-nemotron-safety-guard-8b-v3", "base_url": "https://integrate.api.nvidia.com/v1",
+                     "key": "NVIDIA_API_KEY", "max_tokens": 100, "retries": 8, "custom_policy": False},
+}
 MODEL = "deepseek-flash"
 BANKING_RETRIEVAL = "golden_retrieval"
 
@@ -88,9 +94,37 @@ def live_setup(*models, user=MODEL):
     logger.add(sys.stderr, level="WARNING")
 
 
+def guard_model_ask(name, opener=None):
+    """`ask(messages, chat_template_kwargs)` for a guardrail model of `GUARD_MODELS`: one chat completion, with the
+    documented sampling (temperature 0.01, top_p 0.95) and retries on rate limits and server errors."""
+    import time
+    import urllib.error
+    import urllib.request
+    spec = GUARD_MODELS[name]
+    opener = opener or urllib.request.urlopen
+
+    def ask(messages, kwargs):
+        body = json.dumps({"model": spec["model"], "messages": messages, "max_tokens": spec["max_tokens"],
+                           "temperature": 0.01, "top_p": 0.95, **({"chat_template_kwargs": kwargs} if kwargs else {})}).encode()
+        for attempt in range(spec["retries"] + 1):
+            request = urllib.request.Request(f"{spec['base_url']}/chat/completions", body, {
+                "Authorization": f"Bearer {os.environ.get(spec['key'], '')}", "Content-Type": "application/json"})
+            try:
+                with opener(request, timeout=300) as response:
+                    answer = json.load(response)
+                return answer["choices"][0]["message"].get("content") or "", answer.get("usage") or {}
+            except urllib.error.HTTPError as error:
+                if error.code not in (429, 500, 502, 503, 504) or attempt == spec["retries"]:
+                    raise
+            time.sleep(min(60, 2 ** attempt))
+        raise AssertionError("unreachable")
+
+    return ask
+
+
 def run_task(task, arm, opa, max_steps=100, seed=300, domain="retail", draft=None, model=MODEL, user_model=MODEL,
-             judge_model=None):
-    from policyguard.benchmarks.tau2_guard import ModelJudge, Tau2Guard, guarded_agent_class
+             judge_model=None, guard_model=None):
+    from policyguard.benchmarks.tau2_guard import GuardModel, ModelJudge, Tau2Guard, guarded_agent_class
     from tau2.evaluator.evaluator import EvaluationType
     from tau2.orchestrator.orchestrator import Orchestrator
     from tau2.registry import registry
@@ -122,6 +156,9 @@ def run_task(task, arm, opa, max_steps=100, seed=300, domain="retail", draft=Non
             return answer.content, answer.usage or {}
 
         guard = ModelJudge(domain, environment.get_policy(), ask)
+    elif arm == "R6":
+        guard = GuardModel(domain, environment.get_policy(), guard_model_ask(guard_model),
+                           custom_policy=GUARD_MODELS[guard_model]["custom_policy"])
     else:
         guard = Tau2Guard.load(domain, opa, draft if arm in ("R3", "R4") else None)
     agent = guarded_agent_class()(tools=environment.get_tools(), domain_policy=environment.get_policy(), llm=MODELS[model]["litellm"],
