@@ -421,7 +421,7 @@ def test_several_compilations_deliver_the_draft_that_decides_like_the_majority(r
     source_bytes = (ROOT / "policies/examples/refund-ir/source.md").read_bytes()
     odd = json.loads(json.dumps(draft))
     next(rule for rule in odd["rules"] if rule["rule_id"] == "P05")["when"]["right"] = {"literal": 60000}
-    transport = Scripted([challenge, odd, ProviderRefusal("PROVIDER_UNREACHABLE: IncompleteRead"), draft, draft])
+    transport = Scripted([odd, ProviderRefusal("PROVIDER_UNREACHABLE: IncompleteRead"), draft, draft])
     result = compile_policy(source_bytes, "refund-ir-example", {**CONFIG, "contract_retries": 0}, tmp_path / "run.sqlite3",
                             tmp_path / "bundle", transport, samples=4)
     assert (result["samples"], result["completed"]) == (4, 3) and result["activated"] is False
@@ -429,11 +429,16 @@ def test_several_compilations_deliver_the_draft_that_decides_like_the_majority(r
     assert report["chosen"] in (1, 2) and report["agreements"][0] < report["agreements"][1] == 1.0
     assert len(report["failed"]) == 1 and "IncompleteRead" in report["failed"][0] and report["contested"]["issue_refund"]["inputs"]
     assert json.loads((tmp_path / "bundle/draft.json").read_text())["rules"] == json.loads(json.dumps(draft))["rules"]
-    assert len([packet for packet in transport.packets if packet["agent_id"] == "challenger"]) == 1
+    assert [packet["agent_id"] for packet in transport.packets] == ["compiler"] * 4, "the compiles check each other"
+    recorded = AuthoringRuns(tmp_path / "run.sqlite3")
+    first = recorded.inspect(result["run_id"])["attempts"][0]
+    assert (first["agent"], first["status"], first["reserved_tokens"], first["raw_output"]) == ("challenger", "NOT_ASKED", 0, None)
+    with pytest.raises(ValueError, match="no attempt yet"):
+        recorded.unchallenged(result["run_id"])
     assert isinstance(json.loads((tmp_path / "bundle/analysis.json").read_text()), list)
     with pytest.raises(ValueError, match="No sample produced"):
         compile_policy(source_bytes, "refund-ir-example", {**CONFIG, "contract_retries": 0}, tmp_path / "b.sqlite3",
-                       tmp_path / "none", Scripted([challenge, ProviderRefusal("down"), ProviderRefusal("down")]), samples=2)
+                       tmp_path / "none", Scripted([ProviderRefusal("down"), ProviderRefusal("down")]), samples=2)
 
     # Two of three compiles left the same clause open. The pick is one of them, and the clause takes the rule the
     # third compile wrote for that sentence: no tool is left waiting for a person.
@@ -442,7 +447,7 @@ def test_several_compilations_deliver_the_draft_that_decides_like_the_majority(r
     next(clause for clause in left["clauses"] if clause["clause_id"] == "P04").update(
         disposition="UNSUPPORTED", clarification="I did not see how to write this.")
     result = compile_policy(source_bytes, "refund-ir-example", {**CONFIG, "contract_retries": 0}, tmp_path / "c.sqlite3",
-                            tmp_path / "settled", Scripted([challenge, left, left, draft]), samples=3)
+                            tmp_path / "settled", Scripted([left, left, draft]), samples=3)
     report = json.loads((tmp_path / "settled/consensus.json").read_text())
     assert report["chosen"] in (0, 1) and result["settled"] == ["P04: rules adopted"]
     assert [(note["was"], note["outcome"], note["from_sample"]) for note in report["settled"]] == [("open", "rules adopted", 2)]
@@ -812,21 +817,20 @@ def test_several_compiles_run_at_once_and_what_they_all_left_open_is_asked_about
                 self.calls.append(kind)
             if kind == "compiler":
                 self.all_in.wait()
-            output = {"challenger": challenge, "compiler": left, "clause-follow-up": answer}[kind]
+            output = {"compiler": left, "clause-follow-up": answer}[kind]
             return json.dumps(output), {"tokens": 10, "cost_microusd": 1}
 
     transport, said = Together(), []
     result = compile_policy(source_bytes, "refund-ir-example", {**CONFIG, "contract_retries": 2, "follow_ups": 16,
                                                               "concurrency": 3},
                             tmp_path / "run.sqlite3", tmp_path / "bundle", transport, samples=3, progress=said.append)
-    assert transport.calls == ["challenger", "compiler", "compiler", "compiler", "clause-follow-up"]
-    assert said[:2] == ["call 1, challenger: sent", "call 1, challenger: answered after 0 s, 10 tokens"]
-    assert sorted(said[2:8]) == sorted(f"call {number}, compile: {what}" for number in (2, 3, 4)
-                                       for what in ("sent", "answered after 0 s, 10 tokens"))
-    assert said[8].startswith("3 of 3 compiles gave a draft; the one kept decides like the majority on 100%")
-    assert said[9:12] == ["call 5, clause P04: sent", "call 5, clause P04: answered after 0 s, 10 tokens",
+    assert transport.calls == ["compiler", "compiler", "compiler", "clause-follow-up"]
+    assert sorted(said[:6]) == sorted(f"call {number}, compile: {what}" for number in (1, 2, 3)
+                                      for what in ("sent", "answered after 0 s, 10 tokens"))
+    assert said[6].startswith("3 of 3 compiles gave a draft; the one kept decides like the majority on 100%")
+    assert said[7:10] == ["call 4, clause P04: sent", "call 4, clause P04: answered after 0 s, 10 tokens",
                           "asked again: P04: resolved"]
-    assert said[12].startswith("bundle written to") and said[12].endswith("5 rules, 0 open clause(s)") and len(said) == 13
+    assert said[10].startswith("bundle written to") and said[10].endswith("5 rules, 0 open clause(s)") and len(said) == 11
     assert result["completed"] == 3 and result["asked_again"] == ["P04: resolved"] and result["open_clauses"] == []
     report = json.loads((tmp_path / "bundle/consensus.json").read_text())
     assert report["follow_ups"] == [{"clause_id": "P04", "outcome": "resolved", "problem": None}]
@@ -842,8 +846,7 @@ def test_several_compiles_run_at_once_and_what_they_all_left_open_is_asked_about
                 self.calls.append(kind)
                 if kind == "compiler" and self.calls.count("compiler") > 1:
                     raise ProviderRefusal("PROVIDER_UNREACHABLE: reset")
-            return json.dumps({"challenger": challenge, "compiler": left, "clause-follow-up": answer}[kind]), \
-                {"tokens": 10, "cost_microusd": 1}
+            return json.dumps({"compiler": left, "clause-follow-up": answer}[kind]), {"tokens": 10, "cost_microusd": 1}
 
     from policyguard.transport import ProviderRefusal
     result = compile_policy(source_bytes, "refund-ir-example", {**CONFIG, "contract_retries": 0, "follow_ups": 16,

@@ -87,7 +87,7 @@ class AuthoringRuns:
             raise ValueError("Authoring agent and positive token reservation required")
         with self.store.transaction() as db:
             config, attempts = self._load(db, identifier)
-            if any(row["status"] != "CONTRACT_VALID" for row in attempts):
+            if any(row["status"] not in {"CONTRACT_VALID", "NOT_ASKED"} for row in attempts):
                 raise ValueError("Pending or failed attempt: resume it or leave run unresolved")
             expected = "challenger" if not attempts else "compiler" if len(attempts) == 1 else "repair"
             if agent != expected:
@@ -105,6 +105,19 @@ class AuthoringRuns:
                        "VALUES (?,?,?,?,?,?,?,'PENDING')",
                        (call, identifier, len(attempts) + 1, agent, json.dumps(packet), envelope.tokens, envelope.cost_microusd))
         return {"attempt_id": call, "packet": packet}
+
+    def unchallenged(self, identifier):
+        """Records that this run asks no challenger, so that it goes straight to the compiler: its draft is checked
+        against other compiles of the same policy instead (`compile_policy` with several samples). No model is
+        called and nothing is reserved; the attempt is stored as NOT_ASKED."""
+        with self.store.transaction() as db:
+            _, attempts = self._load(db, identifier)
+            if attempts:
+                raise ValueError("Only a run with no attempt yet can go without a challenger")
+            db.execute("INSERT INTO authoring_attempts(id,run_id,ordinal,agent,packet_json,reserved_tokens,reserved_cost,"
+                       "status,usage_json) VALUES (?,?,1,'challenger',?,0,0,'NOT_ASKED',?)",
+                       (uuid.uuid4().hex, identifier, json.dumps({"not_asked": "several compiles check each other"}),
+                        json.dumps({"tokens": 0, "cost_microusd": 0})))
 
     def contract_error(self, identifier, agent, raw_output):
         """Why this output would be sent back for another try, or None."""
@@ -254,7 +267,8 @@ class AuthoringRuns:
     def _regression_report(source, attempts, agent, draft):
         compiler_row = attempts[1]
         if agent == "compiler":
-            hypotheses = ChallengeSet.model_validate_json(attempts[0]["artifact_json"]).hypotheses
+            asked = attempts[0]["artifact_json"]  # None for a run that asked no challenger
+            hypotheses = ChallengeSet.model_validate_json(asked).hypotheses if asked else []
             witnesses = generate_witnesses(draft, hypotheses, fact_types())
             combinations = combination_witnesses(draft, fact_types())
             combination_coverage = "EXCEEDED" if combinations is None else "FULL"

@@ -1,4 +1,5 @@
-"""Compile a written policy into a reviewable rule bundle with a live model (challenger, compiler, one repair)."""
+"""Compile a written policy into a reviewable rule bundle with a live model: challenger, compiler and one repair, or
+several compiles that check and settle each other."""
 
 import itertools
 import json
@@ -56,11 +57,13 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
 
     With `samples` above 1 the policy is compiled that many times, at once, and the draft whose decisions agree most
     with the majority is delivered, with each sentence it left unsettled settled the way the other drafts settled it
-    (`settle`). Only what is still open or faulted after that is asked about again, one call per clause.
+    (`settle`). Only what is still open or faulted after that is asked about again, one call per clause. The other
+    compiles take the place of the challenger and the repair, which are not called.
     `consensus.json` in the bundle says how much the drafts agreed, where they differ, what was settled and what
     became of each clause asked about again. A compiler's output varies from run to run; this removes the unlucky
-    drafts and the unlucky sentences without any labels. With one sample the clauses are asked about again right
-    after the compile, and the draft gets one repair pass over what static analysis and the challenger found.
+    drafts and the unlucky sentences without any labels. With one sample a challenger first writes test cases from
+    the policy alone, the clauses are asked about again right after the compile, and the draft gets one repair pass
+    over what static analysis and the challenger's cases found.
 
     `progress`, when given, is called with one line of text for every model call sent, answered or lost and for
     every step that follows: a compile can take many minutes, and this says where it is.
@@ -92,24 +95,16 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
                 "max_calls": 3, "max_tokens": 3 * reservation["tokens"],
                 "max_cost_microusd": 3 * reservation["cost_microusd"], "treatment": "C3_CHALLENGE"}
     follow_ups, concurrency = call_limits(config)
-    started, candidates, failures, challenge = [], [], [], None
+    started, candidates, failures = [], [], []
     for index in range(samples):
         runs = AuthoringRuns(database if index == 0 else database.with_name(f"{database.stem}.s{index}{database.suffix}"))
         run_id = runs.create(settings)
-        try:
-            if challenge is None:
-                result = live_attempt_from_config(runs, run_id, "challenger", config, transport=transport)
-            else:
-                call = runs.reserve(run_id, "challenger", reservation)
-                result = runs.complete(run_id, call["attempt_id"], challenge, {"tokens": 0, "cost_microusd": 0})
+        if samples > 1:
+            runs.unchallenged(run_id)  # the compiles check each other; a challenger's answer would go unused
+        else:
+            result = live_attempt_from_config(runs, run_id, "challenger", config, transport=transport)
             if result["status"] != "CONTRACT_VALID":
                 raise ValueError(f"challenger {result['status']}: {result['error']}")
-            challenge = runs.inspect(run_id)["attempts"][0]["raw_output"]
-        except (ValueError, ProviderRefusal) as exc:
-            if samples == 1:
-                raise
-            failures.append(f"sample {index}: {exc}"[:300])
-            continue
         started.append((index, runs, run_id))
 
     def compiled(job):
