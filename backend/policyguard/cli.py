@@ -98,7 +98,14 @@ def main():
     deciding.add_argument("--state", type=Path, help="With --arguments: JSON state the bindings read")
     deciding.add_argument("--session", type=Path, help="With --arguments: JSON session values the bindings read")
     deciding.add_argument("--opa", type=Path, default=OPA)
-    for command in (compiling, deciding, linting):
+    resolving = commands.add_parser("resolve", help="Record a person's answer to an open clause of a compiled bundle")
+    resolving.add_argument("--draft", type=Path, required=True, help="The compiled bundle folder")
+    resolving.add_argument("--clause", required=True, help="The open clause, as open_clauses.json names it")
+    answered = resolving.add_mutually_exclusive_group(required=True)
+    answered.add_argument("--dismiss", action="store_true", help="The sentence restricts no call the gate decides")
+    answered.add_argument("--rules", type=Path, help="JSON list of the clause's rules: {kind, tools, when, requirement}")
+    resolving.add_argument("--why", required=True, help="The reason; it stays with the clause and in review_log.json")
+    for command in (compiling, deciding, linting, resolving):
         vocabulary = command.add_mutually_exclusive_group()
         vocabulary.add_argument("--domain", default="refund", help="A built-in domain (default: refund)")
         vocabulary.add_argument("--domain-file", type=Path, help="JSON vocabulary of your own to register and use")
@@ -169,6 +176,12 @@ def main():
                       "warnings": sum(finding.severity == "warning" for finding in found),
                       "findings": [{"severity": f.severity, "code": f.code, "subject": f.subject, "message": f.message}
                                    for f in found]}
+        elif args.command == "resolve":
+            from .resolve import resolve_clause
+            if not args.draft.is_dir():
+                raise ValueError("--draft is the bundle folder `policyguard compile` wrote")
+            output = resolve_clause(domain, args.draft, args.clause, args.why, dismiss=args.dismiss,
+                                    rules=json.loads(args.rules.read_text(encoding="utf-8")) if args.rules else None)
         elif args.command == "draft-facts":
             from .fact_authoring import draft_bindings
             from .transport import HttpTransport

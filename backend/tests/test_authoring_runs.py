@@ -893,6 +893,13 @@ def test_the_measurement_script_scores_what_the_compile_command_delivers(tmp_pat
     assert f"delivered    matched {len(pilot['cases'])}/{len(pilot['cases'])} (100.0%)  wrongly allowed 0" in printed.out
     assert "compile 1    matched 9/10 (90.0%)  wrongly allowed 1" in printed.out
     assert "call 1, compile: sent" in printed.err and "bundle written to" in printed.err
+    # a bundle that exists is scored with no model call, e.g. after a person answered its open clauses
+    again = main(["--grid", str(grid), "--bundle", str(tmp_path / "out/bundle")])
+    assert again["delivered"] == report["delivered"] and again["open_clauses"] == [] and again["reference_actions"] is None
+    assert f"bundle       matched {len(pilot['cases'])}/{len(pilot['cases'])}" in capsys.readouterr().out
+    for wrong in (["--bundle", str(tmp_path / "out/bundle"), "--out", str(tmp_path / "other")], ["--config", str(config)], []):
+        with pytest.raises(SystemExit):
+            main(["--grid", str(grid), *wrong])
 
 
 def parted_policy():

@@ -579,3 +579,25 @@ def test_simulated_reviewer_stages_its_actions_and_is_scored_without_seeing_the_
     shown = json.dumps(sent)
     assert all(t["fault"] not in shown for t in rq3.answer_key().values())
     assert "refuses_known_good_actions" in json.dumps(sent[0]) and "refuses_known_good_actions" not in json.dumps(sent[1])
+
+
+def test_the_measurement_script_replays_the_benchmarks_own_correct_actions_through_a_draft(world):
+    """Every write action of the benchmark's own solutions is a correct call. The committed draft allows them all;
+    with one clause left open, the calls of the tool it holds are the ones a working agent would lose."""
+    from policyguard.models import PolicyDraft, use_domain
+    from scripts.compiler_eval import actions_lines, reference_actions
+
+    _, guard = world
+    whole = reference_actions("tau2-airline", guard.draft, guard.source)
+    assert whole["allowed"] == whole["of"] > 40 and whole["refused"] == []
+    payload = guard.draft.model_dump(mode="json")
+    held = next(clause for clause in payload["clauses"] if "update_reservation_flights" in clause["affected_tools"])
+    held.update(disposition="NEEDS_CLARIFICATION", clarification="Which reading?")
+    payload["rules"] = [rule for rule in payload["rules"] if rule["clause_id"] != held["clause_id"]]
+    with use_domain("tau2-airline"):
+        partly = reference_actions("tau2-airline", PolicyDraft.model_validate(payload), guard.source)
+    assert partly["of"] == whole["of"] and partly["allowed"] < whole["allowed"]
+    assert {(tool, rules) for tool, _, rules, _ in partly["refused"]} >= {("update_reservation_flights", "open clause")}
+    assert sum(count for *_, count in partly["refused"]) == partly["of"] - partly["allowed"]
+    assert actions_lines(partly)[0].endswith(f"allowed {partly['allowed']}/{partly['of']}")
+    assert reference_actions("refund-ir-example", guard.draft, guard.source) is None and actions_lines(None) == []

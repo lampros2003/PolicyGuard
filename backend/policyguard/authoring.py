@@ -2,6 +2,7 @@
 import hashlib
 import json
 import uuid
+from types import SimpleNamespace
 from typing import Annotated, Literal
 
 from pydantic import Field, field_validator
@@ -53,6 +54,12 @@ def manifest(config):
 def _by_tool(regressions):
     tools = sorted({row["witness"]["tool"] for row in regressions})
     return {tool: sum(row["witness"]["tool"] == tool for row in regressions) for tool in tools}
+
+
+def draft_checker(source):
+    """The host's check of a whole draft of `source` outside a run, as `AuthoringRuns.checker` gives it for a run: the
+    payload in, the draft as it would be recorded out, or ValueError. Call the result inside `use_domain(...)`."""
+    return lambda payload: AuthoringRuns._validated(SimpleNamespace(source=source), "compiler", payload, "final")
 
 
 class AuthoringRuns:

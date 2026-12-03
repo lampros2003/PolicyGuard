@@ -133,9 +133,11 @@ def evaluate_lowered(draft: PolicyDraft, source: SourceDocument, tool: str, fact
     return result
 
 
-def save_lowered(draft: PolicyDraft, source: SourceDocument, output: Path) -> dict[str, Any]:
+def save_lowered(draft: PolicyDraft, source: SourceDocument, output: Path, fresh: bool = True) -> dict[str, Any]:
+    """Write the draft, its source and its Rego to `output` with a manifest of their hashes. `fresh=False` rewrites
+    them in a bundle that exists, after a person settled one of its clauses."""
     artifact = lower(draft, source)
-    output.mkdir(parents=True, exist_ok=False)
+    output.mkdir(parents=True, exist_ok=not fresh)
     documents = {"source.json": source.model_dump_json(indent=2),
                  "draft.json": draft.model_dump_json(indent=2), "policy.rego": artifact["rego"]}
     hashes = {}

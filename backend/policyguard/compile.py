@@ -8,11 +8,11 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from .analysis import analyse, feedback
 from .authoring import AuthoringRuns
 from .consensus import consensus
 from .lowering import save_lowered
 from .models import PolicyDraft, SourceDocument, use_domain
+from .resolve import write_findings
 from .review import compatible
 from .settle import settle
 from .transport import (CONFIG_KEYS, HttpTransport, ProviderRefusal, call_limits, follow_up_draft, listening,
@@ -179,14 +179,8 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
         if domain == "refund":
             compatible(draft)
         manifest = save_lowered(draft, source, Path(output))
-        remaining = feedback(analyse(draft, source))
-        unresolved = [{"clause_id": clause.clause_id, "quote": clause.source.quote, "tools": list(clause.affected_tools),
-                       "question": clause.clarification}
-                      for clause in draft.clauses if clause.disposition in {"UNSUPPORTED", "NEEDS_CLARIFICATION"}]
+        remaining, unresolved = write_findings(draft, source, Path(output))
     (Path(output) / "source.md").write_bytes(source_bytes)
-    (Path(output) / "analysis.json").write_text(json.dumps(remaining, indent=1) + "\n", encoding="utf-8")
-    (Path(output) / "open_clauses.json").write_text(json.dumps(unresolved, indent=1, ensure_ascii=False) + "\n",
-                                                   encoding="utf-8")
     followed = [{key: note.get(key) for key in ("clause_id", "outcome", "problem")} for note in asked]
     if samples > 1:
         agreed = report or {"index": 0, "agreements": [], "inputs": None, "contested": {}}
@@ -197,7 +191,8 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
              "settled": settlements, "follow_ups": followed},
             indent=1) + "\n", encoding="utf-8")
     say(f"bundle written to {output}: {len(draft.rules)} rules, {len(unresolved)} open clause(s)"
-        + (f" holding {', '.join(sorted({tool for clause in unresolved for tool in clause['tools']}))}" if unresolved else ""))
+        + (f" holding {', '.join(sorted({tool for clause in unresolved for tool in clause['tools']}))}; answer each "
+           "with `policyguard resolve`" if unresolved else ""))
     return {**manifest, "domain": domain, "run_id": run_id, "selected_attempt": selected["id"], "output": str(output),
             "samples": samples, "completed": len(candidates),
             "agreement": report["agreement"] if report else None, "findings": len(remaining),
