@@ -81,6 +81,19 @@ def test_the_server_answers_only_its_own_process(server):
     assert "evil" not in json.loads(server._http("GET", "/v1/policies")[1])["result"].__repr__()
 
 
+def test_decisions_reuse_one_connection_per_thread_so_any_number_of_them_costs_no_new_socket(server, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    draft = draft_for(A)
+    same(server, draft, {"approval.valid_for_operation": True})
+    opened, connect = [], http.client.HTTPConnection.connect
+    monkeypatch.setattr(http.client.HTTPConnection, "connect", lambda self: (opened.append(self.port), connect(self))[1])
+    decide = lambda _: evaluate_lowered(draft, SOURCE, "issue_refund", {"approval.valid_for_operation": True}, server)["kind"]
+    assert {decide(n) for n in range(300)} == {"ALLOW"} and opened == []
+    with ThreadPoolExecutor(4) as pool:
+        assert set(pool.map(decide, range(400))) == {"ALLOW"}
+    assert len(opened) <= 4, "each thread opens its own connection once"
+
+
 def test_a_killed_server_is_started_again_and_still_decides(server):
     draft = draft_for(A)
     same(server, draft, {"approval.valid_for_operation": True})

@@ -58,7 +58,7 @@ enforces those rules on every tool call the agent proposes.
   evaluates the rules in its own process, in about 0.1 ms (8,000 decisions a second on one core), so `pip install`
   is the whole setup. The same rules are also generated as Rego from a fixed template: with
   [OPA](https://www.openpolicyagent.org/) installed the guard can decide through a long-lived, token-protected OPA
-  server (about 2 ms), and both engines give the same decision on every input of every shipped draft.
+  server (about 1 ms), and both engines give the same decision on every input of every shipped draft.
 - **A clause the compiler left open does not stop the policy from running.** The clause holds the tools it is about:
   a call the rules would allow goes to a person together with the clause to settle, and a call the rules already
   block, or hold for a missing prerequisite, keeps that decision. A clause whose tools are unknown holds every
