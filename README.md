@@ -127,9 +127,12 @@ enforces those rules on every tool call the agent proposes.
   every other refusal gets BLOCK. The same calls are refused either way. Every refusal handed back to the agent
   names the rule and quotes its policy sentence; a call that no rule permits is told so, with the sentences that do
   permit its tool.
-- **People stay in control.** A reviewer checks, edits and activates rules in the web application. Customer
-  confirmations and manager approvals are bound to one exact operation, expire, and are consumed once. Escalated
-  calls wait in a manager's queue.
+- **People stay in control.** A call the guard escalates waits in its queue, kept in the guard's log, until a person
+  approves or denies it from the command line (`policyguard queue`), over the HTTP gate or in Python. An approval,
+  like a user's confirmation, is bound to one exact call in one conversation, expires and is used once; a denial
+  reaches the agent with the person's reason. The policy's owner settles open clauses with `policyguard resolve` and
+  signs the cases a new bundle must still decide the same way. In the bundled refund application, a policy
+  administrator reviews and activates rules on web screens and a manager approves large refunds.
 - **Everything is audited.** Every decision, approval, effect and review action is an event, and an independent
   checker replays the event log.
 
@@ -198,6 +201,36 @@ call on a yes. `policyguard mcp-tools -- python my_mcp_server.py` prints a serve
 `/confirm` feed the conversation. In Python, `policyguard.adapters` wraps plain tool functions (`gate_tools`), the
 OpenAI Agents SDK (`gate_function_tools`), LangGraph and LangChain (`tool_node_wrappers`, `policy_middleware`) and
 the Claude Agent SDK (`policy_hooks`). `python examples/helpdesk/mcp_demo.py` drives the example through the proxy.
+
+### When a call goes to a person
+
+```bash
+policyguard gate --domain-file helpdesk.json --draft bundle --state-file db.json --log guard-log.sqlite3 --wait 30
+policyguard queue --log guard-log.sqlite3 list
+policyguard queue --log guard-log.sqlite3 show 7
+policyguard queue --log guard-log.sqlite3 approve 7 --by rita --note "Checked with the team lead."
+policyguard queue --log guard-log.sqlite3 deny 8 --by rita --why "Orders over $2,000 go through purchasing."
+```
+
+A guard with a log keeps every call it ESCALATEs (an open clause holds the tool, a fact is unknown, the engine
+failed) as an item of its queue, with the tool and arguments, the conversation, the facts, the rules it could not
+settle and the open clauses. The agent is told that the call waits for a person, under which item, and to tell the
+user and propose the same call again once a person has answered; proposed again before that, it waits under the same
+item. An approval lets exactly that call run once: the same tool with equal arguments in the same conversation, within
+24 hours (`--hours` changes it). The next decision of that call is ALLOW with `"approved"` naming who approved it; the
+approval is used when the call is allowed, and a call reported as dropped gives it back. A denial blocks that same
+call for as many hours, with the person's reason in the feedback. An answer settles only what the guard left to a person:
+a call the rules allow, require something for or block keeps that decision. Several processes can answer and decide
+over one log; each item is answered once and each approval used once.
+
+`--wait 30` on `gate` and `mcp-proxy`, or `Gate(guard, ..., wait=30)` in Python, keeps a held call waiting up to 30
+seconds for the answer before the agent is told that it waits, so a call approved in that time runs in the same turn;
+the MCP proxy then sends it to the server. Other calls are decided meanwhile. The HTTP gate serves the queue on the
+address and port of `/decide` (loopback by default): `GET /queue`, `GET /queue/<id>`, `POST /queue/<id>/approve`
+`{"by", "note"}` and `POST /queue/<id>/deny` `{"by", "reason"}`. In Python, `guard.queue.pending()`,
+`guard.queue.approve(7, by="rita")` and `guard.queue.deny(8, by="rita", reason="...")`, or `Queue("guard-log.sqlite3")`
+from another process. A shadow guard records the calls it would have held (status `shadow`) and lets them through.
+`policyguard report` counts the held calls by status and says how long they waited for an answer.
 
 ### Try it beside a live agent first
 

@@ -30,13 +30,10 @@ def gate_tool(guard: Guard | Gate, function: Callable[..., Any], name: str | Non
     host's state or a function that returns it; `session` is the conversation (`Conversation`) the calls belong to."""
     gate, tool = gate_of(guard, state, passing), name or function.__name__
 
-    def decided(args: tuple[Any, ...], kwargs: dict[str, Any]) -> dict[str, Any]:
-        return gate.decide(tool, _arguments(function, args, kwargs), session)
-
     if inspect.iscoroutinefunction(function):
         @functools.wraps(function)
         async def gated_async(*args: Any, **kwargs: Any) -> Any:
-            decision = decided(args, kwargs)
+            decision = await gate.decide_async(tool, _arguments(function, args, kwargs), session)
             if decision["kind"] != "ALLOW":
                 return gate.feedback(decision)
             try:
@@ -50,7 +47,7 @@ def gate_tool(guard: Guard | Gate, function: Callable[..., Any], name: str | Non
 
     @functools.wraps(function)
     def gated(*args: Any, **kwargs: Any) -> Any:
-        decision = decided(args, kwargs)
+        decision = gate.decide(tool, _arguments(function, args, kwargs), session)
         if decision["kind"] != "ALLOW":
             return gate.feedback(decision)
         try:

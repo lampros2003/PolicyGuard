@@ -1,5 +1,7 @@
 """One guard together with what the host knows: where the state comes from, the facts each conversation starts with,
-and which tools outside the policy's vocabulary pass without a decision. Every adapter decides through a `Gate`."""
+which tools outside the policy's vocabulary pass without a decision, and how long a call the guard holds for a person
+waits for the answer. Every adapter decides through a `Gate`."""
+import asyncio
 import importlib
 import json
 import threading
@@ -66,17 +68,23 @@ class _ConfirmedCall(Mapping[str, Any]):
 
 class Gate:
     def __init__(self, guard: Guard, state: Any = None, session: Mapping[str, Any] | None = None,
-                 passing: Iterable[str] | str = ()) -> None:
+                 passing: Iterable[str] | str = (), wait: float = 0.0) -> None:
         """`state` is the host's state, or a function without arguments that returns it at each decision.
         `session` holds the facts every conversation starts with. `passing` names tools outside the vocabulary
-        that run without a decision ("all": every tool outside it); any other tool outside it is blocked."""
+        that run without a decision ("all": every tool outside it); any other tool outside it is blocked.
+        `wait` is how many seconds a call the guard holds for a person (a guard with a log) waits for the answer
+        before the agent is told that it waits: a call a person approves within that time runs at once."""
+        if isinstance(wait, bool) or not isinstance(wait, (int, float)) or not 0 <= wait < float("inf"):
+            raise ValueError("wait is a number of seconds, 0 or more")
         self.guard, self.facts = guard, dict(session or {})
         self.state_source = state
         self.passing = passing if passing == "all" else frozenset(passing)
+        self.wait = float(wait)
         self.lock = threading.RLock()
 
-    def conversation(self) -> Conversation:
-        return Conversation(self.facts)
+    def conversation(self, id: str | None = None) -> Conversation:
+        """A new conversation with the gate's session facts; `id` names it (a random one unless given)."""
+        return Conversation(self.facts, id=id)
 
     def state(self) -> Any:
         return self.state_source() if callable(self.state_source) else self.state_source
@@ -89,13 +97,47 @@ class Gate:
         return not self.governs(tool) and (self.passing == "all" or tool in self.passing)
 
     def decide(self, tool: str, arguments: Mapping[str, Any], session: Mapping[str, Any] | None,
-               state: Any = None) -> dict[str, Any]:
-        """The guard's decision on this call; a passing tool is allowed undecided and marked "passed"."""
+               state: Any = None, wait: bool = True) -> dict[str, Any]:
+        """The guard's decision on this call; a passing tool is allowed undecided and marked "passed". With `wait`, a
+        call the guard holds for a person waits up to `self.wait` seconds for the answer, outside the gate's lock, and
+        once a person has answered it is decided again: a call they approved is then allowed."""
+        decision = self._decide(tool, arguments, session, state)
+        held = self.waits(decision) if wait else None
+        if held is not None and self.wait_for(held):
+            return self._decide(tool, arguments, session, state)
+        return decision
+
+    async def decide_async(self, tool: str, arguments: Mapping[str, Any], session: Mapping[str, Any] | None,
+                           state: Any = None) -> dict[str, Any]:
+        """`decide` for a coroutine: the wait for a person's answer runs in a thread, so the event loop goes on."""
+        decision = self._decide(tool, arguments, session, state)
+        held = self.waits(decision)
+        if held is not None and await asyncio.to_thread(self.wait_for, held):
+            return self._decide(tool, arguments, session, state)
+        return decision
+
+    def _decide(self, tool: str, arguments: Mapping[str, Any], session: Mapping[str, Any] | None,
+                state: Any) -> dict[str, Any]:
         if self.passes(tool):
             return {"kind": "ALLOW", "rules": [], "tool": tool, "arguments": dict(arguments), "passed": True}
         with self.lock:
             return self.guard.decide_call(tool, dict(arguments), self.state() if state is None else state,
                                           session)  # type: ignore[arg-type]
+
+    def waits(self, decision: Mapping[str, Any]) -> int | None:
+        """The queue item of a call held for a person, when this gate waits for the answer; None otherwise."""
+        held = decision.get("held")
+        if (self.wait > 0 and self.guard.queue is not None and decision["kind"] == "ESCALATE"
+                and isinstance(held, Mapping) and held.get("status") == "pending"):
+            return int(held["id"])
+        return None
+
+    def wait_for(self, item: int, stop: Callable[[], bool] | None = None) -> bool:
+        """Wait up to `self.wait` seconds (or until `stop()` is true) for a person to answer the held call; True once
+        they have."""
+        if self.guard.queue is None:
+            return False
+        return bool(self.guard.queue.wait(item, self.wait, stop)["status"] != "pending")
 
     def needs_confirmation(self, decision: Mapping[str, Any], session: Mapping[str, Any] | None,
                            state: Any = None) -> bool:

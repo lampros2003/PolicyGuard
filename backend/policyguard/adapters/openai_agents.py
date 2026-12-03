@@ -43,7 +43,7 @@ def gate_function_tool(guard: Guard | Gate, tool: Any, state: Any = None, sessio
             arguments = None
         if not isinstance(arguments, dict):
             return await invoke(context, text)  # the SDK refuses input that is not a JSON object before the tool runs
-        decision = gate.decide(gated.name, arguments, session)
+        decision = await gate.decide_async(gated.name, arguments, session)
         if decision["kind"] != "ALLOW":
             return gate.feedback(decision)
         seen: list[BaseException] = []

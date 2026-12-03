@@ -46,7 +46,7 @@ BINDINGS: dict = {}
 # Modules that bring their own commands: `add_commands(commands, with_vocabulary)` adds the subparsers (calling
 # `with_vocabulary(parser)` on one that takes --domain / --domain-file) and returns {command name: handler}. A handler
 # gets (args, domain) and returns what the command prints as JSON, or None when it printed for itself.
-COMMAND_MODULES = ("journal", "cases", "adapters.commands")
+COMMAND_MODULES = ("journal", "queue", "cases", "adapters.commands")
 
 
 def _provider(config):

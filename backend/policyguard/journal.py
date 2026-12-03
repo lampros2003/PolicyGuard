@@ -6,6 +6,8 @@ writes what would have been refused into it, and `policyguard report` reads it.
 A call counts as run from the moment the guard allowed it (in shadow mode, where every call goes through, from the
 moment it was decided), so a host that never reports back still has its limits enforced. The host takes a call back
 with `dropped` when it did not run it or the tool failed, and confirms it with `executed`.
+
+The calls the guard held for a person, and the answers people gave, are kept in the same file (see `queue`).
 """
 import json
 import os
@@ -35,6 +37,29 @@ CREATE TABLE IF NOT EXISTS decisions (
     outcome_at REAL
 );
 CREATE INDEX IF NOT EXISTS decisions_counted ON decisions (tool, counts, at);
+CREATE TABLE IF NOT EXISTS held (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at REAL NOT NULL,
+    call TEXT NOT NULL,
+    conversation TEXT,
+    tool TEXT NOT NULL,
+    arguments TEXT,
+    facts TEXT NOT NULL,
+    rules TEXT NOT NULL,
+    open_clauses TEXT NOT NULL,
+    error TEXT,
+    draft TEXT,
+    decision INTEGER,
+    status TEXT NOT NULL,
+    answered_by TEXT,
+    answer TEXT,
+    answered_at REAL,
+    expires REAL,
+    used_by INTEGER,
+    used_at REAL
+);
+CREATE INDEX IF NOT EXISTS held_call ON held (call, conversation, id);
+CREATE INDEX IF NOT EXISTS held_status ON held (status, id);
 """
 REFUSED = ("REQUIRE", "BLOCK", "ESCALATE")
 
@@ -126,6 +151,12 @@ class Journal:
             if self._depth == 0:
                 connection.execute("COMMIT")
 
+    @contextmanager
+    def reading(self) -> Iterator[sqlite3.Connection]:
+        """The log's connection for reading: inside `deciding`, the decision's transaction sees what it wrote."""
+        with self._lock:
+            yield self._connect()
+
     def decided(self, decision: Mapping[str, Any], draft: str | None = None, shadow: bool = False) -> int:
         """Keep one decision (its "tool", "arguments" when it has them, facts, kind and rules) with the hash of the draft
         that made it and whether the guard was in shadow mode; return the entry's id.
@@ -149,8 +180,8 @@ class Journal:
         self._outcome(decision, "executed")
 
     def dropped(self, decision: Mapping[str, Any]) -> None:
-        """Take back the call of this decision: the host did not run it or the tool failed, so it stops counting. A
-        decision that was never logged counts for nothing already."""
+        """Take back the call of this decision: the host did not run it or the tool failed, so it stops counting, and a
+        person's approval it used can be used again. A decision that was never logged counts for nothing already."""
         self._outcome(decision, "dropped")
 
     def _outcome(self, decision: Mapping[str, Any], outcome: str) -> None:
@@ -159,6 +190,8 @@ class Journal:
             updated = entry is not None and connection.execute(
                 "UPDATE decisions SET outcome = ?, outcome_at = ?, counts = ? WHERE id = ?",
                 (outcome, self.clock(), int(outcome == "executed"), entry)).rowcount
+            if updated and outcome == "dropped":
+                connection.execute("UPDATE held SET used_by = NULL, used_at = NULL WHERE used_by = ?", (entry,))
             if not updated and outcome == "executed":
                 if "tool" not in decision:
                     raise ValueError("Report the decision that decide_call returned: it names the call's tool")
@@ -200,7 +233,9 @@ class Journal:
     def report(self, since: float | None = None, quotes: Mapping[str, str] | None = None,
                draft: str | None = None, latest: int = 10) -> dict[str, Any]:
         """What the guard did: totals, per tool the answers it gave, per rule the calls it stopped (with its policy
-        sentence from `quotes`), what shadow mode would have refused, and the latest refused calls."""
+        sentence from `quotes`), what shadow mode would have refused, the latest refused calls, and the calls it held
+        for a person with how long they waited."""
+        from .queue import Queue
         entries = self.entries(since)
         quotes = quotes or {}
         live = [entry for entry in entries if not entry["shadow"]]
@@ -255,6 +290,7 @@ class Journal:
                                 "kind": entry["kind"], "rules": entry["rules"], "shadow": entry["shadow"]}
                                for entry in reversed(refused(entries)[-latest:])],
             "drafts": dict(Counter(entry["draft"] or "unknown" for entry in entries).most_common()),
+            "queue": Queue(self).summary(since),
         }
         if draft is not None:
             report["other_drafts"] = sum(entry["draft"] != draft for entry in entries)

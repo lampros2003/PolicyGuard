@@ -19,12 +19,19 @@ def _wrappers(guard: Guard | Gate, state: Any, session: Any, passing: Iterable[s
     gate = gate_of(guard, state, passing)
     conversation_of = session if callable(session) and not isinstance(session, Mapping) else (lambda request: session)
 
+    def refused(call: Any, decision: dict[str, Any]) -> Any:
+        return None if decision["kind"] == "ALLOW" else ToolMessage(
+            content=gate.feedback(decision), name=call["name"], tool_call_id=call["id"], status="error")
+
     def decide(request: Any) -> tuple[dict[str, Any], Any, Any]:
         call, conversation = request.tool_call, conversation_of(request)
         decision = gate.decide(call["name"], call.get("args") or {}, conversation)
-        refusal = None if decision["kind"] == "ALLOW" else ToolMessage(
-            content=gate.feedback(decision), name=call["name"], tool_call_id=call["id"], status="error")
-        return decision, conversation, refusal
+        return decision, conversation, refused(call, decision)
+
+    async def decide_async(request: Any) -> tuple[dict[str, Any], Any, Any]:
+        call, conversation = request.tool_call, conversation_of(request)
+        decision = await gate.decide_async(call["name"], call.get("args") or {}, conversation)
+        return decision, conversation, refused(call, decision)
 
     def report(decision: dict[str, Any], conversation: Any, result: Any) -> Any:
         if isinstance(result, ToolMessage) and result.status == "error":
@@ -45,7 +52,7 @@ def _wrappers(guard: Guard | Gate, state: Any, session: Any, passing: Iterable[s
         return report(decision, conversation, result)
 
     async def awrap(request: Any, execute: Callable[[Any], Awaitable[Any]]) -> Any:
-        decision, conversation, refusal = decide(request)
+        decision, conversation, refusal = await decide_async(request)
         if refusal is not None:
             return refusal
         try:

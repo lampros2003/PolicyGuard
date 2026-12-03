@@ -1,30 +1,44 @@
 """The gate as an HTTP endpoint, for agents in any language. JSON in, JSON out:
 
     POST /decide     {"conversation", "tool", "arguments", "state"?} -> {"decision_id", "kind", "rules", "allowed",
-                     "feedback", "needs_confirmation"}; a shadow guard adds "shadow", what it would have answered
+                     "feedback", "needs_confirmation"}; a shadow guard adds "shadow", what it would have answered; a
+                     call held for a person adds "held" {"id"}, a call a person approved "approved" {"id", "by",
+                     "note"} and one they denied "denied" {"id", "by", "reason"}
     POST /executed   {"decision_id"}                      the allowed call ran
     POST /dropped    {"decision_id"}                      the allowed call did not run, or failed
     POST /session    {"conversation", "facts": {...}}     facts the host established about the conversation
     POST /user-said  {"conversation", "text"}             the user's message -> {"confirmed"}
     POST /confirm    {"conversation", "tool", "arguments"} the host saw the user approve exactly this call
+    GET  /queue      ?status=pending|approved|used|denied|expired|shadow|all&conversation=  -> {"items": [...]}
+    GET  /queue/<id>                                      one call held for a person
+    POST /queue/<id>/approve {"by", "note"?, "hours"?}    a person lets exactly that call run once
+    POST /queue/<id>/deny    {"by", "reason", "hours"?}   a person refuses exactly that call, with the reason
     GET  /health
 
-Each conversation id has its own `Conversation`, which starts with the gate's session facts. Requests are served on
-threads; decisions and changes to conversations go through the gate's lock one at a time, so concurrent requests see
-each other's effects whole.
+Each conversation id has its own `Conversation`, which starts with the gate's session facts and carries that id, so a
+person's approval holds in the conversation the call came from. The queue routes need a guard with a log; answering an
+item that was already answered is refused with status 409. A gate that waits (`Gate(wait=...)`, `--wait`) answers
+/decide for a held call once a person has answered it, or when the wait is over. Requests are served on threads;
+decisions and changes to conversations go through the gate's lock one at a time, so concurrent requests see each
+other's effects whole, and a call waiting for a person does not hold the lock.
 """
 import json
+import re
 import secrets
 import threading
+import urllib.parse
 from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 from ..conversation import Conversation
+from ..queue import HOURS, Answered, Queue
 from .gate import Gate
 
 KEPT_DECISIONS = 10_000
 KEPT_CONVERSATIONS = 10_000  # the conversations used longest ago are forgotten beyond this
+QUEUE_ROUTE = re.compile(r"/queue/(\d+)(?:/(approve|deny))?")
+MARKS = ("held", "approved", "denied")
 
 
 class GateServer(ThreadingHTTPServer):
@@ -44,7 +58,7 @@ class GateServer(ThreadingHTTPServer):
             raise ValueError("Give the conversation id as \"conversation\": a string")
         with self.lock:
             if name not in self.conversations:
-                self.conversations[name] = self.gate.conversation()
+                self.conversations[name] = self.gate.conversation(name)
                 while len(self.conversations) > KEPT_CONVERSATIONS:
                     self.conversations.popitem(last=False)
             self.conversations.move_to_end(name)
@@ -57,10 +71,16 @@ class GateServer(ThreadingHTTPServer):
             tool, arguments = body.get("tool"), body.get("arguments", {})
             if not isinstance(tool, str) or not isinstance(arguments, dict):
                 raise ValueError("Give \"tool\" as a string and \"arguments\" as an object")
-            with gate.lock:
-                state = body["state"] if "state" in body else gate.state()
-                decision = gate.decide(tool, arguments, conversation, state)
-                confirm = gate.needs_confirmation(decision, conversation, state)
+
+            def decided(tool: str, arguments: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+                with gate.lock:
+                    state = body["state"] if "state" in body else gate.state()
+                    decision = gate.decide(tool, arguments, conversation, state, wait=False)
+                    return decision, gate.needs_confirmation(decision, conversation, state)
+            decision, confirm = decided(tool, arguments)
+            held = gate.waits(decision)
+            if held is not None and gate.wait_for(held):  # a person answered while the call waited: decide it again
+                decision, confirm = decided(tool, arguments)
             identifier = secrets.token_hex(8)
             with self.lock:
                 self.decisions[identifier] = (decision, conversation)
@@ -70,9 +90,11 @@ class GateServer(ThreadingHTTPServer):
             would = decision.get("shadow")  # a shadow guard lets the call run and says what it would have answered
             shadow = {} if would is None else {"shadow": {
                 "kind": would["kind"], "rules": would["rules"],
-                "feedback": None if would["kind"] == "ALLOW" else gate.feedback(would)}}
+                "feedback": None if would["kind"] == "ALLOW" else gate.feedback(would),
+                **{mark: would[mark] for mark in MARKS if mark in would}}}
             return {"decision_id": identifier, "kind": decision["kind"], "rules": decision["rules"], "allowed": allowed,
-                    "feedback": None if allowed else gate.feedback(decision), "needs_confirmation": confirm, **shadow}
+                    "feedback": None if allowed else gate.feedback(decision), "needs_confirmation": confirm,
+                    **{mark: decision[mark] for mark in MARKS if mark in decision}, **shadow}
         if route in ("/executed", "/dropped"):
             with self.lock:
                 kept = self.decisions.pop(str(body.get("decision_id")), None)
@@ -108,6 +130,32 @@ class GateServer(ThreadingHTTPServer):
             with gate.lock:
                 conversation.confirm(tool, arguments)
             return {"ok": True}
+        answering = QUEUE_ROUTE.fullmatch(route)
+        if answering is not None and answering[2] is not None:
+            item, hours = int(answering[1]), body.get("hours", HOURS)
+            if answering[2] == "approve":
+                return self.queue().approve(item, body.get("by", ""), body.get("note"), hours)
+            return self.queue().deny(item, body.get("by", ""), body.get("reason", ""), hours)
+        raise LookupError(f"No route {route}")
+
+    def queue(self) -> Queue:
+        if self.gate.guard.queue is None:
+            raise LookupError("This gate keeps no log, so no call waits for a person: start it with --log")
+        return self.gate.guard.queue
+
+    def handle_get(self, path: str) -> dict[str, Any]:
+        route, _, query = path.partition("?")
+        if route == "/health":
+            with self.lock:
+                count = len(self.conversations)
+            return {"status": "ok", "tools": sorted(self.gate.guard.tools), "conversations": count}
+        if route == "/queue":
+            asked = {name: values[-1] for name, values in urllib.parse.parse_qs(query).items()}
+            status = asked.get("status", "pending")
+            return {"items": self.queue().items(None if status == "all" else status, asked.get("conversation"))}
+        shown = QUEUE_ROUTE.fullmatch(route)
+        if shown is not None and shown[2] is None:
+            return self.queue().get(int(shown[1]))
         raise LookupError(f"No route {route}")
 
 
@@ -123,12 +171,14 @@ class _Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self) -> None:  # noqa: N802
-        if self.path != "/health":
-            self._answer(404, {"error": f"No route {self.path}"})
-            return
-        with self.server.lock:
-            count = len(self.server.conversations)
-        self._answer(200, {"status": "ok", "tools": sorted(self.server.gate.guard.tools), "conversations": count})
+        try:
+            self._answer(200, self.server.handle_get(self.path))
+        except LookupError as exc:
+            self._answer(404, {"error": str(exc.args[0] if exc.args else exc)})
+        except ValueError as exc:
+            self._answer(400, {"error": str(exc)})
+        except Exception as exc:  # the request fails, the endpoint keeps serving
+            self._answer(500, {"error": f"{type(exc).__name__}: {exc}"})
 
     def do_POST(self) -> None:  # noqa: N802
         try:
@@ -136,6 +186,8 @@ class _Handler(BaseHTTPRequestHandler):
             if not isinstance(body, dict):
                 raise ValueError("The request body is a JSON object")
             self._answer(200, self.server.handle_post(self.path, body))
+        except Answered as exc:
+            self._answer(409, {"error": str(exc)})
         except LookupError as exc:
             self._answer(404, {"error": str(exc.args[0] if exc.args else exc)})
         except ValueError as exc:

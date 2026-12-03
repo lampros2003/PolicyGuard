@@ -82,7 +82,7 @@ files = [
     "backend/policyguard/witnesses.py", "backend/policyguard/disclosure.py", "backend/policyguard/guard.py",
     "backend/policyguard/opa_install.py", "backend/policyguard/analysis.py", "backend/policyguard/consensus.py",
     "backend/policyguard/facts.py", "backend/policyguard/fact_authoring.py", "backend/policyguard/resolve.py",
-    "backend/policyguard/journal.py", "backend/policyguard/conversation.py", "backend/policyguard/incremental.py", "backend/policyguard/cases.py",
+    "backend/policyguard/journal.py", "backend/policyguard/queue.py", "backend/policyguard/conversation.py", "backend/policyguard/incremental.py", "backend/policyguard/cases.py",
     "backend/policyguard/adapters/gate.py", "backend/policyguard/adapters/endpoint.py", "backend/policyguard/adapters/mcp.py",
     "backend/policyguard/adapters/functions.py", "backend/policyguard/adapters/commands.py",
 ]

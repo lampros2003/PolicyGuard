@@ -27,7 +27,11 @@ def _guarded(command: argparse.ArgumentParser) -> None:
     session.add_argument("--session-file", type=Path, help="JSON file with that object")
     command.add_argument("--pass", dest="passing", action="append", default=[], metavar="TOOL",
                          help="A tool outside the vocabulary that runs without a decision (repeatable)")
-    command.add_argument("--log", type=Path, help="The guard's log of decisions and of calls that ran")
+    command.add_argument("--log", type=Path, help="The guard's log of decisions, of calls that ran and of calls "
+                                                  "held for a person (`policyguard queue`)")
+    command.add_argument("--wait", type=float, default=0.0, metavar="SECONDS",
+                         help="How long a call held for a person waits for the answer before the agent is told that "
+                              "it waits; a call approved in that time runs (needs --log)")
     command.add_argument("--shadow", action="store_true", help="Decide and log every call, refuse none")
     command.add_argument("--engine", help="What evaluates the rules (as Guard takes it)")
 
@@ -40,6 +44,8 @@ def gate_from_args(args: argparse.Namespace) -> Gate:
     guard = Guard.from_files(args.domain_file, args.draft, **options)
     if guard.bindings is None:
         raise ValueError("--domain-file needs tool_schemas: their bindings compute the facts of each call")
+    if args.wait and args.log is None:
+        raise ValueError("--wait needs --log: the calls held for a person are kept in the guard's log")
     state = StateFile(args.state_file) if args.state_file else load_callable(args.state) if args.state else None
     text = args.session_file.read_text(encoding="utf-8") if args.session_file else args.session
     try:
@@ -48,7 +54,7 @@ def gate_from_args(args: argparse.Namespace) -> Gate:
         raise ValueError(f"The session is not JSON ({exc}); give an object such as {{\"requester_id\": \"ana\"}}") from exc
     if not isinstance(session, dict):
         raise ValueError("The session is a JSON object of fact names and values")
-    return Gate(guard, state, session, args.passing)
+    return Gate(guard, state, session, args.passing, args.wait)
 
 
 def mcp_proxy(args: argparse.Namespace, domain: str) -> None:
