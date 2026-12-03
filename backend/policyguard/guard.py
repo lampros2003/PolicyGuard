@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from .facts import Bindings, load_vocabulary
-from .journal import Journal
+from .journal import Journal, reads_history
 from .lowering import evaluate_lowered, lower
 from .models import DOMAINS, PolicyDraft, SourceDocument, load_recorded_draft, use_domain
 from .paths import OPA
@@ -41,11 +41,16 @@ class Guard:
         """`server=True` keeps one OPA server running for this process, so a decision takes about a millisecond;
         `server=False` starts one OPA process per decision, which suits a single call from a script.
         `bindings` say where the facts come from, for `decide_call`.
-        `engine` names what evaluates the rules; `log` is the file the guard keeps its decisions and the calls that
-        ran in, which the facts about earlier calls are read from; with `shadow` every call is decided and logged
-        and none is refused."""
+        `engine` names what evaluates the rules; `log` (a file, or a `Journal`) is where the guard keeps every
+        decision and what happened to each call it let through; facts about earlier calls are counted from it, so
+        bindings that read `history` need it. With `shadow` every call is decided and logged as usual and the guard
+        answers ALLOW, with what it would have answered under "shadow"."""
         _registered(domain)
         self.domain, self.draft, self.source, self.bindings = domain, draft, source, bindings
+        counting = reads_history(bindings)
+        if counting and log is None:
+            raise ValueError(f"The facts {', '.join(counting)} count earlier calls; pass log= (a file, or a Journal) "
+                             "so the guard keeps the calls it lets through")
         self.journal = log if isinstance(log, Journal) or log is None else Journal(log)
         self.shadow = shadow
         self.executable, self.timeout = Path(executable or OPA), timeout
@@ -94,13 +99,19 @@ class Guard:
     def _evaluate(self, tool: str, facts: dict[str, Any]) -> dict[str, Any]:
         return evaluate_lowered(self.draft, self.source, tool, facts, self.engine, self.timeout)
 
-    def decide(self, tool: str, facts: dict[str, Any]) -> dict[str, Any]:
+    def decide(self, tool: str, facts: dict[str, Any], record: bool = True) -> dict[str, Any]:
         """{"kind": ALLOW | REQUIRE | BLOCK | ESCALATE, "rules": [the rules that stopped it], "facts": facts}.
 
         A tool outside the vocabulary is BLOCKed, and every engine failure is ESCALATE: nothing here can allow by accident.
         A call that goes to a person because a clause about its tool is unresolved also names those clauses
-        ("open_clauses").
+        ("open_clauses"). A guard with a log logs the decision (with no arguments) unless `record` is False.
         """
+        if self.journal is None or not record:
+            return self._answer(self._decide(tool, facts), tool, None, False)
+        with self.journal.deciding():
+            return self._answer(self._decide(tool, facts), tool, None, True)
+
+    def _decide(self, tool: str, facts: dict[str, Any]) -> dict[str, Any]:
         if tool not in self.tools:
             return {"kind": "BLOCK", "rules": [], "facts": facts, "error": f"{tool} is not a registered tool"}
         with use_domain(self.domain):
@@ -110,29 +121,60 @@ class Guard:
         return decision
 
     def decide_call(self, tool: str, arguments: dict[str, Any], state: Any = None,
-                    session: dict[str, Any] | None = None) -> dict[str, Any]:
+                    session: dict[str, Any] | None = None, record: bool = True) -> dict[str, Any]:
         """Decide a proposed call from its arguments: the bindings compute the facts from the call, the host's
         `state` and what the host established about the `session`. Nothing the agent says becomes a fact unless a
-        binding reads it from the call's own arguments."""
+        binding reads it from the call's own arguments.
+
+        A guard with a log logs the decision, and an allowed call counts as run from now on (see `executed` and
+        `dropped`). With `record=False` the call is decided the same way but neither logged nor counted: for previews
+        and dry runs."""
         if self.bindings is None:
             raise ValueError("This guard has no bindings; pass the facts to decide() or give it bindings")
-        decision = self.decide(tool, self.bindings.compute(tool, arguments, state, session, history=self.journal))
+        if self.journal is None or not record:
+            return self._answer(self._call(tool, arguments, state, session), tool, arguments, False)
+        with self.journal.deciding():  # counting and logging in one transaction: no two callers take the same slot
+            return self._answer(self._call(tool, arguments, state, session), tool, arguments, True)
+
+    def _call(self, tool: str, arguments: dict[str, Any], state: Any, session: Any) -> dict[str, Any]:
+        assert self.bindings is not None
+        decision = self._decide(tool, self.bindings.compute(tool, arguments, state, session, history=self.journal))
         return {**decision, "tool": tool, "arguments": dict(arguments)}
 
+    def _answer(self, decision: dict[str, Any], tool: str, arguments: dict[str, Any] | None,
+                record: bool) -> dict[str, Any]:
+        """Log the decision when asked to and, in shadow mode, answer ALLOW with the decision under "shadow"."""
+        logged = {**decision, "tool": tool, **({} if arguments is None else {"arguments": dict(arguments)})}
+        entry = {"log_id": self.journal.decided(logged, self.draft_hash, self.shadow)} if record and self.journal else {}
+        if not self.shadow:
+            return {**decision, **entry}
+        call: dict[str, Any] = {key: decision[key] for key in ("tool", "arguments") if key in decision}
+        return {"kind": "ALLOW", "rules": [], "facts": decision["facts"], **call, "shadow": logged, **entry}
+
     def executed(self, decision: dict[str, Any], session: Any = None) -> None:
-        """Tell the guard that a call it decided has run. The log keeps it, so facts about earlier calls count it,
-        and a conversation given as `session` uses up the confirmation it held for exactly this call."""
+        """Tell the guard that a call it decided has run. The log keeps it (an allowed call counts from the moment it
+        was allowed; this confirms it, and logs a call the guard never logged), and a conversation given as `session`
+        uses up the confirmation it held for exactly this call."""
         if self.journal is not None:
             self.journal.executed(decision)
         used = getattr(session, "executed", None)
-        if callable(used):
+        if callable(used) and "arguments" in decision:
             used(decision["tool"], decision["arguments"])
+
+    def dropped(self, decision: dict[str, Any]) -> None:
+        """Tell the guard that an allowed call did not run after all (the host did not run it, or the tool failed):
+        it stops counting toward the facts about earlier calls."""
+        if self.journal is not None:
+            self.journal.dropped(decision)
 
     def allows(self, tool: str, facts: dict[str, Any]) -> bool:
         return bool(self.decide(tool, facts)["kind"] == "ALLOW")
 
     def feedback(self, decision: dict[str, Any]) -> str:
-        """What to hand back to the agent in place of the tool result when a call was not allowed."""
+        """What to hand back to the agent in place of the tool result when a call was not allowed; nothing ("") for an
+        allowed call, which includes every call in shadow mode."""
+        if decision["kind"] == "ALLOW":
+            return ""
         quotes = {clause["clause_id"]: clause["quote"] for clause in self.open_clauses}
         cited = "; ".join([*(f'{rule}: "{self.quotes.get(rule, "")}"' for rule in decision["rules"]),
                            *(f'unresolved clause {clause}: "{quotes.get(clause, "")}"'
