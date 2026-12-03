@@ -351,7 +351,7 @@ def _in_parts(transport, packet, source, spans, max_tokens, concurrency):
     """A whole-policy compiler answer put together from one call per passage of the policy: (text, usage).
 
     Each call is sent the whole policy and is asked for the clauses of its own passage. A call the provider lost, or
-    whose answer is not a draft, is sent again, up to twice. When a passage still has no answer the whole answer is
+    whose answer is not a draft of clauses and rules (long answers slip), is sent again, up to twice. When a passage still has no answer the whole answer is
     lost, and what the other calls cost is on the refusal raised."""
     def one(job):
         number, (start, end) = job
@@ -372,7 +372,8 @@ def _in_parts(transport, packet, source, spans, max_tokens, concurrency):
                     payload = json.loads(answer)
                 except (ValueError, RecursionError):
                     payload = None
-                if isinstance(payload, dict) and isinstance(payload.get("clauses"), list) and isinstance(payload.get("rules"), list):
+                if (isinstance(payload, dict) and isinstance(payload.get("clauses"), list) and isinstance(payload.get("rules"), list)
+                        and all(isinstance(item, dict) for item in (*payload["clauses"], *payload["rules"]))):
                     return payload, spent, None
                 lost = ProviderRefusal("PROVIDER_MALFORMED_RESPONSE: the answer is not a draft")
         return None, spent, lost

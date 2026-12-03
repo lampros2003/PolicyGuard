@@ -50,7 +50,10 @@ enforces those rules on every tool call the agent proposes.
   paragraph breaks into passages, and each passage gets a call of its own that reads the whole policy and writes the
   clauses of its passage. The answers are put together into one draft, which is checked, corrected and asked about
   again like any other. No model call has to write a whole long policy in one answer, and a call that is lost costs
-  one passage.
+  one passage; a part whose answer came back garbled is sent again.
+- **One bad rule costs one clause.** A rule the model wrote that cannot be read (a stray word in a condition, a
+  field in the wrong place, a tool that does not exist) is dropped, and its clause holds its tools and is asked
+  about again in a call of its own. The rest of the draft stands.
 - **The vocabulary says what your platform already enforces.** `platform_constraints` lists what your tools reject
   themselves and what no call can do. A policy sentence that only restates one of them gets no rule and holds no
   tool, instead of waiting for a person because no fact expresses it.

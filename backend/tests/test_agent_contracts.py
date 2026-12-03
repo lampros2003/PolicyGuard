@@ -127,6 +127,30 @@ def test_a_genuinely_unresolved_clause_still_blocks_the_bundle():
         lower(draft, source)
 
 
+def test_a_rule_that_cannot_be_read_costs_its_clause_not_the_draft():
+    """A long answer carries slips: a stray word among a condition's operands, a field in the wrong object. Such a
+    rule is dropped and its clause waits for a person or a call of its own; the rest of the draft stands."""
+    from policyguard.agents import validate_output
+
+    draft, source = platform_draft({"mechanisms": ["UNOBSERVABLE"], "disposition": "SUPPORTED", "scope_known": True})
+    written = draft.model_dump(mode="json")
+    always = written["rules"][-1]["when"]
+    for slip, reason in (({"when": {"op": "all", "operands": [always, "requirement"]}}, "when"),
+                         ({"remove_rules": []}, "remove_rules"), ({"tools": ["issue_refund", "issue_everything"]}, "tool")):
+        payload = json.loads(json.dumps(written))
+        payload["rules"][-1].update(slip)
+        checked = validate_output("compiler", payload, source)
+        clause = next(clause for clause in checked.clauses if clause.clause_id == "c2")
+        assert clause.disposition == "NEEDS_CLARIFICATION" and clause.affected_tools == ["issue_refund"]
+        assert "cannot be read: c2-permission: " in clause.clarification and reason in clause.clarification
+        assert [rule.clause_id for rule in checked.rules] == ["c1"] * (len(written["rules"]) - 1)
+        assert next(clause for clause in checked.clauses if clause.clause_id == "c1").disposition == "SUPPORTED"
+    payload = json.loads(json.dumps(written))
+    del payload["rules"][-1]["requirement"]
+    assert validate_output("compiler", payload, source) == validate_output("compiler", written, source), \
+        "a permission written without the requirement field has none"
+
+
 def test_a_supported_clause_without_a_rule_is_rejected():
     draft, source = platform_draft({"mechanisms": ["UNOBSERVABLE"], "disposition": "SUPPORTED",
                                     "scope_known": True}, include_c1_rule=False)

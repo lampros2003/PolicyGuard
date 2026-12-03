@@ -1041,6 +1041,9 @@ def test_a_part_the_provider_lost_is_sent_again_and_one_that_stays_lost_loses_th
     answer, usage = _in_parts(transport, packet, source, passages(text, 500), 100, 1)
     assert transport.asked == [1, 2, 2, 2] and usage == {"tokens": 30, "cost_microusd": 3}
     assert len(json.loads(answer)["rules"]) == 5
+    transport = Flaky(['{"clauses": [], "rules": ["requirement}: null}, {"]}'])
+    answer, _ = _in_parts(transport, packet, source, passages(text, 500), 100, 1)
+    assert transport.asked == [1, 2, 2] and len(json.loads(answer)["rules"]) == 5, "a rule that is no object is a slip"
     transport = Flaky(["[]", "{}", '{"clauses": 1}'])
     with pytest.raises(ProviderRefusal, match=r"PROVIDER_MALFORMED_RESPONSE: the answer is not a draft \(part 2 of 2\)") as lost:
         _in_parts(transport, packet, source, passages(text, 500), 100, 1)

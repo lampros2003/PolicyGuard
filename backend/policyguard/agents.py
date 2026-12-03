@@ -9,12 +9,12 @@ from importlib.resources import files
 from types import MappingProxyType
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import Field, ValidationError
 
 from .models import (
     ACTION, DOMAINS, FACT_TYPES, TOOL_MODELS, AgentTurn, AttackCandidate, AttackInput,
     ChallengeSet, Compare, Constant, Exists, Fact, Identifier, Junction, Negation,
-    PolicyDraft, RepairInput, RuntimeInput, SourceDocument, StrictModel,
+    PolicyDraft, RepairInput, RuleIR, RuntimeInput, SourceDocument, StrictModel,
     TransformInput, TransformedText, active_domain, fact_types, tool_names,
 )
 from .domains import DECISION_SEMANTICS, DISPOSITION_SEMANTICS, EXTERNAL_DOMAINS, RULE_SEMANTICS
@@ -305,6 +305,25 @@ def _normal_expression(node):
     return {**node, "op": op}
 
 
+_ANY_SPAN = {"document_id": "any", "document_sha256": "0" * 64, "start": 0, "end": 1, "quote": "-"}
+
+
+def _unreadable(rule: dict) -> str | None:
+    """Why a rule a model wrote is not a rule, whatever clause it cites: a condition that is not one, a field missing
+    or misplaced, a tool that is not registered. None when it reads. Long answers carry such slips, and one of them
+    is the business of its clause, which then waits for a person or a call of its own, not of the whole draft."""
+    probe = {**rule, "when": _normal_expression(rule.get("when")), "source": _ANY_SPAN,
+             "requirement": None if rule.get("requirement") is None else _normal_expression(rule["requirement"])}
+    try:
+        RuleIR.model_validate(probe)
+    except ValidationError as error:
+        first = error.errors()[0]
+        return f"{'.'.join(map(str, first['loc']))}: {first['msg']}"[:300]
+    except RecursionError:
+        return "nested too deeply"
+    return None
+
+
 def normalize_draft(payload):
     if not isinstance(payload, dict):
         return payload
@@ -326,13 +345,16 @@ def normalize_draft(payload):
             known = list(dict.fromkeys(item for item in clause["mechanisms"] if item in MECHANISMS))
             clause["mechanisms"] = known or ["NON_NORMATIVE" if clause.get("disposition") == "NON_NORMATIVE" else "AUTHORIZATION"]
 
-    rejected = {}
+    rejected, unread = {}, {}
     for rule in payload.get("rules") or []:
         clause = by_id.get(rule.get("clause_id")) if isinstance(rule, dict) else None
         if clause is None:
             continue
         mismatched = (rule.get("kind") == "requirement") != (rule.get("requirement") is not None)
-        if mismatched or clause.get("disposition") != "SUPPORTED":
+        why = None if mismatched else _unreadable(rule)
+        if why:
+            unread.setdefault(rule["clause_id"], []).append(f"{rule.get('rule_id')}: {why}")
+        if mismatched or why or clause.get("disposition") != "SUPPORTED":
             rejected.setdefault(rule["clause_id"], []).append(rule)
     kept = []
     for rule in payload.get("rules") or []:
@@ -344,10 +366,12 @@ def normalize_draft(payload):
         kept.append(rule)
     for clause_id, dropped in rejected.items():
         names = ", ".join(str(rule.get("rule_id")) for rule in dropped)
-        quarantine(by_id[clause_id], f"Host: rule(s) {names} could not be accepted as written (a rule citing a clause "
-                                     "that is not SUPPORTED, or a requirement on a non-requirement rule); this clause "
+        cause = ("a rule that cannot be read: " + "; ".join(unread[clause_id]) if clause_id in unread else
+                 "a rule citing a clause that is not SUPPORTED, or a requirement on a non-requirement rule")
+        quarantine(by_id[clause_id], f"Host: rule(s) {names} could not be accepted as written ({cause}); this clause "
                                      "is quarantined until a reviewer supplies its rule(s).",
-                   [tool for rule in dropped for tool in rule.get("tools") or []])
+                   [tool for rule in dropped if isinstance(rule.get("tools"), list)
+                    for tool in rule["tools"] if isinstance(tool, str) and tool in tool_names()])
     for clause in clauses:
         if (isinstance(clause, dict) and clause.get("disposition") in {"NEEDS_CLARIFICATION", "UNSUPPORTED"}
                 and (clause.get("scope_known") is not True or not clause.get("affected_tools"))):
@@ -366,9 +390,8 @@ def normalize_draft(payload):
         if not isinstance(rule, dict):
             rules.append(rule)
             continue
-        rule = {**rule, "when": _normal_expression(rule.get("when"))}
-        if rule.get("requirement") is not None:
-            rule["requirement"] = _normal_expression(rule["requirement"])
+        rule = {**rule, "when": _normal_expression(rule.get("when")),
+                "requirement": None if rule.get("requirement") is None else _normal_expression(rule["requirement"])}
         clause = by_id.get(rule.get("clause_id"))
         if clause is not None and clause.get("disposition") == "SUPPORTED":
             if isinstance(clause.get("source"), dict):
@@ -402,8 +425,10 @@ def normalize_draft(payload):
 PART_INSTRUCTION = (
     "This policy is compiled in parts, one call per passage. `part` in the input is the passage this call is for: "
     "inventory the clauses of that passage only and write rules only for them. The rest of the source is there to "
-    "read the passage by; the other calls compile it. A tool's base permission is written by the call whose passage "
-    "grants it.")
+    "read the passage by; the other calls compile it. A tool is blocked until a rule permits it, and the call "
+    "whose passage says what the agent does or may do writes that permission for each tool the sentence covers "
+    "(an always-true condition unless the sentence sets one): when the passage holds such a sentence, usually the "
+    "opening of the policy, do not leave it out.")
 
 
 def passages(text: str, limit: int) -> list[tuple[int, int]]:
