@@ -160,8 +160,12 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
         if samples > 1 and follow_ups:
             before = settled or PolicyDraft.model_validate_json(runs.inspect(run_id)["attempts"][1]["artifact_json"])
             if len(candidates) > 1:
-                questions = disputed(before, [draft for position, draft in enumerate(drafts) if position != report["index"]],
-                                     source)
+                try:
+                    questions = disputed(before, [draft for position, draft in enumerate(drafts)
+                                                  if position != report["index"]], source)
+                except Exception as error:  # the compiles are paid for: the draft is delivered without these questions
+                    say(f"the kept draft was not compared with the others sentence by sentence: {type(error).__name__}: "
+                        f"{str(error)[:200]}")
                 if questions:
                     say(f"another compile refuses a call this draft allows under {len(questions)} sentence(s): "
                         f"{', '.join(questions)}")

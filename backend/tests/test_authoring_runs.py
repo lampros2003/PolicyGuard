@@ -862,7 +862,8 @@ def test_several_compiles_run_at_once_and_what_they_all_left_open_is_asked_about
     assert report["completed"] == 1 and len(report["failed"]) == 2 and report["agreements"] == []
 
 
-def test_a_sentence_another_compile_reads_more_strictly_is_asked_about_before_the_bundle_is_written(run_case, tmp_path):
+def test_a_sentence_another_compile_reads_more_strictly_is_asked_about_before_the_bundle_is_written(run_case, tmp_path,
+                                                                                                    monkeypatch):
     """Two of three compiles wrote "refuse when both demands fail" for a sentence the third reads as one demand. The
     majority keeps the weak rule, no check of one draft faults it, and settling adds only what most compiles wrote.
     The clause is asked about again with the third compile's rule and a call it refuses; the answer is taken."""
@@ -917,6 +918,17 @@ def test_a_sentence_another_compile_reads_more_strictly_is_asked_about_before_th
     transport = Same()
     compile_policy(source_bytes, "refund-ir-example", config, tmp_path / "same.sqlite3", tmp_path / "same", transport, samples=3)
     assert len(transport.packets) == 3 and json.loads((tmp_path / "same/consensus.json").read_text())["disputed"] == []
+
+    # the comparison is an extra: when it breaks, the compiles that were paid for still give their bundle
+    def broken(*arguments):
+        raise RuntimeError("no comparison today")
+
+    monkeypatch.setattr("policyguard.compile.disputed", broken)
+    transport, said = Split(), []
+    result = compile_policy(source_bytes, "refund-ir-example", config, tmp_path / "broken.sqlite3", tmp_path / "broken",
+                            transport, samples=3, progress=said.append)
+    assert any("not compared with the others sentence by sentence: RuntimeError: no comparison today" in line for line in said)
+    assert result["completed"] == 3 and len(transport.packets) == 3 and (tmp_path / "broken/policy.rego").exists()
 
 
 def test_the_measurement_script_scores_what_the_compile_command_delivers(tmp_path, capsys):
