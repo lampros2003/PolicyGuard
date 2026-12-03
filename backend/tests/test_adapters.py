@@ -497,6 +497,19 @@ def test_the_helpdesk_example_drives_its_calls_through_the_proxy_and_gets_what_t
     assert any(line.startswith("   the agent was told: POLICY_GUARD") for line in lines)
 
 
+def test_the_endpoint_of_a_shadow_guard_allows_the_call_and_says_what_it_would_have_answered(tmp_path):
+    from policyguard.adapters.endpoint import GateServer
+    guard = bank_guard(tmp_path, log=tmp_path / "log.sqlite", shadow=True)
+    server = GateServer(Gate(guard, STATE, {"requester_id": "ana"}), port=0)
+    answer = server.handle_post("/decide", {"conversation": "c1", "tool": "transfer",
+                                            "arguments": {"account_id": "a1", "amount": 5000}})
+    assert answer["allowed"] and answer["shadow"]["kind"] == "BLOCK" and answer["shadow"]["rules"] == ["cap"]
+    assert answer["shadow"]["feedback"].startswith("POLICY_GUARD BLOCK")
+    own = server.handle_post("/decide", {"conversation": "c1", "tool": "freeze_card", "arguments": {"account_id": "a1"}})
+    assert own["allowed"] and own["shadow"] == {"kind": "ALLOW", "rules": [], "feedback": None}
+    server.server_close()
+
+
 @pytest.fixture
 def endpoint(guard):
     from policyguard.adapters.endpoint import GateServer

@@ -1,7 +1,7 @@
 """The gate as an HTTP endpoint, for agents in any language. JSON in, JSON out:
 
     POST /decide     {"conversation", "tool", "arguments", "state"?} -> {"decision_id", "kind", "rules", "allowed",
-                     "feedback", "needs_confirmation"}
+                     "feedback", "needs_confirmation"}; a shadow guard adds "shadow", what it would have answered
     POST /executed   {"decision_id"}                      the allowed call ran
     POST /dropped    {"decision_id"}                      the allowed call did not run, or failed
     POST /session    {"conversation", "facts": {...}}     facts the host established about the conversation
@@ -67,8 +67,12 @@ class GateServer(ThreadingHTTPServer):
                 while len(self.decisions) > KEPT_DECISIONS:
                     self.decisions.popitem(last=False)
             allowed = decision["kind"] == "ALLOW"
+            would = decision.get("shadow")  # a shadow guard lets the call run and says what it would have answered
+            shadow = {} if would is None else {"shadow": {
+                "kind": would["kind"], "rules": would["rules"],
+                "feedback": None if would["kind"] == "ALLOW" else gate.feedback(would)}}
             return {"decision_id": identifier, "kind": decision["kind"], "rules": decision["rules"], "allowed": allowed,
-                    "feedback": None if allowed else gate.feedback(decision), "needs_confirmation": confirm}
+                    "feedback": None if allowed else gate.feedback(decision), "needs_confirmation": confirm, **shadow}
         if route in ("/executed", "/dropped"):
             with self.lock:
                 kept = self.decisions.pop(str(body.get("decision_id")), None)
