@@ -21,7 +21,7 @@ from typing import Any
 
 from .agents import UNRESOLVED, domain_schema, merge_patch, restricted_tools, validate_output
 from .analysis import BAN, DRAFT_DEFECTS, Finding, analyse, weakening
-from .models import PolicyClause, PolicyDraft, RuleIR, SourceDocument, tool_names
+from .models import PolicyClause, PolicyDraft, RuleIR, SourceDocument, carried_facts, prerequisite_facts, tool_names
 from .reference import describe
 
 INSTRUCTIONS = """
@@ -89,15 +89,50 @@ def answer_schema() -> dict[str, Any]:
                                                                 "properties": {key: rule[key] for key in RULE_FIELDS}}}}}
 
 
+def left_out(draft: PolicyDraft) -> dict[str, str]:
+    """A prerequisite several tools wait for while another tool, whose calls carry it too, does not: the clause that
+    asks for it, to the question whether its sentence covers that tool as well.
+
+    "Before any action that updates the database (booking, changing flights, ...) obtain the user's yes" is easily
+    compiled for the listed tools alone, which lets the unlisted update through unasked. The host cannot tell which
+    tools such a phrase covers, so it asks, once, in the clause's own call; the answer may only add refusals."""
+    permitted = {tool for rule in draft.rules if rule.kind == "permission" for tool in rule.tools}
+    questions: dict[str, str] = {}
+    for fact in sorted(prerequisite_facts()):
+        reading = [rule for rule in draft.rules if fact in json.dumps(
+            [rule.when.model_dump(mode="json"), rule.requirement.model_dump(mode="json") if rule.requirement else None])]
+        asked = {tool for rule in reading for tool in rule.tools}
+        carrying = {tool for tool in permitted if carried_facts(tool) is None or fact in (carried_facts(tool) or ())}
+        left = sorted(carrying - asked)
+        by_clause: dict[str, set[str]] = {}
+        for rule in reading:
+            if rule.kind != "permission":
+                by_clause.setdefault(rule.clause_id, set()).update(rule.tools)
+        if len(asked) < 2 or not left or not by_clause:
+            continue
+        clause_id = max(by_clause, key=lambda name: len(by_clause[name]))
+        them = "them" if len(left) > 1 else "it"
+        questions.setdefault(clause_id, (
+            f"QUESTION tools-left-out: this clause makes {', '.join(sorted(by_clause[clause_id]))} wait for {fact}. "
+            f"Calls of {', '.join(left)} carry that fact too, and no rule asks for it there. A general phrase decides "
+            "which tools a sentence covers, and a list in brackets after it gives examples, not the complete list. If "
+            f"the sentence covers {', '.join(left)} as well, give {them} the same rule; a tool the sentence does not "
+            "cover gets none. Answer SUPPORTED with all of the clause's rules either way."))
+    return questions
+
+
 def to_ask(draft: PolicyDraft, source: SourceDocument, findings: Sequence[Finding] | None = None) -> dict[str, list[str]]:
     """The clauses of a checked draft worth a call of their own, in the policy's order: clause id to what static
-    analysis found wrong with its rules (nothing for a clause that is open). Open clauses come first. `findings` is
-    the draft's static analysis when the caller already has it."""
+    analysis found wrong with its rules (nothing for a clause that is open), or to the question whether the clause
+    left a tool out (`left_out`). Open clauses come first. `findings` is the draft's static analysis when the caller
+    already has it."""
     wrong: dict[str, list[str]] = {}
     owner = {rule.rule_id: rule.clause_id for rule in draft.rules}
     for finding in analyse(draft, source) if findings is None else findings:
         if finding.code in REWRITE and finding.subject in owner:
             wrong.setdefault(owner[finding.subject], []).append(finding.text()[:1200])
+    for clause_id, question in left_out(draft).items():
+        wrong.setdefault(clause_id, []).append(question)
     ordered = sorted(draft.clauses, key=lambda clause: clause.source.start)
     opened = {clause.clause_id: [] for clause in ordered if clause.disposition in UNRESOLVED and clause.affected_tools}
     return {**opened, **{clause.clause_id: wrong[clause.clause_id][:8] for clause in ordered

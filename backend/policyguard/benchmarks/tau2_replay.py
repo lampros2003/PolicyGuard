@@ -9,7 +9,10 @@ def train_task_ids(domain="airline"):
     return set(registry.get_task_splits_loader(domain)()["train"])
 
 
-def gold_decisions(guard, task_ids=None):
+def gold_decisions(guard, task_ids=None, confirmed=True):
+    """(task, call, decision) for every write action of the benchmark's own solutions, each proposed after the user
+    was identified and said yes to it. With `confirmed=False` the user was never asked: the same calls, which the
+    policy then holds back until the user confirms."""
     from tau2.data_model.message import AssistantMessage, ToolCall, ToolMessage, UserMessage
     from tau2.registry import registry
 
@@ -36,8 +39,9 @@ def gold_decisions(guard, task_ids=None):
                                       requestor="assistant")
                     history += [AssistantMessage(role="assistant", content=None, tool_calls=[lookup]),
                                 ToolMessage(id=lookup.id, role="tool", content=str(owner), requestor="assistant")]
-                history += [AssistantMessage(role="assistant", content=f"I will do this for {' '.join(map(str, listed))}. Proceed?"),
-                            UserMessage(role="user", content="Yes.")]
+                if confirmed:
+                    history += [AssistantMessage(role="assistant", content=f"I will do this for {' '.join(map(str, listed))}. Proceed?"),
+                                UserMessage(role="user", content="Yes.")]
                 rows.append((task.id, call, guard.decide(call, history, environment.tools.db)))
             response = environment.get_response(call)
             content = response.content if call.name in guard.spec["auth_tools"] else "{}"

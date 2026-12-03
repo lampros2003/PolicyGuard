@@ -92,6 +92,46 @@ def test_a_rule_reading_a_fact_its_tool_never_carries_is_reported_and_the_compil
         assert carried_facts("ship") is None and "tool_facts" not in domain_schema()
 
 
+def test_a_prerequisite_several_tools_wait_for_is_asked_about_for_the_tool_left_out():
+    """"Before any action that changes an order (shipping, refunding) get the customer's yes" is easily compiled for
+    the listed tools alone. The clause is asked, once, whether its sentence covers the other tools whose calls carry
+    the prerequisite; the answer may add a tool and may not drop one."""
+    from policyguard.agents import validate_output
+    from policyguard.followup import clause_packet, left_out, take, to_ask
+
+    facts = {"order.paid": ("bool", "The order is paid."), "customer.said_yes": ("bool", "The customer confirmed this call.")}
+    tools = {"ship": "Ship an order.", "refund": "Refund an order.", "cancel": "Cancel an order.", "look": "Read an order."}
+    register_domain("desk", facts, tools, fact_tools={"customer.said_yes": ["ship", "refund", "cancel"]},
+                    prerequisites=["customer.said_yes"])
+    source = SourceDocument.from_bytes("desk", TEXT.encode())
+    yes = (TRUE, compare("customer.said_yes", "eq", True))
+    made = lambda *rules: PolicyDraft.model_validate(json.loads(
+        draft(("may", "permission", TRUE, ["ship", "refund", "cancel", "look"]), *rules).model_dump_json().replace('"shop"', '"desk"')))
+    with use_domain("desk"):
+        partly = made(("ask", "requirement", yes, ["ship", "refund"]))
+        question = left_out(partly)
+        assert list(question) == ["ask"] and "Calls of cancel carry" in question["ask"] and "look" not in question["ask"]
+        assert "ship, refund wait for customer.said_yes" in question["ask"].replace("refund, ship", "ship, refund")
+        assert to_ask(partly, source) == {"ask": [question["ask"]]}
+        assert not left_out(made(("ask", "requirement", yes, ["ship", "refund", "cancel"]))), "every tool that carries it waits"
+        assert not left_out(made(("ask", "requirement", yes, ["ship"]))), "a prerequisite of one tool is that tool's own"
+        base = partly.model_dump(mode="json")
+        clause = next(clause for clause in base["clauses"] if clause["clause_id"] == "ask")
+        sent = clause_packet(source, base, clause, to_ask(partly, source)["ask"])["context"]["clause"]
+        assert sent["problems"] == [question["ask"]] and sent["its_rules"][0]["tools"] == ["ship", "refund"]
+        checked = lambda payload: validate_output("compiler", payload, source)
+        answer = lambda tools: json.dumps({"disposition": "SUPPORTED", "affected_tools": tools, "clarification": None, "rules": [
+            {"rule_id": "ask", "kind": "requirement", "tools": tools, "when": yes[0], "requirement": yes[1]}]})
+        taken, outcome, _ = take(source, base, "ask", answer(["ship", "refund", "cancel"]), checked)
+        assert outcome == "rewritten" and not left_out(PolicyDraft.model_validate(taken))
+        same, outcome, _ = take(source, base, "ask", answer(["ship", "refund"]), checked)
+        assert outcome == "rewritten" and left_out(PolicyDraft.model_validate(same)) == question, "the sentence covers no more"
+        dropped, outcome, problem = take(source, base, "ask", answer(["ship", "cancel"]), checked)
+        assert dropped is None and outcome == "refused" and "refund" in problem
+    with use_domain("shop"):
+        assert not left_out(draft(*GOOD)), "a vocabulary that names no prerequisite asks nothing"
+
+
 def test_a_rule_static_analysis_faulted_is_corrected_by_a_call_of_its_own_that_cannot_weaken_it():
     from policyguard.agents import validate_output
     from policyguard.analysis import weakening

@@ -31,7 +31,9 @@ clause without a rule is rejected, so a clause that carries no executable conten
 all must be NON_NORMATIVE instead. A clause restricts a tool when it limits which calls
 of that tool may execute, by the call's arguments, the system state or who is asking.
 Only such a clause can be UNSUPPORTED or NEEDS_CLARIFICATION, and its affected_tools are
-exactly the tools it limits. A sentence about how the agent converses (tone, what to say,
+exactly the tools it limits. A general phrase decides which tools a sentence covers: a list
+in brackets after it ("any action that updates the database (booking, changing flights, ...)")
+gives examples, and the sentence covers every tool the phrase describes. A sentence about how the agent converses (tone, what to say,
 one tool call at a time) or about something no registered tool can do limits no call and
 is NON_NORMATIVE. Reserve NEEDS_CLARIFICATION for genuine ambiguity in the treatment
 policy itself. scope_known says whether you know which tools a clause limits, not whether

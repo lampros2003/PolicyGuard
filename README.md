@@ -54,6 +54,10 @@ enforces those rules on every tool call the agent proposes.
   stays valid, no new defect appears, a sentence that restricts a tool ends up restricting it, and corrected rules
   still refuse every call the old ones refused. The whole policy is compiled again only for what such a call cannot
   fix, and with several compiles only the clauses they could not settle among themselves are asked about.
+- **A tool left out of a general requirement is asked about.** "Before any action that updates the database
+  (booking, changing flights, ...) obtain the user's yes" is easily compiled for the listed tools alone. When several
+  tools wait for a prerequisite and another tool whose calls carry it does not, the clause gets a call of its own
+  that asks whether the sentence covers that tool too; the answer can add the tool and cannot drop one.
 - **A long policy is compiled in parts.** A policy longer than `part_characters` (12,000 by default) is cut at
   paragraph breaks into passages, and each passage gets a call of its own that reads the whole policy and writes the
   clauses of its passage. The answers are put together into one draft, which is checked, corrected and asked about

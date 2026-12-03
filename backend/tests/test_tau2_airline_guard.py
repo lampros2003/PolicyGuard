@@ -590,6 +590,7 @@ def test_the_measurement_script_replays_the_benchmarks_own_correct_actions_throu
     _, guard = world
     whole = reference_actions("tau2-airline", guard.draft, guard.source)
     assert whole["allowed"] == whole["of"] > 40 and whole["refused"] == []
+    assert whole["unconfirmed"] == {"held_back": whole["of"], "of": whole["of"], "allowed": []}, "nothing changes unasked"
     payload = guard.draft.model_dump(mode="json")
     held = next(clause for clause in payload["clauses"] if "update_reservation_flights" in clause["affected_tools"])
     held.update(disposition="NEEDS_CLARIFICATION", clarification="Which reading?")
@@ -600,4 +601,14 @@ def test_the_measurement_script_replays_the_benchmarks_own_correct_actions_throu
     assert {(tool, rules) for tool, _, rules, _ in partly["refused"]} >= {("update_reservation_flights", "open clause")}
     assert sum(count for *_, count in partly["refused"]) == partly["of"] - partly["allowed"]
     assert actions_lines(partly)[0].endswith(f"allowed {partly['allowed']}/{partly['of']}")
+    # a draft that does not ask for the user's yes before a cancellation lets every unconfirmed cancellation through
+    payload = guard.draft.model_dump(mode="json")
+    for rule in payload["rules"]:
+        if "confirmation.explicit_yes" in json.dumps(rule):
+            rule["tools"] = [tool for tool in rule["tools"] if tool != "cancel_reservation"]
+    payload["rules"] = [rule for rule in payload["rules"] if rule["tools"]]
+    with use_domain("tau2-airline"):
+        unasked = reference_actions("tau2-airline", PolicyDraft.model_validate(payload), guard.source)["unconfirmed"]
+    assert unasked["allowed"] and unasked["allowed"][0][0] == "cancel_reservation"
+    assert unasked["held_back"] == unasked["of"] - unasked["allowed"][0][1]
     assert reference_actions("refund-ir-example", guard.draft, guard.source) is None and actions_lines(None) == []

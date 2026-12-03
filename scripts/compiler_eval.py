@@ -11,7 +11,9 @@ reasoning, in `--out/transcripts`. The grids are development labels.
 
 For the airline and retail policies of τ²-bench, with the benchmark installed, the delivered draft also decides the
 write actions of the benchmark's own solutions: each is a correct call, so each one refused is a call the gate would
-have kept a working agent from making.
+have kept a working agent from making. The same actions are decided once more as if the user had never been asked:
+both policies want the user's explicit yes before any change, so each one allowed then is a change the gate would
+have let through unconfirmed.
 
     python -m scripts.compiler_eval --grid evaluation/tau2_airline_grid.json --bundle .tools/compiler-eval/airline/bundle
 
@@ -54,7 +56,9 @@ REPLAYED = {"tau2-airline": "airline", "tau2-retail": "retail"}
 
 def reference_actions(document, draft, source):
     """How the draft decides the write actions of the benchmark's own solutions: how many it allows, of how many, and
-    the refusals as [tool, decision, rules, count]. None for a policy without such actions or without the benchmark."""
+    the refusals as [tool, decision, rules, count]; and under "unconfirmed" how many it holds back when the user was
+    never asked, with the ones it allows as [tool, count]. None for a policy without such actions or without the
+    benchmark."""
     if document not in REPLAYED:
         return None
     try:
@@ -65,20 +69,26 @@ def reference_actions(document, draft, source):
         logger.disable("tau2")
         guard = Tau2Guard(REPLAYED[document], draft, source, None)
         guard.evaluate = lambda tool, facts: evaluate_reference(draft, source, tool, facts)
-        rows = gold_decisions(guard)
+        rows, unasked = gold_decisions(guard), gold_decisions(guard, confirmed=False)
     except (ImportError, OSError):
         return None
     refused = Counter((call.name, decision["kind"], ", ".join(decision["rules"]) or "open clause")
                       for _, call, decision in rows if decision["kind"] != "ALLOW")
+    through = Counter(call.name for _, call, decision in unasked if decision["kind"] == "ALLOW")
     return {"allowed": sum(decision["kind"] == "ALLOW" for _, _, decision in rows), "of": len(rows),
-            "refused": [[*key, count] for key, count in refused.most_common()]}
+            "refused": [[*key, count] for key, count in refused.most_common()],
+            "unconfirmed": {"held_back": len(unasked) - sum(through.values()), "of": len(unasked),
+                            "allowed": [list(item) for item in through.most_common()]}}
 
 
 def actions_lines(actions):
     if actions is None:
         return []
+    unasked = actions["unconfirmed"]
     return [f"  correct write actions of the benchmark's own solutions: allowed {actions['allowed']}/{actions['of']}",
-            *(f"      {count} x {tool}: {kind} ({rules})" for tool, kind, rules, count in actions["refused"][:8])]
+            *(f"      {count} x {tool}: {kind} ({rules})" for tool, kind, rules, count in actions["refused"][:8]),
+            f"  the same actions without the user's confirmation: held back {unasked['held_back']}/{unasked['of']}",
+            *(f"      {count} x {tool}: ALLOW" for tool, count in unasked["allowed"][:8])]
 
 
 def line(label, score):
