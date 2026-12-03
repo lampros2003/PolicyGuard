@@ -20,7 +20,7 @@ from collections.abc import Callable
 from typing import Any
 
 from .agents import UNRESOLVED, domain_schema, merge_patch, restricted_tools, validate_output
-from .analysis import DRAFT_DEFECTS, Finding, analyse, weakening
+from .analysis import BAN, DRAFT_DEFECTS, Finding, analyse, weakening
 from .models import PolicyClause, PolicyDraft, RuleIR, SourceDocument, tool_names
 from .reference import describe
 
@@ -128,14 +128,19 @@ def clause_packet(source: SourceDocument, draft: dict[str, Any], clause: dict[st
             "output_schema": answer_schema()}
 
 
-def take(source: SourceDocument, base: dict[str, Any], clause_id: str, answer_text: str, validated: Validated) -> Taken:
-    """`base` with the model's answer for one clause taken: (draft, outcome, problem).
+def take(source: SourceDocument, base: dict[str, Any], clause_id: str, answer_text: str, validated: Validated,
+         agreed: bool = False, why: str | None = None) -> Taken:
+    """`base` with an answer for one clause taken: (draft, outcome, problem).
 
     For an open clause the outcome is "resolved" (it has its rules and no longer holds its tools), "dismissed" (it
     restricts no tool) or "open" (still unresolved; its question is the model's new one). For a clause whose rules
     were wrong it is "rewritten", "dismissed" (the sentence is not about its tools, and its rules never refused a
     call), or "kept" when the model sees no way to write them. "refused" comes with the draft None and the problem to
     send back. `validated` is the host's check of a whole draft and returns it as it would be recorded.
+
+    `agreed` says the answer is how most independent compiles of the policy read the sentence, not one model's word:
+    it may then dismiss a sentence with restriction wording, and replace rules with ones that refuse less. The draft
+    must still be valid and gain no error. `why` is the note the clause carries once its rules are taken.
     Call it inside `use_domain(...)` for the draft's domain.
     """
     before = next(clause for clause in base["clauses"] if clause["clause_id"] == clause_id)
@@ -171,33 +176,35 @@ def take(source: SourceDocument, base: dict[str, Any], clause_id: str, answer_te
             written.append({**rule, "rule_id": name, "clause_id": clause_id, "source": before["source"]})
         clause = {**before, "disposition": "SUPPORTED", "scope_known": True, "affected_tools": ruled,
                   "mechanisms": [item for item in before["mechanisms"] if item != "NON_NORMATIVE"] or ["AUTHORIZATION"],
-                  "clarification": ("Host: rule(s) written by a follow-up call after the compiler left this clause open."
-                                    if was_open else "Host: rule(s) corrected by a follow-up call after static analysis "
-                                                     "found a problem with them.")}
+                  "clarification": why or (
+                      "Host: rule(s) written by a follow-up call after the compiler left this clause open." if was_open
+                      else "Host: rule(s) corrected by a follow-up call after static analysis found a problem with them.")}
     elif not was_open and disposition != "NON_NORMATIVE":
         return None, "kept", None
     elif not was_open:
         # Rules that never refused a call of their tools (they read facts those calls do not carry) can go with the
         # clause; rules that do refuse calls are a restriction, and only a reviewer dismisses one.
-        refuses = weakening(PolicyClause.model_validate(before), [RuleIR.model_validate(rule) for rule in old], [])
+        refuses = None if agreed else weakening(
+            PolicyClause.model_validate(before), [RuleIR.model_validate(rule) for rule in old], [])
         if refuses:
             return None, "refused", ("This clause's rules refuse calls today, so the sentence does restrict its tools "
                                      f"and cannot be dismissed ({refuses.split(',')[0]}). Answer SUPPORTED with its "
                                      "rules corrected.")
         clause = {**before, "disposition": "NON_NORMATIVE", "affected_tools": [], "scope_known": True,
                   "mechanisms": ["NON_NORMATIVE"],
-                  "clarification": (f"Host: its rule(s) read facts that no call of {', '.join(held)} carries and never "
-                                    "decided a call; a follow-up call found that the sentence does not restrict "
-                                    f"{'them' if len(held) > 1 else 'it'}.")}
+                  "clarification": why or (
+                      f"Host: its rule(s) read facts that no call of {', '.join(held)} carries and never decided a "
+                      "call; a follow-up call found that the sentence does not restrict "
+                      f"{'them' if len(held) > 1 else 'it'}.")}
     elif disposition == "NON_NORMATIVE":
         clause = {**before, "disposition": "NON_NORMATIVE", "affected_tools": [], "scope_known": True,
-                  "mechanisms": ["NON_NORMATIVE"], "clarification": note}
+                  "mechanisms": ["NON_NORMATIVE"], "clarification": why or note}
     else:
         if not (note or "").strip():
             return None, "refused", "An unresolved clause needs its clarification: the missing fact, or the question."
         clause = {**before, "disposition": disposition, "clarification": (note or "")[:2000]}
     kept = {rule["rule_id"] for rule in written}
-    if was_open or disposition == "SUPPORTED":
+    if disposition == "SUPPORTED" or (was_open and not (agreed and disposition == "NON_NORMATIVE")):
         candidate = merge_patch(base, {"patch": {"clauses": [clause], "rules": written, "remove_rules": [
             rule["rule_id"] for rule in old if rule["rule_id"] not in kept]}})
     else:
@@ -211,7 +218,7 @@ def take(source: SourceDocument, base: dict[str, Any], clause_id: str, answer_te
     try:
         checked = validate_output("compiler", candidate, source)
         if disposition == "SUPPORTED":
-            problem = _unsound(source, base, checked, clause_id, kept, None if was_open else old)
+            problem = _unsound(source, base, checked, clause_id, kept, None if was_open or agreed else old)
             if problem:
                 return None, "refused", problem
         artifact = validated(candidate)
@@ -223,7 +230,7 @@ def take(source: SourceDocument, base: dict[str, Any], clause_id: str, answer_te
         return result, "dismissed" if now["disposition"] == "NON_NORMATIVE" else "open", None
     if now["disposition"] != "SUPPORTED":
         return None, "refused", f"The host rejected the rule(s): {now['clarification']}"
-    if was_open and restricted_tools(before["source"]["quote"]) and not weakening(
+    if was_open and not agreed and restricted_tools(before["source"]["quote"]) and not weakening(
             PolicyClause.model_validate(now), [rule for rule in artifact.rules if rule.clause_id == clause_id], []):
         return None, "refused", ("None of these rules ever refuses a call, so the sentence would restrict nothing. A "
                                  "restriction is a prohibition or a requirement that applies to some call: a "
@@ -234,11 +241,14 @@ def take(source: SourceDocument, base: dict[str, Any], clause_id: str, answer_te
 def _unsound(source: SourceDocument, base: dict[str, Any], checked: PolicyDraft, clause_id: str, written: set[str],
              old: list[dict[str, Any]] | None) -> str | None:
     """Why the draft `checked`, which is `base` with one clause's new rules, cannot be taken; None when it can. The
-    new rules may carry no error, the draft no error it did not have, and with `old` (the rules they replace) they
-    must refuse every call those refused."""
+    new rules may carry no error and may not refuse every call of a tool another rule permits, the draft may have no
+    error it did not have, and with `old` (the rules they replace) the new rules must refuse every call those
+    refused."""
     known = {(finding.code, finding.subject) for finding in analyse(PolicyDraft.model_validate(base), source)}
 
     def new(finding: Finding) -> bool:
+        if finding.code == BAN:  # one model's word does not take a permitted tool away for every call
+            return finding.subject in written
         return ((finding.severity == "error" or finding.code in DRAFT_DEFECTS)
                 and (finding.subject in written or (finding.code, finding.subject) not in known))
 

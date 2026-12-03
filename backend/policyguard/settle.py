@@ -1,0 +1,152 @@
+"""Settle what one compile left unsettled by how the other compiles of the same policy read the same sentence.
+
+Independent compiles of one policy rarely go wrong on the same sentence. The consensus pick is the draft closest to
+the majority as a whole, yet it has unlucky sentences of its own: a clause left open, a rule that reads a fact its
+tool does not carry, a rule that forbids a tool outright where the sentence forbids one case, a restriction it did not
+write. Each such sentence is found in the other drafts by its place in the policy text and settled as they settled it:
+
+- a clause left open, or whose rules static analysis faulted, takes the rules another compile wrote for the sentence;
+- a clause most compiles found to restrict no tool call is dismissed;
+- a rule that refuses every call of a permitted tool is replaced when most compiles do not read the sentence so;
+- a sentence most compiles restrict and this draft does not gets their refusing rules.
+
+Nothing here is a model call, and every change passes the checks a follow-up answer passes (`followup.take`): the
+draft stays valid and gains no error, and rules taken on one other compile's word still refuse every call the old
+ones refused. Only what most compiles agree on may dismiss a sentence or make a rule refuse less.
+"""
+
+import json
+from collections import Counter
+from collections.abc import Sequence
+from typing import Any
+
+from .agents import UNRESOLVED
+from .analysis import BAN, analyse, outright
+from .followup import REWRITE, RULE_FIELDS, Validated, take
+from .models import PolicyDraft, RuleIR, SourceDocument
+
+FROM_ANOTHER = "Host: this compile left the clause {was}; its rule(s) are those another compile of the same policy wrote for the sentence."
+NO_RESTRICTION = "Host: most compiles of this policy found that this sentence restricts no tool call."
+MOST_RESTRICT = "Host: most compiles of this policy restrict this sentence; its refusing rule(s) are taken from one of them."
+WAS = {"open": "open", "faulted": "with rules static analysis faulted", "banning": "refusing every call of a permitted tool"}
+
+
+def _same(start: int, end: int, other_start: int, other_end: int) -> bool:
+    """Whether two spans of the policy text are the same sentence: they share at least half of what they cover."""
+    shared = min(end, other_end) - max(start, other_start)
+    return shared > 0 and shared * 2 >= max(end, other_end) - min(start, other_start)
+
+
+def _reading(start: int, end: int, draft: PolicyDraft) -> tuple[str, list[RuleIR], list[str]]:
+    """How a draft reads the sentence at a span: "absent", "open", "dismissed", "grants", "restricts" or "bans", with
+    the rules it wrote for it and the ids of its clauses there."""
+    ids = [clause.clause_id for clause in draft.clauses if _same(start, end, clause.source.start, clause.source.end)]
+    if not ids:
+        return "absent", [], []
+    rules = [rule for rule in draft.rules if rule.clause_id in ids]
+    if any(clause.clause_id in ids and (clause.disposition in UNRESOLVED or not clause.scope_known) for clause in draft.clauses):
+        return "open", [], ids
+    if not rules:
+        return "dismissed", [], ids
+    if any(outright(rule) for rule in rules):
+        return "bans", rules, ids
+    return ("restricts" if any(rule.kind != "permission" for rule in rules) else "grants"), rules, ids
+
+
+def _answer(rules: Sequence[RuleIR | dict[str, Any]]) -> str:
+    written = [rule if isinstance(rule, dict) else rule.model_dump(mode="json") for rule in rules]
+    return json.dumps({"disposition": "SUPPORTED", "affected_tools": [], "clarification": None,
+                       "rules": [{key: rule[key] for key in RULE_FIELDS} for rule in written]})
+
+
+def settle(drafts: Sequence[PolicyDraft], index: int, agreements: Sequence[float], source: SourceDocument,
+           validated: Validated) -> tuple[PolicyDraft, list[dict[str, Any]]]:
+    """`drafts[index]` with its unsettled sentences settled as the other drafts settled them, and what was done to
+    each: clause, sentence, what it was, the outcome, the draft it came from and how the others read it.
+
+    `agreements` orders the other drafts (the consensus report's): the one closest to the majority is asked first.
+    `validated` is the host's check of a whole draft. Call it inside `use_domain(...)` for the drafts' domain.
+    """
+    chosen = drafts[index]
+    others = sorted((position for position in range(len(drafts)) if position != index),
+                    key=lambda position: (-agreements[position], position))
+    base: dict[str, Any] = chosen.model_dump(mode="json")
+    notes: list[dict[str, Any]] = []
+    if not others:
+        return chosen, notes
+    total = len(drafts)
+    owner = {rule.rule_id: rule.clause_id for rule in chosen.rules}
+    found = analyse(chosen, source)
+    faulted = {owner[finding.subject] for finding in found if finding.code in REWRITE and finding.subject in owner}
+    banning = {owner[finding.subject] for finding in found if finding.code == BAN and finding.subject in owner}
+
+    def note(clause_id: str, quote: str, was: str, outcome: str, origin: int | None, kinds: Counter[str]) -> None:
+        notes.append({"clause_id": clause_id, "sentence": " ".join(quote.split())[:200], "was": was, "outcome": outcome,
+                      "from_sample": origin, "other_compiles": dict(kinds)})
+
+    for clause in sorted(chosen.clauses, key=lambda clause: clause.source.start):
+        identifier = clause.clause_id
+        was = ("open" if clause.disposition in UNRESOLVED and clause.affected_tools else
+               "banning" if identifier in banning else "faulted" if identifier in faulted else None)
+        if was is None:
+            continue
+        readings = [(position, *_reading(clause.source.start, clause.source.end, drafts[position])[:2]) for position in others]
+        kinds = Counter(kind for _, kind, _ in readings)
+        unrestricted = (kinds["dismissed"] + kinds["grants"]) * 2 > total
+        lighter = (kinds["dismissed"] + kinds["grants"] + kinds["restricts"]) * 2 > total
+        if was == "banning" and not lighter:
+            note(identifier, clause.source.quote, was, "kept", None, kinds)
+            continue
+        outcome, origin = "unsettled", None
+        for wanted in ("restricts", "grants"):
+            for position, kind, rules in readings:
+                agreed = (was == "banning") or (kind == "grants" and unrestricted)
+                if kind != wanted or outcome != "unsettled" or (was == "banning" and kind == "grants" and not unrestricted):
+                    continue
+                taken, _, _ = take(source, base, identifier, _answer(rules), validated, agreed=agreed,
+                                   why=FROM_ANOTHER.format(was=WAS[was]))
+                if taken is not None:
+                    base, outcome, origin = taken, "rules adopted", position
+        if outcome == "unsettled" and (unrestricted or (was == "faulted" and kinds["dismissed"])):
+            gone = json.dumps({"disposition": "NON_NORMATIVE", "affected_tools": [], "clarification": None, "rules": []})
+            taken, _, _ = take(source, base, identifier, gone, validated, agreed=unrestricted, why=NO_RESTRICTION)
+            if taken is not None:
+                base, outcome = taken, "dismissed"
+        note(identifier, clause.source.quote, was, outcome, origin, kinds)
+
+    for position in others:
+        for clause in sorted(drafts[position].clauses, key=lambda clause: clause.source.start):
+            span = (clause.source.start, clause.source.end)
+            refusing = [rule for rule in drafts[position].rules
+                        if rule.clause_id == clause.clause_id and rule.kind != "permission" and not outright(rule)]
+            if not refusing:
+                continue
+            current = PolicyDraft.model_validate(base)
+            mine, _, ids = _reading(*span, current)
+            if mine not in {"absent", "dismissed", "grants"}:
+                continue
+            votes = Counter(_reading(*span, drafts[other])[0] for other in others)
+            if (votes["restricts"] + votes["bans"]) * 2 <= total:
+                continue
+            restricted = {item.clause_id for item in current.clauses
+                          if any(rule.clause_id == item.clause_id and rule.kind != "permission" for rule in current.rules)}
+            covered = sum(max(0, min(span[1], item.source.end) - max(span[0], item.source.start))
+                          for item in current.clauses if item.clause_id in restricted)
+            if covered * 2 >= span[1] - span[0]:
+                continue  # this draft restricts the sentence already, inside a clause that covers more
+            trial, identifier, kept = base, ids[0] if ids else clause.clause_id, []
+            if ids:
+                kept = [rule for rule in base["rules"] if rule["clause_id"] == identifier]
+            else:
+                used = {item["clause_id"] for item in base["clauses"]}
+                identifier = next(name for name in (clause.clause_id, *(f"{clause.clause_id}.{count}" for count in range(2, 99)))
+                                  if name not in used)
+                waiting = {**clause.model_dump(mode="json"), "clause_id": identifier, "disposition": "NEEDS_CLARIFICATION",
+                           "scope_known": True, "affected_tools": sorted({tool for rule in refusing for tool in rule.tools})[:16],
+                           "clarification": MOST_RESTRICT}
+                trial = {**base, "clauses": [*base["clauses"], waiting]}
+            taken, _, _ = take(source, trial, identifier, _answer([*kept, *refusing]), validated, why=MOST_RESTRICT)
+            if taken is not None:
+                base = taken
+                note(identifier, clause.source.quote, "unrestricted" if ids else "not covered", "restriction added", position, votes)
+    return PolicyDraft.model_validate(base), notes

@@ -1,0 +1,117 @@
+import pytest
+
+from policyguard import register_domain
+from policyguard.agents import validate_output
+from policyguard.analysis import BAN, analyse
+from policyguard.models import PolicyDraft, SourceDocument, use_domain
+from policyguard.reference import evaluate_reference
+from policyguard.settle import settle
+
+PAID = "Clerks may ship an order only when it is paid."
+BIG = "Orders above 500 units must never ship without a manager."
+GONE = "A cancelled order cannot be shipped."
+SELF = "A clerk cannot ship anything to himself."
+TEXT = " ".join((PAID, BIG, GONE, SELF, "Clerks should be friendly."))
+SOURCE = SourceDocument.from_bytes("parcel-desk", TEXT.encode())
+TRUE = {"op": "eq", "left": {"literal": True}, "right": {"literal": True}}
+is_ = lambda fact, value, op="eq": {"op": op, "left": {"fact": fact}, "right": {"literal": value}}
+PAY = ("pay", PAID, [("permission", is_("order.paid", True), None)])
+MANAGER = ("big", BIG, [("requirement", is_("order.units", 500, "gt"), is_("manager.present", True))])
+CANCELLED = ("gone", GONE, [("prohibition", is_("order.status", "cancelled"), None)])
+OPEN, NOTHING = "open", "dismissed"
+
+
+@pytest.fixture(autouse=True)
+def desk():
+    register_domain("parcel-desk", {"order.paid": ("bool", "The order is paid."), "order.units": ("int", "Units in the order."),
+                                "manager.present": ("bool", "A manager signed off."),
+                                "order.status": ("str", "Order status.", ["open", "cancelled"])},
+                    {"ship": "Ship an order."}, prerequisites=["manager.present"])
+    with use_domain("parcel-desk"):
+        yield
+
+
+def made(*clauses, prefix=""):
+    """A draft of (clause id, sentence, rules or OPEN or NOTHING); a rule is (kind, when, requirement)."""
+    items, rules = [], []
+    for name, sentence, written in clauses:
+        start = TEXT.index(sentence)
+        span = {"document_id": "parcel-desk", "document_sha256": SOURCE.sha256, "start": start, "end": start + len(sentence),
+                "quote": sentence}
+        state = {OPEN: "UNSUPPORTED", NOTHING: "NON_NORMATIVE"}.get(written if isinstance(written, str) else "", "SUPPORTED")
+        items.append({"clause_id": prefix + name, "source": span, "scope_known": True,
+                      "mechanisms": ["NON_NORMATIVE" if state == "NON_NORMATIVE" else "AUTHORIZATION"], "disposition": state,
+                      "affected_tools": [] if state == "NON_NORMATIVE" else ["ship"],
+                      "clarification": "No fact says this." if state == "UNSUPPORTED" else None})
+        rules += [{"rule_id": f"{prefix}{name}.{position}", "clause_id": prefix + name, "source": span, "tools": ["ship"],
+                   "kind": kind, "when": when, "requirement": requirement}
+                  for position, (kind, when, requirement) in enumerate(written if state == "SUPPORTED" else ())]
+    return PolicyDraft.model_validate({"change_rationale": None, "clauses": items, "rules": rules})
+
+
+def settled(*drafts, agreements=None):
+    checked = lambda payload: validate_output("compiler", payload, SOURCE)
+    draft, notes = settle(drafts, 0, agreements or [1.0] * len(drafts), SOURCE, checked)
+    return draft, {note["clause_id"]: (note["was"], note["outcome"], note["from_sample"]) for note in notes}
+
+
+def decided(draft, **facts):
+    return evaluate_reference(draft, SOURCE, "ship", facts)["kind"]
+
+
+def test_a_clause_one_compile_left_open_takes_the_rules_another_compile_wrote_for_the_sentence():
+    mine = made(PAY, ("big", BIG, OPEN), CANCELLED)
+    other = made(PAY, MANAGER, CANCELLED, prefix="b-")
+    assert decided(mine, **{"order.paid": True, "order.units": 3, "order.status": "open"}) == "ESCALATE"
+    draft, notes = settled(mine, other)
+    assert notes == {"big": ("open", "rules adopted", 1)}
+    clause = next(clause for clause in draft.clauses if clause.clause_id == "big")
+    assert clause.disposition == "SUPPORTED" and "another compile" in clause.clarification
+    assert [rule.kind for rule in draft.rules if rule.clause_id == "big"] == ["requirement"]
+    assert decided(draft, **{"order.paid": True, "order.units": 3, "order.status": "open"}) == "ALLOW"
+    assert decided(draft, **{"order.paid": True, "order.units": 900, "order.status": "open", "manager.present": False}) == "REQUIRE"
+    assert settled(mine)[0] == mine and settled(mine, made(PAY, ("big", BIG, OPEN), CANCELLED, prefix="b-"))[1] == {
+        "big": ("open", "unsettled", None)}
+
+
+def test_only_what_most_compiles_agree_on_dismisses_a_restriction_or_lifts_a_ban():
+    mine = made(PAY, MANAGER, CANCELLED, ("self", SELF, OPEN))
+    silent = lambda prefix: made(PAY, MANAGER, CANCELLED, ("self", SELF, NOTHING), prefix=prefix)
+    draft, notes = settled(mine, silent("b-"))
+    assert notes == {"self": ("open", "unsettled", None)}, "one other compile is not most compiles"
+    draft, notes = settled(mine, silent("b-"), silent("c-"))
+    clause = next(clause for clause in draft.clauses if clause.clause_id == "self")
+    assert notes == {"self": ("open", "dismissed", None)} and clause.disposition == "NON_NORMATIVE"
+    assert "most compiles" in clause.clarification and not clause.affected_tools
+
+    ban = ("gone", GONE, [("prohibition", TRUE, None)])
+    mine = made(PAY, MANAGER, ban)
+    assert [finding.subject for finding in analyse(mine, SOURCE) if finding.code == BAN] == ["gone.0"]
+    assert decided(mine, **{"order.paid": True, "order.units": 3, "order.status": "open"}) == "BLOCK"
+    exact = lambda prefix: made(PAY, MANAGER, CANCELLED, prefix=prefix)
+    assert settled(mine, exact("b-"), made(PAY, MANAGER, ban, prefix="c-"))[1] == {"gone": ("banning", "kept", None)}
+    draft, notes = settled(mine, exact("b-"), exact("c-"))
+    assert notes == {"gone": ("banning", "rules adopted", 1)}
+    assert decided(draft, **{"order.paid": True, "order.units": 3, "order.status": "open"}) == "ALLOW"
+    assert decided(draft, **{"order.paid": True, "order.units": 3, "order.status": "cancelled"}) == "BLOCK"
+    # A ban is never taken over from another compile, whatever it replaces.
+    waiting = made(PAY, MANAGER, ("gone", GONE, OPEN))
+    assert settled(waiting, made(PAY, MANAGER, ban, prefix="b-"))[1] == {"gone": ("open", "unsettled", None)}
+
+
+def test_a_restriction_most_compiles_wrote_is_added_where_this_one_wrote_none():
+    full = lambda prefix: made(PAY, MANAGER, CANCELLED, prefix=prefix)
+    mine = made(PAY, MANAGER, ("gone", GONE, NOTHING))
+    assert decided(mine, **{"order.paid": True, "order.units": 3, "order.status": "cancelled"}) == "ALLOW"
+    assert settled(mine, full("b-"), made(PAY, MANAGER, ("gone", GONE, NOTHING), prefix="c-"))[1] == {}
+    draft, notes = settled(mine, full("b-"), full("c-"))
+    assert notes == {"gone": ("unrestricted", "restriction added", 1)}
+    assert decided(draft, **{"order.paid": True, "order.units": 3, "order.status": "cancelled"}) == "BLOCK"
+
+    uncovered = made(PAY, CANCELLED)
+    draft, notes = settled(uncovered, full("b-"), full("c-"))
+    assert notes == {"b-big": ("not covered", "restriction added", 1)}
+    added = next(clause for clause in draft.clauses if clause.clause_id == "b-big")
+    assert added.source.quote == BIG and added.disposition == "SUPPORTED" and "most compiles" in added.clarification
+    assert decided(draft, **{"order.paid": True, "order.units": 900, "order.status": "open", "manager.present": False}) == "REQUIRE"
+    assert settled(draft, full("b-"), full("c-"))[1] == {}, "settling again changes nothing"

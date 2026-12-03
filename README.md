@@ -13,7 +13,12 @@ enforces those rules on every tool call the agent proposes.
   rules that contradict each other and a policy left unread. The compiler gets these back to fix, with the facts that may express a clause it left open; the best of
   its answers is kept, and a restriction that still cannot apply is quarantined. A restriction the compiler wrote
   as a permission ("only if paid" as "permitted when paid") is enforced: the opposite case is blocked as well.
-  Compiling several times and keeping the draft that decides like the majority removes the unlucky runs.
+- **Several compiles settle each other.** With `--samples 3` the policy is compiled three times and the draft that
+  decides like the majority is kept. Each sentence it left unsettled is then settled the way the other drafts settled
+  it, with no further model call: a clause left open or a rule static analysis faulted takes the rules another
+  compile wrote for the sentence; a restriction most compiles wrote and this one did not is added; and only what most
+  compiles agree on may dismiss a sentence or replace a rule that forbids a permitted tool outright. Every such
+  change passes the same host checks, and `consensus.json` in the bundle lists them.
 - **Facts come from your system, not from the agent.** Facts are derived from your tool schemas (every argument of a
   call) or declared as data: a read-only expression over the call, your state and the session. The vocabulary knows
   which tool's calls carry which fact, and the compiler is told. A model can draft

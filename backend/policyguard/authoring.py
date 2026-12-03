@@ -150,6 +150,13 @@ class AuthoringRuns:
             return take(config.source, base, clause_id, answer,
                         lambda payload: self._validated(config, "compiler", payload, "final"))
 
+    def checker(self, identifier):
+        """The host's check of a whole compiler draft for this run: the payload in, the draft as it would be recorded
+        out, or ValueError. Call the result inside `use_domain(...)` for the run's domain."""
+        with self.store.transaction() as db:
+            config, _ = self._load(db, identifier)
+        return lambda payload: self._validated(config, "compiler", payload, "final")
+
     def review(self, identifier, agent, raw_output):
         """How an output stands before it is recorded. `error` is what to send back while tries remain: contract
         problems, and for a draft what static analysis shows. `acceptable` says whether it could be recorded as it

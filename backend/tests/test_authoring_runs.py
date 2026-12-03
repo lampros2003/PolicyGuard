@@ -434,6 +434,21 @@ def test_several_compilations_deliver_the_draft_that_decides_like_the_majority(r
         compile_policy(source_bytes, "refund-ir-example", {**CONFIG, "contract_retries": 0}, tmp_path / "b.sqlite3",
                        tmp_path / "none", Scripted([challenge, ProviderRefusal("down"), ProviderRefusal("down")]), samples=2)
 
+    # Two of three compiles left the same clause open. The pick is one of them, and the clause takes the rule the
+    # third compile wrote for that sentence: no tool is left waiting for a person.
+    left = json.loads(json.dumps(draft))
+    left["rules"] = [rule for rule in left["rules"] if rule["clause_id"] != "P04"]
+    next(clause for clause in left["clauses"] if clause["clause_id"] == "P04").update(
+        disposition="UNSUPPORTED", clarification="I did not see how to write this.")
+    result = compile_policy(source_bytes, "refund-ir-example", {**CONFIG, "contract_retries": 0}, tmp_path / "c.sqlite3",
+                            tmp_path / "settled", Scripted([challenge, left, left, draft]), samples=3)
+    report = json.loads((tmp_path / "settled/consensus.json").read_text())
+    assert report["chosen"] in (0, 1) and result["settled"] == ["P04: rules adopted"]
+    assert [(note["was"], note["outcome"], note["from_sample"]) for note in report["settled"]] == [("open", "rules adopted", 2)]
+    delivered = json.loads((tmp_path / "settled/draft.json").read_text())
+    assert result["open_clauses"] == [] and result["held_tools"] == []
+    assert sorted(rule["clause_id"] for rule in delivered["rules"]) == sorted(rule["clause_id"] for rule in draft["rules"])
+
 
 def test_a_draft_whose_tools_all_wait_for_a_person_is_sent_back_and_then_kept(run_case):
     """One open clause over every tool is worth another try, but it is not a reason to deliver nothing: the rules

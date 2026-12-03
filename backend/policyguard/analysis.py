@@ -25,6 +25,7 @@ from .witnesses import joint_plan
 
 MAX_INPUTS_PER_TOOL = 120_000
 ALWAYS = '{"op": "eq", "left": {"literal": true}, "right": {"literal": true}}'
+BAN = "ban-on-permitted-tool"
 WORD = re.compile(r"[a-z]{4,}")
 COMMON = {word[:5] for word in (
     "that this with from have must will they their there which when then than what whether does should cannot only "
@@ -184,16 +185,20 @@ def _tools(draft: PolicyDraft, leaks: list[Leak] | None = None) -> Iterator[Find
         size = 1
         for choice in options:
             size *= len(choice)
-        permitted = any(rule.kind == "permission" for rule in rules)
+        permissions = [rule.rule_id for rule in rules if rule.kind == "permission"]
+        permitted = bool(permissions)
         if size > MAX_INPUTS_PER_TOOL or not permitted:
             partial.update(rule.rule_id for rule in rules)
-            if not permitted and not any(_always(rule, names, options, size) for rule in rules if rule.kind == "prohibition"):
+            outright = [rule.rule_id for rule in rules if rule.kind == "prohibition" and _always(rule, names, options, size)]
+            if not permitted and not outright:
                 yield Finding("error", "tool-without-permission", tool,
                               f"it has {len(rules)} rule(s) and no permission, so every call is BLOCKed and its rules "
                               "change nothing: a call is allowed only when a permission applies and no prohibition "
                               "does. Unless the policy forbids this tool outright, add a rule of kind permission for "
                               f"it (`when` {ALWAYS} if the policy sets no condition) under the clause that describes "
                               "or grants the action.")
+            for rule_id in outright if permitted else ():
+                yield _ban(rule_id, tool, permissions)
             continue
         changes = dict.fromkeys((rule.rule_id for rule in rules), False)
         allowed = False
@@ -223,6 +228,8 @@ def _tools(draft: PolicyDraft, leaks: list[Leak] | None = None) -> Iterator[Find
         for clause in escaped:
             leaking.setdefault((clause, tuple(rules[position].rule_id for position in grants[clause])), []).append(tool)
         banned = [rule_id for rule_id, count in blocks.items() if count == size]
+        for rule_id in banned:
+            yield _ban(rule_id, tool, permissions)
         if not allowed and not banned:
             yield Finding("error", "tool-never-allowed", tool,
                           "it has a permission and no rule bans it outright, yet no input is ever allowed: its rules "
@@ -249,6 +256,21 @@ def _tools(draft: PolicyDraft, leaks: list[Leak] | None = None) -> Iterator[Find
                           "none of its rules ever changes a decision, so the draft behaves as if this clause were not "
                           "there. If the clause restricts something, write it as a prohibition or a requirement: a "
                           "narrower permission is overridden by any broader one.")
+
+
+def _ban(rule_id: str, tool: str, permissions: Sequence[str]) -> Finding:
+    """A prohibition that refuses every call of a tool another rule permits. The policy may mean it; more often the
+    compiler could not express the case a sentence forbids and forbade everything."""
+    return Finding("warning", BAN, rule_id,
+                   f"it refuses every call of {tool}, while {', '.join(permissions[:4])} "
+                   f"permit{'s' if len(permissions) == 1 else ''} {tool}. If the policy forbids {tool} outright, the "
+                   f"permission is the mistake. If its sentence forbids only some calls of {tool}, that case belongs "
+                   f"in `when`, over the facts a call of {tool} carries.")
+
+
+def outright(rule: RuleIR) -> bool:
+    """Whether the rule is a prohibition whose condition holds whatever the call is."""
+    return rule.kind == "prohibition" and not _facts_of([rule.when]) and expression_value(rule.when, {}) == "TRUE"
 
 
 def _unrestricted(tool: str, granted: Sequence[RuleIR], rules: Sequence[RuleIR]) -> bool:

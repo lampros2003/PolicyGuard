@@ -9,6 +9,7 @@ from .consensus import consensus
 from .lowering import save_lowered
 from .models import PolicyDraft, SourceDocument, use_domain
 from .review import compatible
+from .settle import settle
 from .transport import CONFIG_KEYS, HttpTransport, ProviderRefusal, live_attempt_from_config
 from .witnesses import development_finding_texts
 
@@ -24,9 +25,11 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
     a person instead of being allowed, and the result lists it under `open_clauses` with the compiler's question.
 
     With `samples` above 1 the policy is compiled that many times and the draft whose decisions agree most with the
-    majority is delivered (`consensus.json` in the bundle says how much the drafts agreed and where they differ). A
-    compiler's output varies from run to run; this removes the unlucky ones without any labels. With one sample the
-    draft gets one repair pass over what static analysis and the challenger found.
+    majority is delivered, with each sentence it left unsettled settled the way the other drafts settled it
+    (`settle`). `consensus.json` in the bundle says how much the drafts agreed, where they differ and what was
+    settled. A compiler's output varies from run to run; this removes the unlucky drafts and the unlucky sentences
+    without any labels. With one sample the draft gets one repair pass over what static analysis and the challenger
+    found.
     """
     if Path(database).exists() or Path(output).exists():
         raise ValueError("Choose fresh database and output paths")
@@ -76,13 +79,14 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
         candidates.append((runs, run_id))
     if not candidates:
         raise ValueError("No sample produced a valid draft: " + " | ".join(failures))
-    report = None
+    report, settled, settlements = None, None, []
     if len(candidates) > 1:
         with use_domain(domain):
             drafts = [PolicyDraft.model_validate_json(runs.inspect(run_id)["attempts"][1]["artifact_json"])
                       for runs, run_id in candidates]
             report = consensus(drafts, source)
-        runs, run_id = candidates[report["index"]]
+            runs, run_id = candidates[report["index"]]
+            settled, settlements = settle(drafts, report["index"], report["agreements"], source, runs.checker(run_id))
     else:
         runs, run_id = candidates[0]
     attempts = runs.inspect(run_id)["attempts"]
@@ -95,7 +99,7 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
             if result["status"] == "CONTRACT_VALID":
                 selected = runs.inspect(run_id)["attempts"][-1]
     with use_domain(domain):
-        draft = PolicyDraft.model_validate_json(selected["artifact_json"])
+        draft = settled or PolicyDraft.model_validate_json(selected["artifact_json"])
         if domain == "refund":
             compatible(draft)
         manifest = save_lowered(draft, source, Path(output))
@@ -110,10 +114,12 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
     if report is not None:
         (Path(output) / "consensus.json").write_text(json.dumps(
             {"samples": samples, "completed": len(candidates), "failed": failures, "chosen": report["index"],
-             "agreements": report["agreements"], "inputs": report["inputs"], "contested": report["contested"]},
+             "agreements": report["agreements"], "inputs": report["inputs"], "contested": report["contested"],
+             "settled": settlements},
             indent=1) + "\n", encoding="utf-8")
     return {**manifest, "domain": domain, "run_id": run_id, "selected_attempt": selected["id"], "output": str(output),
             "samples": samples, "completed": len(candidates),
             "agreement": report["agreement"] if report else None, "findings": len(remaining),
+            "settled": [f"{note['clause_id']}: {note['outcome']}" for note in settlements if note["outcome"] not in {"unsettled", "kept"}],
             "open_clauses": [clause["clause_id"] for clause in unresolved],
             "held_tools": sorted({tool for clause in unresolved for tool in clause["tools"]})}
