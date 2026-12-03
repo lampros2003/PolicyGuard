@@ -64,8 +64,8 @@ class Guard:
         self.domain, self.draft, self.source, self.bindings = domain, draft, source, bindings
         counting = reads_history(bindings)
         if counting and log is None:
-            raise ValueError(f"The facts {', '.join(counting)} count earlier calls; pass log= (a file, or a Journal) "
-                             "so the guard keeps the calls it lets through")
+            raise ValueError(f"The facts {', '.join(counting)} count earlier calls; pass log= (a file, or a Journal; "
+                             "--log on the command line) so the guard keeps the calls it lets through")
         self.journal = log if isinstance(log, Journal) or log is None else Journal(log)
         self.shadow = shadow
         if engine not in ENGINES:
