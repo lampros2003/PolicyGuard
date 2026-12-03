@@ -128,12 +128,20 @@ def test_a_prerequisite_several_tools_wait_for_is_asked_about_for_the_tool_left_
         assert outcome == "rewritten" and left_out(PolicyDraft.model_validate(same)) == question, "the sentence covers no more"
         dropped, outcome, problem = take(source, base, "ask", answer(["ship", "cancel"]), checked)
         assert dropped is None and outcome == "refused" and "refund" in problem
-        # the tool is added to the rule that refuses, not handed a permission by this clause as well
+        # the tool comes under the rule that refuses; a permission the answer hands it along the way is left out
         widened = json.loads(answer(["ship", "refund", "cancel"]))
         widened["rules"].append({"rule_id": "ask.may", "kind": "permission", "tools": ["cancel"], "when": TRUE, "requirement": None})
         handed, outcome, problem = take(source, base, "ask", json.dumps(widened), checked)
-        assert handed is None and outcome == "refused"
-        assert "give cancel a permission" in problem and "leave every permission's tools as they were" in problem
+        assert outcome == "rewritten" and problem is None
+        assert [(rule["kind"], rule["tools"]) for rule in handed["rules"] if rule["clause_id"] == "ask"] == [
+            ("requirement", ["ship", "refund", "cancel"])]
+        from policyguard.analysis import weakening
+        from policyguard.models import RuleIR
+        clause = PolicyDraft.model_validate(base).clauses[1]
+        told = weakening(clause, [rule for rule in partly.rules if rule.clause_id == "ask"],
+                         [RuleIR.model_validate({**rule, "clause_id": "ask", "source": base["rules"][1]["source"]})
+                          for rule in widened["rules"]])
+        assert "give cancel a permission" in told and "leave every permission's tools as they were" in told
     with use_domain("shop"):
         assert not left_out(draft(*GOOD)), "a vocabulary that names no prerequisite asks nothing"
 

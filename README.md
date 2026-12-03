@@ -59,7 +59,9 @@ enforces those rules on every tool call the agent proposes.
 - **A tool left out of a general requirement is asked about.** "Before any action that updates the database
   (booking, changing flights, ...) obtain the user's yes" is easily compiled for the listed tools alone. When several
   tools wait for a prerequisite and another tool whose calls carry it does not, the clause gets a call of its own
-  that asks whether the sentence covers that tool too; the answer can add the tool and cannot drop one.
+  that asks whether the sentence covers that tool too; the answer can add the tool and cannot drop one. A
+  permission the answer hands the added tool along the way is left out: corrected rules bring a tool under a
+  clause's refusals and give it nothing the clause did not give before.
 - **A sentence two compiles read differently is asked about with the call they disagree on.** "A must hold. B must
   hold." compiled as "refuse when neither holds" is a valid rule that no check of one draft faults. Beside another
   compile it shows: the other draft's rule for the same sentence refuses a call the kept draft allows. The clause

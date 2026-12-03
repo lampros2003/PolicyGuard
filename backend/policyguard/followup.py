@@ -196,6 +196,14 @@ def take(source: SourceDocument, base: dict[str, Any], clause_id: str, answer_te
     written: list[dict[str, Any]] = []
     if disposition == "SUPPORTED":
         rules = [rule for rule in answer.get("rules") or [] if isinstance(rule, dict)] if isinstance(answer.get("rules"), list) else []
+        if old and not agreed:
+            # Corrected rules may bring a tool under the clause's refusals. They do not hand it a permission this
+            # clause never gave: a model that adds a tool to a requirement tends to copy the permission along, and
+            # that alone could allow calls that were refused. The permission is left out and the rest is checked.
+            covered = {tool for rule in old for tool in rule["tools"]}
+            rules = [rule if rule.get("kind") != "permission" or not isinstance(rule.get("tools"), list) else
+                     {**rule, "tools": [tool for tool in rule["tools"] if tool in covered]} for rule in rules]
+            rules = [rule for rule in rules if rule.get("kind") != "permission" or rule.get("tools") != []]
         if not rules:
             return None, "refused", ("SUPPORTED needs at least one rule. Write the rule, or answer UNSUPPORTED and "
                                      "name the missing fact.")
