@@ -26,26 +26,29 @@ def desk():
     register_domain("parcel-desk", {"order.paid": ("bool", "The order is paid."), "order.units": ("int", "Units in the order."),
                                 "manager.present": ("bool", "A manager signed off."),
                                 "order.status": ("str", "Order status.", ["open", "cancelled"])},
-                    {"ship": "Ship an order."}, prerequisites=["manager.present"])
+                    {"ship": "Ship an order.", "hand_over": "Hand an order over at the desk."},
+                    prerequisites=["manager.present"])
     with use_domain("parcel-desk"):
         yield
 
 
 def made(*clauses, prefix=""):
-    """A draft of (clause id, sentence, rules or OPEN or NOTHING); a rule is (kind, when, requirement)."""
+    """A draft of (clause id, sentence, rules or OPEN or NOTHING); a rule is (kind, when, requirement) for `ship`, or
+    (kind, when, requirement, tools)."""
     items, rules = [], []
     for name, sentence, written in clauses:
         start = TEXT.index(sentence)
         span = {"document_id": "parcel-desk", "document_sha256": SOURCE.sha256, "start": start, "end": start + len(sentence),
                 "quote": sentence}
         state = {OPEN: "UNSUPPORTED", NOTHING: "NON_NORMATIVE"}.get(written if isinstance(written, str) else "", "SUPPORTED")
+        own = [(*rule, ["ship"])[:4] for rule in (written if state == "SUPPORTED" else ())]
         items.append({"clause_id": prefix + name, "source": span, "scope_known": True,
                       "mechanisms": ["NON_NORMATIVE" if state == "NON_NORMATIVE" else "AUTHORIZATION"], "disposition": state,
-                      "affected_tools": [] if state == "NON_NORMATIVE" else ["ship"],
+                      "affected_tools": [] if state == "NON_NORMATIVE" else sorted({tool for rule in own for tool in rule[3]}) or ["ship"],
                       "clarification": "No fact says this." if state == "UNSUPPORTED" else None})
-        rules += [{"rule_id": f"{prefix}{name}.{position}", "clause_id": prefix + name, "source": span, "tools": ["ship"],
+        rules += [{"rule_id": f"{prefix}{name}.{position}", "clause_id": prefix + name, "source": span, "tools": tools,
                    "kind": kind, "when": when, "requirement": requirement}
-                  for position, (kind, when, requirement) in enumerate(written if state == "SUPPORTED" else ())]
+                  for position, (kind, when, requirement, tools) in enumerate(own)]
     return PolicyDraft.model_validate({"change_rationale": None, "clauses": items, "rules": rules})
 
 
@@ -55,8 +58,8 @@ def settled(*drafts, agreements=None):
     return draft, {note["clause_id"]: (note["was"], note["outcome"], note["from_sample"]) for note in notes}
 
 
-def decided(draft, **facts):
-    return evaluate_reference(draft, SOURCE, "ship", facts)["kind"]
+def decided(draft, tool="ship", **facts):
+    return evaluate_reference(draft, SOURCE, tool, facts)["kind"]
 
 
 def test_a_clause_one_compile_left_open_takes_the_rules_another_compile_wrote_for_the_sentence():
@@ -115,3 +118,27 @@ def test_a_restriction_most_compiles_wrote_is_added_where_this_one_wrote_none():
     assert added.source.quote == BIG and added.disposition == "SUPPORTED" and "most compiles" in added.clarification
     assert decided(draft, **{"order.paid": True, "order.units": 900, "order.status": "open", "manager.present": False}) == "REQUIRE"
     assert settled(draft, full("b-"), full("c-"))[1] == {}, "settling again changes nothing"
+
+
+def test_a_tool_most_compiles_restrict_under_a_sentence_is_restricted_here_too():
+    """A sentence that holds for several tools, written for only one of them, leaves the others unrestricted."""
+    both = ["ship", "hand_over"]
+    grant = ("pay", PAID, [("permission", is_("order.paid", True), None, both)])
+    wide = lambda prefix: made(grant, ("gone", GONE, [("prohibition", is_("order.status", "cancelled"), None, both)]), prefix=prefix)
+    cancelled = {"order.paid": True, "order.status": "cancelled"}
+    mine = made(grant, CANCELLED)
+    assert (decided(mine, **cancelled), decided(mine, "hand_over", **cancelled)) == ("BLOCK", "ALLOW")
+    assert settled(mine, wide("b-"), made(grant, CANCELLED, prefix="c-"))[1] == {}, "one other compile is not most compiles"
+    draft, notes = settled(mine, wide("b-"), wide("c-"))
+    assert notes == {"gone": ("not applied to hand_over", "restriction added", 1)}
+    clause = next(clause for clause in draft.clauses if clause.clause_id == "gone")
+    assert clause.affected_tools == both and "hand_over as well" in clause.clarification
+    assert [(rule.rule_id, rule.tools) for rule in draft.rules if rule.clause_id == "gone"] == [
+        ("gone.0", ["ship"]), ("gone.also1", ["hand_over"])]
+    assert (decided(draft, **cancelled), decided(draft, "hand_over", **cancelled)) == ("BLOCK", "BLOCK")
+    assert decided(draft, "hand_over", **{"order.paid": True, "order.status": "open"}) == "ALLOW"
+    assert settled(draft, wide("b-"), wide("c-"))[1] == {}, "settling again changes nothing"
+
+    # This draft restricts the tool the same way under another sentence: nothing is added.
+    elsewhere = made(grant, CANCELLED, ("self", SELF, [("prohibition", is_("order.status", "cancelled"), None, ["hand_over"])]))
+    assert settled(elsewhere, wide("b-"), wide("c-")) == (elsewhere, {})

@@ -555,6 +555,14 @@ def _refusals(when: Node, prerequisites: set[str]) -> list[Part]:
     if when["op"] == "not" and when["operand"]["op"] == "any":
         when = {"op": "all", "operands": [_negated(operand) for operand in when["operand"]["operands"]]}
     conjuncts = _conjuncts(when)
+    for position, conjunct in enumerate(conjuncts):
+        # "A and (P not met, or B)" is "A and P not met" or "A and B": the first only waits for the prerequisite.
+        options = (conjunct["operands"] if conjunct["op"] == "any" else
+                   [_negated(operand) for operand in conjunct["operand"]["operands"]]
+                   if conjunct["op"] == "not" and conjunct["operand"]["op"] == "all" else None)
+        if options and _read(conjunct) & prerequisites:
+            others = [*conjuncts[:position], *conjuncts[position + 1:]]
+            return [part for option in options for part in _refusals(_both([*others, option]), prerequisites)]
     waits = [(conjunct, _met(conjunct, prerequisites)) for conjunct in conjuncts]
     needed = [met for _, met in waits if met is not None]
     if not needed:

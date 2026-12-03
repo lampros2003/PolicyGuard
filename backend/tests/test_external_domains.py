@@ -466,6 +466,14 @@ def test_the_host_gives_each_refusal_the_kind_its_cause_calls_for():
             ("r0.block", "prohibition", NOT(paid), None), ("r0.need", "requirement", TRUE, yes), ("r0.need2", "requirement", TRUE, known)]
         assert shape(made(("prohibition", ANY(NOT(paid), NOT(yes)), None))) == [
             ("r0.block", "prohibition", NOT(paid), None), ("r0.need", "requirement", TRUE, yes)]
+        # The prerequisite sits inside an alternative of one case: only that alternative waits for it.
+        late = eq("order.status", "delivered")
+        assert shape(made(("prohibition", ALL(late, ANY(NOT(yes), NOT(paid))), None))) == [
+            ("r0.block", "prohibition", ALL(late, NOT(paid)), None), ("r0.need", "requirement", late, yes)]
+        assert shape(made(("prohibition", ALL(late, NOT(ALL(yes, paid))), None))) == [
+            ("r0.block", "prohibition", ALL(late, NOT(paid)), None), ("r0.need", "requirement", late, yes)]
+        assert shape(made(("prohibition", ALL(late, ANY(NOT(paid), eq("order.status", "pending"))), None))) == [
+            ("r0", "prohibition", ALL(late, ANY(NOT(paid), eq("order.status", "pending"))), None)]
         assert shape(made(("requirement", paid, ALL(yes, paid)))) == [
             ("r0.block", "prohibition", ALL(paid, NOT(paid)), None), ("r0.need", "requirement", paid, yes)]
         assert shape(made(("requirement", TRUE, paid))) == [("r0", "prohibition", NOT(paid), None)]

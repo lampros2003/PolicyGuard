@@ -8,7 +8,9 @@ write. Each such sentence is found in the other drafts by its place in the polic
 - a clause left open, or whose rules static analysis faulted, takes the rules another compile wrote for the sentence;
 - a clause most compiles found to restrict no tool call is dismissed;
 - a rule that refuses every call of a permitted tool is replaced when most compiles do not read the sentence so;
-- a sentence most compiles restrict and this draft does not gets their refusing rules.
+- a sentence most compiles restrict and this draft does not gets their refusing rules;
+- a tool most compiles restrict under a sentence, and this draft restricts only other tools under it, gets their
+  refusing rules for that tool.
 
 Nothing here is a model call, and every change passes the checks a follow-up answer passes (`followup.take`): the
 draft stays valid and gains no error, and rules taken on one other compile's word still refuse every call the old
@@ -28,6 +30,8 @@ from .models import PolicyDraft, RuleIR, SourceDocument
 FROM_ANOTHER = "Host: this compile left the clause {was}; its rule(s) are those another compile of the same policy wrote for the sentence."
 NO_RESTRICTION = "Host: most compiles of this policy found that this sentence restricts no tool call."
 MOST_RESTRICT = "Host: most compiles of this policy restrict this sentence; its refusing rule(s) are taken from one of them."
+MOST_RESTRICT_TOOL = ("Host: most compiles of this policy apply this sentence to {tools} as well; the rule(s) for "
+                      "{them} are taken from one of them.")
 WAS = {"open": "open", "faulted": "with rules static analysis faulted", "banning": "refusing every call of a permitted tool"}
 
 
@@ -149,4 +153,39 @@ def settle(drafts: Sequence[PolicyDraft], index: int, agreements: Sequence[float
             if taken is not None:
                 base = taken
                 note(identifier, clause.source.quote, "unrestricted" if ids else "not covered", "restriction added", position, votes)
+
+    def restricting(draft: PolicyDraft, span: tuple[int, int]) -> list[RuleIR]:
+        return [rule for rule in _reading(*span, draft)[1] if rule.kind != "permission"]
+
+    for position in others:
+        for clause in sorted(drafts[position].clauses, key=lambda clause: clause.source.start):
+            span = (clause.source.start, clause.source.end)
+            refusing = [rule for rule in drafts[position].rules
+                        if rule.clause_id == clause.clause_id and rule.kind != "permission" and not outright(rule)]
+            current = PolicyDraft.model_validate(base)
+            mine, _, ids = _reading(*span, current)
+            if not refusing or mine != "restricts" or len(ids) != 1:
+                continue
+            covered = {tool for rule in restricting(current, span) for tool in rule.tools}
+            missing = sorted(tool for tool in {tool for rule in refusing for tool in rule.tools} - covered
+                             if sum(any(tool in rule.tools for rule in restricting(drafts[other], span))
+                                    for other in others) * 2 > total)
+            if not missing:
+                continue
+            kept = [rule for rule in base["rules"] if rule["clause_id"] == ids[0]]
+            extra = [{**rule.model_dump(mode="json"), "rule_id": f"{ids[0]}.also{count}",
+                      "tools": [tool for tool in rule.tools if tool in missing]}
+                     for count, rule in enumerate((rule for rule in refusing if set(rule.tools) & set(missing)), 1)]
+            taken, _, _ = take(source, base, ids[0], _answer([*kept, *extra]), validated,
+                               why=MOST_RESTRICT_TOOL.format(tools=", ".join(missing), them="them" if len(missing) > 1 else "it"))
+            if taken is None:
+                continue
+            added = ({rule["rule_id"] for rule in taken["rules"] if rule["clause_id"] == ids[0]}
+                     - {rule["rule_id"] for rule in kept})
+            idle = {finding.subject for finding in analyse(PolicyDraft.model_validate(taken), source)
+                    if finding.code == "rule-has-no-effect"}
+            if added and not added <= idle:  # another clause of this draft may restrict the tool the same way already
+                base = taken
+                votes = Counter(_reading(*span, drafts[other])[0] for other in others)
+                note(ids[0], clause.source.quote, "not applied to " + ", ".join(missing), "restriction added", position, votes)
     return PolicyDraft.model_validate(base), notes
