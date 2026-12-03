@@ -481,6 +481,43 @@ def test_a_streamed_answer_is_put_together_and_one_cut_short_is_refused(monkeypa
     assert len(heard) == 6
 
 
+def test_every_call_can_be_written_down_with_the_reasoning_and_without_the_key(monkeypatch, tmp_path):
+    monkeypatch.setenv(KEY_ENV, CREDENTIAL)
+    piece = lambda delta, finish=None: {"choices": [{"index": 0, "delta": delta, "finish_reason": finish}]}
+    events = [piece({"reasoning_content": "Clause one "}), piece({"reasoning_content": "restricts refunds."}),
+              piece({"content": '{"ok":'}), piece({"content": " true}"}, "stop"),
+              {"choices": [], "usage": {"prompt_tokens": 1000, "completion_tokens": 200}}]
+
+    class Streaming(FakeOpener):
+        def __call__(self, request, timeout=None):
+            super().__call__(request, timeout)
+            return FakeStream(self.payload)
+
+    folder = tmp_path / "said"
+    sender = lambda opener, **more: HttpTransport("https://example.invalid/v1", "test-model", RATES, key_env=KEY_ENV,
+                                                  opener=opener, transcripts=folder, **more)
+    streamed = sender(Streaming(payload=events), extra_body={"stream": True})
+    part = {**PACKET, "agent_id": "compiler", "context": {"input": {}, "part": {"number": 2, "of": 3, "text": "x"}}}
+    assert streamed.send(part, 128)[0] == '{"ok": true}'
+    with pytest.raises(ProviderRefusal, match="PROVIDER_STREAM_CUT"):
+        sender(Streaming(payload=events[:3]), extra_body={"stream": True}).send(PACKET, 128)
+    plain = completion('{"ok": 1}')
+    plain["choices"][0]["message"]["reasoning_content"] = "Short thought."
+    sender(FakeOpener(payload=plain)).send({**PACKET, "stage": "clause-follow-up",
+                                            "context": {"clause": {"clause_id": "P04"}, "contract_feedback": {}}}, 64)
+    written = {path.name: json.loads(path.read_text(encoding="utf-8")) for path in folder.iterdir()}
+    assert sorted(written) == ["001-challenger.json", "001-clause-follow-up.json", "001-compiler.json"]
+    whole = written["001-compiler.json"]
+    assert (whole["part"], whole["reasoning"], whole["answer"], whole["error"]) == (2, "Clause one restricts refunds.", '{"ok": true}', None)
+    assert whole["usage"]["tokens"] == 1200 and whole["messages"][0]["role"] == "system" and whole["seconds"] == 0
+    cut = written["001-challenger.json"]
+    assert cut["error"].startswith("PROVIDER_STREAM_CUT") and (cut["reasoning"], cut["answer"]) == ("Clause one restricts refunds.", '{"ok":')
+    asked = written["001-clause-follow-up.json"]
+    assert (asked["clause"], asked["corrections"], asked["reasoning"], asked["answer"]) == ("P04", True, "Short thought.", '{"ok": 1}')
+    assert all(CREDENTIAL not in path.read_text(encoding="utf-8") for path in folder.iterdir())
+    assert not (tmp_path / "none").exists() and transport(FakeOpener(payload=completion())).send(PACKET, 64)[0] == "{}"
+
+
 def test_json_mode_asks_the_provider_for_a_json_object(monkeypatch):
     monkeypatch.setenv(KEY_ENV, CREDENTIAL)
     opener = FakeOpener(payload=completion())

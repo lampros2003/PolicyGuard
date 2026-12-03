@@ -1,5 +1,6 @@
 
 import http.client
+import itertools
 import json
 import os
 import threading
@@ -8,6 +9,7 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Protocol
 
 from .agents import PART_INSTRUCTION, PATCH_INSTRUCTION, join_parts, passages, patch_schema, patchable
@@ -91,10 +93,14 @@ class HttpTransport:
 
     With `"stream": true` in `extra_body` the answer is read as it is generated. A slow model then never leaves the
     connection silent for the whole answer, and `timeout` bounds the wait for the next piece, not the whole reply.
+
+    With `transcripts` (a folder) every call is written there as one JSON file: the messages sent, the model's
+    reasoning when the provider returns it, the answer or the error, the usage and how long it took. For a stream
+    that was cut, what had arrived is kept. The key is never written.
     """
 
     def __init__(self, base_url, model, rates, key_env=DEFAULT_KEY_ENV, path="/chat/completions",
-                 timeout=60.0, opener=None, extra_body=None, structured=None):
+                 timeout=60.0, opener=None, extra_body=None, structured=None, transcripts=None):
         if not isinstance(rates, dict) or set(rates) != {*RATE_KEYS, "label"}:
             raise ProviderRefusal(
                 "PROVIDER_RATES_NOT_CONFIGURED: a dated rate table {label, input_microusd_per_million, "
@@ -117,6 +123,7 @@ class HttpTransport:
             raise ProviderRefusal("PROVIDER_STRUCTURED_INVALID: structured is null, 'json_object' or 'strict_tool' "
                                   "(then no tools/response_format in extra_body)")
         self.structured = structured
+        self.transcripts, self._calls = Path(transcripts) if transcripts else None, itertools.count(1)
         self._opener = opener or urllib.request.urlopen
         self.name = f"http:{model}"
 
@@ -133,6 +140,27 @@ class HttpTransport:
                 {"role": "user", "content": context}]
 
     def send(self, packet, max_tokens):
+        if self.transcripts is None:
+            return self._send(packet, max_tokens, {})
+        context = packet.get("context") or {}
+        record = {"call": next(self._calls), "agent": packet.get("agent_id"), "stage": packet.get("stage"),
+                  "part": (context.get("part") or {}).get("number"), "clause": (context.get("clause") or {}).get("clause_id"),
+                  "corrections": "contract_feedback" in context}
+        started = time.monotonic()
+        try:
+            answer, usage = self._send(packet, max_tokens, record)
+            record.update(answer=answer, usage=usage, error=None)
+            return answer, usage
+        except ProviderRefusal as refusal:
+            record.update(error=str(refusal), **getattr(refusal, "arrived", {}))
+            raise
+        finally:
+            record["seconds"] = round(time.monotonic() - started)
+            self.transcripts.mkdir(parents=True, exist_ok=True)
+            name = f"{record['call']:03d}-{record['stage'] or record['agent'] or 'call'}.json"
+            (self.transcripts / name).write_text(json.dumps(record, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    def _send(self, packet, max_tokens, record):
         key = os.environ.get(self.key_env)
         if not key:
             raise ProviderRefusal(f"PROVIDER_NOT_CONFIGURED: {self.key_env} is not set in the environment")
@@ -149,6 +177,7 @@ class HttpTransport:
         streamed = body.get("stream") is True
         if streamed:
             body.setdefault("stream_options", {"include_usage": True})
+        record["messages"] = body["messages"]
         request = urllib.request.Request(
             self.base_url + self.path, method="POST",
             data=json.dumps(body, allow_nan=False).encode("utf-8"),
@@ -169,6 +198,10 @@ class HttpTransport:
             raise ProviderRefusal(f"PROVIDER_UNREACHABLE: {type(error).__name__}") from None
         except (UnicodeDecodeError, json.JSONDecodeError):
             raise ProviderRefusal("PROVIDER_MALFORMED_RESPONSE") from None
+        try:
+            record["reasoning"] = payload["choices"][0]["message"].get("reasoning_content")
+        except (KeyError, IndexError, TypeError, AttributeError):
+            pass
         return self._parse(payload)
 
     @staticmethod
@@ -179,7 +212,7 @@ class HttpTransport:
         arrived. One that finished its answer and lost only the closing usage line is kept: its usage is then
         estimated from the `sent` request bytes and the characters received, three characters to a token, which
         charges more than the provider would have."""
-        text, arguments, name, finish, usage, started = [], [], None, None, None, time.monotonic()
+        text, thoughts, arguments, name, finish, usage, started = [], [], [], None, None, None, time.monotonic()
         received, thought, told, heard = 0, 0, started, getattr(_LISTENER, "heard", None)
         for raw in response:
             if heard and time.monotonic() - told >= _LISTENER.every:
@@ -192,7 +225,9 @@ class HttpTransport:
             if not isinstance(chunk, dict):
                 continue
             if chunk.get("error"):
-                raise ProviderRefusal(f"PROVIDER_STREAM_ERROR: {json.dumps(chunk['error'], ensure_ascii=True)[:300]}")
+                refusal = ProviderRefusal(f"PROVIDER_STREAM_ERROR: {json.dumps(chunk['error'], ensure_ascii=True)[:300]}")
+                refusal.arrived = {"reasoning": "".join(thoughts), "answer": "".join(text) or "".join(arguments)}
+                raise refusal
             usage = chunk["usage"] if isinstance(chunk.get("usage"), dict) else usage
             for choice in chunk.get("choices") or []:
                 delta = choice.get("delta") or {}
@@ -200,6 +235,7 @@ class HttpTransport:
                     text.append(delta["content"])
                     received += len(delta["content"])
                 if isinstance(delta.get("reasoning_content"), str):
+                    thoughts.append(delta["reasoning_content"])
                     received += len(delta["reasoning_content"])
                     thought += len(delta["reasoning_content"])
                 for call in delta.get("tool_calls") or []:
@@ -210,11 +246,13 @@ class HttpTransport:
                         received += len(function["arguments"])
                 finish = choice.get("finish_reason") or finish
         if usage is None and finish is None:
-            raise ProviderRefusal(f"PROVIDER_STREAM_CUT: the stream ended after {round(time.monotonic() - started)} s "
-                                  f"and {received} characters, before the answer was finished")
+            refusal = ProviderRefusal(f"PROVIDER_STREAM_CUT: the stream ended after {round(time.monotonic() - started)} s "
+                                      f"and {received} characters, before the answer was finished")
+            refusal.arrived = {"reasoning": "".join(thoughts), "answer": "".join(text) or "".join(arguments)}
+            raise refusal
         if usage is None:
             usage = {"prompt_tokens": -(-sent // 3), "completion_tokens": -(-received // 3)}
-        message = {"content": "".join(text)}
+        message = {"content": "".join(text), "reasoning_content": "".join(thoughts) or None}
         if name:
             message["tool_calls"] = [{"function": {"name": name, "arguments": "".join(arguments)}}]
         return {"choices": [{"message": message, "finish_reason": finish}], "usage": usage}

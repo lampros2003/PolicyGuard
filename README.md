@@ -108,7 +108,8 @@ the model calls made at once (6 by default) and `part_characters` the size of th
 compiled in. While it runs, `compile` prints every model call as it is sent,
 answered or lost, once a minute how much of a slow streamed answer has arrived and how much of it is the answer rather than the
 model's reasoning, what the drafts settled among
-themselves and what was asked again.
+themselves and what was asked again. `--transcripts <folder>` keeps one file per model call with what was sent,
+the model's reasoning and its answer.
 [`providers/nvidia.json`](providers/nvidia.json) is ready for the NVIDIA API catalog (`export NVIDIA_API_KEY=...`);
 it reads the answer as a stream, which a slow reasoning model needs, and makes one call at a time, because that
 endpoint shares one token rate among the calls of a key.

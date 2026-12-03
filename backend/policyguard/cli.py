@@ -70,6 +70,8 @@ def main():
         compiling.add_argument(f"--{name}", required=True)
     compiling.add_argument("--samples", type=int, default=1,
                            help="Compile this many times and deliver the draft that agrees most with the others")
+    compiling.add_argument("--transcripts", type=Path,
+                           help="Folder for one file per model call: what was sent, the reasoning and the answer")
     linting = commands.add_parser("lint", help="Static analysis of a draft: defects shown without a model or a test")
     linting.add_argument("--draft", type=Path, required=True, help="A recorded draft file, or a compiled bundle folder")
     linting.add_argument("--policy", type=Path, help="The policy document a recorded draft file quotes")
@@ -151,6 +153,7 @@ def main():
             output = compile_policy(Path(args.source).read_bytes(), args.document_id,
                                     json.loads(Path(args.config).read_text(encoding="utf-8")),
                                     Path(args.database), Path(args.output), domain=domain, samples=args.samples,
+                                    transcripts=args.transcripts,
                                     progress=lambda line: sys.stderr.write(  # one write: calls report from threads
                                         f"[{round(time.monotonic() - began):5d} s] {line}\n") and sys.stderr.flush())
         elif args.command == "lint":

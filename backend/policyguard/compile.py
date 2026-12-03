@@ -49,7 +49,7 @@ class _Reported:
 
 
 def compile_policy(source_bytes, document_id, config, database, output, transport=None, domain="refund", samples=1,
-                   progress=None):
+                   progress=None, transcripts=None):
     """Run the authoring pipeline on one policy document and write the bundle to `output`.
 
     The bundle holds `draft.json`, `source.json`, `source.md`, the generated `policy.rego` and a manifest. It is
@@ -70,7 +70,8 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
     over what static analysis and the challenger's cases found.
 
     `progress`, when given, is called with one line of text for every model call sent, answered or lost and for
-    every step that follows: a compile can take many minutes, and this says where it is.
+    every step that follows: a compile can take many minutes, and this says where it is. `transcripts`, a folder,
+    receives one file per model call with what was sent, the model's reasoning and its answer.
     """
     if Path(database).exists() or Path(output).exists():
         raise ValueError("Choose fresh database and output paths")
@@ -89,7 +90,7 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
                                   key_env=config.get("key_env", "POLICYGUARD_API_KEY"),
                                   path=config.get("path", "/chat/completions"),
                                   timeout=config.get("timeout", 60.0), extra_body=config.get("extra_body"),
-                                  structured=config.get("structured"))
+                                  structured=config.get("structured"), transcripts=transcripts)
     say = progress or (lambda line: None)
     transport = _Reported(transport, say)
     source = SourceDocument.from_bytes(document_id, source_bytes)

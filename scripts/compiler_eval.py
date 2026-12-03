@@ -6,7 +6,8 @@
 The policy goes through `compile_policy`: the compiles, what they settle among themselves and the clauses asked about
 again. The delivered draft then decides every case of the grid, and so does each compile's own draft, so the report
 shows what the steps after the compiles added. `report.json` in `--out` holds the scores, the cases each draft got
-wrong and what was settled or asked again; the bundle is in `--out/bundle`. The grids are development labels.
+wrong and what was settled or asked again; the bundle is in `--out/bundle` and every model call, with the model's
+reasoning, in `--out/transcripts`. The grids are development labels.
 """
 
 import argparse
@@ -62,7 +63,7 @@ def main(argv=None, transport=None):
     began = time.monotonic()
     say = lambda text: print(f"[{round(time.monotonic() - began):5d} s] {text}", file=sys.stderr, flush=True)
     result = compile_policy(source_bytes, document, config, args.out / "run.sqlite3", args.out / "bundle", transport,
-                            domain=domain, samples=args.samples, progress=say)
+                            domain=domain, samples=args.samples, progress=say, transcripts=args.out / "transcripts")
     report = {"grid": args.grid.as_posix(), "document": document, "model": config["model"], "samples": args.samples,
               "completed": result["completed"], "seconds": round(time.monotonic() - began), "agreement": result["agreement"],
               "settled": result["settled"], "asked_again": result["asked_again"], "open_clauses": result["open_clauses"],
