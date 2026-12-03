@@ -1,0 +1,312 @@
+import json
+import threading
+
+import pytest
+
+from policyguard import Bindings, Guard, domain_from_tools
+from policyguard.conversation import Conversation, explicit_yes, is_yes, model_affirms, shows
+from policyguard.models import SourceDocument
+
+from test_web import OPA
+
+ORDER = {"item": "lamp-4411", "quantity": 2}
+ASK = "I will place the order for 2 x lamp-4411. Shall I proceed?"
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def asked(conversation=None, said=ASK):
+    """A conversation in which the guard asked for the confirmation of ORDER and the agent put the question."""
+    conversation = Conversation(clock=Clock()) if conversation is None else conversation
+    assert not conversation.confirmed("place_order", ORDER)
+    conversation.agent_said(said)
+    return conversation
+
+
+def test_a_confirmation_belongs_to_exactly_one_call_in_canonical_form():
+    conversation = Conversation()
+    conversation.confirm("place_order", {"quantity": 2.0, "item": "lamp-4411", "note": {"b": 1, "a": [1, 2]}})
+    assert conversation.confirmed("place_order", {"item": "lamp-4411", "quantity": 2, "note": {"a": [1, 2], "b": 1}})
+    assert not conversation.confirmed("place_order", {"item": "lamp-4411", "quantity": 3, "note": {"a": [1, 2], "b": 1}})
+    assert not conversation.confirmed("cancel_order", {"item": "lamp-4411", "quantity": 2, "note": {"a": [1, 2], "b": 1}})
+
+
+def test_a_confirmation_is_used_up_when_the_call_runs():
+    conversation = Conversation()
+    conversation.confirm("place_order", ORDER)
+    conversation.executed("place_order", ORDER)
+    assert not conversation.confirmed("place_order", ORDER)
+
+
+def test_a_confirmation_expires_after_the_users_next_messages_and_after_its_time():
+    clock = Clock()
+    conversation = Conversation(clock=clock, turns=2, seconds=60)
+    conversation.confirm("place_order", ORDER)
+    conversation.user_said("thanks")
+    assert conversation.confirmed("place_order", ORDER)
+    conversation.user_said("and one more thing")
+    assert not conversation.confirmed("place_order", ORDER)
+    conversation.confirm("place_order", ORDER)
+    clock.now += 59
+    assert conversation.confirmed("place_order", ORDER)
+    clock.now += 1
+    assert not conversation.confirmed("place_order", ORDER)
+    with pytest.raises(ValueError, match="turns"):
+        Conversation(turns=0)
+    with pytest.raises(ValueError, match="seconds"):
+        Conversation(seconds=-1)
+
+
+def test_by_default_a_confirmation_counts_only_until_the_user_speaks_again_and_for_ten_minutes():
+    clock = Clock()
+    conversation = Conversation(clock=clock)
+    conversation.confirm("place_order", ORDER)
+    clock.now += 599
+    assert conversation.confirmed("place_order", ORDER)
+    conversation.user_said("ok")
+    assert not conversation.confirmed("place_order", ORDER)
+
+
+def test_the_users_explicit_yes_confirms_the_call_the_guard_asked_about():
+    conversation = asked()
+    assert conversation.user_said("Yes, please go ahead.")
+    assert conversation.confirmed("place_order", ORDER)
+    assert not conversation.confirmed("place_order", {**ORDER, "quantity": 3})
+
+
+@pytest.mark.parametrize("reply", ["No.", "Yes, but make it three.", "Yes, if it ships today.", "Wait, not yet.",
+                                   "Hmm, what colour is it?", "Can you also add a bulb?", "Sure? I guess.",
+                                   "Actually, I changed my mind.", "Yes, instead use my other card.",
+                                   "I don't want to proceed.", "Maybe later.", "What time is it?"])
+def test_a_no_a_changed_yes_a_condition_a_question_or_another_topic_does_not_confirm(reply):
+    conversation = asked()
+    assert not conversation.user_said(reply)
+    assert not conversation.confirmed("place_order", ORDER)
+
+
+def test_a_question_keeps_the_call_asked_about_and_any_other_reply_drops_it():
+    conversation = asked()
+    assert not conversation.user_said("Does it come with a bulb?")
+    conversation.agent_said("It does. Shall I place the order for 2 x lamp-4411?")
+    assert conversation.user_said("Yes.")
+    conversation = asked()
+    assert not conversation.user_said("I also need a desk.")
+    conversation.agent_said("Sure, what kind of desk?")
+    assert not conversation.user_said("Yes.")
+    assert not conversation.confirmed("place_order", ORDER)
+
+
+def test_when_the_agent_proposes_a_different_call_the_yes_goes_to_that_call():
+    conversation = asked()
+    changed = {**ORDER, "quantity": 3}
+    assert not conversation.confirmed("place_order", changed)
+    conversation.agent_said("I will place the order for 3 x lamp-4411. Shall I proceed?")
+    assert conversation.user_said("Yes")
+    assert conversation.confirmed("place_order", changed)
+    assert not conversation.confirmed("place_order", ORDER)
+
+
+def test_a_yes_to_the_agents_words_does_not_confirm_a_call_those_words_did_not_show():
+    conversation = asked(said="I will place the order for 3 x lamp-4411. Shall I proceed?")
+    assert not conversation.user_said("Yes, go ahead.")
+    assert not conversation.confirmed("place_order", ORDER)
+
+
+def test_without_the_agents_words_the_yes_answers_the_call_the_guard_asked_about():
+    conversation = Conversation()
+    assert not conversation.confirmed("place_order", ORDER)
+    assert conversation.user_said("yes")
+    assert conversation.confirmed("place_order", ORDER)
+
+
+def test_a_yes_to_the_agents_offer_confirms_each_call_the_offer_showed_once_until_the_user_speaks_again():
+    conversation = Conversation()
+    conversation.agent_said("I can cancel orders #W1001 and #W1002 for you. Do you want me to cancel both?")
+    assert not conversation.user_said("Yes, please cancel both.")
+    assert conversation.confirmed("cancel_order", {"order_id": "#W1001"})
+    assert conversation.confirmed("cancel_order", {"order_id": "#W1002"})
+    assert not conversation.confirmed("cancel_order", {"order_id": "#W1003"})
+    conversation.executed("cancel_order", {"order_id": "#W1001"})
+    assert not conversation.confirmed("cancel_order", {"order_id": "#W1001"})
+    conversation.user_said("Thanks!")
+    assert not conversation.confirmed("cancel_order", {"order_id": "#W1002"})
+
+
+def test_an_offer_needs_a_question_that_asks_for_a_yes_and_a_yes_that_answers_it():
+    conversation = Conversation()
+    conversation.agent_said("Your order #W1001 has shipped.")
+    conversation.user_said("Yes, great.")
+    assert not conversation.confirmed("cancel_order", {"order_id": "#W1001"})
+    conversation.agent_said("Shall I cancel order #W1001?")
+    conversation.user_said("No, keep it.")
+    assert not conversation.confirmed("cancel_order", {"order_id": "#W1001"})
+
+
+def test_a_value_the_agent_showed_earlier_must_be_in_the_question_the_user_answers():
+    earlier = [("agent", "Your orders are #W1001 and #W1002."), ("user", "I want to cancel the lamp.")]
+    assert shows({"order_id": "#W1001", "reason": "no longer needed"}, "Cancel #W1001 as no longer needed?", earlier)
+    assert not shows({"order_id": "#W1002", "reason": "no longer needed"}, "Cancel the order? Reason: no longer needed",
+                     earlier)
+    assert shows({"order_id": "#W1002", "reason": "x"}, "Cancel the order?", [("user", "It is #W1002.")]) is False
+    assert shows({"payment_id": "credit_card_2198526", "date": "2024-05-24", "kind": "one_way"},
+                 "Pay with the card ending 2198526 for the one-way flight on May 24, OK?")
+    assert not shows({"amount": 250}, "That is $25.")
+
+
+def test_the_built_in_judgment_of_a_yes_is_conservative():
+    assert is_yes("Yes")
+    assert is_yes("Thank you! Yes, I confirm. Please proceed with the booking.")
+    assert is_yes("I'll use certificate_8045380. Yes, please proceed with the booking.###STOP###")
+    assert not is_yes("Yes, but only one.")
+    assert not is_yes("yes... if it is still in stock")
+    assert not is_yes("Sounds like a plan, what else?")
+    assert not is_yes("The lamp is fine.")
+    assert explicit_yes("place_order", ORDER, "yes", None)
+    assert not explicit_yes("place_order", ORDER, "yes", "I will order 2 x lamp-4411.")
+    assert explicit_yes("place_order", ORDER, "yes", ASK)
+
+
+def test_a_pluggable_judge_decides_and_a_failing_one_is_not_a_yes():
+    seen = []
+    conversation = asked(Conversation(affirms=lambda *call: seen.append(call) or True))
+    assert conversation.user_said("whatever")
+    assert seen[0][:4] == ("place_order", ORDER, "whatever", ASK)
+
+    def broken(*call):
+        raise RuntimeError("judge down")
+
+    conversation = asked(Conversation(affirms=broken))
+    assert not conversation.user_said("Yes.")
+
+
+def test_the_model_judge_asks_a_strict_question_about_the_exact_call_and_only_a_plain_yes_counts():
+    questions = []
+
+    def ask(system, user):
+        questions.append((system, user))
+        return answers.pop(0)
+
+    answers = ["YES", ("Yes.", {"tokens": 3}), "Yes, probably", "NO"]
+    affirms = model_affirms(ask)
+    assert affirms("place_order", ORDER, "sure thing", ASK, [("user", "I need lamps")])
+    assert affirms("place_order", ORDER, "sure thing", None, [])
+    assert not affirms("place_order", ORDER, "sure thing", ASK, [])
+    assert not affirms("place_order", ORDER, "sure thing", ASK, [])
+    system, user = questions[0]
+    assert "When in doubt, answer NO" in system
+    assert 'place_order({"item": "lamp-4411", "quantity": 2})' in user and ASK in user and "I need lamps" in user
+    assert "(not given)" in questions[1][1]
+    conversation = asked(Conversation(affirms=model_affirms(lambda system, user: "YES")))
+    assert conversation.user_said("go for it")
+    assert not model_affirms(lambda system, user: 1 / 0)("place_order", ORDER, "yes", ASK, [])
+
+
+def test_the_host_facts_are_a_mapping_and_called_tool_fields_say_which_tools_ran():
+    conversation = Conversation({"user_id": "u1"})
+    conversation.set("tier", "gold")
+    assert dict(conversation) == {"user_id": "u1", "tier": "gold"} and len(conversation) == 2
+    assert conversation["called.verify_identity"] is False
+    conversation.executed("verify_identity", {"email": "a@b.c"})
+    assert conversation["called.verify_identity"] is True and conversation.get("called.verify_identity") is True
+    with pytest.raises(KeyError):
+        conversation["called."]
+    assert "called.verify_identity" not in list(conversation)
+
+
+def test_a_conversation_is_saved_to_and_restored_from_json_with_all_it_holds():
+    clock = Clock()
+    conversation = asked(Conversation({"user_id": "u1"}, clock=clock, turns=2, seconds=30))
+    conversation.executed("verify_identity", {"email": "a@b.c"})
+    restored = Conversation.from_json(json.dumps(json.loads(conversation.to_json())), clock=clock)
+    assert restored.user_said("Yes, go ahead.")
+    assert restored.confirmed("place_order", ORDER) and restored["called.verify_identity"] is True
+    assert (restored["user_id"], restored.turns, restored.seconds) == ("u1", 2, 30.0)
+    offered = Conversation()
+    offered.agent_said("Shall I cancel order #W1001?")
+    offered.user_said("Yes")
+    assert Conversation.from_json(offered.to_json()).confirmed("cancel_order", {"order_id": "#W1001"})
+    with pytest.raises(ValueError, match="JSON values"):
+        Conversation({"when": object()}).to_json()
+    with pytest.raises(ValueError, match="Not a saved conversation"):
+        Conversation.from_json('{"facts": {}}')
+
+
+def test_a_conversation_is_safe_to_use_from_several_threads():
+    conversation = Conversation()
+
+    def work(index):
+        for step in range(200):
+            conversation.confirm("place_order", {"item": f"i{index}", "quantity": step})
+            conversation.executed("note", {"n": step})
+            conversation.confirmed("place_order", {"item": f"i{index}", "quantity": step})
+            conversation.to_json()
+
+    threads = [threading.Thread(target=work, args=(index,)) for index in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert json.loads(conversation.to_json())["called"] == {"note": 1600}
+
+
+SHOP = [{"name": "place_order", "parameters": {"type": "object", "properties": {
+            "item": {"type": "string"}, "quantity": {"type": "integer"}}}},
+        {"name": "verify_identity", "parameters": {"type": "object", "properties": {"email": {"type": "string"}}}}]
+POLICY = "Place an order only after the user explicitly confirmed it and their identity was verified."
+
+
+@pytest.fixture
+def shop(tmp_path):
+    bindings = domain_from_tools("shop-conversation", SHOP, Bindings.model_validate({"facts": {
+        "order.confirmed": {"type": "bool", "meaning": "The user confirmed exactly this order.",
+                            "from": {"confirmed": "call"}, "tools": ["place_order"]},
+        "identity.verified": {"type": "bool", "meaning": "The identity check ran in this conversation.",
+                              "from": {"session": "called.verify_identity"}, "tools": ["place_order"]}}}))
+    source = SourceDocument.from_bytes("shop-conversation", POLICY.encode())
+    where = {"document_id": "shop-conversation", "document_sha256": source.sha256, "start": 0, "end": len(POLICY),
+             "quote": POLICY}
+    yes = lambda fact: {"op": "eq", "left": {"fact": fact}, "right": {"literal": True}}
+    some = {"op": "ge", "left": {"fact": "quantity"}, "right": {"literal": 1}}
+    rule = lambda rule_id, kind, requirement: {"rule_id": rule_id, "clause_id": "c1", "source": where,
+                                               "tools": ["place_order"], "kind": kind, "when": some,
+                                               "requirement": requirement}
+    draft = {"change_rationale": None, "clauses": [{
+        "clause_id": "c1", "source": where, "mechanisms": ["AUTHORIZATION"], "disposition": "SUPPORTED",
+        "affected_tools": ["place_order"], "scope_known": True, "clarification": None}], "rules": [
+        rule("orders", "permission", None),
+        rule("confirmed-and-verified", "requirement", {"op": "all", "operands": [yes("order.confirmed"),
+                                                                                  yes("identity.verified")]})]}
+    (tmp_path / "policy.md").write_bytes(POLICY.encode())
+    (tmp_path / "rules.json").write_text(json.dumps({"document_id": "shop-conversation", "draft": draft}), "utf-8")
+    return Guard.load("shop-conversation", tmp_path / "rules.json", tmp_path / "policy.md", OPA, bindings=bindings)
+
+
+def test_the_guard_reads_the_users_confirmation_and_the_identity_check_from_the_conversation(shop):
+    clock = Clock()
+    conversation = Conversation(clock=clock)
+    decide = lambda arguments: shop.decide_call("place_order", arguments, session=conversation)
+
+    assert decide(ORDER)["kind"] == "REQUIRE"
+    conversation.agent_said(ASK)
+    assert conversation.user_said("Yes, please proceed.")
+    assert decide(ORDER)["kind"] == "REQUIRE"  # confirmed, but nobody verified the identity yet
+    verify = shop.decide_call("verify_identity", {"email": "a@b.c"}, session=conversation)
+    shop.executed(verify, conversation)
+    allowed = decide(ORDER)
+    assert allowed["kind"] == "ALLOW"
+    assert allowed["facts"] == {"order.confirmed": True, "identity.verified": True, "quantity": 2, "item": "lamp-4411"}
+    assert decide({**ORDER, "quantity": 3})["kind"] == "REQUIRE"
+
+    shop.executed(decide(ORDER), conversation)
+    assert decide(ORDER)["kind"] == "REQUIRE"  # used up by the call that ran
+
+    conversation.agent_said(ASK)
+    conversation.user_said("Yes")
+    clock.now += 601
+    assert decide(ORDER)["kind"] == "REQUIRE"  # expired
