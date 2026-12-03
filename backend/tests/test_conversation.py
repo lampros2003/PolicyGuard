@@ -199,7 +199,7 @@ def test_the_model_judge_asks_a_strict_question_about_the_exact_call_and_only_a_
     assert not affirms("place_order", ORDER, "sure thing", ASK, [])
     assert not affirms("place_order", ORDER, "sure thing", ASK, [])
     system, user = questions[0]
-    assert "When in doubt, answer NO" in system
+    assert "When in doubt, answer NO" in system and "accepts several actions at once" in system
     assert 'place_order({"item": "lamp-4411", "quantity": 2})' in user and ASK in user and "I need lamps" in user
     assert "(not given)" in questions[1][1]
     conversation = asked(Conversation(affirms=model_affirms(lambda system, user: "YES")))
@@ -310,3 +310,30 @@ def test_the_guard_reads_the_users_confirmation_and_the_identity_check_from_the_
     conversation.user_said("Yes")
     clock.now += 601
     assert decide(ORDER)["kind"] == "REQUIRE"  # expired
+
+
+@pytest.mark.parametrize("reply", ["Yes, please proceed. I'm really stressed about this, but I appreciate the help.",
+                                   "Yes, go ahead. Do you work here full-time?",
+                                   "Yes, I confirm. I'm sorry if I was unclear before.",
+                                   "Yes, please go ahead. I don't actually remember my old address, but that's fine."])
+def test_an_aside_after_the_yes_that_names_no_change_still_leaves_a_yes(reply):
+    assert is_yes(reply)
+
+
+@pytest.mark.parametrize("reply", ["Yes. But use my other card.", "Yes, go ahead. Could you make it two lamps?",
+                                   "Yes. Can you charge it to PayPal?", "Yes... if it is still in stock.",
+                                   "I'm not sure. Yes, go ahead.", "Yes, as long as it ships today.",
+                                   "Yes. I don't want to order it today though."])
+def test_a_change_a_condition_or_a_doubt_before_the_yes_still_leaves_no_yes(reply):
+    assert not is_yes(reply)
+
+
+def test_an_id_shown_earlier_need_not_be_repeated_when_no_other_id_of_its_shape_was_named():
+    earlier = [("agent", "I found your reservation OBUT9V, paid with credit_card_9879898.")]
+    call = {"reservation_id": "OBUT9V", "total_baggages": 2, "payment_id": "credit_card_9879898"}
+    assert shows(call, "Add one bag for a total of 2 bags? Please confirm.", earlier)
+    two = [("agent", "Your reservations are OBUT9V and K1NW8N.")]
+    assert not shows(call, "Add one bag for a total of 2 bags? Please confirm.", two)
+    assert not shows(call, "Add one bag to K1NW8N for a total of 2 bags? Please confirm.", earlier)
+    dated = [("agent", "Your flight is on 2024-05-24.")]
+    assert not shows({"date": "2024-05-24", "quantity": 2}, "Book 2 seats? Please confirm.", dated)

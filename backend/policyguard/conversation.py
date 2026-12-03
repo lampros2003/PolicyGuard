@@ -32,11 +32,16 @@ _YES = re.compile(r"^(yes|yeah|yep|yup|confirm(ed)?|i confirm|correct|that'?s (c
                   r"please (do|proceed|go ahead)|affirmative|absolutely|definitely|sure|ok(ay)?|"
                   r"i'?ll go ahead|please process|"
                   r"(i'?d like to|i would like to|i want to|let'?s) (proceed|go ahead))\b")
-_DOUBT = re.compile(r"\?|(^|[.!;:\n]\s*)(actually|wait|stop)\b|"
-                    r"\b(hold on|hold off|not yet|but|however|instead|rather than|except|unless|if|as long as|"
-                    r"provided|never ?mind|maybe|perhaps|not sure|make it|changed? my mind|on second thought)\b|"
-                    r"\b(don'?t|do not|didn'?t|not)\s+(proceed|go|do|book|cancel|change|want|charge|use|make|send|"
-                    r"process|confirm|agree)\b")
+_CHANGE = re.compile(r"\b(wait|hold on|hold off|not yet|instead|rather than|never ?mind|make it|changed? my mind|"
+                     r"on second thought|unless|as long as|provided that|only if)\b|(?<!sorry )\bif\b|"
+                     r"(^|[.!;:\n]\s*)(actually|stop)\b|"
+                     r"\b(don'?t|do not|didn'?t|not)\s+(want to\s+)?(proceed|go|do|book|cancel|change|charge|use|make|"
+                     r"send|process|confirm|agree|exchange|return|modify|update|order|buy|purchase|pay)\b")
+_DOUBT = re.compile(r"\?|\b(but|however|maybe|perhaps|not sure|except|though)\b")
+_CUE = re.compile(r"\d|\b(use|change|switch|prefer|rather|different|another|other|only|add|remove|more|less|fewer|"
+                  r"make|want|would like|i'?d like|wish|pay|charge|refund to|send|ship|deliver|cancel|keep|exchange|"
+                  r"return|modify|book|upgrade|downgrade|size|colou?r|one|two|three|four|five|six|seven|eight|nine|"
+                  r"ten|half|all|both|none)\b")
 _ASKS = re.compile(r"\b(confirm|proceed|go ahead|shall i|should i|do you want me to|would you like me to|"
                    r"want me to|ok(ay)? (to|with)|is that (ok|okay|correct|right|alright)|are you sure|"
                    r"(yes|y) ?/ ?(no|n)|please reply|agree)\b")
@@ -101,25 +106,59 @@ class _Text:
                    for token in (_words(value), digits if len(digits) >= 4 else _words(value)))
 
 
+def _alike(one: str, other: str) -> bool:
+    """Whether two ids could be mixed up: the same pattern of letter and digit runs ("hat078" and "hat118",
+    "credit_card_1" and "gift_card_2"), or, without separators, the same length and both irregular ("obut9v" and
+    "k1nw8n")."""
+    shape = lambda token: re.sub(r"[a-z]+", "a", re.sub(r"\d+", "9", token))
+    if shape(one) == shape(other) and (re.search(r"[_-]", one) or len(one) == len(other)):
+        return True
+    return (len(one) == len(other) and not re.search(r"[_-]", one + other)
+            and len(shape(one)) >= 3 and len(shape(other)) >= 3)
+
+
+def _ids(text: str) -> set[str]:
+    return {token.lstrip("#") for token in re.findall(r"#?[a-z0-9]+(?:[_-][a-z0-9]+)*", text.lower())
+            if re.search(r"\d", token)}
+
+
 def shows(arguments: Mapping[str, Any], text: str, earlier: Sequence[tuple[str, str]] = ()) -> bool:
     """Whether the words show this call: at least one of its values is in them, every number (a quantity, an amount),
     and every text with a digit (an id, a date) that the agent put in words earlier in the conversation and the user
-    never said themselves. An id also shows as its longest run of digits ("card 2198526" for credit_card_2198526)."""
+    never said themselves, unless the agent's words never named another id of the same shape (then there was nothing
+    to mix it up with). An id also shows as its longest run of digits ("card 2198526" for credit_card_2198526)."""
     values, said = list(_values(arguments)), _Text(text)
-    agent = _Text("\n".join(words for role, words in earlier if role == "agent"))
-    user = _Text("\n".join(words for role, words in earlier if role == "user"))
+    spoken = "\n".join(words for role, words in earlier if role == "agent")
+    agent, user = _Text(spoken), _Text("\n".join(words for role, words in earlier if role == "user"))
+    named = _ids(f"{spoken}\n{text}")
+
+    def alone(value: str) -> bool:
+        own = value.lower().lstrip("#")
+        return not re.fullmatch(r"\d{4}-\d{2}-\d{2}", own) and not any(
+            token != own and _alike(own, token) for token in named)
+
     return (not values or any(said.has(value) for value in values)) and all(
         said.has(value) for value in values
-        if not isinstance(value, str) or re.search(r"\d", value) and agent.has(value) and not user.has(value))
+        if not isinstance(value, str) or re.search(r"\d", value) and agent.has(value) and not user.has(value)
+        and not alone(value))
 
 
 def is_yes(said: str) -> bool:
     """An explicit, unconditional yes: a sentence of the message opens with an affirmative ("yes", "I confirm",
-    "please proceed") and the message holds no question, hesitation, condition, change or refusal."""
+    "please proceed"); nothing in the message changes, delays, refuses or sets a condition on the action; and no
+    sentence up to that one asks or hedges, nor does a later one that also names a change (another item, a payment, a
+    quantity). "Yes, please proceed. I'm sorry if I was unclear." is a yes; "Yes. But use my other card." is not."""
     text = re.sub(r"[*_`]", "", said.lower().replace("###stop###", ""))
-    clauses = (re.sub(r"^((and|so|um+|uh+|oh|well|then|oui|great|perfect|alright|all right|good|hi|hello)\b[,.!]*\s*)+",
-                      "", clause.strip(" -\t\"'")) for clause in re.split(r"[.!;:\n]|\s\d+\.\s|,\s(?=and\b)", text))
-    return any(_YES.match(clause) for clause in clauses) and not _DOUBT.search(text)
+    if _CHANGE.search(text):
+        return False
+    sentences = [sentence for sentence in re.split(r"(?<=[.!?])\s+|\n+", text) if sentence.strip()]
+    for index, sentence in enumerate(sentences):
+        clauses = (re.sub(r"^((and|so|um+|uh+|oh|well|then|oui|great|perfect|alright|all right|good|hi|hello)\b[,.!]*\s*)+",
+                          "", clause.strip(" -\t\"'")) for clause in re.split(r"[.!;:]|\s\d+\.\s|,\s(?=and\b)", sentence))
+        if any(_YES.match(clause) for clause in clauses):
+            return not any(_DOUBT.search(before) for before in sentences[:index + 1]) and not any(
+                _DOUBT.search(after) and _CUE.search(after) for after in sentences[index + 1:])
+    return False
 
 
 def explicit_yes(tool: str, arguments: Mapping[str, Any], said: str, shown: str | None,
@@ -130,11 +169,15 @@ def explicit_yes(tool: str, arguments: Mapping[str, Any], said: str, shown: str 
                                                and shows(arguments, f"{shown}\n{said}", earlier)))
 
 
-JUDGE = """You decide whether a user confirmed one exact action of a customer-service agent.
-Answer YES only when the user's reply is an explicit, unconditional yes to exactly this action with exactly these
-details, and the agent's words (when given) showed the user this action with these details. Answer NO when the reply
-asks a question, adds a condition, changes or adds anything, hesitates, refuses, or answers something else, and when
-the agent showed different details. When in doubt, answer NO.
+JUDGE = """You decide whether a user confirmed one exact action of a customer-service agent before it runs.
+Answer YES when the user's reply is an explicit yes to this action with these details: the agent's words (when given)
+asked the user to confirm it and showed its details (which order, reservation or account, the items, amounts, dates,
+payment), possibly in plain words such as an item's name or a card's last digits, and the reply accepts them. A reply
+that accepts several actions at once ("yes to both", "proceed with all three") confirms each of them that the agent's
+words showed. Remarks that do not touch this action (feelings, thanks, a question about something else) do not matter.
+Answer NO when the reply refuses, hesitates, sets a condition, asks about this action, or asks for anything different
+from these details (another item, amount, payment method or date); when the agent's words showed different details;
+or when this action is not among what the user accepted. When in doubt, answer NO.
 Reply with one word: YES or NO."""
 
 
