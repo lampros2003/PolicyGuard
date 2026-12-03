@@ -196,12 +196,19 @@ class Guard:
 
     def feedback(self, decision: dict[str, Any]) -> str:
         """What to hand back to the agent in place of the tool result when a call was not allowed; nothing ("") for an
-        allowed call, which includes every call in shadow mode."""
+        allowed call, which includes every call in shadow mode. A call blocked because no rule permits it, with no
+        rule to cite, is told so with the sentences that do permit its tool."""
         if decision["kind"] == "ALLOW":
             return ""
         quotes = {clause["clause_id"]: clause["quote"] for clause in self.open_clauses}
         cited = "; ".join([*(f'{rule}: "{self.quotes.get(rule, "")}"' for rule in decision["rules"]),
                            *(f'unresolved clause {clause}: "{quotes.get(clause, "")}"'
                              for clause in decision.get("open_clauses", ()))])
+        if decision["kind"] == "BLOCK" and not cited and "error" not in decision:
+            tool = decision.get("tool")
+            grants = list(dict.fromkeys(rule.source.quote for rule in self.draft.rules
+                                        if rule.kind == "permission" and tool in rule.tools))
+            cited = "No sentence of the policy permits this call." + (
+                f" The policy permits {tool} here: " + "; ".join(f'"{quote}"' for quote in grants[:3]) if grants else "")
         return " ".join(part for part in (f"POLICY_GUARD {decision['kind']}: this call was NOT executed.", cited,
                                           ADVICE[decision["kind"]]) if part)
