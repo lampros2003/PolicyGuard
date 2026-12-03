@@ -136,7 +136,9 @@ def test_the_command_line_compiles_for_and_decides_with_a_vocabulary_file(guard,
                             domain="vault")
     assert result["domain"] == "vault" and result["activated"] is False
     compiled = Guard.from_bundle("vault", tmp_path / "bundle", OPA)
-    assert compiled.draft_hash == guard.draft_hash and result["open_clauses"] == result["held_tools"] == []
+    assert compiled.draft.rules == guard.draft.rules, "the recorded draft's rules"
+    assert (result["open_clauses"], result["held_tools"]) == (["unspoken:read_log"], ["read_log"]), \
+        "and read_log, of which the policy says nothing, is an open item"
     assert compiled.allows("open_vault", {"keys.present": 3, "clock.after_closing": False})
 
     # A compile that leaves a clause open still delivers a gate: the clause's tool waits for a person.

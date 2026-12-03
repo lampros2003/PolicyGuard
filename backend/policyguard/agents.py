@@ -545,8 +545,12 @@ def restricted_tools(sentence: str) -> list[str]:
     """The registered tools a sentence names while using restriction wording ("cannot", "only if", "must"...): by
     the tool's action (its first word), or by another word of its name that at most two tools share. A clause over
     such a sentence limits when a tool may be called, whatever a model labels it."""
-    if not NORMATIVE.search(sentence):
-        return []
+    return named_tools(sentence) if NORMATIVE.search(sentence) else []
+
+
+def named_tools(sentence: str) -> list[str]:
+    """The registered tools a sentence names: by the tool's action (its first word), or by another word of its name
+    that at most two tools share."""
     words = re.findall(r"[a-z]{4,}", sentence.lower())
     names = {tool: [part for part in tool.lower().split("_") if len(part) >= 4] for tool in tool_names()}
     shared = Counter(stem for parts in names.values() for stem in {part[:5] for part in parts})

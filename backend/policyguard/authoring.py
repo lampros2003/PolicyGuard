@@ -8,8 +8,8 @@ from typing import Any, Annotated, Literal
 from pydantic import Field, field_validator
 
 from .agents import digest, load_agents, merge_patch, prepare, prepare_authoring, validate_draft, validate_output
-from .analysis import (DRAFT_DEFECTS, WORTH_ANOTHER_TRY, alternatives, analyse, defects, feedback, quarantine,
-                       refusal_kinds, shortfalls, tighten)
+from .analysis import (DRAFT_DEFECTS, WORTH_ANOTHER_TRY, alternatives, analyse, ask_steps, defects, feedback,
+                       quarantine, refusal_kinds, shortfalls, tighten)
 from .followup import REWRITE, clause_packet, take, to_ask
 from .incremental import packet as increment_packet, pinned
 from .models import DOMAINS, ChallengeSet, PolicyDraft, RepairInput, SourceDocument, StrictModel, fact_types, use_domain
@@ -245,7 +245,8 @@ class AuthoringRuns:
     @staticmethod
     def _validated(config, agent, payload, mode="final", later=0):
         """The validated artifact. For a draft, every refusal first gets the kind its cause calls for
-        (`refusal_kinds`), and static analysis runs too: in "feedback" mode every defect and every
+        (`refusal_kinds`), each step of a procedure that no rule compiles is held open as a clause of its own
+        (`ask_steps`), and static analysis runs too: in "feedback" mode every defect and every
         unresolved clause is an error to send back, except what up to `later` calls for single clauses will take up
         (see `review`); in "strict" mode a draft that enforces or allows nothing, or left most of the policy unread,
         is refused and defective rules are quarantined; in "final" mode defective rules are quarantined.
@@ -258,7 +259,7 @@ class AuthoringRuns:
         if agent == "repair" and not (artifact.change_rationale or "").strip():
             raise ValueError("Repair requires a change rationale")
         if agent in {"compiler", "repair"}:
-            artifact = refusal_kinds(alternatives(artifact))
+            artifact = ask_steps(refusal_kinds(alternatives(artifact)), config.source)
             checked_draft(artifact, config.source)
             everything = analyse(artifact, config.source)
             tightened = tighten(artifact, everything, config.source)

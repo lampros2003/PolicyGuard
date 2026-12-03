@@ -20,7 +20,7 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from .agents import UNRESOLVED, domain_schema, merge_patch, restricted_tools, validate_output
-from .analysis import BAN, DRAFT_DEFECTS, Finding, analyse, derived, weakening
+from .analysis import BAN, DRAFT_DEFECTS, OVERRIDE, Finding, analyse, derived, overridden, weakening
 from .models import PolicyClause, PolicyDraft, RuleIR, SourceDocument, carried_facts, prerequisite_facts, tool_names
 from .reference import describe
 
@@ -72,6 +72,12 @@ call through. Return only the JSON object.
 REWRITE = {"fact-not-carried", "value-not-in-vocabulary"}
 """Errors in a rule that the host leaves in place, because the rule still refuses or escalates: worth a corrected rule."""
 RULE_FIELDS = ("rule_id", "kind", "tools", "when", "requirement")
+SCOPE = ("QUESTION restriction-scope: {finding} Read this sentence again and decide whether it restricts that call as "
+         "well or speaks only of other calls. If it restricts that call too, keep the rules as they are. If it does "
+         "not, write the clause's rules so that they refuse only the calls the sentence speaks of: its permission, and "
+         "beside it a prohibition of exactly the case the sentence forbids, which leaves that call to the other "
+         "sentence. Rules whose id ends in .only are the host's, derived from the permissions: leave them out. Answer "
+         "SUPPORTED with all of the clause's rules either way.")
 Validated = Callable[[dict[str, Any]], PolicyDraft]
 Taken = tuple[dict[str, Any] | None, str, str | None]
 
@@ -124,15 +130,18 @@ def left_out(draft: PolicyDraft) -> dict[str, str]:
 def to_ask(draft: PolicyDraft, source: SourceDocument, findings: Sequence[Finding] | None = None,
            questions: Mapping[str, str | Sequence[str]] | None = None) -> dict[str, list[str]]:
     """The clauses of a checked draft worth a call of their own, in the policy's order: clause id to what static
-    analysis found wrong with its rules (nothing for a clause that is open), or to the question whether the clause
-    left a tool out (`left_out`). Open clauses come first. `findings` is the draft's static analysis when the caller
-    already has it; `questions` are the caller's own, clause id to its question or questions (`settle.disputed`,
+    analysis found wrong with its rules (nothing for a clause that is open), to the question whether the clause
+    left a tool out (`left_out`), or to the question whether the restriction the host derived from its permissions
+    covers a call another sentence grants (`analysis.overridden`). Open clauses come first. `findings` is the draft's
+    static analysis when the caller already has it; `questions` are the caller's own, clause id to its question or questions (`settle.disputed`,
     `settle.overread`)."""
     wrong: dict[str, list[str]] = {}
     owner = {rule.rule_id: rule.clause_id for rule in draft.rules}
     for finding in analyse(draft, source) if findings is None else findings:
         if finding.code in REWRITE and finding.subject in owner:
             wrong.setdefault(owner[finding.subject], []).append(finding.text()[:1200])
+        elif finding.code == OVERRIDE:
+            wrong.setdefault(finding.subject, []).append(SCOPE.format(finding=finding.message[:1600]))
     for clause_id, question in [*left_out(draft).items(), *(questions or {}).items()]:
         wrong.setdefault(clause_id, []).extend(text[:4000] for text in ([question] if isinstance(question, str) else question))
     ordered = sorted(draft.clauses, key=lambda clause: clause.source.start)
@@ -188,6 +197,10 @@ def take(source: SourceDocument, base: dict[str, Any], clause_id: str, answer_te
     The rules the host derived from permissions ("only if C": the opposite case is blocked) are then derived again
     for the tools this clause permits, since they follow from the permissions the answer may have changed; for a
     clause that only granted, the answer's permissions are what is taken.
+
+    Corrected rules may also let through a call that the restriction the host derived from this clause's permissions
+    refused and that another sentence's permission grants (`analysis.overridden`): which of the two sentences
+    decides that call is what the clause was asked.
     Call it inside `use_domain(...)` for the draft's domain.
     """
     before = next(clause for clause in base["clauses"] if clause["clause_id"] == clause_id)
@@ -267,6 +280,8 @@ def take(source: SourceDocument, base: dict[str, Any], clause_id: str, answer_te
             return None, "refused", "An unresolved clause needs its clarification: the missing fact, or the question."
         clause = {**before, "disposition": disposition, "clarification": (note or "")[:2000]}
     kept = {rule["rule_id"] for rule in written}
+    granted = ([other for _, _, other, _ in overridden(PolicyDraft.model_validate(base), clause_id)]
+               if any(rule["rule_id"].startswith(f"{clause_id}.only") for rule in old) else [])
     if disposition == "SUPPORTED" or (was_open and not (agreed and disposition == "NON_NORMATIVE")):
         candidate = merge_patch(base, {"patch": {"clauses": [clause], "rules": written, "remove_rules": [
             rule["rule_id"] for rule in old if rule["rule_id"] not in kept]}})
@@ -291,7 +306,8 @@ def take(source: SourceDocument, base: dict[str, Any], clause_id: str, answer_te
     try:
         checked = validate_output("compiler", candidate, source)
         if disposition == "SUPPORTED":
-            problem = _unsound(source, base, checked, clause_id, kept, None if was_open or agreed or readings else old)
+            problem = _unsound(source, base, checked, clause_id, kept, None if was_open or agreed or readings else old,
+                               granted, lambda: validated(candidate))
             if problem:
                 return None, "refused", problem
         artifact = validated(candidate)
@@ -310,7 +326,8 @@ def take(source: SourceDocument, base: dict[str, Any], clause_id: str, answer_te
             PolicyClause.model_validate(now),
             [RuleIR.model_validate(rule) for rule in [*old, *(rule for rule in stale if rule not in old)]],
             [rule for rule in artifact.rules
-             if rule.clause_id == clause_id or (derived(rule) and again.intersection(rule.tools))], readings, compiles)
+             if rule.clause_id == clause_id or (derived(rule) and again.intersection(rule.tools))], readings, compiles,
+            granted)
         if problem:
             return None, "refused", problem
     if disposition != "SUPPORTED":
@@ -326,11 +343,13 @@ def take(source: SourceDocument, base: dict[str, Any], clause_id: str, answer_te
 
 
 def _unsound(source: SourceDocument, base: dict[str, Any], checked: PolicyDraft, clause_id: str, written: set[str],
-             old: list[dict[str, Any]] | None) -> str | None:
+             old: list[dict[str, Any]] | None, granted: Sequence[RuleIR] = (),
+             recorded: Callable[[], PolicyDraft] | None = None) -> str | None:
     """Why the draft `checked`, which is `base` with one clause's new rules, cannot be taken; None when it can. The
     new rules may carry no error and may not refuse every call of a tool another rule permits, the draft may have no
     error it did not have, and with `old` (the rules they replace) the new rules must refuse every call those
-    refused."""
+    refused, apart from a call one of the `granted` permissions of other sentences allows. They are compared as the
+    draft would be recorded (`recorded`, when given), with the restrictions the host derives from the permissions."""
     known = {(finding.code, finding.subject) for finding in analyse(PolicyDraft.model_validate(base), source)}
 
     def new(finding: Finding) -> bool:
@@ -344,6 +363,7 @@ def _unsound(source: SourceDocument, base: dict[str, Any], checked: PolicyDraft,
         return " || ".join(finding.text()[:1200] for finding in found[:8])
     if old is not None:
         clause = next(clause for clause in checked.clauses if clause.clause_id == clause_id)
+        after = recorded() if recorded is not None else checked
         return weakening(clause, [RuleIR.model_validate(rule) for rule in old],
-                         [rule for rule in checked.rules if rule.clause_id == clause_id])
+                         [rule for rule in after.rules if rule.clause_id == clause_id], granted=granted)
     return None

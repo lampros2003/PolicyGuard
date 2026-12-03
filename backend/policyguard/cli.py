@@ -111,6 +111,12 @@ def main():
     answered.add_argument("--dismiss", action="store_true", help="The sentence restricts no call the gate decides")
     answered.add_argument("--rules", type=Path, help="JSON list of the clause's rules: {kind, tools, when, requirement}")
     answered.add_argument("--answer", help="The answer to the clause's question in plain words; a model writes its rules")
+    answered.add_argument("--allow", action="store_true",
+                          help="For a tool the policy never speaks about: permit every call of it (with --sentence)")
+    answered.add_argument("--refuse", action="store_true",
+                          help="For a tool the policy never speaks about: keep it refused, so its calls are blocked")
+    resolving.add_argument("--sentence", help="For a tool the policy never speaks about: the policy sentence, word for "
+                                              "word, that its permission rests on")
     resolving.add_argument("--config", type=Path, help="With --answer: provider config, as for compile")
     resolving.add_argument("--why", help="The reason; it stays with the clause and in review_log.json")
     def with_vocabulary(command):
@@ -210,7 +216,8 @@ def main():
             output = resolve_clause(domain, args.draft, args.clause, args.why, dismiss=args.dismiss,
                                     rules=json.loads(args.rules.read_text(encoding="utf-8")) if args.rules else None,
                                     answer=args.answer, transport=_provider(config) if args.config else None,
-                                    max_tokens=config.get("max_output_tokens", 16000))
+                                    max_tokens=config.get("max_output_tokens", 16000), allow=args.allow,
+                                    refuse=args.refuse, sentence=args.sentence)
         elif args.command == "draft-facts":
             from .fact_authoring import draft_bindings
             read = lambda path: json.loads(Path(path).read_text(encoding="utf-8"))

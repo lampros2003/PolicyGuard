@@ -74,7 +74,19 @@ def test_a_bundle_is_compared_with_the_recorded_draft_on_every_input_that_separa
     against = report["against"]
     assert report["delivered"] is None and report["open_clauses"] == [] and against["rules"] == 6
     assert 0 < against["same"] < against["inputs"]
-    assert against["apart"]["disable_roaming: BLOCK (bundle) / ALLOW (recorded)"]["count"] == 1
+    assert not any(key.startswith(("disable_roaming", "refuel_data")) for key in against["apart"])
     assert report["reference_actions"]["allowed"] == report["reference_actions"]["of"] == 108
+    assert report["reference_actions"]["unconfirmed"]["held_back"] == 51, "the refuels the user did not confirm"
     assert against["reference_actions"]["unconfirmed"]["held_back"] == 51
     assert "the same decision on" in capsys.readouterr().out
+
+
+@pytest.mark.skipif(not BUNDLE.is_dir(), reason="no compiled telecom bundle")
+def test_the_compiled_telecom_bundle_records_who_permitted_the_tool_its_policy_never_speaks_about():
+    import json
+    entries = json.loads((BUNDLE / "review_log.json").read_text(encoding="utf-8"))
+    logged = {entry["clause_id"]: entry for entry in entries}
+    roaming = logged["unspoken:disable_roaming"]
+    assert (roaming["action"], roaming["why"]) == ("allowed", "the policy puts no condition on turning roaming off")
+    assert roaming["sentence"] in (BUNDLE / "source.md").read_text(encoding="utf-8")
+    assert {"clause_transfer_human", "clause_one_awaiting_payment", "clause_enable_roaming_travel"} < set(logged)

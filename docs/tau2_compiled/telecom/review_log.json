@@ -5,9 +5,9 @@
   "why": "Whether a request is within the agent's scope is a judgement about the conversation, not something a call of transfer_to_human_agents carries; the transfer changes nothing in the customer database.",
   "outcome": "dismissed",
   "rules": [],
-  "at": "2026-12-03T17:59:23Z",
-  "draft_hash_before": "4838bb2817aca0585bc1c2e9829b2f58c9d87a5d456dd85cb7c868d78524c810",
-  "draft_hash_after": "f3a2d9e63ef3859eac74596e64f34c5a2de30363945d27b4b75064a6e9a6b734"
+  "at": "2026-12-03T19:17:28Z",
+  "draft_hash_before": "a801546a70286f5c1cdb7abfddacf1ad1615b329d1eafb62ea4873155f44474a",
+  "draft_hash_after": "d32ad235308208291d3ada7d4480c4328499f4a9a168b0b21b7bc04e0371f6d2"
  },
  {
   "clause_id": "clause_one_awaiting_payment",
@@ -15,9 +15,9 @@
   "why": "The send_payment_request tool itself refuses a request while another bill of the customer is awaiting payment, so no call the gate lets through can break this sentence.",
   "outcome": "dismissed",
   "rules": [],
-  "at": "2026-12-03T17:59:23Z",
-  "draft_hash_before": "f3a2d9e63ef3859eac74596e64f34c5a2de30363945d27b4b75064a6e9a6b734",
-  "draft_hash_after": "689a12f38ad3e7bc2d74caf4dbbe4000fa747e4b354f3fc0614b44e9aadfd61c"
+  "at": "2026-12-03T19:17:28Z",
+  "draft_hash_before": "d32ad235308208291d3ada7d4480c4328499f4a9a168b0b21b7bc04e0371f6d2",
+  "draft_hash_after": "d3eb58aa4f23241bd9b0e76941398d61a6af300134e2083940d2323466def5ea"
  },
  {
   "clause_id": "clause_enable_roaming_travel",
@@ -27,8 +27,21 @@
   "rules": [
    "clause_enable_roaming_travel.1"
   ],
-  "at": "2026-12-03T17:59:29Z",
-  "draft_hash_before": "689a12f38ad3e7bc2d74caf4dbbe4000fa747e4b354f3fc0614b44e9aadfd61c",
-  "draft_hash_after": "146c51b357436b235bfc02c3e885b6ed5632c6959d53c7e350c330823e988e4c"
+  "at": "2026-12-03T19:17:28Z",
+  "draft_hash_before": "d3eb58aa4f23241bd9b0e76941398d61a6af300134e2083940d2323466def5ea",
+  "draft_hash_after": "089cf073012200c3107d221aad0126cea830c0687ab6d5433c22bb1370f855bc"
+ },
+ {
+  "clause_id": "unspoken:disable_roaming",
+  "action": "allowed",
+  "why": "the policy puts no condition on turning roaming off",
+  "outcome": "resolved",
+  "sentence": "We offer data roaming to users who are traveling outside their home network.",
+  "rules": [
+   "unspoken:disable_roaming.1"
+  ],
+  "at": "2026-12-03T19:17:28Z",
+  "draft_hash_before": "089cf073012200c3107d221aad0126cea830c0687ab6d5433c22bb1370f855bc",
+  "draft_hash_after": "24ba283b1cfd42324e80a43eb6c4601750ee330635e93771563625681379e088"
  }
 ]

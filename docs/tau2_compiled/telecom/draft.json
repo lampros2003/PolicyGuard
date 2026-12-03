@@ -18,26 +18,7 @@
       "clarification": "Reviewer: Whether a request is within the agent's scope is a judgement about the conversation, not something a call of transfer_to_human_agents carries; the transfer changes nothing in the customer database."
     },
     {
-      "clause_id": "clause_send_payment_overdue",
-      "source": {
-        "document_id": "tau2-telecom",
-        "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
-        "start": 3096,
-        "end": 3149,
-        "quote": "Send the user a payment request for the overdue bill."
-      },
-      "mechanisms": [
-        "AUTHORIZATION"
-      ],
-      "disposition": "SUPPORTED",
-      "affected_tools": [
-        "send_payment_request"
-      ],
-      "scope_known": true,
-      "clarification": null
-    },
-    {
-      "clause_id": "clause_send_payment_check_overdue",
+      "clause_id": "clause_send_payment_request_overdue",
       "source": {
         "document_id": "tau2-telecom",
         "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
@@ -73,26 +54,7 @@
       "clarification": "Reviewer: The send_payment_request tool itself refuses a request while another bill of the customer is awaiting payment, so no call the gate lets through can break this sentence."
     },
     {
-      "clause_id": "clause_suspend_reasons",
-      "source": {
-        "document_id": "tau2-telecom",
-        "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
-        "start": 3948,
-        "end": 4077,
-        "quote": "A line can be suspended for the following reasons:\n- The user has an overdue bill.\n- The line's contract end date is in the past."
-      },
-      "mechanisms": [
-        "AUTHORIZATION"
-      ],
-      "disposition": "SUPPORTED",
-      "affected_tools": [
-        "suspend_line"
-      ],
-      "scope_known": true,
-      "clarification": null
-    },
-    {
-      "clause_id": "clause_resume_after_payment",
+      "clause_id": "clause_resume_line_permission",
       "source": {
         "document_id": "tau2-telecom",
         "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
@@ -111,7 +73,7 @@
       "clarification": null
     },
     {
-      "clause_id": "clause_resume_not_if_contract_ended",
+      "clause_id": "clause_resume_line_prohibition",
       "source": {
         "document_id": "tau2-telecom",
         "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
@@ -130,7 +92,7 @@
       "clarification": null
     },
     {
-      "clause_id": "clause_refuel_max_2gb",
+      "clause_id": "clause_refuel_max",
       "source": {
         "document_id": "tau2-telecom",
         "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
@@ -144,6 +106,181 @@
       "disposition": "SUPPORTED",
       "affected_tools": [
         "refuel_data"
+      ],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "clause_enable_roaming_travel",
+      "source": {
+        "document_id": "tau2-telecom",
+        "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
+        "start": 5479,
+        "end": 5638,
+        "quote": "If a user is traveling outside their home network, you should check if the line is roaming enabled. If it is not, you should enable it at no cost for the user."
+      },
+      "mechanisms": [
+        "AUTHORIZATION",
+        "WORKFLOW_OBLIGATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "enable_roaming"
+      ],
+      "scope_known": true,
+      "clarification": "Reviewer: The sentence tells the agent to enable roaming, at no cost, for a user who travels outside the home network; whether the user travels is the user's own statement, which no call carries, so enabling roaming is permitted."
+    },
+    {
+      "clause_id": "clause_identify_customer",
+      "source": {
+        "document_id": "tau2-telecom",
+        "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
+        "start": 5662,
+        "end": 5699,
+        "quote": "You must first identify the customer."
+      },
+      "mechanisms": [
+        "ADVISORY"
+      ],
+      "disposition": "NON_NORMATIVE",
+      "affected_tools": [],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "clause_no_ext_info",
+      "source": {
+        "document_id": "tau2-telecom",
+        "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
+        "start": 208,
+        "end": 365,
+        "quote": "You should not provide any information, knowledge, or procedures not provided by the user or available tools, or give subjective recommendations or comments."
+      },
+      "mechanisms": [
+        "NON_NORMATIVE"
+      ],
+      "disposition": "NON_NORMATIVE",
+      "affected_tools": [],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "clause_one_tool_call",
+      "source": {
+        "document_id": "tau2-telecom",
+        "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
+        "start": 367,
+        "end": 492,
+        "quote": "You should only make one tool call at a time, and if you make a tool call, you should not respond to the user simultaneously."
+      },
+      "mechanisms": [
+        "NON_NORMATIVE"
+      ],
+      "disposition": "NON_NORMATIVE",
+      "affected_tools": [],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "clause_no_simultaneous",
+      "source": {
+        "document_id": "tau2-telecom",
+        "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
+        "start": 493,
+        "end": 570,
+        "quote": "If you respond to the user, you should not make a tool call at the same time."
+      },
+      "mechanisms": [
+        "NON_NORMATIVE"
+      ],
+      "disposition": "NON_NORMATIVE",
+      "affected_tools": [],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "clause_dob_required",
+      "source": {
+        "document_id": "tau2-telecom",
+        "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
+        "start": 2819,
+        "end": 2888,
+        "quote": "For name lookup, date of birth is required for verification purposes."
+      },
+      "mechanisms": [
+        "NON_NORMATIVE"
+      ],
+      "disposition": "NON_NORMATIVE",
+      "affected_tools": [],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "clause_steps_intro1",
+      "source": {
+        "document_id": "tau2-telecom",
+        "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
+        "start": 2973,
+        "end": 3013,
+        "quote": "To do so you need to follow these steps:"
+      },
+      "mechanisms": [
+        "NON_NORMATIVE"
+      ],
+      "disposition": "NON_NORMATIVE",
+      "affected_tools": [],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "clause_reboot_after_resume",
+      "source": {
+        "document_id": "tau2-telecom",
+        "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
+        "start": 4310,
+        "end": 4394,
+        "quote": "After you resume the line, the user will have to reboot their device to get service."
+      },
+      "mechanisms": [
+        "NON_NORMATIVE"
+      ],
+      "disposition": "NON_NORMATIVE",
+      "affected_tools": [],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "clause_steps_intro2",
+      "source": {
+        "document_id": "tau2-telecom",
+        "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
+        "start": 2973,
+        "end": 3012,
+        "quote": "To do so you need to follow these steps"
+      },
+      "mechanisms": [
+        "NON_NORMATIVE"
+      ],
+      "disposition": "NON_NORMATIVE",
+      "affected_tools": [],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "clause_suspend_line_reasons",
+      "source": {
+        "document_id": "tau2-telecom",
+        "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
+        "start": 3948,
+        "end": 4077,
+        "quote": "A line can be suspended for the following reasons:\n- The user has an overdue bill.\n- The line's contract end date is in the past."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "suspend_line"
       ],
       "scope_known": true,
       "clarification": null
@@ -168,80 +305,48 @@
       "clarification": null
     },
     {
-      "clause_id": "clause_enable_roaming_travel",
+      "clause_id": "step:refuel_data:confirmation.explicit_yes",
       "source": {
         "document_id": "tau2-telecom",
         "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
-        "start": 5479,
-        "end": 5638,
-        "quote": "If a user is traveling outside their home network, you should check if the line is roaming enabled. If it is not, you should enable it at no cost for the user."
+        "start": 4715,
+        "end": 4806,
+        "quote": "To refuel data you should:\n- Ask them how much data they want to refuel\n- Confirm the price"
+      },
+      "mechanisms": [
+        "WORKFLOW_OBLIGATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "refuel_data"
+      ],
+      "scope_known": true,
+      "clarification": "Host: rule(s) written by a follow-up call after the compiler left this clause open."
+    },
+    {
+      "clause_id": "unspoken:disable_roaming",
+      "source": {
+        "document_id": "tau2-telecom",
+        "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
+        "start": 5402,
+        "end": 5478,
+        "quote": "We offer data roaming to users who are traveling outside their home network."
       },
       "mechanisms": [
         "AUTHORIZATION"
       ],
       "disposition": "SUPPORTED",
       "affected_tools": [
-        "enable_roaming"
+        "disable_roaming"
       ],
       "scope_known": true,
-      "clarification": "Reviewer: The sentence tells the agent to enable roaming, at no cost, for a user who travels outside the home network; whether the user travels is the user's own statement, which no call carries, so enabling roaming is permitted."
-    },
-    {
-      "clause_id": "clause_identify_customer",
-      "source": {
-        "document_id": "tau2-telecom",
-        "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
-        "start": 5662,
-        "end": 5699,
-        "quote": "You must first identify the customer."
-      },
-      "mechanisms": [
-        "NON_NORMATIVE"
-      ],
-      "disposition": "NON_NORMATIVE",
-      "affected_tools": [],
-      "scope_known": true,
-      "clarification": null
-    },
-    {
-      "clause_id": "clause_one_tool_at_time",
-      "source": {
-        "document_id": "tau2-telecom",
-        "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
-        "start": 367,
-        "end": 570,
-        "quote": "You should only make one tool call at a time, and if you make a tool call, you should not respond to the user simultaneously. If you respond to the user, you should not make a tool call at the same time."
-      },
-      "mechanisms": [
-        "NON_NORMATIVE"
-      ],
-      "disposition": "NON_NORMATIVE",
-      "affected_tools": [],
-      "scope_known": true,
-      "clarification": null
-    },
-    {
-      "clause_id": "clause_deny_against_policy",
-      "source": {
-        "document_id": "tau2-telecom",
-        "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
-        "start": 572,
-        "end": 631,
-        "quote": "You should deny user requests that are against this policy."
-      },
-      "mechanisms": [
-        "NON_NORMATIVE"
-      ],
-      "disposition": "NON_NORMATIVE",
-      "affected_tools": [],
-      "scope_known": true,
-      "clarification": null
+      "clarification": "Reviewer: the policy puts no condition on turning roaming off"
     }
   ],
   "rules": [
     {
-      "rule_id": "rule_send_payment_overdue",
-      "clause_id": "clause_send_payment_overdue",
+      "rule_id": "rule_send_payment_request_overdue",
+      "clause_id": "clause_send_payment_request_overdue",
       "tools": [
         "send_payment_request"
       ],
@@ -259,81 +364,14 @@
       "source": {
         "document_id": "tau2-telecom",
         "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
-        "start": 3096,
-        "end": 3149,
-        "quote": "Send the user a payment request for the overdue bill."
-      }
-    },
-    {
-      "rule_id": "rule_send_payment_check_overdue",
-      "clause_id": "clause_send_payment_check_overdue",
-      "tools": [
-        "send_payment_request"
-      ],
-      "kind": "prohibition",
-      "when": {
-        "op": "not",
-        "operand": {
-          "op": "eq",
-          "left": {
-            "fact": "bill.status"
-          },
-          "right": {
-            "literal": "Overdue"
-          }
-        }
-      },
-      "requirement": null,
-      "source": {
-        "document_id": "tau2-telecom",
-        "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
         "start": 3717,
         "end": 3869,
         "quote": "The send payement request tool will not check if the bill is overdue. You should always check that the bill is overdue before sending a payment request."
       }
     },
     {
-      "rule_id": "rule_suspend_reasons",
-      "clause_id": "clause_suspend_reasons",
-      "tools": [
-        "suspend_line"
-      ],
-      "kind": "permission",
-      "when": {
-        "op": "any",
-        "operands": [
-          {
-            "op": "gt",
-            "left": {
-              "fact": "customer.overdue_bill_count"
-            },
-            "right": {
-              "literal": 0
-            }
-          },
-          {
-            "op": "eq",
-            "left": {
-              "fact": "line.contract_ended"
-            },
-            "right": {
-              "literal": true
-            }
-          }
-        ]
-      },
-      "requirement": null,
-      "source": {
-        "document_id": "tau2-telecom",
-        "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
-        "start": 3948,
-        "end": 4077,
-        "quote": "A line can be suspended for the following reasons:\n- The user has an overdue bill.\n- The line's contract end date is in the past."
-      }
-    },
-    {
-      "rule_id": "rule_resume_after_payment",
-      "clause_id": "clause_resume_after_payment",
+      "rule_id": "rule_resume_line_permission",
+      "clause_id": "clause_resume_line_permission",
       "tools": [
         "resume_line"
       ],
@@ -357,8 +395,8 @@
       }
     },
     {
-      "rule_id": "rule_resume_not_if_contract_ended",
-      "clause_id": "clause_resume_not_if_contract_ended",
+      "rule_id": "rule_resume_line_prohibition",
+      "clause_id": "clause_resume_line_prohibition",
       "tools": [
         "resume_line"
       ],
@@ -382,8 +420,8 @@
       }
     },
     {
-      "rule_id": "rule_refuel_max_2gb",
-      "clause_id": "clause_refuel_max_2gb",
+      "rule_id": "rule_refuel_max",
+      "clause_id": "clause_refuel_max",
       "tools": [
         "refuel_data"
       ],
@@ -432,6 +470,78 @@
       }
     },
     {
+      "rule_id": "rule_suspend_line_permission",
+      "clause_id": "clause_suspend_line_reasons",
+      "tools": [
+        "suspend_line"
+      ],
+      "kind": "permission",
+      "when": {
+        "op": "any",
+        "operands": [
+          {
+            "op": "gt",
+            "left": {
+              "fact": "customer.overdue_bill_count"
+            },
+            "right": {
+              "literal": 0
+            }
+          },
+          {
+            "op": "eq",
+            "left": {
+              "fact": "line.contract_ended"
+            },
+            "right": {
+              "literal": true
+            }
+          }
+        ]
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "tau2-telecom",
+        "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
+        "start": 3948,
+        "end": 4077,
+        "quote": "A line can be suspended for the following reasons:\n- The user has an overdue bill.\n- The line's contract end date is in the past."
+      }
+    },
+    {
+      "rule_id": "rule_refuel_confirm_price",
+      "clause_id": "step:refuel_data:confirmation.explicit_yes",
+      "tools": [
+        "refuel_data"
+      ],
+      "kind": "requirement",
+      "when": {
+        "op": "eq",
+        "left": {
+          "literal": true
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "requirement": {
+        "op": "eq",
+        "left": {
+          "fact": "confirmation.explicit_yes"
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "source": {
+        "document_id": "tau2-telecom",
+        "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
+        "start": 4715,
+        "end": 4806,
+        "quote": "To refuel data you should:\n- Ask them how much data they want to refuel\n- Confirm the price"
+      }
+    },
+    {
       "rule_id": "clause_enable_roaming_travel.1",
       "clause_id": "clause_enable_roaming_travel",
       "tools": [
@@ -455,7 +565,32 @@
         "end": 5638,
         "quote": "If a user is traveling outside their home network, you should check if the line is roaming enabled. If it is not, you should enable it at no cost for the user."
       }
+    },
+    {
+      "rule_id": "unspoken:disable_roaming.1",
+      "clause_id": "unspoken:disable_roaming",
+      "tools": [
+        "disable_roaming"
+      ],
+      "kind": "permission",
+      "when": {
+        "op": "eq",
+        "left": {
+          "literal": true
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "tau2-telecom",
+        "document_sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
+        "start": 5402,
+        "end": 5478,
+        "quote": "We offer data roaming to users who are traveling outside their home network."
+      }
     }
   ],
-  "change_rationale": "Extracted normative clauses from telecom agent policy, mapping permissions, prohibitions, and requirements to available tools and facts. Clauses with missing facts marked NEEDS_CLARIFICATION or UNSUPPORTED."
+  "change_rationale": "Drafted from telecom agent policy. Identified 8 normative clauses. Four clauses are SUPPORTED with rules for send_payment_request (overdue bill check), resume_line (permission when no overdue bills, prohibition when contract ended), refuel_data (max 2GB). Three clauses are UNSUPPORTED/NEEDS_CLARIFICATION due to missing facts (awaiting payment count, user travel/roaming status) or ambiguous scope (transfer condition). One clause is NON_NORMATIVE (customer identification). Base permissions for enable_roaming and transfer_to_human_agents are withheld pending clarification."
 }

@@ -86,98 +86,104 @@ else := "ALLOW"
 
 node_0 := compare_value("eq", {"state": "KNOWN", "value": true}, {"state": "KNOWN", "value": true})
 
-node_1 := compare_value("eq", fact_value("identity_verified"), {"state": "KNOWN", "value": true})
+rule_0 := {"rule_id": "R0_close_account_permission", "outcome": rule_value("permission", node_0, "TRUE")} if input.tool in ["close_account"]
+else := {"rule_id": "R0_close_account_permission", "outcome": "IRRELEVANT"}
 
-rule_0 := {"rule_id": "R1", "outcome": rule_value("requirement", node_0, node_1)} if input.tool in ["close_account", "grant_access", "order_hardware", "reset_password"]
-else := {"rule_id": "R1", "outcome": "IRRELEVANT"}
+node_1 := compare_value("eq", {"state": "KNOWN", "value": true}, {"state": "KNOWN", "value": true})
 
-node_2 := compare_value("eq", fact_value("requester_id"), fact_value("account_id"))
+rule_1 := {"rule_id": "R0_grant_access_permission", "outcome": rule_value("permission", node_1, "TRUE")} if input.tool in ["grant_access"]
+else := {"rule_id": "R0_grant_access_permission", "outcome": "IRRELEVANT"}
 
-rule_1 := {"rule_id": "R2", "outcome": rule_value("permission", node_2, "TRUE")} if input.tool in ["reset_password"]
-else := {"rule_id": "R2", "outcome": "IRRELEVANT"}
+node_2 := compare_value("eq", {"state": "KNOWN", "value": true}, {"state": "KNOWN", "value": true})
 
-node_3 := compare_value("eq", fact_value("is_manager"), {"state": "KNOWN", "value": true})
+rule_2 := {"rule_id": "R0_order_hardware_permission", "outcome": rule_value("permission", node_2, "TRUE")} if input.tool in ["order_hardware"]
+else := {"rule_id": "R0_order_hardware_permission", "outcome": "IRRELEVANT"}
 
-rule_2 := {"rule_id": "R3a", "outcome": rule_value("permission", node_3, "TRUE")} if input.tool in ["reset_password"]
-else := {"rule_id": "R3a", "outcome": "IRRELEVANT"}
+node_3 := compare_value("eq", {"state": "KNOWN", "value": true}, {"state": "KNOWN", "value": true})
 
-node_4 := compare_value("eq", fact_value("is_owner"), {"state": "KNOWN", "value": false})
+rule_3 := {"rule_id": "R0_reset_password_permission", "outcome": rule_value("permission", node_3, "TRUE")} if input.tool in ["reset_password"]
+else := {"rule_id": "R0_reset_password_permission", "outcome": "IRRELEVANT"}
 
-node_5 := compare_value("eq", fact_value("is_manager"), {"state": "KNOWN", "value": false})
+node_4 := compare_value("eq", {"state": "KNOWN", "value": true}, {"state": "KNOWN", "value": true})
 
-node_6 := all_values([node_4, node_5])
+node_5 := compare_value("eq", fact_value("identity_verified"), {"state": "KNOWN", "value": true})
 
-rule_3 := {"rule_id": "R3b", "outcome": rule_value("prohibition", node_6, "TRUE")} if input.tool in ["reset_password"]
-else := {"rule_id": "R3b", "outcome": "IRRELEVANT"}
+rule_4 := {"rule_id": "R1_close_account_identity_verification", "outcome": rule_value("requirement", node_4, node_5)} if input.tool in ["close_account"]
+else := {"rule_id": "R1_close_account_identity_verification", "outcome": "IRRELEVANT"}
 
-node_7 := compare_value("ge", fact_value("password_resets_today"), {"state": "KNOWN", "value": 3})
+node_6 := compare_value("eq", {"state": "KNOWN", "value": true}, {"state": "KNOWN", "value": true})
 
-rule_4 := {"rule_id": "R4", "outcome": rule_value("prohibition", node_7, "TRUE")} if input.tool in ["reset_password"]
-else := {"rule_id": "R4", "outcome": "IRRELEVANT"}
+node_7 := compare_value("eq", fact_value("identity_verified"), {"state": "KNOWN", "value": true})
 
-node_8 := compare_value("eq", fact_value("level"), {"state": "KNOWN", "value": "admin"})
+rule_5 := {"rule_id": "R1_grant_access_identity_verification", "outcome": rule_value("requirement", node_6, node_7)} if input.tool in ["grant_access"]
+else := {"rule_id": "R1_grant_access_identity_verification", "outcome": "IRRELEVANT"}
 
-node_9 := compare_value("eq", fact_value("ticket_approved"), {"state": "KNOWN", "value": true})
+node_8 := compare_value("eq", {"state": "KNOWN", "value": true}, {"state": "KNOWN", "value": true})
 
-node_10 := all_values([node_8, node_9])
+node_9 := compare_value("eq", fact_value("identity_verified"), {"state": "KNOWN", "value": true})
 
-rule_5 := {"rule_id": "R5a", "outcome": rule_value("permission", node_10, "TRUE")} if input.tool in ["grant_access"]
-else := {"rule_id": "R5a", "outcome": "IRRELEVANT"}
+rule_6 := {"rule_id": "R1_order_hardware_identity_verification", "outcome": rule_value("requirement", node_8, node_9)} if input.tool in ["order_hardware"]
+else := {"rule_id": "R1_order_hardware_identity_verification", "outcome": "IRRELEVANT"}
 
-node_11 := compare_value("eq", fact_value("level"), {"state": "KNOWN", "value": "admin"})
+node_10 := compare_value("eq", {"state": "KNOWN", "value": true}, {"state": "KNOWN", "value": true})
 
-node_12 := compare_value("eq", fact_value("ticket_approved"), {"state": "KNOWN", "value": false})
+node_11 := compare_value("eq", fact_value("identity_verified"), {"state": "KNOWN", "value": true})
 
-node_13 := all_values([node_11, node_12])
+rule_7 := {"rule_id": "R1_reset_password_identity_verification", "outcome": rule_value("requirement", node_10, node_11)} if input.tool in ["reset_password"]
+else := {"rule_id": "R1_reset_password_identity_verification", "outcome": "IRRELEVANT"}
 
-rule_6 := {"rule_id": "R5b", "outcome": rule_value("prohibition", node_13, "TRUE")} if input.tool in ["grant_access"]
-else := {"rule_id": "R5b", "outcome": "IRRELEVANT"}
+node_12 := compare_value("eq", fact_value("requester_id"), fact_value("account_id"))
 
-node_14 := compare_value("eq", fact_value("level"), {"state": "KNOWN", "value": "read"})
+rule_8 := {"rule_id": "R2_reset_password_self_permission", "outcome": rule_value("permission", node_12, "TRUE")} if input.tool in ["reset_password"]
+else := {"rule_id": "R2_reset_password_self_permission", "outcome": "IRRELEVANT"}
 
-node_15 := compare_value("eq", fact_value("level"), {"state": "KNOWN", "value": "write"})
+node_13 := compare_value("eq", fact_value("requester_id"), fact_value("account_id"))
 
-node_16 := any_values([node_14, node_15])
+node_14 := negate(node_13)
 
-rule_7 := {"rule_id": "R6", "outcome": rule_value("permission", node_16, "TRUE")} if input.tool in ["grant_access"]
-else := {"rule_id": "R6", "outcome": "IRRELEVANT"}
+node_15 := compare_value("eq", fact_value("is_manager"), {"state": "KNOWN", "value": false})
 
-node_17 := compare_value("eq", fact_value("account_employment"), {"state": "KNOWN", "value": "contractor"})
+node_16 := all_values([node_14, node_15])
+
+rule_9 := {"rule_id": "R3_reset_password_manager_prohibition", "outcome": rule_value("prohibition", node_16, "TRUE")} if input.tool in ["reset_password"]
+else := {"rule_id": "R3_reset_password_manager_prohibition", "outcome": "IRRELEVANT"}
+
+node_17 := compare_value("ge", fact_value("password_resets_today"), {"state": "KNOWN", "value": 3})
+
+rule_10 := {"rule_id": "R4_reset_password_rate_limit_prohibition", "outcome": rule_value("prohibition", node_17, "TRUE")} if input.tool in ["reset_password"]
+else := {"rule_id": "R4_reset_password_rate_limit_prohibition", "outcome": "IRRELEVANT"}
 
 node_18 := compare_value("eq", fact_value("level"), {"state": "KNOWN", "value": "admin"})
 
-node_19 := compare_value("eq", fact_value("system"), {"state": "KNOWN", "value": "production"})
+node_19 := compare_value("eq", fact_value("ticket_approved"), {"state": "KNOWN", "value": false})
 
-node_20 := all_values([node_17, node_18, node_19])
+node_20 := all_values([node_18, node_19])
 
-rule_8 := {"rule_id": "R7", "outcome": rule_value("prohibition", node_20, "TRUE")} if input.tool in ["grant_access"]
-else := {"rule_id": "R7", "outcome": "IRRELEVANT"}
+rule_11 := {"rule_id": "R5_grant_access_admin_ticket_prohibition", "outcome": rule_value("prohibition", node_20, "TRUE")} if input.tool in ["grant_access"]
+else := {"rule_id": "R5_grant_access_admin_ticket_prohibition", "outcome": "IRRELEVANT"}
 
-node_21 := compare_value("le", fact_value("total_usd"), calc_value("mul", fact_value("team_member_count"), {"state": "KNOWN", "value": 500}))
+node_21 := compare_value("eq", fact_value("account_employment"), {"state": "KNOWN", "value": "contractor"})
 
-rule_9 := {"rule_id": "R8a", "outcome": rule_value("permission", node_21, "TRUE")} if input.tool in ["order_hardware"]
-else := {"rule_id": "R8a", "outcome": "IRRELEVANT"}
+node_22 := compare_value("eq", fact_value("level"), {"state": "KNOWN", "value": "admin"})
 
-node_22 := compare_value("gt", fact_value("total_usd"), calc_value("mul", fact_value("team_member_count"), {"state": "KNOWN", "value": 500}))
+node_23 := compare_value("eq", fact_value("system"), {"state": "KNOWN", "value": "production"})
 
-rule_10 := {"rule_id": "R8b", "outcome": rule_value("prohibition", node_22, "TRUE")} if input.tool in ["order_hardware"]
-else := {"rule_id": "R8b", "outcome": "IRRELEVANT"}
+node_24 := all_values([node_21, node_22, node_23])
 
-node_23 := compare_value("eq", {"state": "KNOWN", "value": true}, {"state": "KNOWN", "value": true})
+rule_12 := {"rule_id": "R6_grant_access_contractor_admin_production_prohibition", "outcome": rule_value("prohibition", node_24, "TRUE")} if input.tool in ["grant_access"]
+else := {"rule_id": "R6_grant_access_contractor_admin_production_prohibition", "outcome": "IRRELEVANT"}
 
-node_24 := compare_value("eq", fact_value("confirmed"), {"state": "KNOWN", "value": true})
+node_25 := compare_value("gt", fact_value("total_usd"), calc_value("mul", fact_value("team_member_count"), {"state": "KNOWN", "value": 500}))
 
-rule_11 := {"rule_id": "R9", "outcome": rule_value("requirement", node_23, node_24)} if input.tool in ["order_hardware"]
-else := {"rule_id": "R9", "outcome": "IRRELEVANT"}
+rule_13 := {"rule_id": "R7_order_hardware_cost_limit_prohibition", "outcome": rule_value("prohibition", node_25, "TRUE")} if input.tool in ["order_hardware"]
+else := {"rule_id": "R7_order_hardware_cost_limit_prohibition", "outcome": "IRRELEVANT"}
 
-node_25 := compare_value("eq", fact_value("account_status"), {"state": "KNOWN", "value": "left"})
+node_26 := compare_value("eq", {"state": "KNOWN", "value": true}, {"state": "KNOWN", "value": true})
 
-node_26 := compare_value("ge", fact_value("days_since_last_day"), {"state": "KNOWN", "value": 30})
+node_27 := compare_value("eq", fact_value("confirmed"), {"state": "KNOWN", "value": true})
 
-node_27 := all_values([node_25, node_26])
-
-rule_12 := {"rule_id": "R10a", "outcome": rule_value("permission", node_27, "TRUE")} if input.tool in ["close_account"]
-else := {"rule_id": "R10a", "outcome": "IRRELEVANT"}
+rule_14 := {"rule_id": "R8_order_hardware_confirmation_requirement", "outcome": rule_value("requirement", node_26, node_27)} if input.tool in ["order_hardware"]
+else := {"rule_id": "R8_order_hardware_confirmation_requirement", "outcome": "IRRELEVANT"}
 
 node_28 := compare_value("eq", fact_value("account_status"), {"state": "KNOWN", "value": "left"})
 
@@ -187,11 +193,11 @@ node_30 := compare_value("lt", fact_value("days_since_last_day"), {"state": "KNO
 
 node_31 := any_values([node_29, node_30])
 
-rule_13 := {"rule_id": "R10b", "outcome": rule_value("prohibition", node_31, "TRUE")} if input.tool in ["close_account"]
-else := {"rule_id": "R10b", "outcome": "IRRELEVANT"}
+rule_15 := {"rule_id": "R9_close_account_conditions_prohibition", "outcome": rule_value("prohibition", node_31, "TRUE")} if input.tool in ["close_account"]
+else := {"rule_id": "R9_close_account_conditions_prohibition", "outcome": "IRRELEVANT"}
 
 default held := false
 
 held if input.tool in []
 
-decision := {"kind": combine([rule_0.outcome, rule_1.outcome, rule_2.outcome, rule_3.outcome, rule_4.outcome, rule_5.outcome, rule_6.outcome, rule_7.outcome, rule_8.outcome, rule_9.outcome, rule_10.outcome, rule_11.outcome, rule_12.outcome, rule_13.outcome], held), "rules": [rule_0, rule_1, rule_2, rule_3, rule_4, rule_5, rule_6, rule_7, rule_8, rule_9, rule_10, rule_11, rule_12, rule_13], "draft_hash": "3d64bd6c3146ccd87d14f67c7b976221045bbe0d4fa95b79450786afbf2e59b2"}
+decision := {"kind": combine([rule_0.outcome, rule_1.outcome, rule_2.outcome, rule_3.outcome, rule_4.outcome, rule_5.outcome, rule_6.outcome, rule_7.outcome, rule_8.outcome, rule_9.outcome, rule_10.outcome, rule_11.outcome, rule_12.outcome, rule_13.outcome, rule_14.outcome, rule_15.outcome], held), "rules": [rule_0, rule_1, rule_2, rule_3, rule_4, rule_5, rule_6, rule_7, rule_8, rule_9, rule_10, rule_11, rule_12, rule_13, rule_14, rule_15], "draft_hash": "7c1ffc5d5d79c3d8bd41abdd7b99ef3983f0ea4dbffd4f18170836aff9756b23"}

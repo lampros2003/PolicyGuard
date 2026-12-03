@@ -5,99 +5,16 @@
  "chosen": 0,
  "agreements": [
   1.0,
-  0.7619047619047619,
-  0.8571428571428571
+  1.0,
+  1.0
  ],
  "unusable_tools": [
   [],
   [],
   []
  ],
- "inputs": 21,
- "contested": {
-  "disable_roaming": {
-   "inputs": 1,
-   "examples": [
-    {
-     "facts": {},
-     "decisions": [
-      "BLOCK",
-      "BLOCK",
-      "ALLOW"
-     ]
-    }
-   ]
-  },
-  "resume_line": {
-   "inputs": 1,
-   "examples": [
-    {
-     "facts": {
-      "customer.overdue_bill_count": -1,
-      "line.contract_ended": false
-     },
-     "decisions": [
-      "BLOCK",
-      "BLOCK",
-      "ALLOW"
-     ]
-    }
-   ]
-  },
-  "send_payment_request": {
-   "inputs": 1,
-   "examples": [
-    {
-     "facts": {
-      "bill.status": "unlisted-value"
-     },
-     "decisions": [
-      "BLOCK",
-      "ESCALATE",
-      "BLOCK"
-     ]
-    }
-   ]
-  },
-  "suspend_line": {
-   "inputs": 5,
-   "examples": [
-    {
-     "facts": {
-      "customer.overdue_bill_count": -1,
-      "line.contract_ended": false
-     },
-     "decisions": [
-      "BLOCK",
-      "BLOCK",
-      "ALLOW"
-     ]
-    },
-    {
-     "facts": {
-      "customer.overdue_bill_count": -1,
-      "line.contract_ended": true
-     },
-     "decisions": [
-      "ALLOW",
-      "BLOCK",
-      "ALLOW"
-     ]
-    },
-    {
-     "facts": {
-      "customer.overdue_bill_count": 0,
-      "line.contract_ended": true
-     },
-     "decisions": [
-      "ALLOW",
-      "BLOCK",
-      "ALLOW"
-     ]
-    }
-   ]
-  }
- },
+ "inputs": 18,
+ "contested": {},
  "settled": [
   {
    "clause_id": "clause_transfer_human",
@@ -106,13 +23,22 @@
    "outcome": "unsettled",
    "from_sample": null,
    "other_compiles": {
-    "absent": 1,
-    "open": 1
+    "open": 2
    }
   },
   {
    "clause_id": "clause_one_awaiting_payment",
    "sentence": "A user can only have one bill in the AWAITING PAYMENT status at a time.",
+   "was": "open",
+   "outcome": "unsettled",
+   "from_sample": null,
+   "other_compiles": {
+    "open": 2
+   }
+  },
+  {
+   "clause_id": "step:refuel_data:confirmation.explicit_yes",
+   "sentence": "To refuel data you should: - Ask them how much data they want to refuel - Confirm the price",
    "was": "open",
    "outcome": "unsettled",
    "from_sample": null,
@@ -143,6 +69,16 @@
    "clause_id": "clause_one_awaiting_payment",
    "outcome": "open",
    "problem": null
+  },
+  {
+   "clause_id": "step:refuel_data:confirmation.explicit_yes",
+   "outcome": "resolved",
+   "problem": null
+  },
+  {
+   "clause_id": "clause_enable_roaming_travel",
+   "outcome": "lost",
+   "problem": "PROVIDER_HTTP_ERROR: status 429: {\"status\":429,\"title\":\"Too Many Requests\"}"
   },
   {
    "clause_id": "clause_enable_roaming_travel",

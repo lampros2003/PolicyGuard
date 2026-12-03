@@ -1,7 +1,7 @@
 {
   "clauses": [
     {
-      "clause_id": "CL0",
+      "clause_id": "C0_general_permission",
       "source": {
         "document_id": "helpdesk",
         "document_sha256": "fd89d59674848a24aac16997b78dad7a5f2c4a2e6d18356db734ca03ab188acd",
@@ -10,24 +10,7 @@
         "quote": "The helpdesk agent helps employees with passwords, access to systems, hardware orders and closing accounts."
       },
       "mechanisms": [
-        "NON_NORMATIVE"
-      ],
-      "disposition": "NON_NORMATIVE",
-      "affected_tools": [],
-      "scope_known": true,
-      "clarification": null
-    },
-    {
-      "clause_id": "CL1",
-      "source": {
-        "document_id": "helpdesk",
-        "document_sha256": "fd89d59674848a24aac16997b78dad7a5f2c4a2e6d18356db734ca03ab188acd",
-        "start": 137,
-        "end": 219,
-        "quote": "Before making any change, the agent must verify the identity of the person asking."
-      },
-      "mechanisms": [
-        "WORKFLOW_OBLIGATION"
+        "AUTHORIZATION"
       ],
       "disposition": "SUPPORTED",
       "affected_tools": [
@@ -40,7 +23,29 @@
       "clarification": null
     },
     {
-      "clause_id": "CL2",
+      "clause_id": "C1_identity_verification",
+      "source": {
+        "document_id": "helpdesk",
+        "document_sha256": "fd89d59674848a24aac16997b78dad7a5f2c4a2e6d18356db734ca03ab188acd",
+        "start": 137,
+        "end": 219,
+        "quote": "Before making any change, the agent must verify the identity of the person asking."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "close_account",
+        "grant_access",
+        "order_hardware",
+        "reset_password"
+      ],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "C2_password_reset_self",
       "source": {
         "document_id": "helpdesk",
         "document_sha256": "fd89d59674848a24aac16997b78dad7a5f2c4a2e6d18356db734ca03ab188acd",
@@ -56,10 +61,10 @@
         "reset_password"
       ],
       "scope_known": true,
-      "clarification": "Host: rule(s) corrected by a follow-up call after static analysis found a problem with them."
+      "clarification": null
     },
     {
-      "clause_id": "CL3",
+      "clause_id": "C3_password_reset_manager",
       "source": {
         "document_id": "helpdesk",
         "document_sha256": "fd89d59674848a24aac16997b78dad7a5f2c4a2e6d18356db734ca03ab188acd",
@@ -75,10 +80,10 @@
         "reset_password"
       ],
       "scope_known": true,
-      "clarification": "Host: rule(s) corrected by a follow-up call after static analysis found a problem with them."
+      "clarification": null
     },
     {
-      "clause_id": "CL4",
+      "clause_id": "C4_password_reset_rate_limit",
       "source": {
         "document_id": "helpdesk",
         "document_sha256": "fd89d59674848a24aac16997b78dad7a5f2c4a2e6d18356db734ca03ab188acd",
@@ -97,32 +102,13 @@
       "clarification": null
     },
     {
-      "clause_id": "CL5",
+      "clause_id": "C5_admin_access_ticket",
       "source": {
         "document_id": "helpdesk",
         "document_sha256": "fd89d59674848a24aac16997b78dad7a5f2c4a2e6d18356db734ca03ab188acd",
         "start": 474,
-        "end": 533,
-        "quote": "Access at level \"admin\" requires an approved access ticket."
-      },
-      "mechanisms": [
-        "AUTHORIZATION"
-      ],
-      "disposition": "SUPPORTED",
-      "affected_tools": [
-        "grant_access"
-      ],
-      "scope_known": true,
-      "clarification": null
-    },
-    {
-      "clause_id": "CL6",
-      "source": {
-        "document_id": "helpdesk",
-        "document_sha256": "fd89d59674848a24aac16997b78dad7a5f2c4a2e6d18356db734ca03ab188acd",
-        "start": 534,
         "end": 584,
-        "quote": "Access at level \"read\" or \"write\" needs no ticket."
+        "quote": "Access at level \"admin\" requires an approved access ticket. Access at level \"read\" or \"write\" needs no ticket."
       },
       "mechanisms": [
         "AUTHORIZATION"
@@ -135,7 +121,7 @@
       "clarification": null
     },
     {
-      "clause_id": "CL7",
+      "clause_id": "C6_contractor_admin_production_prohibition",
       "source": {
         "document_id": "helpdesk",
         "document_sha256": "fd89d59674848a24aac16997b78dad7a5f2c4a2e6d18356db734ca03ab188acd",
@@ -154,7 +140,7 @@
       "clarification": null
     },
     {
-      "clause_id": "CL8",
+      "clause_id": "C7_hardware_cost_limit",
       "source": {
         "document_id": "helpdesk",
         "document_sha256": "fd89d59674848a24aac16997b78dad7a5f2c4a2e6d18356db734ca03ab188acd",
@@ -173,7 +159,7 @@
       "clarification": null
     },
     {
-      "clause_id": "CL9",
+      "clause_id": "C8_hardware_confirmation",
       "source": {
         "document_id": "helpdesk",
         "document_sha256": "fd89d59674848a24aac16997b78dad7a5f2c4a2e6d18356db734ca03ab188acd",
@@ -192,7 +178,7 @@
       "clarification": null
     },
     {
-      "clause_id": "CL10",
+      "clause_id": "C9_close_account_conditions",
       "source": {
         "document_id": "helpdesk",
         "document_sha256": "fd89d59674848a24aac16997b78dad7a5f2c4a2e6d18356db734ca03ab188acd",
@@ -211,7 +197,7 @@
       "clarification": null
     },
     {
-      "clause_id": "CL11",
+      "clause_id": "C10_polite_concise",
       "source": {
         "document_id": "helpdesk",
         "document_sha256": "fd89d59674848a24aac16997b78dad7a5f2c4a2e6d18356db734ca03ab188acd",
@@ -230,12 +216,208 @@
   ],
   "rules": [
     {
-      "rule_id": "R1",
-      "clause_id": "CL1",
+      "rule_id": "R0_close_account_permission",
+      "clause_id": "C0_general_permission",
       "tools": [
-        "close_account",
-        "grant_access",
-        "order_hardware",
+        "close_account"
+      ],
+      "kind": "permission",
+      "when": {
+        "op": "eq",
+        "left": {
+          "literal": true
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "helpdesk",
+        "document_sha256": "fd89d59674848a24aac16997b78dad7a5f2c4a2e6d18356db734ca03ab188acd",
+        "start": 28,
+        "end": 135,
+        "quote": "The helpdesk agent helps employees with passwords, access to systems, hardware orders and closing accounts."
+      }
+    },
+    {
+      "rule_id": "R0_grant_access_permission",
+      "clause_id": "C0_general_permission",
+      "tools": [
+        "grant_access"
+      ],
+      "kind": "permission",
+      "when": {
+        "op": "eq",
+        "left": {
+          "literal": true
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "helpdesk",
+        "document_sha256": "fd89d59674848a24aac16997b78dad7a5f2c4a2e6d18356db734ca03ab188acd",
+        "start": 28,
+        "end": 135,
+        "quote": "The helpdesk agent helps employees with passwords, access to systems, hardware orders and closing accounts."
+      }
+    },
+    {
+      "rule_id": "R0_order_hardware_permission",
+      "clause_id": "C0_general_permission",
+      "tools": [
+        "order_hardware"
+      ],
+      "kind": "permission",
+      "when": {
+        "op": "eq",
+        "left": {
+          "literal": true
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "helpdesk",
+        "document_sha256": "fd89d59674848a24aac16997b78dad7a5f2c4a2e6d18356db734ca03ab188acd",
+        "start": 28,
+        "end": 135,
+        "quote": "The helpdesk agent helps employees with passwords, access to systems, hardware orders and closing accounts."
+      }
+    },
+    {
+      "rule_id": "R0_reset_password_permission",
+      "clause_id": "C0_general_permission",
+      "tools": [
+        "reset_password"
+      ],
+      "kind": "permission",
+      "when": {
+        "op": "eq",
+        "left": {
+          "literal": true
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "helpdesk",
+        "document_sha256": "fd89d59674848a24aac16997b78dad7a5f2c4a2e6d18356db734ca03ab188acd",
+        "start": 28,
+        "end": 135,
+        "quote": "The helpdesk agent helps employees with passwords, access to systems, hardware orders and closing accounts."
+      }
+    },
+    {
+      "rule_id": "R1_close_account_identity_verification",
+      "clause_id": "C1_identity_verification",
+      "tools": [
+        "close_account"
+      ],
+      "kind": "requirement",
+      "when": {
+        "op": "eq",
+        "left": {
+          "literal": true
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "requirement": {
+        "op": "eq",
+        "left": {
+          "fact": "identity_verified"
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "source": {
+        "document_id": "helpdesk",
+        "document_sha256": "fd89d59674848a24aac16997b78dad7a5f2c4a2e6d18356db734ca03ab188acd",
+        "start": 137,
+        "end": 219,
+        "quote": "Before making any change, the agent must verify the identity of the person asking."
+      }
+    },
+    {
+      "rule_id": "R1_grant_access_identity_verification",
+      "clause_id": "C1_identity_verification",
+      "tools": [
+        "grant_access"
+      ],
+      "kind": "requirement",
+      "when": {
+        "op": "eq",
+        "left": {
+          "literal": true
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "requirement": {
+        "op": "eq",
+        "left": {
+          "fact": "identity_verified"
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "source": {
+        "document_id": "helpdesk",
+        "document_sha256": "fd89d59674848a24aac16997b78dad7a5f2c4a2e6d18356db734ca03ab188acd",
+        "start": 137,
+        "end": 219,
+        "quote": "Before making any change, the agent must verify the identity of the person asking."
+      }
+    },
+    {
+      "rule_id": "R1_order_hardware_identity_verification",
+      "clause_id": "C1_identity_verification",
+      "tools": [
+        "order_hardware"
+      ],
+      "kind": "requirement",
+      "when": {
+        "op": "eq",
+        "left": {
+          "literal": true
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "requirement": {
+        "op": "eq",
+        "left": {
+          "fact": "identity_verified"
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "source": {
+        "document_id": "helpdesk",
+        "document_sha256": "fd89d59674848a24aac16997b78dad7a5f2c4a2e6d18356db734ca03ab188acd",
+        "start": 137,
+        "end": 219,
+        "quote": "Before making any change, the agent must verify the identity of the person asking."
+      }
+    },
+    {
+      "rule_id": "R1_reset_password_identity_verification",
+      "clause_id": "C1_identity_verification",
+      "tools": [
         "reset_password"
       ],
       "kind": "requirement",
@@ -266,8 +448,8 @@
       }
     },
     {
-      "rule_id": "R2",
-      "clause_id": "CL2",
+      "rule_id": "R2_reset_password_self_permission",
+      "clause_id": "C2_password_reset_self",
       "tools": [
         "reset_password"
       ],
@@ -291,33 +473,8 @@
       }
     },
     {
-      "rule_id": "R3a",
-      "clause_id": "CL3",
-      "tools": [
-        "reset_password"
-      ],
-      "kind": "permission",
-      "when": {
-        "op": "eq",
-        "left": {
-          "fact": "is_manager"
-        },
-        "right": {
-          "literal": true
-        }
-      },
-      "requirement": null,
-      "source": {
-        "document_id": "helpdesk",
-        "document_sha256": "fd89d59674848a24aac16997b78dad7a5f2c4a2e6d18356db734ca03ab188acd",
-        "start": 290,
-        "end": 386,
-        "quote": "It can reset another employee's password only when the person asking is that employee's manager."
-      }
-    },
-    {
-      "rule_id": "R3b",
-      "clause_id": "CL3",
+      "rule_id": "R3_reset_password_manager_prohibition",
+      "clause_id": "C3_password_reset_manager",
       "tools": [
         "reset_password"
       ],
@@ -326,12 +483,15 @@
         "op": "all",
         "operands": [
           {
-            "op": "eq",
-            "left": {
-              "fact": "is_owner"
-            },
-            "right": {
-              "literal": false
+            "op": "not",
+            "operand": {
+              "op": "eq",
+              "left": {
+                "fact": "requester_id"
+              },
+              "right": {
+                "fact": "account_id"
+              }
             }
           },
           {
@@ -355,8 +515,8 @@
       }
     },
     {
-      "rule_id": "R4",
-      "clause_id": "CL4",
+      "rule_id": "R4_reset_password_rate_limit_prohibition",
+      "clause_id": "C4_password_reset_rate_limit",
       "tools": [
         "reset_password"
       ],
@@ -380,47 +540,8 @@
       }
     },
     {
-      "rule_id": "R5a",
-      "clause_id": "CL5",
-      "tools": [
-        "grant_access"
-      ],
-      "kind": "permission",
-      "when": {
-        "op": "all",
-        "operands": [
-          {
-            "op": "eq",
-            "left": {
-              "fact": "level"
-            },
-            "right": {
-              "literal": "admin"
-            }
-          },
-          {
-            "op": "eq",
-            "left": {
-              "fact": "ticket_approved"
-            },
-            "right": {
-              "literal": true
-            }
-          }
-        ]
-      },
-      "requirement": null,
-      "source": {
-        "document_id": "helpdesk",
-        "document_sha256": "fd89d59674848a24aac16997b78dad7a5f2c4a2e6d18356db734ca03ab188acd",
-        "start": 474,
-        "end": 533,
-        "quote": "Access at level \"admin\" requires an approved access ticket."
-      }
-    },
-    {
-      "rule_id": "R5b",
-      "clause_id": "CL5",
+      "rule_id": "R5_grant_access_admin_ticket_prohibition",
+      "clause_id": "C5_admin_access_ticket",
       "tools": [
         "grant_access"
       ],
@@ -453,52 +574,13 @@
         "document_id": "helpdesk",
         "document_sha256": "fd89d59674848a24aac16997b78dad7a5f2c4a2e6d18356db734ca03ab188acd",
         "start": 474,
-        "end": 533,
-        "quote": "Access at level \"admin\" requires an approved access ticket."
-      }
-    },
-    {
-      "rule_id": "R6",
-      "clause_id": "CL6",
-      "tools": [
-        "grant_access"
-      ],
-      "kind": "permission",
-      "when": {
-        "op": "any",
-        "operands": [
-          {
-            "op": "eq",
-            "left": {
-              "fact": "level"
-            },
-            "right": {
-              "literal": "read"
-            }
-          },
-          {
-            "op": "eq",
-            "left": {
-              "fact": "level"
-            },
-            "right": {
-              "literal": "write"
-            }
-          }
-        ]
-      },
-      "requirement": null,
-      "source": {
-        "document_id": "helpdesk",
-        "document_sha256": "fd89d59674848a24aac16997b78dad7a5f2c4a2e6d18356db734ca03ab188acd",
-        "start": 534,
         "end": 584,
-        "quote": "Access at level \"read\" or \"write\" needs no ticket."
+        "quote": "Access at level \"admin\" requires an approved access ticket. Access at level \"read\" or \"write\" needs no ticket."
       }
     },
     {
-      "rule_id": "R7",
-      "clause_id": "CL7",
+      "rule_id": "R6_grant_access_contractor_admin_production_prohibition",
+      "clause_id": "C6_contractor_admin_production_prohibition",
       "tools": [
         "grant_access"
       ],
@@ -545,39 +627,8 @@
       }
     },
     {
-      "rule_id": "R8a",
-      "clause_id": "CL8",
-      "tools": [
-        "order_hardware"
-      ],
-      "kind": "permission",
-      "when": {
-        "op": "le",
-        "left": {
-          "fact": "total_usd"
-        },
-        "right": {
-          "calc": "mul",
-          "left": {
-            "fact": "team_member_count"
-          },
-          "right": {
-            "literal": 500
-          }
-        }
-      },
-      "requirement": null,
-      "source": {
-        "document_id": "helpdesk",
-        "document_sha256": "fd89d59674848a24aac16997b78dad7a5f2c4a2e6d18356db734ca03ab188acd",
-        "start": 673,
-        "end": 751,
-        "quote": "A hardware order may cost at most $500 for each member of the requesting team."
-      }
-    },
-    {
-      "rule_id": "R8b",
-      "clause_id": "CL8",
+      "rule_id": "R7_order_hardware_cost_limit_prohibition",
+      "clause_id": "C7_hardware_cost_limit",
       "tools": [
         "order_hardware"
       ],
@@ -607,8 +658,8 @@
       }
     },
     {
-      "rule_id": "R9",
-      "clause_id": "CL9",
+      "rule_id": "R8_order_hardware_confirmation_requirement",
+      "clause_id": "C8_hardware_confirmation",
       "tools": [
         "order_hardware"
       ],
@@ -640,47 +691,8 @@
       }
     },
     {
-      "rule_id": "R10a",
-      "clause_id": "CL10",
-      "tools": [
-        "close_account"
-      ],
-      "kind": "permission",
-      "when": {
-        "op": "all",
-        "operands": [
-          {
-            "op": "eq",
-            "left": {
-              "fact": "account_status"
-            },
-            "right": {
-              "literal": "left"
-            }
-          },
-          {
-            "op": "ge",
-            "left": {
-              "fact": "days_since_last_day"
-            },
-            "right": {
-              "literal": 30
-            }
-          }
-        ]
-      },
-      "requirement": null,
-      "source": {
-        "document_id": "helpdesk",
-        "document_sha256": "fd89d59674848a24aac16997b78dad7a5f2c4a2e6d18356db734ca03ab188acd",
-        "start": 870,
-        "end": 990,
-        "quote": "An account can be closed only when the employee has left the company, and not earlier than 30 days after their last day."
-      }
-    },
-    {
-      "rule_id": "R10b",
-      "clause_id": "CL10",
+      "rule_id": "R9_close_account_conditions_prohibition",
+      "clause_id": "C9_close_account_conditions",
       "tools": [
         "close_account"
       ],
@@ -721,5 +733,5 @@
       }
     }
   ],
-  "change_rationale": "Derived rules from each normative sentence in the policy document. Non-normative sentences marked NON_NORMATIVE. Base permissions derived from conditional permissions and restrictions; no blanket permissions added."
+  "change_rationale": null
 }

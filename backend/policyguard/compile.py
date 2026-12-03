@@ -13,7 +13,7 @@ from .consensus import consensus
 from .incremental import CHANGES_FILE, VOCABULARY_FILE, changes, plan, vocabulary
 from .lowering import save_lowered
 from .models import PolicyDraft, SourceDocument, use_domain
-from .resolve import write_findings
+from .resolve import UNSPOKEN, unspoken, write_findings
 from .review import compatible
 from .settle import disputed, overread, settle
 from .transport import (CONFIG_KEYS, HttpTransport, ProviderRefusal, call_limits, follow_up_draft, listening,
@@ -67,6 +67,9 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
 
     A clause the compiler could not turn into rules does not stop the bundle: it holds its tools, whose calls go to
     a person instead of being allowed, and the result lists it under `open_clauses` with the compiler's question.
+    So does a tool of the vocabulary that the policy never speaks about, which the draft neither permits, forbids
+    outright nor holds otherwise: it becomes an open item `unspoken:<tool>` with the question whether it may be used
+    (`resolve.unspoken`), and its calls go to a person until `policyguard resolve` answers it.
 
     With `samples` above 1 the policy is compiled that many times, at once, and the draft whose decisions agree most
     with the majority is delivered, with each sentence it left unsettled settled the way the other drafts settled it
@@ -109,7 +112,7 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
     if increment is not None and not increment["passages"]:  # nothing to compile: no model, so no key is needed
         with use_domain(domain):
             draft = draft_checker(source)(increment["kept"])
-            manifest, remaining, unresolved = _bundle(draft, source, source_bytes, Path(output), domain)
+            draft, manifest, remaining, unresolved = _bundle(draft, source, source_bytes, Path(output), domain, say)
         report = _reported(increment, draft, Path(output), source, 0, began, say)
         say(f"bundle written to {output}: {len(draft.rules)} rules, {len(unresolved)} open clause(s), no model call")
         return {**manifest, "domain": domain, "run_id": None, "selected_attempt": None, "output": str(output),
@@ -223,7 +226,7 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
         draft = settled or PolicyDraft.model_validate_json(selected["artifact_json"])
         if domain == "refund":
             compatible(draft)
-        manifest, remaining, unresolved = _bundle(draft, source, source_bytes, Path(output), domain)
+        draft, manifest, remaining, unresolved = _bundle(draft, source, source_bytes, Path(output), domain, say)
     summary = _reported(increment, draft, Path(output), source, transport.sent, began, say) if increment is not None else None
     followed = [{key: note.get(key) for key in ("clause_id", "outcome", "problem")} for note in asked]
     if samples > 1:
@@ -268,14 +271,21 @@ def _increment(previous, source, domain, say):
     return found, None
 
 
-def _bundle(draft, source, source_bytes, output, domain):
+def _bundle(draft, source, source_bytes, output, domain, say):
     """Write the bundle of `draft`: draft, source, Rego, manifest, findings, open clauses and the vocabulary it was
-    compiled over. (manifest, findings, open clauses). Call it inside `use_domain(domain)`."""
+    compiled over. A tool the policy never speaks about becomes an open item first (`resolve.unspoken`), and each is
+    said; a refund-domain bundle is a restrictive overlay on the web application's own tools and gets none. (draft,
+    manifest, findings, open clauses). Call it inside `use_domain(domain)`."""
+    if domain != "refund":
+        draft = unspoken(draft, source)
     manifest = save_lowered(draft, source, output)
     remaining, unresolved = write_findings(draft, source, output)
     (output / "source.md").write_bytes(source_bytes)
     (output / VOCABULARY_FILE).write_text(json.dumps(vocabulary(), indent=1) + "\n", encoding="utf-8")
-    return manifest, remaining, unresolved
+    for clause in unresolved:
+        if clause["clause_id"].startswith(UNSPOKEN):
+            say(f"open item {clause['clause_id']}: {clause['question']}")
+    return draft, manifest, remaining, unresolved
 
 
 def _reported(increment, draft, output, source, calls, began, say):

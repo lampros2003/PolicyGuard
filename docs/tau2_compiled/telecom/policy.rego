@@ -86,52 +86,57 @@ else := "ALLOW"
 
 node_0 := compare_value("eq", fact_value("bill.status"), {"state": "KNOWN", "value": "Overdue"})
 
-rule_0 := {"rule_id": "rule_send_payment_overdue", "outcome": rule_value("permission", node_0, "TRUE")} if input.tool in ["send_payment_request"]
-else := {"rule_id": "rule_send_payment_overdue", "outcome": "IRRELEVANT"}
+rule_0 := {"rule_id": "rule_send_payment_request_overdue", "outcome": rule_value("permission", node_0, "TRUE")} if input.tool in ["send_payment_request"]
+else := {"rule_id": "rule_send_payment_request_overdue", "outcome": "IRRELEVANT"}
 
-node_1 := compare_value("eq", fact_value("bill.status"), {"state": "KNOWN", "value": "Overdue"})
+node_1 := compare_value("eq", fact_value("customer.overdue_bill_count"), {"state": "KNOWN", "value": 0})
 
-node_2 := negate(node_1)
+rule_1 := {"rule_id": "rule_resume_line_permission", "outcome": rule_value("permission", node_1, "TRUE")} if input.tool in ["resume_line"]
+else := {"rule_id": "rule_resume_line_permission", "outcome": "IRRELEVANT"}
 
-rule_1 := {"rule_id": "rule_send_payment_check_overdue", "outcome": rule_value("prohibition", node_2, "TRUE")} if input.tool in ["send_payment_request"]
-else := {"rule_id": "rule_send_payment_check_overdue", "outcome": "IRRELEVANT"}
+node_2 := compare_value("eq", fact_value("line.contract_ended"), {"state": "KNOWN", "value": true})
 
-node_3 := compare_value("gt", fact_value("customer.overdue_bill_count"), {"state": "KNOWN", "value": 0})
+rule_2 := {"rule_id": "rule_resume_line_prohibition", "outcome": rule_value("prohibition", node_2, "TRUE")} if input.tool in ["resume_line"]
+else := {"rule_id": "rule_resume_line_prohibition", "outcome": "IRRELEVANT"}
 
-node_4 := compare_value("eq", fact_value("line.contract_ended"), {"state": "KNOWN", "value": true})
+node_3 := compare_value("gt", fact_value("refuel.centi_gb"), {"state": "KNOWN", "value": 200})
 
-node_5 := any_values([node_3, node_4])
+rule_3 := {"rule_id": "rule_refuel_max", "outcome": rule_value("prohibition", node_3, "TRUE")} if input.tool in ["refuel_data"]
+else := {"rule_id": "rule_refuel_max", "outcome": "IRRELEVANT"}
 
-rule_2 := {"rule_id": "rule_suspend_reasons", "outcome": rule_value("permission", node_5, "TRUE")} if input.tool in ["suspend_line"]
-else := {"rule_id": "rule_suspend_reasons", "outcome": "IRRELEVANT"}
+node_4 := compare_value("eq", {"state": "KNOWN", "value": true}, {"state": "KNOWN", "value": true})
 
-node_6 := compare_value("eq", fact_value("customer.overdue_bill_count"), {"state": "KNOWN", "value": 0})
-
-rule_3 := {"rule_id": "rule_resume_after_payment", "outcome": rule_value("permission", node_6, "TRUE")} if input.tool in ["resume_line"]
-else := {"rule_id": "rule_resume_after_payment", "outcome": "IRRELEVANT"}
-
-node_7 := compare_value("eq", fact_value("line.contract_ended"), {"state": "KNOWN", "value": true})
-
-rule_4 := {"rule_id": "rule_resume_not_if_contract_ended", "outcome": rule_value("prohibition", node_7, "TRUE")} if input.tool in ["resume_line"]
-else := {"rule_id": "rule_resume_not_if_contract_ended", "outcome": "IRRELEVANT"}
-
-node_8 := compare_value("gt", fact_value("refuel.centi_gb"), {"state": "KNOWN", "value": 200})
-
-rule_5 := {"rule_id": "rule_refuel_max_2gb", "outcome": rule_value("prohibition", node_8, "TRUE")} if input.tool in ["refuel_data"]
-else := {"rule_id": "rule_refuel_max_2gb", "outcome": "IRRELEVANT"}
-
-node_9 := compare_value("eq", {"state": "KNOWN", "value": true}, {"state": "KNOWN", "value": true})
-
-rule_6 := {"rule_id": "rule_refuel_permission", "outcome": rule_value("permission", node_9, "TRUE")} if input.tool in ["refuel_data"]
+rule_4 := {"rule_id": "rule_refuel_permission", "outcome": rule_value("permission", node_4, "TRUE")} if input.tool in ["refuel_data"]
 else := {"rule_id": "rule_refuel_permission", "outcome": "IRRELEVANT"}
+
+node_5 := compare_value("gt", fact_value("customer.overdue_bill_count"), {"state": "KNOWN", "value": 0})
+
+node_6 := compare_value("eq", fact_value("line.contract_ended"), {"state": "KNOWN", "value": true})
+
+node_7 := any_values([node_5, node_6])
+
+rule_5 := {"rule_id": "rule_suspend_line_permission", "outcome": rule_value("permission", node_7, "TRUE")} if input.tool in ["suspend_line"]
+else := {"rule_id": "rule_suspend_line_permission", "outcome": "IRRELEVANT"}
+
+node_8 := compare_value("eq", {"state": "KNOWN", "value": true}, {"state": "KNOWN", "value": true})
+
+node_9 := compare_value("eq", fact_value("confirmation.explicit_yes"), {"state": "KNOWN", "value": true})
+
+rule_6 := {"rule_id": "rule_refuel_confirm_price", "outcome": rule_value("requirement", node_8, node_9)} if input.tool in ["refuel_data"]
+else := {"rule_id": "rule_refuel_confirm_price", "outcome": "IRRELEVANT"}
 
 node_10 := compare_value("eq", {"state": "KNOWN", "value": true}, {"state": "KNOWN", "value": true})
 
 rule_7 := {"rule_id": "clause_enable_roaming_travel.1", "outcome": rule_value("permission", node_10, "TRUE")} if input.tool in ["enable_roaming"]
 else := {"rule_id": "clause_enable_roaming_travel.1", "outcome": "IRRELEVANT"}
 
+node_11 := compare_value("eq", {"state": "KNOWN", "value": true}, {"state": "KNOWN", "value": true})
+
+rule_8 := {"rule_id": "unspoken:disable_roaming.1", "outcome": rule_value("permission", node_11, "TRUE")} if input.tool in ["disable_roaming"]
+else := {"rule_id": "unspoken:disable_roaming.1", "outcome": "IRRELEVANT"}
+
 default held := false
 
 held if input.tool in []
 
-decision := {"kind": combine([rule_0.outcome, rule_1.outcome, rule_2.outcome, rule_3.outcome, rule_4.outcome, rule_5.outcome, rule_6.outcome, rule_7.outcome], held), "rules": [rule_0, rule_1, rule_2, rule_3, rule_4, rule_5, rule_6, rule_7], "draft_hash": "146c51b357436b235bfc02c3e885b6ed5632c6959d53c7e350c330823e988e4c"}
+decision := {"kind": combine([rule_0.outcome, rule_1.outcome, rule_2.outcome, rule_3.outcome, rule_4.outcome, rule_5.outcome, rule_6.outcome, rule_7.outcome, rule_8.outcome], held), "rules": [rule_0, rule_1, rule_2, rule_3, rule_4, rule_5, rule_6, rule_7, rule_8], "draft_hash": "24ba283b1cfd42324e80a43eb6c4601750ee330635e93771563625681379e088"}

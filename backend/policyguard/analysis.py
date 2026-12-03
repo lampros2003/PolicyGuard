@@ -18,11 +18,11 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from .agents import CONDITIONAL, NORMATIVE, check_expressions, restricted_tools
+from .agents import CONDITIONAL, NORMATIVE, check_expressions, domain_schema, named_tools, restricted_tools
 from .domains import EXTERNAL_DOMAINS
 from .models import (DOMAINS, Compare, Constant, Exists, Expression, Fact, Junction, Negation, PolicyClause, PolicyDraft,
                      RuleIR, SourceDocument, active_domain, carried_facts, fact_types, operand_facts,
-                     names_prerequisites, prerequisite_facts)
+                     names_prerequisites, prerequisite_facts, tool_names)
 from .reference import describe, expression_value
 from .witnesses import joint_plan
 
@@ -30,6 +30,7 @@ MAX_INPUTS_PER_TOOL = 120_000
 SAMPLED_INPUTS = 20_000
 ALWAYS = '{"op": "eq", "left": {"literal": true}, "right": {"literal": true}}'
 BAN = "ban-on-permitted-tool"
+OVERRIDE = "restriction-over-grant"
 WORD = re.compile(r"[a-z]{4,}")
 COMMON = {word[:5] for word in (
     "that this with from have must will they their there which when then than what whether does should cannot only "
@@ -300,7 +301,7 @@ def _tools(draft: PolicyDraft, leaks: list[Leak] | None = None) -> Iterator[Find
 
 
 def _conditions(tool: str, rules: Sequence[RuleIR], quotes: dict[str, str], names: Sequence[str],
-                options: Sequence[list[Any]]) -> dict[str, list[int]]:
+                options: Sequence[list[Any]], own: bool = False) -> dict[str, list[int]]:
     """The permissions of a tool that carry a condition the policy means as a limit, as positions in `rules`. Under
     a clause's id: the permissions of a clause whose sentence restricts ("only if paid"), which all have to hold.
     Under "": the permissions of the sentences that state when the tool is permitted ("can be cancelled if..."),
@@ -310,7 +311,8 @@ def _conditions(tool: str, rules: Sequence[RuleIR], quotes: dict[str, str], name
     A sentence that restricts speaks of the calls it names: "another employee's password only when the manager
     asks" says nothing of one's own password. So each group also holds, after its own permissions, the conditional
     permissions of other clauses that can never apply to the same call as one of its own: the policy grants those
-    cases apart from it, and a call one of them covers is not a call the group let through."""
+    cases apart from it, and a call one of them covers is not a call the group let through. With `own`, each group
+    holds its own permissions only."""
     worded: dict[str, list[int]] = {}
     stated: dict[str, list[int]] = {}
     for position, rule in enumerate(rules):
@@ -322,6 +324,8 @@ def _conditions(tool: str, rules: Sequence[RuleIR], quotes: dict[str, str], name
     cases = [position for found in stated.values() if all(_facts_of([rules[position].when]) for position in found)
              for position in found]
     groups = {**groups, **({"": cases} if cases and relied(cases) else {})}
+    if own:
+        return groups
     apart = lambda found: [position for position, rule in enumerate(rules)
                            if rule.kind == "permission" and position not in found and _facts_of([rule.when])
                            and all(_apart(rules[own], rule, names, options) for own in found)]
@@ -491,7 +495,7 @@ def analyse(draft: PolicyDraft, source: SourceDocument) -> list[Finding]:
                                   key=lambda value: (type(value).__name__, value)) + (
                 [None] if None in choice or None in seen else [])
     findings = [*_quarantine(draft), *_literals(draft, domain.get("values", {})), *_scope(draft), *_rules(draft, values),
-                *_tools(draft), *_coverage(draft, source)]
+                *_tools(draft), *_coverage(draft, source), *_overrides(draft)]
     ruled = {tool for rule in draft.rules for tool in rule.tools}
     quarantined = {finding.subject for finding in findings if finding.code == "tool-quarantined"}
     dead = quarantined | {finding.subject for finding in findings
@@ -831,13 +835,165 @@ def alternatives(draft: PolicyDraft) -> PolicyDraft:
     return PolicyDraft.model_validate({**payload, "rules": kept})
 
 
+ITEM = re.compile(r"[ \t]*(?:[-*+]|\d+[.)])[ \t]+")
+POINTS_BACK = re.compile(r"(?:to do (?:so|this|that)|for (?:this|that)|in (?:this|that) case|then)\b", re.IGNORECASE)
+SENTENCE_END = re.compile(r"[.!?][\"')\]]*\s+")
+STEP_QUESTION = ("Host: the policy gives steps for {tool}, and the step \"{step}\" asks for what {fact} records "
+                 "({meaning}). Calls of {tool} carry {fact}, yet no rule makes them wait for it, so a call could skip "
+                 "this step. "
+                 "Write the rule the step sets for {tool}: a requirement that {fact} holds, for the calls that have to "
+                 "wait for it. If the step restricts no call of {tool}, say so.")
+
+
+def procedures(text: str) -> Iterator[tuple[int, int, list[tuple[int, int]]]]:
+    """The procedures of a policy: a sentence ending with a colon that introduces list items, as the (start, end) of
+    that sentence and of each item without its marker. Items indented under an item belong to the list; it ends at
+    the first line that is not one of its items."""
+    lines = [(match.start(), match.group()) for match in re.finditer(r"[^\n]+", text)]
+    for position, (start, line) in enumerate(lines):
+        if not line.rstrip().endswith(":"):
+            continue
+        marker = ITEM.match(line)
+        indent = len(line) - len(line.lstrip()) if marker else -1
+        items = []
+        for begin, item in lines[position + 1:]:
+            found = ITEM.match(item)
+            if not found or len(item) - len(item.lstrip()) <= indent:
+                break
+            items.append((begin + found.end(), begin + len(item.rstrip())))
+        cuts = [match.end() for match in SENTENCE_END.finditer(line.rstrip()[:-1])]
+        lead = start + max([marker.end() if marker else len(line) - len(line.lstrip()), *cuts])
+        if items:
+            yield lead, start + len(line.rstrip()), items
+
+
+def _before(text: str, start: int) -> str:
+    """The sentence of the same paragraph right before the one at `start`, or ""."""
+    paragraph = text[:start].rsplit("\n\n", 1)[-1].strip()
+    return SENTENCE_END.split(paragraph)[-1] if paragraph else ""
+
+
+def unasked_steps(draft: PolicyDraft, source: SourceDocument) -> list[tuple[str, str, int, int, str]]:
+    """The steps of a procedure that ask for a prerequisite no rule asks for: (tool, fact, start, end, step).
+
+    A procedure for a tool is a sentence that names the tool and introduces steps ("To refuel data you should:"),
+    or one that points back ("To do so...") at a sentence naming it. A step asks for a prerequisite fact of the
+    vocabulary when it shares a word with the fact's name that no tool's name has ("Confirm the price" and
+    confirmation.explicit_yes). It is left out when the tool is permitted, its calls carry the fact and no rule for
+    the tool reads the fact: the draft lets the call skip the step. `start`..`end` runs from the procedure's
+    sentence to the end of the step."""
+    prerequisites = prerequisite_facts()
+    if not prerequisites:
+        return []
+    permitted = {tool for rule in draft.rules if rule.kind == "permission" for tool in rule.tools}
+    read = {(tool, fact) for rule in draft.rules for tool in rule.tools
+            for fact in _facts_of([rule.when, *([rule.requirement] if rule.requirement is not None else [])])}
+    tooled = {stem for tool in tool_names() for stem in _stems(tool.replace("_", " "))}
+    wanted = {fact: _stems(fact.replace(".", " ").replace("_", " ")) - tooled for fact in sorted(prerequisites)}
+    found: dict[tuple[str, str], tuple[str, str, int, int, str]] = {}
+    for lead, end, items in procedures(source.text):
+        sentence = source.text[lead:end]
+        before = named_tools(_before(source.text, lead)) if POINTS_BACK.match(sentence) else []
+        tools = named_tools(sentence) or before
+        for start, stop in items:
+            step = source.text[start:stop]
+            for tool in (tool for tool in tools if tool in permitted):
+                carried = carried_facts(tool)
+                for fact, stems in wanted.items():
+                    if ((tool, fact) not in found and (tool, fact) not in read and stems & _stems(step)
+                            and (carried is None or fact in carried)):
+                        found[tool, fact] = (tool, fact, lead, stop, step)
+    return list(found.values())
+
+
+def ask_steps(draft: PolicyDraft, source: SourceDocument) -> PolicyDraft:
+    """The draft with each step of a procedure that no rule compiles (`unasked_steps`) held open as a clause of its
+    own: its tool's calls go to a person until the step has its rule, and the clause is asked about in a call of its
+    own like any open clause. A clause the draft already has for the step, open or settled, stays as it is."""
+    present = {clause.clause_id for clause in draft.clauses}
+    meanings = domain_schema().get("fact_descriptions") or {}
+    added = []
+    for tool, fact, start, end, step in unasked_steps(draft, source):
+        clause_id = re.sub(r"[^A-Za-z0-9_.:-]", "_", f"step:{tool}:{fact}")[:128]
+        if clause_id in present:
+            continue
+        added.append({"clause_id": clause_id, "mechanisms": ["WORKFLOW_OBLIGATION"],
+                      "disposition": "NEEDS_CLARIFICATION",
+                      "affected_tools": [tool], "scope_known": True,
+                      "source": {"document_id": source.document_id, "document_sha256": source.sha256, "start": start,
+                                 "end": end, "quote": source.text[start:end]},
+                      "clarification": STEP_QUESTION.format(
+                          tool=tool, fact=fact, step=" ".join(step.split())[:300],
+                          meaning=" ".join(str(meanings.get(fact, fact)).split())[:300])})
+    if not added:
+        return draft
+    payload = draft.model_dump(mode="json")
+    try:
+        return PolicyDraft.model_validate({**payload, "clauses": [*payload["clauses"], *added]})
+    except ValueError:
+        return draft
+
+
 def derived(rule: RuleIR) -> bool:
     """Whether `tighten` added the rule: the opposite case of the conditions some permissions state."""
     return rule.rule_id.startswith(f"{rule.clause_id}.only")
 
 
+def overridden(draft: PolicyDraft, clause_id: str | None = None) -> list[tuple[RuleIR, str, RuleIR, dict[str, Any]]]:
+    """Where a restriction the host derived from a sentence's permissions (`tighten`) refuses a call that another
+    sentence's conditional permission grants: (the derived rule, the tool, the other permission, the call's facts),
+    for the derived rules of `clause_id` or of every clause.
+
+    "It can reset another employee's password only when the person asking is that employee's manager", written as a
+    permission for the manager, has the host refuse every call by someone who is not the manager, which includes the
+    person resetting their own password that "The agent can reset the password of the person asking" grants. Whether
+    the restricting sentence covers that call or speaks only of other calls the host cannot tell; it is a conflict
+    between two sentences to ask about, with that call. A permission that can never apply to a call the derived rule
+    refuses is no conflict: `tighten` leaves its cases alone already."""
+    plans = {tool: (names, options) for tool, names, options in _plan(draft, scoped=True)}
+    quotes = {clause.clause_id: clause.source.quote for clause in draft.clauses}
+    limits: dict[str, set[str]] = {}
+    for tool, (names, options) in plans.items():
+        written = [rule for rule in draft.rules if tool in rule.tools and not derived(rule)]
+        limits[tool] = {written[position].rule_id for found in _conditions(
+            tool, written, quotes, names, options, own=True).values() for position in found}
+    found = []
+    for rule in draft.rules:
+        if not derived(rule) or (clause_id is not None and rule.clause_id != clause_id):
+            continue
+        for tool in rule.tools:
+            names, options = plans.get(tool, ([], []))
+            for other in draft.rules:
+                if (other.kind != "permission" or other.clause_id == rule.clause_id or tool not in other.tools
+                        or derived(other) or not _facts_of([other.when]) or other.rule_id in limits.get(tool, ())):
+                    continue  # a permission the host reads as a condition limits calls; it grants none
+                read = set(_facts_of([rule.when, other.when, *([rule.requirement] if rule.requirement else [])]))
+                kept = [(name, choice) for name, choice in zip(names, options) if name in read]
+                if math.prod(len(choice) for _, choice in kept) > MAX_INPUTS_PER_TOOL:
+                    continue
+                for picked in itertools.product(*(choice for _, choice in kept)):
+                    facts = {name: value for (name, _), value in zip(kept, picked) if value is not None}
+                    if (expression_value(other.when, facts) == "TRUE"
+                            and _outcome(rule, facts) in {"BLOCK", "REQUIRE"}):
+                        found.append((rule, tool, other, facts))
+                        break
+    return found
+
+
+def _overrides(draft: PolicyDraft) -> Iterator[Finding]:
+    quotes = {clause.clause_id: " ".join(clause.source.quote.split())[:240] for clause in draft.clauses}
+    for rule, tool, other, facts in overridden(draft):
+        shown = ", ".join(f"{name}={value!r}" for name, value in sorted(facts.items()))
+        yield Finding("warning", OVERRIDE, rule.clause_id,
+                      f"the host refuses every call of {tool} outside this sentence's permission ({rule.rule_id}: "
+                      f"refused when {describe(rule.when)}). That refuses a call of {tool} with {shown}, which another "
+                      f"sentence grants: \"{quotes.get(other.clause_id, '')}\" ({other.rule_id}: permitted when "
+                      f"{describe(other.when)}). The two sentences may speak of different calls.")
+
+
 def weakening(clause: PolicyClause, before: Sequence[RuleIR], after: Sequence[RuleIR],
-              readings: Sequence[Sequence[RuleIR]] = (), compiles: int = 0) -> str | None:
+              readings: Sequence[Sequence[RuleIR]] = (), compiles: int = 0,
+              granted: Sequence[RuleIR] = ()) -> str | None:
     """A call that one clause's rules `before` refuse (BLOCK or REQUIRE) and its rules `after` let through: the first
     one found, described, or None. The clause is looked at on its own, once as the tool's only clause and once next to
     another permission, so what is reported is a restriction this clause stops enforcing whatever the rest of the
@@ -848,17 +1004,23 @@ def weakening(clause: PolicyClause, before: Sequence[RuleIR], after: Sequence[Ru
     most compiles' rules for the sentence let it through: none of them refuses it and, where the compile wrote a
     permission for the tool under the sentence, one of those covers it. A sentence that grants ("can ... if C")
     lets through what it grants, not everything it does not mention, and a compile with no rule for the tool under
-    the sentence left the tool out and lets nothing through."""
+    the sentence left the tool out and lets nothing through.
+
+    `granted` are permissions of other sentences whose calls the clause's derived restriction refused
+    (`overridden`): a call one of them permits is not reported, as the answer may leave it to that sentence."""
     renamed = [rule.model_copy(update={"rule_id": f"after:{position}"}) for position, rule in enumerate(after)]
     theirs = [[rule.model_copy(update={"rule_id": f"other:{number}:{position}", "clause_id": clause.clause_id})
                for position, rule in enumerate(rules)] for number, rules in enumerate(readings)]
-    probe = PolicyDraft(clauses=[clause], rules=[*before, *renamed, *(rule for rules in theirs for rule in rules)],
-                        change_rationale=None)
+    elsewhere = [rule.model_copy(update={"rule_id": f"granted:{position}", "clause_id": clause.clause_id})
+                 for position, rule in enumerate(granted)]
+    probe = PolicyDraft(clauses=[clause], rules=[*before, *renamed, *(rule for rules in theirs for rule in rules),
+                                                 *elsewhere], change_rationale=None)
     for tool, names, options in _plan(probe, scoped=True):
         if math.prod(len(choice) for choice in options) > MAX_INPUTS_PER_TOOL:
             return f"the rules for {tool} have too many cases to compare with the old ones"
         old, new = ([rule for rule in rules if tool in rule.tools] for rules in (before, after))
         others = [[rule for rule in rules if tool in rule.tools] for rules in theirs]
+        grants = [rule for rule in elsewhere if tool in rule.tools]
         if not old and any(rule.kind == "permission" for rule in new):
             return (f"these rules give {tool} a permission, and the clause's old rules did not cover {tool}: a call of "
                     f"it that was refused could now be allowed. If the sentence restricts {tool}, add {tool} to the "
@@ -867,7 +1029,9 @@ def weakening(clause: PolicyClause, before: Sequence[RuleIR], after: Sequence[Ru
         weighed = [(start, end, any(rule.kind == "permission" for rule in rules))
                    for start, end, rules in zip(ends[1:], ends[2:], others) if any(not derived(rule) for rule in rules)]
         found: dict[tuple[str, ...], str | None] = {}
-        for picked, row in _rows([*old, *new, *(rule for rules in others for rule in rules)], names, options):
+        for picked, row in _rows([*old, *new, *(rule for rules in others for rule in rules), *grants], names, options):
+            if "PERMIT" in row[ends[-1]:]:
+                continue  # another sentence grants the call
             if row not in found:  # what the old rules gave such a call that the new ones let through, if it counts
                 was, now = Counter(row[:ends[0]]), Counter(row[ends[0]:ends[1]])
                 found[row] = None
