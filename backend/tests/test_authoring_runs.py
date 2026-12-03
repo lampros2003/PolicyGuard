@@ -893,3 +893,125 @@ def test_the_measurement_script_scores_what_the_compile_command_delivers(tmp_pat
     assert f"delivered    matched {len(pilot['cases'])}/{len(pilot['cases'])} (100.0%)  wrongly allowed 0" in printed.out
     assert "compile 1    matched 9/10 (90.0%)  wrongly allowed 1" in printed.out
     assert "call 1, compile: sent" in printed.err and "bundle written to" in printed.err
+
+
+def parted_policy():
+    """A refund policy long enough to be compiled in two passages, and the clauses and rules of its draft as a model
+    writes them."""
+    from policyguard.agents import passages
+
+    example = ROOT / "policies/examples/refund-ir"
+    lines = (example / "source.md").read_text(encoding="utf-8").splitlines()
+    manners = ["Support agents greet the customer by name, stay polite and never argue with the customer, whatever the "
+               "customer says to them during the conversation.",
+               "Support agents close every conversation by asking whether anything else is needed, and they thank the "
+               "customer for the patience shown while the case was open.",
+               "Support agents write a short note on the case after every conversation so that a colleague can pick "
+               "it up without asking the customer to repeat anything."]
+    text = "\n\n".join(["# Refunds", *lines[:2], manners[0], manners[1], *lines[2:4], manners[2], lines[4]]) + "\n"
+    draft = json.loads((example / "draft.json").read_text(encoding="utf-8"))
+    clauses = [{**clause, "source": {"quote": clause["source"]["quote"]}} for clause in draft["clauses"]]
+    clauses += [{"clause_id": f"M{number}", "source": {"quote": sentence}, "mechanisms": ["NON_NORMATIVE"],
+                 "disposition": "NON_NORMATIVE", "affected_tools": [], "scope_known": True, "clarification": None}
+                for number, sentence in enumerate(manners)]
+    rules = [{key: value for key, value in rule.items() if key != "source"} for rule in draft["rules"]]
+    spans = passages(text, 500)
+    assert len(spans) == 2 and all(lines[0] not in text[start:end] or number == 0 for number, (start, end) in enumerate(spans))
+    part = lambda clause: 1 if clause["source"]["quote"] in text[:spans[0][1]] else 2
+    assert {part(clause) for clause in clauses if clause["disposition"] == "SUPPORTED"} == {1, 2}
+    return text, clauses, rules, {clause["clause_id"]: f"{part(clause)}.{clause['clause_id']}" for clause in clauses}
+
+
+def part_answer(packet, clauses, rules):
+    """The clauses of the passage a part call asks for, and, from the second call, the first sentence of the policy
+    as well, which is not its to compile."""
+    part = packet["context"]["part"]
+    mine = [clause for clause in clauses if clause["source"]["quote"] in part["text"]]
+    mine += [clauses[0]] if part["number"] > 1 else []
+    ids = {clause["clause_id"] for clause in mine}
+    return {"change_rationale": None, "clauses": mine, "rules": [rule for rule in rules if rule["clause_id"] in ids]}
+
+
+def test_a_long_policy_is_compiled_in_parts_and_put_together(tmp_path):
+    from policyguard.agents import PART_INSTRUCTION
+    from policyguard.compile import compile_policy
+    from policyguard.models import PolicyDraft, use_domain
+    from policyguard.reference import evaluate_reference
+    from policyguard.transport import ProviderRefusal
+
+    text, clauses, rules, named = parted_policy()
+
+    class ByPart:
+        name = "fixture"
+
+        def __init__(self):
+            self.packets = []
+
+        def send(self, packet, max_tokens):
+            self.packets.append(packet)
+            return json.dumps(part_answer(packet, clauses, rules)), {"tokens": 10, "cost_microusd": 1}
+
+    transport, said = ByPart(), []
+    result = compile_policy(text.encode(), "refund-parts", {**CONFIG, "part_characters": 500}, tmp_path / "run.sqlite3",
+                            tmp_path / "bundle", transport, samples=2, progress=said.append)
+    assert [(packet["context"]["part"]["number"], packet["context"]["part"]["of"]) for packet in transport.packets] == [
+        (1, 2), (2, 2), (1, 2), (2, 2)]
+    first, second = transport.packets[:2]
+    assert first["context"]["input"]["text"] == text and first["context"]["part"]["text"] + second["context"]["part"]["text"] == text
+    assert first["instructions"].endswith(PART_INSTRUCTION) and first["output_schema"] == second["output_schema"]
+    assert said[:4] == ["call 1, compile part 1 of 2: sent", "call 1, compile part 1 of 2: answered after 0 s, 10 tokens",
+                        "call 2, compile part 2 of 2: sent", "call 2, compile part 2 of 2: answered after 0 s, 10 tokens"]
+    assert result["completed"] == 2 and result["open_clauses"] == [] and result["findings"] == 0
+    source = SourceDocument.from_bytes("refund-parts", text.encode())
+    with use_domain("refund"):
+        draft = PolicyDraft.model_validate_json((tmp_path / "bundle/draft.json").read_text(encoding="utf-8"))
+        assert sorted(rule.rule_id for rule in draft.rules) == sorted(named[rule["rule_id"]] for rule in rules)
+        assert sorted(clause.clause_id for clause in draft.clauses) == sorted(named.values()) and len(named) == 8
+        assert named["P01"] == "1.P01" and named["P05"] == "2.P05"
+        assert all(text[clause.source.start:clause.source.end] == clause.source.quote for clause in draft.clauses)
+        pilot = json.loads((ROOT / "evaluation/pilot_grid.json").read_text(encoding="utf-8"))
+        assert all(evaluate_reference(draft, source, case["tool"], case["facts"])["kind"] == case["expected"]
+                   for case in pilot["cases"])
+    import sqlite3
+    telemetry = json.loads(sqlite3.connect(tmp_path / "run.sqlite3").execute(
+        "SELECT telemetry_json FROM authoring_attempts WHERE agent = 'compiler'").fetchone()[0])
+    assert telemetry["parts"] == 2
+    # A policy that fits one passage, or `part_characters` 0, is compiled in one call as before.
+    whole = ByPart()
+    with pytest.raises(KeyError, match="part"):
+        compile_policy(text.encode(), "refund-parts", {**CONFIG, "part_characters": 0}, tmp_path / "one.sqlite3",
+                       tmp_path / "one", whole, samples=2)
+    assert "part" not in whole.packets[0]["context"] and not whole.packets[0]["instructions"].endswith(PART_INSTRUCTION)
+    with pytest.raises(ProviderRefusal, match="part_characters is 0 or an integer between 500 and 200000"):
+        compile_policy(text.encode(), "refund-parts", {**CONFIG, "part_characters": 40}, tmp_path / "bad.sqlite3",
+                       tmp_path / "bad", whole, samples=2)
+
+
+def test_a_part_the_provider_lost_is_sent_again_and_one_that_stays_lost_loses_the_answer():
+    from policyguard.agents import passages
+    from policyguard.transport import ProviderRefusal, _in_parts
+
+    text, clauses, rules, _ = parted_policy()
+    source = SourceDocument.from_bytes("refund-parts", text.encode())
+    packet = {"instructions": "Compile.", "context": {"input": source.model_dump(mode="json")}}
+
+    class Flaky:
+        def __init__(self, failures):
+            self.failures, self.asked = list(failures), []
+
+        def send(self, packet, max_tokens):
+            number = packet["context"]["part"]["number"]
+            self.asked.append(number)
+            failure = self.failures.pop(0) if number == 2 and self.failures else None
+            if isinstance(failure, Exception):
+                raise failure
+            return failure or json.dumps(part_answer(packet, clauses, rules)), {"tokens": 10, "cost_microusd": 1}
+
+    transport = Flaky([ProviderRefusal("PROVIDER_UNREACHABLE: TimeoutError"), "not a draft"])
+    answer, usage = _in_parts(transport, packet, source, passages(text, 500), 100, 1)
+    assert transport.asked == [1, 2, 2, 2] and usage == {"tokens": 30, "cost_microusd": 3}
+    assert len(json.loads(answer)["rules"]) == 5
+    transport = Flaky(["[]", "{}", '{"clauses": 1}'])
+    with pytest.raises(ProviderRefusal, match=r"PROVIDER_MALFORMED_RESPONSE: the answer is not a draft \(part 2 of 2\)") as lost:
+        _in_parts(transport, packet, source, passages(text, 500), 100, 1)
+    assert transport.asked == [1, 2, 2, 2] and lost.value.usage == {"tokens": 40, "cost_microusd": 4}

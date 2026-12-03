@@ -42,6 +42,11 @@ enforces those rules on every tool call the agent proposes.
   stays valid, no new defect appears, a sentence that restricts a tool ends up restricting it, and corrected rules
   still refuse every call the old ones refused. The whole policy is compiled again only for what such a call cannot
   fix, and with several compiles only the clauses they could not settle among themselves are asked about.
+- **A long policy is compiled in parts.** A policy longer than `part_characters` (12,000 by default) is cut at
+  paragraph breaks into passages, and each passage gets a call of its own that reads the whole policy and writes the
+  clauses of its passage. The answers are put together into one draft, which is checked, corrected and asked about
+  again like any other. No model call has to write a whole long policy in one answer, and a call that is lost costs
+  one passage.
 - **The vocabulary says what your platform already enforces.** `platform_constraints` lists what your tools reject
   themselves and what no call can do. A policy sentence that only restates one of them gets no rule and holds no
   tool, instead of waiting for a person because no fact expresses it.
@@ -98,8 +103,9 @@ policyguard draft-facts --tools tools.json --state-schema state.json --policy po
 ```
 
 `model.json` names any OpenAI-compatible endpoint, the model and the environment variable that holds its key;
-`follow_ups` in it caps the clauses asked about again after a compile (16 by default, 0 for none) and `concurrency`
-the model calls made at once (6 by default). While it runs, `compile` prints every model call as it is sent,
+`follow_ups` in it caps the clauses asked about again after a compile (16 by default, 0 for none), `concurrency`
+the model calls made at once (6 by default) and `part_characters` the size of the passages a long policy is
+compiled in. While it runs, `compile` prints every model call as it is sent,
 answered or lost, once a minute how much of a slow streamed answer has arrived, what the drafts settled among
 themselves and what was asked again.
 [`providers/nvidia.json`](providers/nvidia.json) is ready for the NVIDIA API catalog (`export NVIDIA_API_KEY=...`);

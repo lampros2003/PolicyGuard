@@ -234,12 +234,14 @@ def validate_draft(draft: PolicyDraft, source: SourceDocument) -> list[str]:
             if clause.disposition in {"UNSUPPORTED", "NEEDS_CLARIFICATION"} or not clause.scope_known]
 
 
-def anchor_quotes(payload, source: SourceDocument):
+def anchor_quotes(payload, source: SourceDocument, within: tuple[int, int] | None = None):
+    """`payload` with every citation in it located in the source: offsets, document name and hash filled in from the
+    quote. A quote that occurs more than once is taken from the passage `within` (start, end) when it occurs there."""
     if isinstance(payload, list):
-        return [anchor_quotes(item, source) for item in payload]
+        return [anchor_quotes(item, source, within) for item in payload]
     if not isinstance(payload, dict):
         return payload
-    payload = {key: anchor_quotes(value, source) for key, value in payload.items()}
+    payload = {key: anchor_quotes(value, source, within) for key, value in payload.items()}
     quote, start, end = payload.get("quote"), payload.get("start"), payload.get("end")
     if not isinstance(quote, str) or set(payload) - SPAN_KEYS or not ("start" in payload or set(payload) == {"quote"}):
         return payload
@@ -250,15 +252,23 @@ def anchor_quotes(payload, source: SourceDocument):
         return payload
     payload.update(document_id=source.document_id, document_sha256=source.sha256)
     if quote.strip() and not (type(start) is int and type(end) is int and source.text[start:end] == quote):
-        match = re.search(r"\s+(?:[-*]\s+)?".join(map(re.escape, quote.split())), source.text, re.IGNORECASE)
-        words = re.findall(r"\w+", quote)
-        if not match and len(words) >= 4:
-            match = re.search(r"\W+".join(map(re.escape, words)), source.text, re.IGNORECASE)
-        if not match:
-            match = _longest_verbatim(quote, source.text)
-        if match:
-            payload.update(start=match.start(), end=match.end(), quote=match.group())
+        scopes = [*([(within[0], source.text[within[0]:within[1]])] if within else []), (0, source.text)]
+        for find in (_whole_quote, _longest_verbatim):
+            found = next(((offset, match) for offset, text in scopes if (match := find(quote, text))), None)
+            if found:
+                offset, match = found
+                payload.update(start=offset + match.start(), end=offset + match.end(), quote=match.group())
+                break
     return payload
+
+
+def _whole_quote(quote: str, text: str):
+    """Where the quote occurs in the text, whatever its spacing, list markers, letter case or punctuation."""
+    match = re.search(r"\s+(?:[-*]\s+)?".join(map(re.escape, quote.split())), text, re.IGNORECASE)
+    words = re.findall(r"\w+", quote)
+    if not match and len(words) >= 4:
+        match = re.search(r"\W+".join(map(re.escape, words)), text, re.IGNORECASE)
+    return match
 
 
 def _longest_verbatim(quote: str, text: str):
@@ -382,6 +392,75 @@ def normalize_draft(payload):
     if isinstance(rationale, str) and len(rationale) > 2000:
         payload["change_rationale"] = rationale[:1999] + "…"
     return payload
+
+
+PART_INSTRUCTION = (
+    "This policy is compiled in parts, one call per passage. `part` in the input is the passage this call is for: "
+    "inventory the clauses of that passage only and write rules only for them. The rest of the source is there to "
+    "read the passage by; the other calls compile it. A tool's base permission is written by the call whose passage "
+    "grants it.")
+
+
+def passages(text: str, limit: int) -> list[tuple[int, int]]:
+    """Where to cut a policy into consecutive passages of at most about `limit` characters: at paragraph breaks,
+    and inside a paragraph longer than that at line breaks. A heading stays with what follows it. The whole text is
+    one passage when it fits or `limit` is 0."""
+    if limit <= 0 or len(text) <= limit:
+        return [(0, len(text))]
+
+    def units(begin: int, end: int, breaks: str) -> list[list[int]]:
+        starts = [begin, *(begin + match.end() for match in re.finditer(breaks, text[begin:end]))]
+        found: list[list[int]] = []
+        for start, stop in zip(starts, [*starts[1:], end]):
+            if start == stop:
+                continue
+            if found and re.fullmatch(r"\s*(#{1,6} [^\n]*|[^\n]*:)\s*", text[found[-1][0]:found[-1][1]]):
+                found[-1][1] = stop  # a heading, or a line that introduces what follows, does not end a passage
+            else:
+                found.append([start, stop])
+        return found
+
+    pieces: list[list[int]] = []
+    for start, stop in units(0, len(text), r"\n[ \t]*\n+"):
+        pieces += units(start, stop, r"\n") if stop - start > limit else [[start, stop]]
+    cut: list[list[int]] = []
+    for start, stop in pieces:
+        if cut and stop - cut[-1][0] <= limit:
+            cut[-1][1] = stop
+        else:
+            cut.append([start, stop])
+    if len(cut) > 1 and cut[-1][1] - cut[-1][0] < limit // 3:
+        tail = cut.pop()  # a short tail goes with the passage before it
+        cut[-1][1] = tail[1]
+    return [(start, stop) for start, stop in cut]
+
+
+def join_parts(source: SourceDocument, answers: list[dict], spans: list[tuple[int, int]]) -> dict:
+    """One draft from the answers of the calls that each compiled one passage of the policy (`spans`, as `passages`
+    cut them). Every id gets the number of its part in front, so ids stay distinct. A clause that quotes a sentence
+    of another passage is left, with its rules, to the call that passage belongs to."""
+    clauses: list = []
+    rules: list = []
+    for number, (answer, (start, end)) in enumerate(zip(answers, spans), 1):
+        answer = anchor_quotes(answer, source, (start, end))
+        elsewhere = set()
+        for clause in answer.get("clauses") or []:
+            span = clause.get("source") if isinstance(clause, dict) else None
+            if not isinstance(clause, dict):
+                clauses.append(clause)
+            elif (isinstance(span, dict) and type(span.get("start")) is int and type(span.get("end")) is int
+                    and source.text[span["start"]:span["end"]] == span.get("quote")
+                    and not (span["start"] < end and span["end"] > start)):
+                elsewhere.add(clause.get("clause_id"))
+            else:
+                clauses.append({**clause, "clause_id": f"{number}.{clause.get('clause_id')}"})
+        for rule in answer.get("rules") or []:
+            if not isinstance(rule, dict):
+                rules.append(rule)
+            elif rule.get("clause_id") not in elsewhere:
+                rules.append({**rule, "rule_id": f"{number}.{rule.get('rule_id')}",
+                              "clause_id": f"{number}.{rule.get('clause_id')}"})
+    return {"change_rationale": None, "clauses": clauses, "rules": rules}
 
 
 PATCH_INSTRUCTION = (

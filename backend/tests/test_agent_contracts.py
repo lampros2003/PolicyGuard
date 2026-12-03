@@ -374,3 +374,47 @@ def test_a_model_writes_the_quoted_sentence_alone_and_the_host_fills_in_the_rest
     astray["rules"][0]["clause_id"] = "P09"
     with pytest.raises(ValueError, match="Rule P04-rule must reference a SUPPORTED clause; P09 is not a clause"):
         validate_output("compiler", astray, SOURCE)
+
+
+def test_a_long_policy_is_cut_into_passages_at_paragraph_breaks():
+    from policyguard.agents import passages
+
+    paragraph = lambda letter, size: (letter * 9 + " ") * (size // 10)
+    text = "# Title\n\n" + paragraph("a", 300) + "\n\n## Next\n\n" + paragraph("b", 300) + "\n\n" + paragraph("c", 300) + "\n\nTail.\n"
+    assert passages(text, 0) == passages(text, len(text)) == [(0, len(text))]
+    cut = passages(text, 400)
+    assert cut[0][0] == 0 and cut[-1][1] == len(text) and all(one[1] == other[0] for one, other in zip(cut, cut[1:]))
+    assert [text[start:end].split()[0] for start, end in cut] == ["#", "##", "c" * 9], "a heading opens its passage"
+    assert text[cut[-1][0]:].endswith("Tail.\n"), "a short tail stays with the passage before it"
+    assert all(end - start <= 400 for start, end in cut[:-1])
+    lines = "\n".join(f"- item {number} " + "x" * 80 for number in range(12)) + "\n"
+    assert all(lines[start:end].startswith("- item") and end - start <= 300 for start, end in passages(lines, 300))
+    assert len(passages(lines, 300)) == 4, "a paragraph longer than the limit is cut at its line breaks"
+    intro = "The agent must:\n\n" + paragraph("d", 200) + "\n\n" + paragraph("e", 400)
+    assert passages(intro, 300)[0][1] > intro.index("d" * 9) + 100, "a line that introduces what follows stays with it"
+
+
+def test_answers_for_the_passages_of_a_policy_are_put_together_into_one_draft():
+    from policyguard.agents import join_parts
+
+    text = ("Totals exceeding EUR 500 need manager approval.\n\nRefunds go to the original payment method.\n\n"
+            "Totals exceeding EUR 500 need manager approval.\n")
+    source = SourceDocument.from_bytes("refund-test", text.encode())
+    first, second = (0, text.index("Refunds")), (text.index("Refunds"), len(text))
+    clause = lambda name, quote: {**DRAFT["clauses"][0], "clause_id": name, "source": {"quote": quote}}
+    rule = lambda name, owner: {key: value for key, value in {**DRAFT["rules"][0], "rule_id": name, "clause_id": owner}.items()
+                                if key != "source"}
+    limit, method = "Totals exceeding EUR 500 need manager approval.", "Refunds go to the original payment method."
+    joined = join_parts(source, [
+        {"clauses": [clause("P1", limit), clause("P2", method), clause("P3", "Never said anywhere in the policy at all.")],
+         "rules": [rule("R1", "P1"), rule("R2", "P2"), rule("R3", "P3"), rule("R4", "P9")]},
+        {"clauses": [clause("P1", method), clause("P2", limit)], "rules": [rule("R1", "P1"), rule("R2", "P2")]}],
+        [first, second])
+    assert joined["change_rationale"] is None
+    assert [item["clause_id"] for item in joined["clauses"]] == ["1.P1", "1.P3", "2.P1", "2.P2"]
+    assert [(item["rule_id"], item["clause_id"]) for item in joined["rules"]] == [
+        ("1.R1", "1.P1"), ("1.R3", "1.P3"), ("1.R4", "1.P9"), ("2.R1", "2.P1"), ("2.R2", "2.P2")]
+    spans = {item["clause_id"]: (item["source"]["start"], item["source"].get("document_sha256")) for item in joined["clauses"]}
+    assert spans["1.P1"] == (0, source.sha256), "a sentence that occurs twice is cited where its own passage has it"
+    assert spans["2.P2"] == (text.rindex("Totals"), source.sha256) and spans["2.P1"][0] == text.index("Refunds")
+    assert spans["1.P3"][0] == 0 and joined["clauses"][1]["source"]["quote"].startswith("Never said"), "left for the contract check"

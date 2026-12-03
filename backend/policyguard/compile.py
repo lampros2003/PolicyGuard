@@ -32,6 +32,8 @@ class _Reported:
         context = packet.get("context") or {}
         what = (f"clause {context['clause']['clause_id']}" if packet.get("stage") == "clause-follow-up" else
                 {"compiler": "compile", "repair": "repair"}.get(packet.get("agent_id"), str(packet.get("agent_id"))))
+        if isinstance(context.get("part"), dict):
+            what += f" part {context['part']['number']} of {context['part']['of']}"
         what = f"call {next(self._calls)}, {what}{' (corrections)' if 'contract_feedback' in context else ''}"
         self._say(f"{what}: sent")
         started = time.monotonic()
@@ -95,7 +97,7 @@ def compile_policy(source_bytes, document_id, config, database, output, transpor
     settings = {"source": source.model_dump(), "model": config["model"], "domain": domain,
                 "max_calls": 3, "max_tokens": 3 * reservation["tokens"],
                 "max_cost_microusd": 3 * reservation["cost_microusd"], "treatment": "C3_CHALLENGE"}
-    follow_ups, concurrency = call_limits(config)
+    follow_ups, concurrency, _ = call_limits(config)
     started, candidates, failures = [], [], []
     for index in range(samples):
         runs = AuthoringRuns(database if index == 0 else database.with_name(f"{database.stem}.s{index}{database.suffix}"))

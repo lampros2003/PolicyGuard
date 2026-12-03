@@ -536,8 +536,8 @@ def test_every_shipped_provider_file_is_a_config_the_compiler_accepts(monkeypatc
         config = json.loads(path.read_text(encoding="utf-8"))
         assert not set(config) - CONFIG_KEYS, path.name
         assert {"base_url", "model", "rates", "reservation", "key_env"} <= set(config), path.name
-        follow_ups, concurrency = call_limits(config)
-        assert follow_ups >= 0 and concurrency >= 1
+        follow_ups, concurrency, part_characters = call_limits(config)
+        assert follow_ups >= 0 and concurrency >= 1 and part_characters >= 0
         monkeypatch.setenv(config["key_env"], CREDENTIAL)
         sender = HttpTransport(config["base_url"], config["model"], config["rates"], key_env=config["key_env"],
                                timeout=config.get("timeout", 60.0), extra_body=config.get("extra_body"),

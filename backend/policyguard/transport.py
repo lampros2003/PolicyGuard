@@ -10,7 +10,8 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from typing import Protocol
 
-from .agents import PATCH_INSTRUCTION, patch_schema, patchable
+from .agents import PART_INSTRUCTION, PATCH_INSTRUCTION, join_parts, passages, patch_schema, patchable
+from .models import SourceDocument
 
 
 DEFAULT_KEY_ENV = "POLICYGUARD_API_KEY"
@@ -257,21 +258,27 @@ def _telemetry(transport, started, outcome, rejected=()):
 
 
 CONFIG_KEYS = {"base_url", "model", "rates", "reservation", "key_env", "path", "timeout",
-               "extra_body", "max_output_tokens", "contract_retries", "structured", "follow_ups", "concurrency"}
+               "extra_body", "max_output_tokens", "contract_retries", "structured", "follow_ups", "concurrency",
+               "part_characters"}
 FOLLOW_UPS = 16  # clauses asked about again after a compile, unless the config says otherwise
 FOLLOW_UP_TOKENS = 8000
 CONCURRENCY = 6  # model calls made at once, unless the config says otherwise
+PART_CHARACTERS = 12000  # a policy longer than this is compiled in passages of at most this size, one call each
 
 
 def call_limits(config):
-    """(follow_ups, concurrency) of a provider config: how many clauses are asked about again after a compile, and
-    how many model calls are made at once."""
+    """(follow_ups, concurrency, part_characters) of a provider config: how many clauses are asked about again after
+    a compile, how many model calls are made at once, and the size of the passages a long policy is compiled in
+    (0: always the whole policy in one call)."""
     follow_ups, concurrency = config.get("follow_ups", FOLLOW_UPS), config.get("concurrency", CONCURRENCY)
+    part_characters = config.get("part_characters", PART_CHARACTERS)
     if type(follow_ups) is not int or not 0 <= follow_ups <= 64:
         raise ProviderRefusal("LIVE_CONFIG_INVALID: follow_ups is an integer between 0 and 64")
     if type(concurrency) is not int or not 1 <= concurrency <= 32:
         raise ProviderRefusal("LIVE_CONFIG_INVALID: concurrency is an integer between 1 and 32")
-    return follow_ups, concurrency
+    if type(part_characters) is not int or not (part_characters == 0 or 500 <= part_characters <= 200000):
+        raise ProviderRefusal("LIVE_CONFIG_INVALID: part_characters is 0 or an integer between 500 and 200000")
+    return follow_ups, concurrency, part_characters
 
 
 def live_attempt_from_config(runs, identifier, agent, config, transport=None, findings=None, defer_follow_ups=False):
@@ -287,7 +294,7 @@ def live_attempt_from_config(runs, identifier, agent, config, transport=None, fi
     if "max_output_tokens" in config and (type(config["max_output_tokens"]) is not int
                                           or config["max_output_tokens"] <= 0):
         raise ProviderRefusal("LIVE_CONFIG_INVALID: max_output_tokens must be a positive integer")
-    follow_ups, concurrency = call_limits(config)
+    follow_ups, concurrency, part_characters = call_limits(config)
     if transport is None:
         transport = HttpTransport(config["base_url"], config["model"], config["rates"],
                                   key_env=config.get("key_env", DEFAULT_KEY_ENV),
@@ -297,11 +304,54 @@ def live_attempt_from_config(runs, identifier, agent, config, transport=None, fi
     return run_live_attempt(runs, identifier, agent, reservation, transport, findings,
                             max_output_tokens=config.get("max_output_tokens"),
                             contract_retries=config.get("contract_retries", 2), follow_ups=follow_ups,
-                            concurrency=concurrency, defer_follow_ups=defer_follow_ups)
+                            concurrency=concurrency, defer_follow_ups=defer_follow_ups, part_characters=part_characters)
+
+
+def _in_parts(transport, packet, source, spans, max_tokens, concurrency):
+    """A whole-policy compiler answer put together from one call per passage of the policy: (text, usage).
+
+    Each call is sent the whole policy and is asked for the clauses of its own passage. A call the provider lost, or
+    whose answer is not a draft, is sent again, up to twice. When a passage still has no answer the whole answer is
+    lost, and what the other calls cost is on the refusal raised."""
+    def one(job):
+        number, (start, end) = job
+        asked = {**packet, "instructions": f"{packet['instructions'].rstrip()}\n\n{PART_INSTRUCTION}",
+                 "context": {**packet["context"],
+                             "part": {"number": number, "of": len(spans), "text": source.text[start:end]}}}
+        spent, lost = {"tokens": 0, "cost_microusd": 0}, None
+        for _ in range(3):
+            try:
+                answer, cost = transport.send(asked, max_tokens)
+            except ProviderRefusal as refusal:
+                lost, cost = refusal, getattr(refusal, "usage", None)
+            else:
+                lost = None
+            spent = {key: spent[key] + (cost or {}).get(key, 0) for key in spent}
+            if lost is None:
+                try:
+                    payload = json.loads(answer)
+                except (ValueError, RecursionError):
+                    payload = None
+                if isinstance(payload, dict) and isinstance(payload.get("clauses"), list) and isinstance(payload.get("rules"), list):
+                    return payload, spent, None
+                lost = ProviderRefusal("PROVIDER_MALFORMED_RESPONSE: the answer is not a draft")
+        return None, spent, lost
+
+    with ThreadPoolExecutor(max_workers=max(1, min(concurrency, len(spans)))) as pool:
+        answers = list(pool.map(one, enumerate(spans, 1)))
+    usage = {key: sum(spent[key] for _, spent, _ in answers) for key in ("tokens", "cost_microusd")}
+    for number, (_, _, lost) in enumerate(answers, 1):
+        if lost is not None:
+            refusal = ProviderRefusal(f"{lost} (part {number} of {len(spans)})")
+            refusal.usage = usage if usage["tokens"] else None
+            raise refusal
+    draft = join_parts(source, [payload for payload, _, _ in answers], spans)
+    return json.dumps(draft, ensure_ascii=False, separators=(",", ":")), usage
 
 
 def run_live_attempt(runs, identifier, agent, reservation, transport, findings=None, max_output_tokens=None,
-                     contract_retries=0, follow_ups=0, concurrency=CONCURRENCY, defer_follow_ups=False):
+                     contract_retries=0, follow_ups=0, concurrency=CONCURRENCY, defer_follow_ups=False,
+                     part_characters=0):
     """One reserved model call, with up to `contract_retries` further tries inside the same reservation.
 
     Each answer is reviewed before it is recorded. While tries remain, an answer with problems goes back to the model
@@ -316,6 +366,11 @@ def run_live_attempt(runs, identifier, agent, reservation, transport, findings=N
     those whose rules static analysis faulted. A draft whose only problems are such clauses is therefore not sent
     back whole. With `defer_follow_ups` the calls are left to the caller (`follow_up_draft`), who makes them once
     several drafts have settled each other.
+
+    With `part_characters` above 0, a compiler's policy longer than that is compiled in passages of at most that
+    size: one call per passage, `concurrency` at once, each with the whole policy to read and its own passage to
+    write the clauses of. Their answers are put together into one draft, which is then reviewed, corrected and asked
+    about again like any other. No call has to write a long policy's rules in one answer.
     """
     if contract_retries not in (0, 1, 2, 3):
         raise ValueError("contract_retries must be between 0 and 3")
@@ -328,11 +383,18 @@ def run_live_attempt(runs, identifier, agent, reservation, transport, findings=N
     patches = agent in {"compiler", "repair"} and getattr(transport, "structured", None) != "strict_tool"
     later = follow_ups if agent == "compiler" else 0
     tries, resends = contract_retries + 1, 2 if contract_retries else 0
+    source, spans = None, []
+    if agent == "compiler" and part_characters:
+        source = SourceDocument.model_validate(packet["context"]["input"])
+        spans = passages(source.text, part_characters)
     try:
         while tries:
             sent = time.monotonic()
             try:
-                answer, spent = transport.send(packet, max_output_tokens)
+                if len(spans) > 1 and packet is call["packet"]:
+                    answer, spent = _in_parts(transport, packet, source, spans, max_output_tokens, concurrency)
+                else:
+                    answer, spent = transport.send(packet, max_output_tokens)
             except ProviderRefusal as refusal:
                 lost = refusal
                 spent = getattr(refusal, "usage", None)  # set when the answer was cut off: the call was still paid for
@@ -381,7 +443,7 @@ def run_live_attempt(runs, identifier, agent, reservation, transport, findings=N
     if later and not defer_follow_ups:
         chosen, notes = follow_up_draft(runs, identifier, chosen, transport, reservation, usage, max_output_tokens,
                                         follow_ups, concurrency)
-    telemetry = _telemetry(transport, started, "OK", rejected)
+    telemetry = {**_telemetry(transport, started, "OK", rejected), **({"parts": len(spans)} if len(spans) > 1 else {})}
     return runs.complete(identifier, call["attempt_id"], chosen, usage,
                          telemetry={**telemetry, **({"follow_ups": notes} if notes else {})}, strict=True)
 
