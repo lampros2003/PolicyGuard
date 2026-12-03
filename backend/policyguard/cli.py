@@ -61,6 +61,14 @@ def load_domain(path):
 BINDINGS: dict = {}
 
 
+def _provider(config):
+    from .transport import HttpTransport
+    return HttpTransport(config["base_url"], config["model"], config["rates"],
+                         key_env=config.get("key_env", "POLICYGUARD_API_KEY"),
+                         path=config.get("path", "/chat/completions"), timeout=config.get("timeout", 60.0),
+                         extra_body=config.get("extra_body"), structured=config.get("structured"))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -104,7 +112,9 @@ def main():
     answered = resolving.add_mutually_exclusive_group(required=True)
     answered.add_argument("--dismiss", action="store_true", help="The sentence restricts no call the gate decides")
     answered.add_argument("--rules", type=Path, help="JSON list of the clause's rules: {kind, tools, when, requirement}")
-    resolving.add_argument("--why", required=True, help="The reason; it stays with the clause and in review_log.json")
+    answered.add_argument("--answer", help="The answer to the clause's question in plain words; a model writes its rules")
+    resolving.add_argument("--config", type=Path, help="With --answer: provider config, as for compile")
+    resolving.add_argument("--why", help="The reason; it stays with the clause and in review_log.json")
     for command in (compiling, deciding, linting, resolving):
         vocabulary = command.add_mutually_exclusive_group()
         vocabulary.add_argument("--domain", default="refund", help="A built-in domain (default: refund)")
@@ -180,17 +190,18 @@ def main():
             from .resolve import resolve_clause
             if not args.draft.is_dir():
                 raise ValueError("--draft is the bundle folder `policyguard compile` wrote")
+            if (args.answer is None) != (args.config is None):
+                raise ValueError("--answer and --config go together: the model in --config writes the rules for the answer")
+            config = json.loads(args.config.read_text(encoding="utf-8")) if args.config else {}
             output = resolve_clause(domain, args.draft, args.clause, args.why, dismiss=args.dismiss,
-                                    rules=json.loads(args.rules.read_text(encoding="utf-8")) if args.rules else None)
+                                    rules=json.loads(args.rules.read_text(encoding="utf-8")) if args.rules else None,
+                                    answer=args.answer, transport=_provider(config) if args.config else None,
+                                    max_tokens=min(config.get("max_output_tokens", 8000), 8000))
         elif args.command == "draft-facts":
             from .fact_authoring import draft_bindings
-            from .transport import HttpTransport
             read = lambda path: json.loads(Path(path).read_text(encoding="utf-8"))
             config = read(args.config)
-            transport = HttpTransport(config["base_url"], config["model"], config["rates"],
-                                      key_env=config.get("key_env", "POLICYGUARD_API_KEY"),
-                                      path=config.get("path", "/chat/completions"), timeout=config.get("timeout", 60.0),
-                                      extra_body=config.get("extra_body"), structured=config.get("structured"))
+            transport = _provider(config)
             examples = read(args.examples) if args.examples else None
             bindings, report = draft_bindings(
                 transport, read(args.tools), read(args.state_schema), read(args.session) if args.session else {},

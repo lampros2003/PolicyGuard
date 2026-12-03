@@ -43,9 +43,11 @@ enforces those rules on every tool call the agent proposes.
   tool; when the compiler listed its tools and the sentence names one of them, those are the tools held. The
   compiled bundle lists the open clauses with the compiler's question for each.
 - **A person answers an open clause with one command.** `policyguard resolve` records the answer of the person who
-  owns the policy: the sentence restricts no call the gate decides (`--dismiss`), or these are its rules
-  (`--rules`). The answer passes the checks a compiler's answer passes, the bundle is rewritten, the clause's tools
-  are released, and `review_log.json` keeps the decision with its reason and the draft's hash before and after.
+  owns the policy: the answer to the compiler's question in plain words (`--answer`, from which one model call
+  writes the rules), the sentence restricts no call the gate decides (`--dismiss`), or the rules themselves
+  (`--rules`). Whoever wrote them, the rules pass the checks a compiler's answer passes; the command prints them in
+  words, rewrites the bundle and releases the clause's tools, and `review_log.json` keeps the decision with its
+  reason and the draft's hash before and after.
 - **Each clause that came out wrong gets a call of its own.** After the whole-policy compile, every clause left open
   and every clause whose rules static analysis faulted is sent back alone, all at once: the policy, that one
   sentence, the facts its tools carry and the rules those tools already have. The answer is taken only if the draft
@@ -110,7 +112,9 @@ The same from the command line, with the vocabulary in a JSON file:
 policyguard compile --domain-file vault.json --source policy.md --document-id vault \
     --config model.json --database runs.sqlite3 --output bundle/ --samples 3
 policyguard lint --domain-file vault.json --draft bundle/
-policyguard resolve --domain-file vault.json --draft bundle/ --clause hours --dismiss --why "The door's timer enforces it."
+policyguard resolve --domain-file vault.json --draft bundle/ --clause hours --config model.json \
+    --answer "After closing time the vault stays shut, whoever asks."
+policyguard resolve --domain-file vault.json --draft bundle/ --clause greeting --dismiss --why "It is about tone."
 policyguard decide --domain-file vault.json --draft bundle/ --tool open_vault --facts facts.json
 policyguard draft-facts --tools tools.json --state-schema state.json --policy policy.md \
     --config model.json --examples calls.json --output state-facts.json
