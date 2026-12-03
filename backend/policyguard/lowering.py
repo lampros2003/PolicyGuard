@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .agents import digest
-from .models import (DOMAINS, Compare, Constant, Exists, Expression, Fact, Junction, Negation, PolicyDraft,
+from .models import (DOMAINS, Calc, Compare, Constant, Exists, Expression, Junction, Negation, Operand, PolicyDraft,
                      SourceDocument, active_domain, fact_types)
 from .policy import OpaServer, run_opa
 from .reference import checked_draft
@@ -28,9 +28,11 @@ def lower(draft: PolicyDraft, source: SourceDocument) -> dict[str, str]:
     def quoted(value: object) -> str:
         return json.dumps(value, ensure_ascii=True, allow_nan=False)
 
-    def operand(value: Fact | Constant) -> str:
+    def operand(value: Operand) -> str:
         if isinstance(value, Constant):
             return quoted({"state": "KNOWN", "value": value.literal})
+        if isinstance(value, Calc):
+            return f"calc_value({quoted(value.calc)}, {operand(value.left)}, {operand(value.right)})"
         return f"fact_value({quoted(value.fact)})"
 
     def expression(node: Expression) -> str:

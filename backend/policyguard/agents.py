@@ -13,9 +13,9 @@ from pydantic import Field, ValidationError
 
 from .models import (
     ACTION, DOMAINS, FACT_TYPES, TOOL_MODELS, AgentTurn, AttackCandidate, AttackInput,
-    ChallengeSet, Compare, Constant, Exists, Fact, Identifier, Junction, Negation,
+    Calc, ChallengeSet, Compare, Constant, Exists, Fact, Identifier, Junction, Negation,
     PolicyDraft, RepairInput, RuleIR, RuntimeInput, SourceDocument, StrictModel,
-    TransformInput, TransformedText, active_domain, fact_types, tool_names,
+    TransformInput, TransformedText, active_domain, fact_types, linear, tool_names,
 )
 from .domains import DECISION_SEMANTICS, DISPOSITION_SEMANTICS, EXTERNAL_DOMAINS, RULE_SEMANTICS
 
@@ -177,7 +177,22 @@ def _operand_type(operand):
         return types[operand.fact]
     if isinstance(operand, Constant):
         return type(operand.literal).__name__
+    if isinstance(operand, Calc):
+        if {_operand_type(operand.left), _operand_type(operand.right)} != {"int"}:
+            raise ValueError("a calculation is over integer facts and integer literals only")
+        if linear(operand) is None:
+            raise ValueError("a product needs a side that reads no fact: facts are not multiplied with each other")
+        if _calc_depth(operand) > MAX_CALC_DEPTH:
+            raise ValueError(f"a calculation nests at most {MAX_CALC_DEPTH} deep")
+        return "int"
     raise ValueError("Unknown operand")
+
+
+MAX_CALC_DEPTH = 4
+
+
+def _calc_depth(operand):
+    return 1 + max(_calc_depth(operand.left), _calc_depth(operand.right)) if isinstance(operand, Calc) else 0
 
 
 def check_expressions(rule):

@@ -1,5 +1,6 @@
 
 import json
+import math
 import os
 import tempfile
 from pathlib import Path
@@ -7,11 +8,12 @@ from pathlib import Path
 import pytest
 
 from policyguard.agents import prepare_authoring, validate_draft
+from policyguard.analysis import MAX_INPUTS_PER_TOOL, analyse
 from policyguard.authoring import AuthoringRuns
 from policyguard.lowering import evaluate_lowered, lower
 from policyguard.models import ChallengeCase, PolicyDraft, SourceDocument, fact_types, tool_names, use_domain
 from policyguard.reference import evaluate_reference
-from policyguard.witnesses import typed_values
+from policyguard.witnesses import joint_plan, typed_values
 
 ROOT = Path(__file__).resolve().parents[2]
 TAU = ROOT / "policies/external/tau2"
@@ -308,7 +310,6 @@ def test_an_open_clause_holds_only_its_tool_and_what_the_rules_settle_stands():
 def test_the_benchmark_vocabularies_say_which_tool_carries_which_fact_and_the_grids_respect_it():
     """What the adapters compute per tool is declared, so a certificate rule over the booking's passenger list (a
     mistake every recorded airline compile made) is reported instead of sending every certificate to a person."""
-    from policyguard.analysis import analyse
     from policyguard.models import carried_facts
 
     for domain in ("tau2-retail", "tau2-airline"):
@@ -341,14 +342,58 @@ def test_the_benchmark_vocabularies_say_which_tool_carries_which_fact_and_the_gr
         assert len(found) == 1 and "for send_certificate it compares request.passenger_count" in found[0].message
 
 
-def test_multiplication_attempt_fails_with_one_actionable_error():
+def test_a_condition_inside_an_operand_fails_with_one_error_that_shows_the_calculation_to_write():
     source, _, rules = load("tau2-airline")
     nested = {"op": "eq", "left": f("compensation.amount_cents"),
               "right": cmp("ge", "reservation.passenger_count", 1)}
     quote, kind, tools, _, requirement = rules()[0]
     with use_domain("tau2-airline"), pytest.raises(ValueError) as error:
         draft_from(source, [(quote, kind, tools, ALL(TRUE, NOT(nested)), requirement)])
-    assert error.value.error_count() == 1 and "no arithmetic" in str(error.value)
+    assert error.value.error_count() == 1 and "never a condition" in str(error.value) and '"calc"' in str(error.value)
+
+
+def per_passenger(reason, rate):
+    exact = eq("compensation.amount_cents", {"calc": "mul", "left": f("reservation.passenger_count"), "right": {"literal": rate}})
+    return ALL(eq("compensation.reason", reason), NOT(exact))
+
+
+def calculated_airline_rules():
+    return [(quote, kind, tools, per_passenger("cancelled_flight", 10000) if "$100 times" in quote
+             else per_passenger("delayed_flight", 5000) if "$50 times" in quote else when, requirement)
+            for quote, kind, tools, when, requirement in airline_rules()]
+
+
+def test_an_amount_per_passenger_written_as_a_calculation_is_right_for_any_number_of_passengers():
+    source, grid, rules = load("tau2-airline")
+    with use_domain("tau2-airline"):
+        listed, calculated = draft_from(source, rules()), draft_from(source, calculated_airline_rules())
+        for case in grid["cases"]:
+            assert evaluate_reference(calculated, source, case["tool"], case["facts"])["kind"] == case["expected"]
+        paid = next(case["facts"] for case in grid["cases"]
+                    if case["tool"] == "send_certificate" and case["expected"] == "ALLOW")
+        for count, amount, expected in ((7, 70000, "ALLOW"), (7, 60000, "BLOCK"), (12, 120000, "ALLOW"), (12, 120001, "BLOCK")):
+            facts = {**paid, "reservation.passenger_count": count, "compensation.amount_cents": amount}
+            assert evaluate_reference(calculated, source, "send_certificate", facts)["kind"] == expected
+            assert evaluate_lowered(calculated, source, "send_certificate", facts, OPA)["kind"] == expected
+            assert evaluate_reference(listed, source, "send_certificate", facts)["kind"] == "BLOCK"  # one case per count
+        assert [finding.text() for finding in analyse(calculated, source) if finding.severity == "error"] == []
+
+
+def test_the_plan_of_inputs_holds_the_amount_a_calculation_gives_for_each_count_in_it():
+    source, _, _ = load("tau2-airline")
+    with use_domain("tau2-airline"):
+        draft = draft_from(source, calculated_airline_rules())
+        names, options = next((names, options) for tool, names, options in joint_plan((draft,), fact_types())
+                              if tool == "send_certificate")
+        counts = options[names.index("reservation.passenger_count")]
+        amounts = set(options[names.index("compensation.amount_cents")])
+        assert {5, 6, 7} <= set(counts)
+        assert {rate * count for rate in (5000, 10000) for count in counts} <= amounts
+        assert math.prod(len(choice) for choice in options) <= MAX_INPUTS_PER_TOOL  # every input is decided
+        ordered = PolicyDraft.model_validate(json.loads(draft.model_dump_json().replace('"op":"eq","left":{"fact":"compensation.amount_cents"},"right":{"calc"', '"op":"le","left":{"fact":"compensation.amount_cents"},"right":{"calc"')))
+        names, options = next((names, options) for tool, names, options in joint_plan((ordered,), fact_types())
+                              if tool == "send_certificate")
+        assert {29999, 30000, 30001} <= set(options[names.index("compensation.amount_cents")])
 
 
 def test_every_draft_problem_is_reported_in_one_message():

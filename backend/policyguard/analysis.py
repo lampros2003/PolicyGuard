@@ -21,7 +21,8 @@ from typing import Any
 from .agents import CONDITIONAL, NORMATIVE, check_expressions, restricted_tools
 from .domains import EXTERNAL_DOMAINS
 from .models import (DOMAINS, Compare, Constant, Exists, Expression, Fact, Junction, Negation, PolicyClause, PolicyDraft,
-                     RuleIR, SourceDocument, active_domain, carried_facts, fact_types, prerequisite_facts)
+                     RuleIR, SourceDocument, active_domain, carried_facts, fact_types, operand_facts,
+                     prerequisite_facts)
 from .reference import describe, expression_value
 from .witnesses import joint_plan
 
@@ -62,7 +63,7 @@ def _facts_of(expressions: Sequence[Expression]) -> list[str]:
     for expression in expressions:
         for node in _nodes(expression):
             if isinstance(node, Compare):
-                found.update(side.fact for side in (node.left, node.right) if isinstance(side, Fact))
+                found.update(fact for side in (node.left, node.right) for fact in operand_facts(side))
             elif isinstance(node, Exists):
                 found.add(node.operand.fact)
     return sorted(found)
@@ -185,9 +186,9 @@ def _scope(draft: PolicyDraft) -> Iterator[Finding]:
     """A rule that compares, for one of its tools, a fact no call of that tool carries: the comparison is unknown for
     every call of the tool, so a call whose decision depends on it can only go to a person."""
     for rule in draft.rules:
-        read = {side.fact for expression in (rule.when, rule.requirement) if expression is not None
+        read = {fact for expression in (rule.when, rule.requirement) if expression is not None
                 for node in _nodes(expression) if isinstance(node, Compare)
-                for side in (node.left, node.right) if isinstance(side, Fact)}
+                for side in (node.left, node.right) for fact in operand_facts(side)}
         for tool in rule.tools:
             carried = carried_facts(tool)
             missing = sorted(read - carried) if carried is not None else []
@@ -596,7 +597,13 @@ def _read(node: Node) -> set[str]:
         return {fact for operand in node["operands"] for fact in _read(operand)}
     if node["op"] == "not":
         return _read(node["operand"])
-    return {side["fact"] for side in (node.get("left"), node.get("right"), node.get("operand")) if side and "fact" in side}
+    return {fact for side in (node.get("left"), node.get("right"), node.get("operand")) if side for fact in _operand_read(side)}
+
+
+def _operand_read(operand: Node) -> set[str]:
+    if "calc" in operand:
+        return _operand_read(operand["left"]) | _operand_read(operand["right"])
+    return {operand["fact"]} if "fact" in operand else set()
 
 
 def _conjuncts(node: Node) -> list[Node]:

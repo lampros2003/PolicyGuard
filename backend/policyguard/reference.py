@@ -5,8 +5,8 @@ from collections.abc import Mapping
 from typing import Any, TypedDict
 
 from .agents import validate_draft
-from .models import (Compare, Constant, Exists, Expression, Fact, Junction, Negation, PolicyDraft, SourceDocument,
-                     StrictModel, fact_types)
+from .models import (CALC_LIMIT, Calc, Compare, Constant, Exists, Expression, Junction, Negation, Operand,
+                     PolicyDraft, SourceDocument, StrictModel, fact_types)
 
 Facts = Mapping[str, object]
 """Trusted facts for one decision: registered name to value, with None (or no entry) for an unknown one."""
@@ -41,9 +41,20 @@ def checked_draft(draft: PolicyDraft, source: SourceDocument) -> tuple[PolicyDra
 def expression_value(expression: Expression, facts: Facts) -> str:
     """Three-valued truth of one condition: 'TRUE', 'FALSE', 'UNKNOWN' or 'ERROR'."""
 
-    def operand(item: Fact | Constant) -> tuple[str, object]:
+    def operand(item: Operand) -> tuple[str, Any]:
         if isinstance(item, Constant):
             return "KNOWN", item.literal
+        if isinstance(item, Calc):
+            a, left = operand(item.left)
+            b, right = operand(item.right)
+            if "ERROR" in (a, b):
+                return "ERROR", None
+            if "UNKNOWN" in (a, b):
+                return "UNKNOWN", None
+            if type(left) is not int or type(right) is not int or max(abs(left), abs(right)) > CALC_LIMIT:
+                return "ERROR", None
+            value = {"add": operator.add, "sub": operator.sub, "mul": operator.mul}[item.calc](left, right)
+            return ("KNOWN", value) if abs(value) <= CALC_LIMIT else ("ERROR", None)
         value = facts.get(item.fact)
         if value is None:
             return "UNKNOWN", None
@@ -128,6 +139,7 @@ def decide(draft: PolicyDraft, quarantined: set[str], tool: str, facts: Facts) -
 
 
 SYMBOLS = {"eq": "=", "lt": "<", "le": "≤", "gt": ">", "ge": "≥"}
+CALC_SYMBOLS = {"add": "+", "sub": "−", "mul": "×"}
 
 
 def describe(expression: StrictModel | dict[str, Any] | None) -> str:
@@ -140,7 +152,10 @@ def describe(expression: StrictModel | dict[str, Any] | None) -> str:
     if expression == {"op": "eq", "left": {"literal": True}, "right": {"literal": True}}:
         return "always"
     if op in SYMBOLS:
-        def side(operand: dict[str, Any]) -> str:
+        def side(operand: dict[str, Any], inner: bool = False) -> str:
+            if "calc" in operand:
+                text = f"{side(operand['left'], True)} {CALC_SYMBOLS[operand['calc']]} {side(operand['right'], True)}"
+                return f"({text})" if inner else text
             return str(operand["fact"]) if "fact" in operand else json.dumps(operand["literal"])
         return f"{side(expression['left'])} {SYMBOLS[op]} {side(expression['right'])}"
     if op == "exists":

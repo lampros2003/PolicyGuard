@@ -194,3 +194,65 @@ EXPRESSIONS = st.recursive(st.sampled_from([A, B, TRUE, KNOWN_A]), lambda child:
 def test_generated_nested_expression_parity(expression, a, b):
     parity(draft_for(expression), {"approval.valid_for_operation": a, "confirmation.valid_for_operation": b})
 
+
+
+AMOUNT, REMAINING = {"fact": "action.amount_cents"}, {"fact": "refund.remaining_cents"}
+
+
+def calc(op, left, right):
+    return {"calc": op, "left": left, "right": right}
+
+
+@pytest.mark.parametrize("operand,amount,remaining,expected", [
+    (calc("mul", REMAINING, {"literal": 3}), 300, 100, "SATISFIED"),
+    (calc("mul", {"literal": 3}, REMAINING), 301, 100, "REQUIRE"),
+    (calc("add", REMAINING, {"literal": 50}), 150, 100, "SATISFIED"),
+    (calc("sub", REMAINING, {"literal": 50}), 50, 100, "SATISFIED"),
+    (calc("sub", calc("mul", REMAINING, {"literal": 2}), calc("add", {"literal": 5}, {"literal": 5})), 190, 100, "SATISFIED"),
+    (calc("mul", REMAINING, {"literal": 3}), 300, None, "UNKNOWN"),
+    (calc("mul", REMAINING, {"literal": 3}), 300, "100", "ERROR"),
+    (calc("mul", REMAINING, {"literal": 3}), 300, True, "ERROR"),
+    (calc("mul", REMAINING, {"literal": 2}), 0, 2**53, "ERROR"),
+    (calc("add", REMAINING, {"literal": 1}), 0, 2**53 + 1, "ERROR"),
+    (calc("mul", REMAINING, {"literal": 0}), 0, 2**53, "SATISFIED"),
+    (calc("sub", {"literal": 0}, REMAINING), -(2**53), 2**53, "SATISFIED"),
+])
+def test_a_calculation_is_worked_out_the_same_by_the_engine_and_the_reference(operand, amount, remaining, expected):
+    parity(draft_for({"op": "eq", "left": AMOUNT, "right": operand}),
+           {"action.amount_cents": amount, "refund.remaining_cents": remaining}, expected)
+
+
+def test_a_calculation_orders_like_the_number_it_gives():
+    draft = draft_for({"op": "le", "left": calc("mul", AMOUNT, {"literal": 2}), "right": REMAINING})
+    for amount, expected in ((49, "SATISFIED"), (50, "SATISFIED"), (51, "REQUIRE")):
+        parity(draft, {"action.amount_cents": amount, "refund.remaining_cents": 100}, expected)
+
+
+@pytest.mark.parametrize("operand,problem", [
+    (calc("mul", AMOUNT, REMAINING), "facts are not multiplied"),
+    (calc("add", AMOUNT, {"literal": True}), "integer facts and integer literals"),
+    (calc("add", AMOUNT, {"fact": "approval.valid_for_operation"}), "integer facts and integer literals"),
+    (calc("add", AMOUNT, calc("add", AMOUNT, calc("add", AMOUNT, calc("add", AMOUNT, calc("add", AMOUNT, {"literal": 1}))))),
+     "nests at most"),
+])
+def test_a_calculation_that_is_not_a_weighted_sum_of_integer_facts_is_refused(operand, problem):
+    with pytest.raises(ValueError, match=problem):
+        lower(draft_for({"op": "eq", "left": AMOUNT, "right": operand}), SOURCE)
+
+
+OPERANDS = st.recursive(st.one_of(st.sampled_from([AMOUNT, REMAINING]), st.integers(-3, 3).map(lambda n: {"literal": n})),
+                        lambda child: st.tuples(st.sampled_from(["add", "sub"]), child, child).map(lambda t: calc(*t))
+                        | st.tuples(child, st.integers(-3, 3)).map(lambda t: calc("mul", t[0], {"literal": t[1]})),
+                        max_leaves=4)
+NUMBERS = st.sampled_from([None, -2, 0, 1, 7, 2**53, 2**60, "invalid"])
+
+
+@settings(max_examples=40, deadline=None, derandomize=True)
+@given(st.sampled_from(["eq", "lt", "le", "gt", "ge"]), OPERANDS, OPERANDS, NUMBERS, NUMBERS)
+def test_generated_calculation_parity(op, left, right, amount, remaining):
+    try:
+        draft = draft_for({"op": op, "left": left, "right": right})
+        lower(draft, SOURCE)
+    except ValueError:
+        return  # deeper than a calculation may nest
+    parity(draft, {"action.amount_cents": amount, "refund.remaining_cents": remaining})

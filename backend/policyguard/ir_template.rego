@@ -21,6 +21,30 @@ compare_value(op, a, b) := "ERROR" if "ERROR" in [a.state, b.state]
 else := "UNKNOWN" if "UNKNOWN" in [a.state, b.state]
 else := truth(compare_known(op, a.value, b.value))
 
+# A calculation is over whole numbers the engine holds exactly: an operand or a result beyond calc_limit in size, or
+# an operand that is not a whole number, is an error, never a guess.
+calc_limit := 9007199254740992
+
+calc_known("add", a, b) := a + b
+calc_known("sub", a, b) := a - b
+calc_known("mul", a, b) := a * b
+
+whole(value) if {
+	is_number(value)
+	not is_boolean(value)
+	round(value) == value
+	abs(value) <= calc_limit
+}
+
+calc_value(op, a, b) := {"state": "ERROR", "value": null} if "ERROR" in [a.state, b.state]
+else := {"state": "UNKNOWN", "value": null} if "UNKNOWN" in [a.state, b.state]
+else := {"state": "KNOWN", "value": calc_known(op, a.value, b.value)} if {
+	whole(a.value)
+	whole(b.value)
+	abs(calc_known(op, a.value, b.value)) <= calc_limit
+}
+else := {"state": "ERROR", "value": null}
+
 negate(value) := {"TRUE": "FALSE", "FALSE": "TRUE", "UNKNOWN": "UNKNOWN", "ERROR": "ERROR"}[value]
 
 all_values(values) := "ERROR" if "ERROR" in values

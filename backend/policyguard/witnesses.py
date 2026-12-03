@@ -4,8 +4,8 @@ import json
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
-from .models import (ChallengeHypothesis, Compare, Constant, Exists, Expression, Fact, Junction, Negation, PolicyDraft,
-                     SourceDocument)
+from .models import (Calc, ChallengeHypothesis, Compare, Constant, Exists, Expression, Fact, Junction, Negation,
+                     PolicyDraft, SourceDocument, linear, operand_facts)
 from .reference import checked_draft, decide, evaluate_reference
 
 Witness = dict[str, Any]
@@ -45,7 +45,7 @@ def _rule_facts(draft: PolicyDraft, tool: str) -> list[str]:
 
     def walk(node: Expression) -> None:
         if isinstance(node, Compare):
-            found.update(side.fact for side in (node.left, node.right) if isinstance(side, Fact))
+            found.update(fact for side in (node.left, node.right) for fact in operand_facts(side))
         elif isinstance(node, Exists):
             found.add(node.operand.fact)
         elif isinstance(node, Junction):
@@ -168,19 +168,76 @@ def _linked_values(drafts: Sequence[PolicyDraft], members: frozenset[str], kind:
     return set()
 
 
+MAX_CALCULATED = 400
+"""Combinations of the other facts' values a calculation is worked out for, per fact of the comparison."""
+
+Line = tuple[dict[str, int], int, bool]
+"""A comparison with a calculation as `weights · facts + constant` against 0, and whether it asks for equality."""
+
+
+def _calculations(drafts: Sequence[PolicyDraft], tool: str) -> list[Line]:
+    """Every comparison with a calculation in a rule for the tool."""
+    found: list[Line] = []
+
+    def walk(node: Expression) -> None:
+        if isinstance(node, Compare):
+            if isinstance(node.left, Calc) or isinstance(node.right, Calc):
+                left, right = linear(node.left), linear(node.right)
+                if left is not None and right is not None:
+                    weights = {fact: left[0].get(fact, 0) - right[0].get(fact, 0) for fact in {*left[0], *right[0]}}
+                    line = ({fact: weight for fact, weight in weights.items() if weight}, left[1] - right[1], node.op == "eq")
+                    if line[0] and line not in found:
+                        found.append(line)
+        elif isinstance(node, Junction):
+            for child in node.operands:
+                walk(child)
+        elif isinstance(node, Negation):
+            walk(node.operand)
+
+    for draft in drafts:
+        for rule in draft.rules:
+            if tool in rule.tools:
+                walk(rule.when)
+                if rule.requirement is not None:
+                    walk(rule.requirement)
+    return found
+
+
+def _calculated_values(lines: Sequence[Line], values: Mapping[str, set[Any]]) -> dict[str, set[int]]:
+    """Per fact of a comparison with a calculation: the value at which the two sides meet, for every combination of
+    the values the comparison's other facts take, and for an ordering the whole numbers on either side of it. So for
+    `amount = 100 × count` the plan holds the right amount for each of its counts (the right amount for one count is
+    a wrong one for the others), and for `amount ≤ 100 × count` also one less and one more."""
+    found: dict[str, set[int]] = {}
+    for weights, constant, exact in lines:
+        for fact, weight in weights.items():
+            others = sorted(set(weights) - {fact})
+            choices = [sorted(values.get(other, {0}), key=lambda value: (abs(value), value)) for other in others]
+            for combination in itertools.islice(itertools.product(*choices), MAX_CALCULATED):
+                rest = constant + sum(weights[other] * value for other, value in zip(others, combination))
+                meet, beside = divmod(-rest, weight)
+                if exact:
+                    met = set() if beside else {meet}
+                else:
+                    met = {meet, meet + 1} if beside else {meet - 1, meet, meet + 1}
+                found.setdefault(fact, set()).update(met)
+    return found
+
+
 def joint_plan(drafts: Sequence[PolicyDraft], fact_types: Mapping[str, str]) -> list[tuple[str, list[str], list[list[Any]]]]:
     """Per tool of any of the drafts: the facts any of them reads for it and, per fact, every value needed to tell
     the drafts apart: each draft's own boundary values, the values that order facts compared with each other in
-    every way, and "absent" (None) for a fact some draft tests with `exists`, the only operator that is definite on
-    an unknown fact."""
+    every way, the values at which a calculation meets what it is compared with, and "absent" (None) for a fact some
+    draft tests with `exists`, the only operator that is definite on an unknown fact."""
     absent = set().union(*(_exists_facts(draft) for draft in drafts))
     linked = _linked_facts(drafts)
     plan = []
     for tool in sorted({tool for draft in drafts for rule in draft.rules for tool in rule.tools}):
         names = sorted({name for draft in drafts for name in _rule_facts(draft, tool)})
-        values = [sorted({value for draft in drafts for value in typed_values(draft, name, fact_types) if value is not None}
-                         | (_linked_values(drafts, linked[name], fact_types[name]) if name in linked else set()))
-                  + ([None] if name in absent else []) for name in names]
+        own = {name: {value for draft in drafts for value in typed_values(draft, name, fact_types) if value is not None}
+               | (_linked_values(drafts, linked[name], fact_types[name]) if name in linked else set()) for name in names}
+        met = _calculated_values(_calculations(drafts, tool), own)
+        values = [sorted(own[name] | met.get(name, set())) + ([None] if name in absent else []) for name in names]
         plan.append((tool, names, values))
     return plan
 

@@ -32,11 +32,16 @@ RULE_SEMANTICS = {
                         "of a comparison may be a fact, so two facts of the same type compare directly, e.g. "
                         "{\"op\": \"eq\", \"left\": {\"fact\": \"request.count\"}, \"right\": "
                         "{\"fact\": \"current.count\"}}.",
-    "no_arithmetic": "Operands are only facts or literals; there is no arithmetic and no nested condition "
-                     "inside an operand. Express 'amount equals unit × count' by enumerating counts: "
-                     "any(all(count == 1, amount == unit), all(count == 2, amount == 2 × unit), ...), writing each "
-                     "product as a literal and covering every count the policy allows (a count beyond the "
-                     "enumeration then matches no case).",
+    "calculation": "An operand of a comparison is a fact, a literal, or a calculation over integer facts and "
+                   "integer literals: {\"calc\": \"add\" | \"sub\" | \"mul\", \"left\": operand, \"right\": "
+                   "operand}, nested where needed. A product has a literal on one side (facts are not multiplied "
+                   "with each other) and no condition stands inside an operand. Write an amount the policy states "
+                   "per unit as the calculation, never as one case per count: 'the amount equals 100 per passenger' "
+                   "is {\"op\": \"eq\", \"left\": {\"fact\": \"amount\"}, \"right\": {\"calc\": \"mul\", "
+                   "\"left\": {\"fact\": \"passenger_count\"}, \"right\": {\"literal\": 100}}}, and 'at most half "
+                   "of the total' is {\"op\": \"le\", \"left\": {\"calc\": \"mul\", \"left\": {\"fact\": "
+                   "\"amount\"}, \"right\": {\"literal\": 2}}, \"right\": {\"fact\": \"total\"}}. Mind the "
+                   "unit of each fact (cents, minutes) when writing the literal.",
 }
 
 DISPOSITION_SEMANTICS = {

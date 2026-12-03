@@ -295,23 +295,69 @@ class Constant(StrictModel):
     literal: bool | int | str
 
 
-NO_ARITHMETIC = ("A comparison operand is {\"fact\": ...} or {\"literal\": ...}, never a condition or a "
-                 "calculation: the IR has no arithmetic. Write 'amount equals unit × count' as one case per count, "
-                 "e.g. any(all(count == 1, amount == unit), all(count == 2, amount == 2 × unit), ...), with each "
-                 "product precomputed as a literal.")
+class Calc(StrictModel):
+    """A whole number worked out from integer facts and literals: a sum, a difference or a product."""
+    calc: Literal["add", "sub", "mul"]
+    left: Fact | Constant | Calc
+    right: Fact | Constant | Calc
+
+
+Operand = Fact | Constant | Calc
+Calc.model_rebuild()
+
+CALC_LIMIT = 2**53
+"""A calculation whose operand or result is larger than this in size is an error: the policy engine holds whole
+numbers exactly only up to here."""
+
+OPERAND_SHAPE = ("A comparison operand is {\"fact\": ...}, {\"literal\": ...} or a calculation {\"calc\": "
+                 "\"add\" | \"sub\" | \"mul\", \"left\": operand, \"right\": operand} over integer facts and "
+                 "literals, never a condition: a node with `op` cannot stand inside a comparison. Write 'amount equals "
+                 "unit × count' as {\"op\": \"eq\", \"left\": {\"fact\": amount}, \"right\": {\"calc\": \"mul\", "
+                 "\"left\": {\"fact\": count}, \"right\": {\"literal\": unit}}}.")
+
+
+def operand_facts(operand: Operand) -> Iterator[str]:
+    """The facts an operand reads."""
+    if isinstance(operand, Fact):
+        yield operand.fact
+    elif isinstance(operand, Calc):
+        yield from operand_facts(operand.left)
+        yield from operand_facts(operand.right)
+
+
+def linear(operand: Operand) -> tuple[dict[str, int], int] | None:
+    """An integer operand as a weighted sum: the weight of each fact it reads and its constant part. None when it is
+    not one: a product of two facts, or a literal that is not a whole number."""
+    if isinstance(operand, Fact):
+        return {operand.fact: 1}, 0
+    if isinstance(operand, Constant):
+        return ({}, operand.literal) if type(operand.literal) is int else None
+    left, right = linear(operand.left), linear(operand.right)
+    if left is None or right is None:
+        return None
+    if operand.calc == "mul":
+        if left[0] and right[0]:
+            return None
+        weights, factor = (left[0], right[1]) if left[0] else (right[0], left[1])
+        return {fact: weight * factor for fact, weight in weights.items()}, left[1] * right[1]
+    sign = 1 if operand.calc == "add" else -1
+    weights = dict(left[0])
+    for fact, weight in right[0].items():
+        weights[fact] = weights.get(fact, 0) + sign * weight
+    return weights, left[1] + sign * right[1]
 
 
 class Compare(StrictModel):
     op: Literal["eq", "lt", "le", "gt", "ge"]
-    left: Fact | Constant
-    right: Fact | Constant
+    left: Operand
+    right: Operand
 
     @model_validator(mode="before")
     @classmethod
     def operands_are_not_conditions(cls, data: Any) -> Any:
         if isinstance(data, dict) and any(isinstance(data.get(side), dict) and "op" in data[side]
                                           for side in ("left", "right")):
-            raise ValueError(NO_ARITHMETIC)
+            raise ValueError(OPERAND_SHAPE)
         return data
 
 
