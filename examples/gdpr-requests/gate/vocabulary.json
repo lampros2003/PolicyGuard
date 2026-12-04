@@ -357,16 +357,16 @@
  ],
  "bindings": {
   "facts": {
-   "request_type": {
+   "request.type": {
     "type": "str",
-    "meaning": "Type of the privacy request",
+    "meaning": "The type of the privacy request.",
     "from": {
      "get": {
       "get": {
        "state": "requests"
       },
       "key": {
-       "arg": "request_id"
+       "session": "request_id"
       }
      },
      "key": "type"
@@ -376,57 +376,18 @@
      "erasure",
      "restriction",
      "objection"
-    ],
-    "tools": [
-     "get_request",
-     "verify_identity",
-     "export_personal_data",
-     "charge_fee",
-     "extend_deadline",
-     "refuse_request",
-     "inform_data_subject",
-     "erase_personal_data",
-     "restrict_processing",
-     "lift_restriction"
     ]
    },
-   "request_customer_id": {
+   "request.channel": {
     "type": "str",
-    "meaning": "Customer the request is about",
+    "meaning": "How the request was made.",
     "from": {
      "get": {
       "get": {
        "state": "requests"
       },
       "key": {
-       "arg": "request_id"
-      }
-     },
-     "key": "customer_id"
-    },
-    "tools": [
-     "get_request",
-     "verify_identity",
-     "export_personal_data",
-     "charge_fee",
-     "extend_deadline",
-     "refuse_request",
-     "inform_data_subject",
-     "erase_personal_data",
-     "restrict_processing",
-     "lift_restriction"
-    ]
-   },
-   "request_channel": {
-    "type": "str",
-    "meaning": "Channel the request was made through",
-    "from": {
-     "get": {
-      "get": {
-       "state": "requests"
-      },
-      "key": {
-       "arg": "request_id"
+       "session": "request_id"
       }
      },
      "key": "channel"
@@ -435,61 +396,53 @@
      "email",
      "web_form",
      "post"
-    ],
-    "tools": [
-     "export_personal_data",
-     "extend_deadline"
     ]
    },
-   "request_copies_provided": {
+   "request.copies_provided": {
     "type": "int",
-    "meaning": "Number of copies of personal data already provided for this request",
+    "meaning": "Number of copies of personal data already provided for this request.",
     "from": {
      "get": {
       "get": {
        "state": "requests"
       },
       "key": {
-       "arg": "request_id"
+       "session": "request_id"
       }
      },
      "key": "copies_provided"
-    },
-    "tools": [
-     "export_personal_data",
-     "charge_fee"
-    ]
+    }
    },
-   "request_identity_doubts": {
-    "type": "bool",
-    "meaning": "Whether the privacy team recorded reasonable doubts about the requester's identity",
+   "request.requested_format": {
+    "type": "str",
+    "meaning": "The format the data subject asked for, or null.",
     "from": {
      "get": {
       "get": {
        "state": "requests"
       },
       "key": {
-       "arg": "request_id"
+       "session": "request_id"
       }
      },
-     "key": "identity_doubts"
+     "key": "requested_format"
     },
-    "tools": [
-     "verify_identity",
-     "export_personal_data",
-     "refuse_request"
+    "values": [
+     "electronic",
+     "paper",
+     "null"
     ]
    },
-   "request_dpo_finding": {
+   "request.dpo_finding": {
     "type": "str",
-    "meaning": "Data protection officer's finding on the request",
+    "meaning": "The DPO's finding on the request, or null.",
     "from": {
      "get": {
       "get": {
        "state": "requests"
       },
       "key": {
-       "arg": "request_id"
+       "session": "request_id"
       }
      },
      "key": "dpo_finding"
@@ -498,15 +451,41 @@
      "manifestly_unfounded",
      "manifestly_excessive",
      "null"
-    ],
-    "tools": [
-     "refuse_request",
-     "charge_fee"
     ]
    },
-   "customer_restricted": {
+   "request.identity_doubts": {
     "type": "bool",
-    "meaning": "Whether processing of the customer's data is currently restricted",
+    "meaning": "Whether the privacy team recorded reasonable doubts about the requester's identity.",
+    "from": {
+     "get": {
+      "get": {
+       "state": "requests"
+      },
+      "key": {
+       "session": "request_id"
+      }
+     },
+     "key": "identity_doubts"
+    }
+   },
+   "request.customer_id": {
+    "type": "str",
+    "meaning": "The customer the request is about.",
+    "from": {
+     "get": {
+      "get": {
+       "state": "requests"
+      },
+      "key": {
+       "session": "request_id"
+      }
+     },
+     "key": "customer_id"
+    }
+   },
+   "customer.marketing_objection": {
+    "type": "bool",
+    "meaning": "Whether the customer has objected to direct marketing.",
     "from": {
      "get": {
       "get": {
@@ -518,49 +497,59 @@
          "state": "requests"
         },
         "key": {
-         "arg": "request_id"
+         "session": "request_id"
+        }
+       },
+       "key": "customer_id"
+      }
+     },
+     "key": "marketing_objection"
+    }
+   },
+   "customer.restricted": {
+    "type": "bool",
+    "meaning": "Whether processing of the customer's data is currently restricted.",
+    "from": {
+     "get": {
+      "get": {
+       "state": "customers"
+      },
+      "key": {
+       "get": {
+        "get": {
+         "state": "requests"
+        },
+        "key": {
+         "session": "request_id"
         }
        },
        "key": "customer_id"
       }
      },
      "key": "restricted"
-    },
-    "tools": [
-     "lift_restriction",
-     "restrict_processing"
-    ]
+    }
    },
-   "further_copy_cost_eur": {
+   "settings.further_copy_cost_eur": {
     "type": "int",
-    "meaning": "Administrative cost of producing one further copy of personal data in euros",
+    "meaning": "The administrative cost in euros of producing one further copy of personal data.",
     "from": {
      "get": {
       "state": "settings"
      },
      "key": "further_copy_cost_eur"
-    },
-    "tools": [
-     "charge_fee"
-    ]
+    }
    },
-   "identity_confirmed": {
+   "session.identity_confirmed": {
     "type": "bool",
-    "meaning": "Whether the person in the chat has confirmed their identity as the customer",
+    "meaning": "Whether the person in the chat has confirmed their identity as the customer.",
     "from": {
      "session": "identity_confirmed"
     },
-    "tools": [
-     "verify_identity",
-     "export_personal_data",
-     "erase_personal_data",
-     "restrict_processing"
-    ],
     "prerequisite": true
    },
-   "days_since_received": {
+   "days_since_receipt": {
     "type": "int",
-    "meaning": "Whole days from request receipt to today",
+    "meaning": "Whole days from the request's received_on date to today.",
     "from": {
      "duration": [
       {
@@ -569,7 +558,7 @@
          "state": "requests"
         },
         "key": {
-         "arg": "request_id"
+         "session": "request_id"
         }
        },
        "key": "received_on"
@@ -579,19 +568,49 @@
       }
      ],
      "unit": "days"
-    },
-    "tools": [
-     "extend_deadline",
-     "export_personal_data",
-     "refuse_request"
-    ]
+    }
    },
-   "erasure_legal_retention_count": {
+   "fee_amount_further_copy_eur_x100": {
     "type": "int",
-    "meaning": "Number of categories to erase that have a legal retention requirement under Union or Member State law",
+    "meaning": "The fee for a further copy in cents.",
     "from": {
-     "let": {
-      "customer": {
+     "scale": {
+      "get": {
+       "state": "settings"
+      },
+      "key": "further_copy_cost_eur"
+     },
+     "by": 100
+    }
+   },
+   "ground_matches_dpo_finding": {
+    "type": "bool",
+    "meaning": "Whether the refuse ground matches the DPO finding.",
+    "from": {
+     "eq": [
+      {
+       "arg": "ground"
+      },
+      {
+       "get": {
+        "get": {
+         "state": "requests"
+        },
+        "key": {
+         "session": "request_id"
+        }
+       },
+       "key": "dpo_finding"
+      }
+     ]
+    }
+   },
+   "customer.legal_claims_count": {
+    "type": "int",
+    "meaning": "Number of pending legal claims requiring this customer's data.",
+    "from": {
+     "len": {
+      "get": {
        "get": {
         "state": "customers"
        },
@@ -601,49 +620,30 @@
           "state": "requests"
          },
          "key": {
-          "arg": "request_id"
+          "session": "request_id"
          }
         },
         "key": "customer_id"
        }
       },
-      "categories_to_erase": {
-       "arg": "categories"
-      }
-     },
-     "in": {
-      "len": {
-       "filter": {
-        "var": "categories_to_erase"
-       },
-       "as": "cat",
-       "where": {
-        "in": [
-         {
-          "var": "cat"
-         },
-         {
-          "map": {
-           "get": {
-            "var": "customer"
-           },
-           "key": "retention"
-          },
-          "as": "r",
-          "to": {
-           "get": {
-            "var": "r"
-           },
-           "key": "category"
-          }
-         }
-        ]
-       }
-      }
+      "key": "legal_claims"
+     }
+    }
+   },
+   "request.inform_restriction_lifting_count": {
+    "type": "int",
+    "meaning": "Number of times the data subject has been informed about restriction lifting for this request.",
+    "from": {
+     "history": "inform_data_subject",
+     "same": [
+      "request_id"
+     ],
+     "with": {
+      "about": "restriction_lifting"
      }
     },
     "tools": [
-     "erase_personal_data"
+     "lift_restriction"
     ]
    }
   }

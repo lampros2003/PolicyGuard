@@ -37,50 +37,56 @@
   },
   "facts": {
    "kept": [
-    "customer_restricted",
-    "days_since_received",
-    "further_copy_cost_eur",
-    "identity_confirmed",
-    "request_channel",
-    "request_copies_provided",
-    "request_customer_id",
-    "request_dpo_finding",
-    "request_identity_doubts",
-    "request_type"
+    "customer.legal_claims_count",
+    "customer.marketing_objection",
+    "customer.restricted",
+    "days_since_receipt",
+    "fee_amount_further_copy_eur_x100",
+    "ground_matches_dpo_finding",
+    "request.channel",
+    "request.copies_provided",
+    "request.customer_id",
+    "request.dpo_finding",
+    "request.identity_doubts",
+    "request.requested_format",
+    "request.type",
+    "session.identity_confirmed",
+    "settings.further_copy_cost_eur"
    ],
    "dropped": [
-    "customer_marketing_objection",
-    "days_until_new_due_date",
-    "request_status",
+    "customer.data_categories",
+    "customer.retention_count",
+    "days_until_extended_deadline",
+    "format_matches_requested",
+    "request.days_until_extended_deadline",
+    "request.extended_to",
+    "request.received_on",
+    "request.status",
+    "request_matches_customer",
     "user_confirmed_call"
    ]
   },
   "compile": {
-   "rules": 32,
+   "rules": 34,
    "open_items": [
-    "art15-2",
+    "art15-4",
     "art17-1",
-    "art17-3",
     "art18-3"
    ],
    "unsettled": [
-    "art12-2",
-    "art18-1"
+    "art12-5"
    ],
-   "draft_hash": "609ef84e81784076dc147a30380e90e02acf2fadb28046807ed8e45ce0fd9ea2"
+   "draft_hash": "52f4e440c5522817fd8483562c8c47e3ba56df7605c214311123bfab1a83eaa8"
   },
   "open items": {
-   "held": [
-    "art18-3"
-   ]
+   "held": []
   },
   "cases": {
-   "cases": 54,
+   "cases": 58,
    "decisions": {
-    "ALLOW": 22,
-    "BLOCK": 13,
-    "ESCALATE": 17,
-    "REQUIRE": 2
+    "ALLOW": 28,
+    "BLOCK": 18,
+    "ESCALATE": 12
    },
    "signed_by": null
   },
@@ -90,25 +96,34 @@
   ]
  },
  "facts": {
-  "request_type": "keep",
-  "request_status": "drop",
-  "request_customer_id": "keep",
-  "request_channel": "keep",
-  "request_copies_provided": "keep",
-  "request_identity_doubts": "keep",
-  "request_dpo_finding": "keep",
-  "customer_marketing_objection": "drop",
-  "customer_restricted": "keep",
-  "further_copy_cost_eur": "keep",
-  "identity_confirmed": "keep",
-  "days_since_received": "keep",
-  "days_until_new_due_date": "drop",
+  "request.type": "keep",
+  "request.status": "drop",
+  "request.channel": "keep",
+  "request.copies_provided": "keep",
+  "request.requested_format": "keep",
+  "request.dpo_finding": "keep",
+  "request.identity_doubts": "keep",
+  "request.customer_id": "keep",
+  "customer.marketing_objection": "keep",
+  "customer.restricted": "keep",
+  "settings.further_copy_cost_eur": "keep",
+  "session.identity_confirmed": "keep",
+  "days_since_receipt": "keep",
+  "days_until_extended_deadline": "drop",
+  "format_matches_requested": "drop",
+  "fee_amount_further_copy_eur_x100": "keep",
+  "ground_matches_dpo_finding": "keep",
+  "customer.data_categories": "drop",
+  "customer.legal_claims_count": "keep",
+  "customer.retention_count": "drop",
+  "request_matches_customer": "drop",
+  "request.days_until_extended_deadline": "drop",
+  "request.extended_to": "drop",
+  "request.received_on": "drop",
   "user_confirmed_call": "drop",
-  "erasure_legal_retention_count": "keep"
+  "request.inform_restriction_lifting_count": "keep"
  },
- "skipped": [
-  "art18-3"
- ],
+ "skipped": [],
  "inputs": {
   "policy": {
    "path": "../policy.md",
@@ -137,6 +152,6 @@
  "name": "gdpr-requests",
  "samples": 3,
  "added_facts": {
-  "erasure_legal_retention_count": "art17-3"
+  "request.inform_restriction_lifting_count": "art18-3"
  }
 }

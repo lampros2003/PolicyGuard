@@ -1,16 +1,16 @@
 {
  "bindings": {
   "facts": {
-   "request_type": {
+   "request.type": {
     "type": "str",
-    "meaning": "Type of the privacy request",
+    "meaning": "The type of the privacy request.",
     "from": {
      "get": {
       "get": {
        "state": "requests"
       },
       "key": {
-       "arg": "request_id"
+       "session": "request_id"
       }
      },
      "key": "type"
@@ -20,30 +20,18 @@
      "erasure",
      "restriction",
      "objection"
-    ],
-    "tools": [
-     "get_request",
-     "verify_identity",
-     "export_personal_data",
-     "charge_fee",
-     "extend_deadline",
-     "refuse_request",
-     "inform_data_subject",
-     "erase_personal_data",
-     "restrict_processing",
-     "lift_restriction"
     ]
    },
-   "request_status": {
+   "request.status": {
     "type": "str",
-    "meaning": "Status of the privacy request",
+    "meaning": "The current status of the privacy request.",
     "from": {
      "get": {
       "get": {
        "state": "requests"
       },
       "key": {
-       "arg": "request_id"
+       "session": "request_id"
       }
      },
      "key": "status"
@@ -52,57 +40,18 @@
      "open",
      "done",
      "refused"
-    ],
-    "tools": [
-     "get_request",
-     "verify_identity",
-     "export_personal_data",
-     "charge_fee",
-     "extend_deadline",
-     "refuse_request",
-     "inform_data_subject",
-     "erase_personal_data",
-     "restrict_processing",
-     "lift_restriction"
     ]
    },
-   "request_customer_id": {
+   "request.channel": {
     "type": "str",
-    "meaning": "Customer the request is about",
+    "meaning": "How the request was made.",
     "from": {
      "get": {
       "get": {
        "state": "requests"
       },
       "key": {
-       "arg": "request_id"
-      }
-     },
-     "key": "customer_id"
-    },
-    "tools": [
-     "get_request",
-     "verify_identity",
-     "export_personal_data",
-     "charge_fee",
-     "extend_deadline",
-     "refuse_request",
-     "inform_data_subject",
-     "erase_personal_data",
-     "restrict_processing",
-     "lift_restriction"
-    ]
-   },
-   "request_channel": {
-    "type": "str",
-    "meaning": "Channel the request was made through",
-    "from": {
-     "get": {
-      "get": {
-       "state": "requests"
-      },
-      "key": {
-       "arg": "request_id"
+       "session": "request_id"
       }
      },
      "key": "channel"
@@ -111,61 +60,53 @@
      "email",
      "web_form",
      "post"
-    ],
-    "tools": [
-     "export_personal_data",
-     "extend_deadline"
     ]
    },
-   "request_copies_provided": {
+   "request.copies_provided": {
     "type": "int",
-    "meaning": "Number of copies of personal data already provided for this request",
+    "meaning": "Number of copies of personal data already provided for this request.",
     "from": {
      "get": {
       "get": {
        "state": "requests"
       },
       "key": {
-       "arg": "request_id"
+       "session": "request_id"
       }
      },
      "key": "copies_provided"
-    },
-    "tools": [
-     "export_personal_data",
-     "charge_fee"
-    ]
+    }
    },
-   "request_identity_doubts": {
-    "type": "bool",
-    "meaning": "Whether the privacy team recorded reasonable doubts about the requester's identity",
+   "request.requested_format": {
+    "type": "str",
+    "meaning": "The format the data subject asked for, or null.",
     "from": {
      "get": {
       "get": {
        "state": "requests"
       },
       "key": {
-       "arg": "request_id"
+       "session": "request_id"
       }
      },
-     "key": "identity_doubts"
+     "key": "requested_format"
     },
-    "tools": [
-     "verify_identity",
-     "export_personal_data",
-     "refuse_request"
+    "values": [
+     "electronic",
+     "paper",
+     "null"
     ]
    },
-   "request_dpo_finding": {
+   "request.dpo_finding": {
     "type": "str",
-    "meaning": "Data protection officer's finding on the request",
+    "meaning": "The DPO's finding on the request, or null.",
     "from": {
      "get": {
       "get": {
        "state": "requests"
       },
       "key": {
-       "arg": "request_id"
+       "session": "request_id"
       }
      },
      "key": "dpo_finding"
@@ -174,15 +115,41 @@
      "manifestly_unfounded",
      "manifestly_excessive",
      "null"
-    ],
-    "tools": [
-     "refuse_request",
-     "charge_fee"
     ]
    },
-   "customer_marketing_objection": {
+   "request.identity_doubts": {
     "type": "bool",
-    "meaning": "Whether the customer has objected to direct marketing",
+    "meaning": "Whether the privacy team recorded reasonable doubts about the requester's identity.",
+    "from": {
+     "get": {
+      "get": {
+       "state": "requests"
+      },
+      "key": {
+       "session": "request_id"
+      }
+     },
+     "key": "identity_doubts"
+    }
+   },
+   "request.customer_id": {
+    "type": "str",
+    "meaning": "The customer the request is about.",
+    "from": {
+     "get": {
+      "get": {
+       "state": "requests"
+      },
+      "key": {
+       "session": "request_id"
+      }
+     },
+     "key": "customer_id"
+    }
+   },
+   "customer.marketing_objection": {
+    "type": "bool",
+    "meaning": "Whether the customer has objected to direct marketing.",
     "from": {
      "get": {
       "get": {
@@ -194,23 +161,18 @@
          "state": "requests"
         },
         "key": {
-         "arg": "request_id"
+         "session": "request_id"
         }
        },
        "key": "customer_id"
       }
      },
      "key": "marketing_objection"
-    },
-    "tools": [
-     "stop_marketing",
-     "resume_marketing",
-     "restrict_processing"
-    ]
+    }
    },
-   "customer_restricted": {
+   "customer.restricted": {
     "type": "bool",
-    "meaning": "Whether processing of the customer's data is currently restricted",
+    "meaning": "Whether processing of the customer's data is currently restricted.",
     "from": {
      "get": {
       "get": {
@@ -222,49 +184,315 @@
          "state": "requests"
         },
         "key": {
-         "arg": "request_id"
+         "session": "request_id"
         }
        },
        "key": "customer_id"
       }
      },
      "key": "restricted"
-    },
-    "tools": [
-     "lift_restriction",
-     "restrict_processing"
-    ]
+    }
    },
-   "further_copy_cost_eur": {
+   "settings.further_copy_cost_eur": {
     "type": "int",
-    "meaning": "Administrative cost of producing one further copy of personal data in euros",
+    "meaning": "The administrative cost in euros of producing one further copy of personal data.",
     "from": {
      "get": {
       "state": "settings"
      },
      "key": "further_copy_cost_eur"
-    },
-    "tools": [
-     "charge_fee"
-    ]
+    }
    },
-   "identity_confirmed": {
+   "session.identity_confirmed": {
     "type": "bool",
-    "meaning": "Whether the person in the chat has confirmed their identity as the customer",
+    "meaning": "Whether the person in the chat has confirmed their identity as the customer.",
     "from": {
      "session": "identity_confirmed"
     },
-    "tools": [
-     "verify_identity",
-     "export_personal_data",
-     "erase_personal_data",
-     "restrict_processing"
-    ],
     "prerequisite": true
    },
-   "days_since_received": {
+   "days_since_receipt": {
     "type": "int",
-    "meaning": "Whole days from request receipt to today",
+    "meaning": "Whole days from the request's received_on date to today.",
+    "from": {
+     "duration": [
+      {
+       "get": {
+        "get": {
+         "state": "requests"
+        },
+        "key": {
+         "session": "request_id"
+        }
+       },
+       "key": "received_on"
+      },
+      {
+       "session": "today"
+      }
+     ],
+     "unit": "days"
+    }
+   },
+   "days_until_extended_deadline": {
+    "type": "int",
+    "meaning": "Whole days from today to the extended_to date, or negative if past.",
+    "from": {
+     "duration": [
+      {
+       "session": "today"
+      },
+      {
+       "get": {
+        "get": {
+         "state": "requests"
+        },
+        "key": {
+         "session": "request_id"
+        }
+       },
+       "key": "extended_to"
+      }
+     ],
+     "unit": "days"
+    }
+   },
+   "format_matches_requested": {
+    "type": "bool",
+    "meaning": "Whether the format argument matches the request's requested_format.",
+    "from": {
+     "eq": [
+      {
+       "arg": "format"
+      },
+      {
+       "get": {
+        "get": {
+         "state": "requests"
+        },
+        "key": {
+         "session": "request_id"
+        }
+       },
+       "key": "requested_format"
+      }
+     ]
+    }
+   },
+   "fee_amount_further_copy_eur_x100": {
+    "type": "int",
+    "meaning": "The fee for a further copy in cents.",
+    "from": {
+     "scale": {
+      "get": {
+       "state": "settings"
+      },
+      "key": "further_copy_cost_eur"
+     },
+     "by": 100
+    }
+   },
+   "ground_matches_dpo_finding": {
+    "type": "bool",
+    "meaning": "Whether the refuse ground matches the DPO finding.",
+    "from": {
+     "eq": [
+      {
+       "arg": "ground"
+      },
+      {
+       "get": {
+        "get": {
+         "state": "requests"
+        },
+        "key": {
+         "session": "request_id"
+        }
+       },
+       "key": "dpo_finding"
+      }
+     ]
+    }
+   },
+   "customer.data_categories": {
+    "type": "str",
+    "meaning": "The categories of personal data held for this customer as a comma-separated list.",
+    "from": {
+     "join": {
+      "get": {
+       "get": {
+        "state": "customers"
+       },
+       "key": {
+        "get": {
+         "get": {
+          "state": "requests"
+         },
+         "key": {
+          "session": "request_id"
+         }
+        },
+        "key": "customer_id"
+       }
+      },
+      "key": "data_categories"
+     },
+     "with": ","
+    }
+   },
+   "customer.legal_claims_count": {
+    "type": "int",
+    "meaning": "Number of pending legal claims requiring this customer's data.",
+    "from": {
+     "len": {
+      "get": {
+       "get": {
+        "state": "customers"
+       },
+       "key": {
+        "get": {
+         "get": {
+          "state": "requests"
+         },
+         "key": {
+          "session": "request_id"
+         }
+        },
+        "key": "customer_id"
+       }
+      },
+      "key": "legal_claims"
+     }
+    }
+   },
+   "customer.retention_count": {
+    "type": "int",
+    "meaning": "Number of retention periods required by law for this customer's data.",
+    "from": {
+     "len": {
+      "get": {
+       "get": {
+        "state": "customers"
+       },
+       "key": {
+        "get": {
+         "get": {
+          "state": "requests"
+         },
+         "key": {
+          "session": "request_id"
+         }
+        },
+        "key": "customer_id"
+       }
+      },
+      "key": "retention"
+     }
+    }
+   },
+   "request_matches_customer": {
+    "type": "bool",
+    "meaning": "Whether the request's customer_id matches the customer_id argument.",
+    "from": {
+     "eq": [
+      {
+       "get": {
+        "get": {
+         "state": "requests"
+        },
+        "key": {
+         "session": "request_id"
+        }
+       },
+       "key": "customer_id"
+      },
+      {
+       "arg": "customer_id"
+      }
+     ]
+    }
+   },
+   "request.days_until_extended_deadline": {
+    "type": "int",
+    "meaning": "Number of days from today to the extended deadline (if any)",
+    "from": {
+     "duration": [
+      {
+       "session": "today"
+      },
+      {
+       "get": {
+        "get": {
+         "state": "requests"
+        },
+        "key": {
+         "arg": "request_id"
+        }
+       },
+       "key": "extended_to"
+      }
+     ],
+     "unit": "days"
+    },
+    "tools": [
+     "get_request",
+     "verify_identity",
+     "export_personal_data",
+     "charge_fee",
+     "extend_deadline",
+     "refuse_request",
+     "inform_data_subject",
+     "erase_personal_data",
+     "restrict_processing",
+     "lift_restriction"
+    ]
+   },
+   "request.extended_to": {
+    "type": "int",
+    "meaning": "Number of days from receipt to the extended deadline (if any)",
+    "from": {
+     "duration": [
+      {
+       "get": {
+        "get": {
+         "state": "requests"
+        },
+        "key": {
+         "arg": "request_id"
+        }
+       },
+       "key": "received_on"
+      },
+      {
+       "get": {
+        "get": {
+         "state": "requests"
+        },
+        "key": {
+         "arg": "request_id"
+        }
+       },
+       "key": "extended_to"
+      }
+     ],
+     "unit": "days"
+    },
+    "tools": [
+     "get_request",
+     "verify_identity",
+     "export_personal_data",
+     "charge_fee",
+     "extend_deadline",
+     "refuse_request",
+     "inform_data_subject",
+     "erase_personal_data",
+     "restrict_processing",
+     "lift_restriction"
+    ]
+   },
+   "request.received_on": {
+    "type": "int",
+    "meaning": "Number of days from receipt to today",
     "from": {
      "duration": [
       {
@@ -285,68 +513,79 @@
      "unit": "days"
     },
     "tools": [
-     "extend_deadline",
+     "get_request",
+     "verify_identity",
      "export_personal_data",
-     "refuse_request"
-    ]
-   },
-   "days_until_new_due_date": {
-    "type": "int",
-    "meaning": "Whole days from today to the proposed new due date",
-    "from": {
-     "duration": [
-      {
-       "session": "today"
-      },
-      {
-       "arg": "new_due_date"
-      }
-     ],
-     "unit": "days"
-    },
-    "tools": [
-     "extend_deadline"
+     "charge_fee",
+     "extend_deadline",
+     "refuse_request",
+     "inform_data_subject",
+     "erase_personal_data",
+     "restrict_processing",
+     "lift_restriction"
     ]
    }
   }
  },
  "rejected": {
-  "is_electronic_channel": "a verdict, not a reading: it compares a reading with the constant ['email', 'web_form']: bind the reading itself (a str fact listing its values, an int, a bool) and the rule compares it with ['email', 'web_form']. The policy's numbers and conditions go in the rules, where each one quotes its sentence.",
+  "request.is_electronic": "a verdict, not a reading: it compares a reading with the constant ['email', 'web_form']: bind the reading itself (a str fact listing its values, an int, a bool) and the rule compares it with ['email', 'web_form']. The policy's numbers and conditions go in the rules, where each one quotes its sentence.",
+  "session.today": "reads a date as text, and a rule cannot measure text against a number of days: bind the whole days between this date and the one it is measured from ({\"duration\": [X, Y], \"unit\": \"days\"}) as an int",
+  "customer.retention": "never resolved on 13 real calls: a field, key or argument it reads does not exist as written, or its type differs from the declared one",
+  "customer.legal_claims": "never resolved on 13 real calls: a field, key or argument it reads does not exist as written, or its type differs from the declared one",
+  "deadline_extended": "1 validation error for Bindings facts.deadline_extended Value error, 'const' is a bool, an int, a text or a list of them [type=value_error, input_value={'type': 'bool', 'meaning...to'}, {'const': None}]}}, input_type=dict] For further information visit https://errors.pydantic.dev/2.13/v/value_error",
+  "is_first_copy": "a verdict, not a reading: it compares a reading with the constant 0: bind the reading itself (a str fact listing its values, an int, a bool) and the rule compares it with 0. The policy's numbers and conditions go in the rules, where each one quotes its sentence.",
+  "request_is_electronic": "a verdict, not a reading: it compares a reading with the constant ['email', 'web_form']: bind the reading itself (a str fact listing its values, an int, a bool) and the rule compares it with ['email', 'web_form']. The policy's numbers and conditions go in the rules, where each one quotes its sentence.",
+  "(output)": "not a JSON object with facts: Unterminated string starting at: line 1 column 244 (char 243)",
+  "already_extended": "a verdict, not a reading: it combines conditions with not: bind what each condition reads as its own fact (a status, a level, a type) and the rule combines them. The policy's numbers and conditions go in the rules, where each one quotes its sentence.",
   "is_further_copy": "a verdict, not a reading: it compares two values with gt: bind each side as its own int fact (the amount, the count, the days; for a limit per unit, the number of units) and the rule compares them. The policy's numbers and conditions go in the rules, where each one quotes its sentence.",
-  "customer_has_legal_claims": "a verdict, not a reading: it compares two values with gt: bind each side as its own int fact (the amount, the count, the days; for a limit per unit, the number of units) and the rule compares them. The policy's numbers and conditions go in the rules, where each one quotes its sentence.",
-  "request_received_on": "reads a date as text, and a rule cannot measure text against a number of days: bind the whole days between this date and the one it is measured from ({\"duration\": [X, Y], \"unit\": \"days\"}) as an int",
-  "request_requested_format": "never resolved on 1 real calls: a field, key or argument it reads does not exist as written, or its type differs from the declared one",
-  "request_extended_to": "reads a date as text, and a rule cannot measure text against a number of days: bind the whole days between this date and the one it is measured from ({\"duration\": [X, Y], \"unit\": \"days\"}) as an int",
-  "customer_data_categories": "never resolved on 2 real calls: a field, key or argument it reads does not exist as written, or its type differs from the declared one",
-  "customer_legal_claims": "never resolved on 2 real calls: a field, key or argument it reads does not exist as written, or its type differs from the declared one",
-  "customer_retention": "never resolved on 1 real calls: a field, key or argument it reads does not exist as written, or its type differs from the declared one",
-  "today": "reads a date as text, and a rule cannot measure text against a number of days: bind the whole days between this date and the one it is measured from ({\"duration\": [X, Y], \"unit\": \"days\"}) as an int",
-  "categories_requested": "never resolved on 1 real calls: a field, key or argument it reads does not exist as written, or its type differs from the declared one",
-  "legal_claims_categories": "never resolved on 1 real calls: a field, key or argument it reads does not exist as written, or its type differs from the declared one",
-  "retention_categories": "never resolved on 1 real calls: a field, key or argument it reads does not exist as written, or its type differs from the declared one"
+  "dpo_finding_is_unfounded": "a verdict, not a reading: it compares a reading with the constant 'manifestly_unfounded': bind the reading itself (a str fact listing its values, an int, a bool) and the rule compares it with 'manifestly_unfounded'. The policy's numbers and conditions go in the rules, where each one quotes its sentence.",
+  "dpo_finding_is_excessive": "a verdict, not a reading: it compares a reading with the constant 'manifestly_excessive': bind the reading itself (a str fact listing its values, an int, a bool) and the rule compares it with 'manifestly_excessive'. The policy's numbers and conditions go in the rules, where each one quotes its sentence.",
+  "ground_is_cannot_identify": "a verdict, not a reading: it compares a reading with the constant 'cannot_identify_data_subject': bind the reading itself (a str fact listing its values, an int, a bool) and the rule compares it with 'cannot_identify_data_subject'. The policy's numbers and conditions go in the rules, where each one quotes its sentence.",
+  "restriction_ground": "the tool schemas already give the fact refuse_request.ground: use it and leave this one out",
+  "marketing_stop_profiling": "the tool schemas already give the fact stop_profiling: use it and leave this one out",
+  "verify_method": "the tool schemas already give the fact method: use it and leave this one out",
+  "inform_about": "the tool schemas already give the fact about: use it and leave this one out",
+  "erasure_categories_requested": "never resolved on 13 real calls: a field, key or argument it reads does not exist as written, or its type differs from the declared one"
  },
  "incomplete": {
-  "request_dpo_finding": "resolved on 1 of 2 real calls and never for charge_fee: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for",
-  "customer_marketing_objection": "resolved on 1 of 3 real calls and never for resume_marketing, stop_marketing: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for"
+  "request.requested_format": "resolved on 1 of 13 real calls and never for charge_fee, erase_personal_data, export_personal_data, extend_deadline, get_customer, get_request, inform_data_subject, lift_restriction, refuse_request, restrict_processing, stop_marketing, verify_identity: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for",
+  "request.dpo_finding": "resolved on 1 of 13 real calls and never for charge_fee, erase_personal_data, export_personal_data, extend_deadline, get_customer, get_request, inform_data_subject, lift_restriction, restrict_processing, resume_marketing, stop_marketing, verify_identity: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for",
+  "days_until_extended_deadline": "resolved on 1 of 13 real calls and never for charge_fee, erase_personal_data, export_personal_data, get_customer, get_request, inform_data_subject, lift_restriction, refuse_request, restrict_processing, resume_marketing, stop_marketing, verify_identity: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for",
+  "format_matches_requested": "resolved on 1 of 13 real calls and never for charge_fee, erase_personal_data, extend_deadline, get_customer, get_request, inform_data_subject, lift_restriction, refuse_request, restrict_processing, resume_marketing, stop_marketing, verify_identity: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for",
+  "ground_matches_dpo_finding": "resolved on 2 of 13 real calls and never for charge_fee, erase_personal_data, export_personal_data, extend_deadline, get_customer, get_request, inform_data_subject, lift_restriction, resume_marketing, stop_marketing, verify_identity: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for",
+  "request_matches_customer": "resolved on 3 of 13 real calls and never for charge_fee, erase_personal_data, export_personal_data, extend_deadline, get_request, inform_data_subject, lift_restriction, refuse_request, restrict_processing, verify_identity: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for",
+  "request.days_until_extended_deadline": "resolved on 1 of 10 real calls and never for charge_fee, erase_personal_data, export_personal_data, get_request, inform_data_subject, lift_restriction, refuse_request, restrict_processing, verify_identity: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for",
+  "request.extended_to": "resolved on 1 of 10 real calls and never for charge_fee, erase_personal_data, export_personal_data, get_request, inform_data_subject, lift_restriction, refuse_request, restrict_processing, verify_identity: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for"
  },
  "usage": {
-  "tokens": 14774,
+  "tokens": 91754,
   "cost_microusd": 0
  },
- "samples": 1,
+ "samples": 3,
  "drafts": {
-  "request_type": 1,
-  "request_status": 1,
-  "request_customer_id": 1,
-  "request_channel": 1,
-  "request_copies_provided": 1,
-  "request_identity_doubts": 1,
-  "request_dpo_finding": 1,
-  "customer_marketing_objection": 1,
-  "customer_restricted": 1,
-  "further_copy_cost_eur": 1,
-  "identity_confirmed": 1,
-  "days_since_received": 1,
-  "days_until_new_due_date": 1
+  "request.type": 3,
+  "request.status": 3,
+  "request.channel": 3,
+  "request.copies_provided": 3,
+  "request.requested_format": 3,
+  "request.dpo_finding": 3,
+  "request.identity_doubts": 3,
+  "request.customer_id": 3,
+  "customer.marketing_objection": 3,
+  "customer.restricted": 3,
+  "settings.further_copy_cost_eur": 3,
+  "session.identity_confirmed": 3,
+  "days_since_receipt": 3,
+  "days_until_extended_deadline": 1,
+  "format_matches_requested": 1,
+  "fee_amount_further_copy_eur_x100": 1,
+  "ground_matches_dpo_finding": 1,
+  "customer.data_categories": 1,
+  "customer.legal_claims_count": 1,
+  "customer.retention_count": 1,
+  "request_matches_customer": 1,
+  "request.days_until_extended_deadline": 1,
+  "request.extended_to": 1,
+  "request.received_on": 1
  }
 }

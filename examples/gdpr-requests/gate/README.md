@@ -47,17 +47,6 @@ else:
 
 `state` is the host's records, as for the gate.
 
-## Open items
-
-Until each is answered, the calls it holds go to a person:
-
-- `art18-3` (lift_restriction, inform_data_subject): The clause requires that the data subject be informed before the restriction of processing is lifted. The lift_restriction tool lacks a fact recording whether an inform_data_subject call with about='restriction_lifting' has occurred. A missing boolean fact 'data_subject_informed' on lift_restriction calls would capture this state.
-
-```bash
-policyguard resolve --domain-file vocabulary.json --draft bundle --clause ID \
-    --config nvidia-nemotron --answer "..."   # or --dismiss, or --allow --sentence "..." / --refuse
-```
-
 ## Sign the cases
 
 Read `cases.md`, then:

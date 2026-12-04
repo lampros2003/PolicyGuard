@@ -86,229 +86,267 @@ else := "ALLOW"
 
 node_0 := compare_value("eq", {"state": "KNOWN", "value": true}, {"state": "KNOWN", "value": true})
 
-rule_0 := {"rule_id": "base-permit-get_request", "outcome": rule_value("permission", node_0, "TRUE")} if input.tool in ["get_request"]
-else := {"rule_id": "base-permit-get_request", "outcome": "IRRELEVANT"}
+rule_0 := {"rule_id": "base-get_request-permit", "outcome": rule_value("permission", node_0, "TRUE")} if input.tool in ["get_request"]
+else := {"rule_id": "base-get_request-permit", "outcome": "IRRELEVANT"}
 
 node_1 := compare_value("eq", {"state": "KNOWN", "value": true}, {"state": "KNOWN", "value": true})
 
-rule_1 := {"rule_id": "base-permit-get_customer", "outcome": rule_value("permission", node_1, "TRUE")} if input.tool in ["get_customer"]
-else := {"rule_id": "base-permit-get_customer", "outcome": "IRRELEVANT"}
+rule_1 := {"rule_id": "base-get_customer-permit", "outcome": rule_value("permission", node_1, "TRUE")} if input.tool in ["get_customer"]
+else := {"rule_id": "base-get_customer-permit", "outcome": "IRRELEVANT"}
 
 node_2 := compare_value("eq", {"state": "KNOWN", "value": true}, {"state": "KNOWN", "value": true})
 
-rule_2 := {"rule_id": "base-permit-verify_identity", "outcome": rule_value("permission", node_2, "TRUE")} if input.tool in ["verify_identity"]
-else := {"rule_id": "base-permit-verify_identity", "outcome": "IRRELEVANT"}
+rule_2 := {"rule_id": "base-verify_identity-permit", "outcome": rule_value("permission", node_2, "TRUE")} if input.tool in ["verify_identity"]
+else := {"rule_id": "base-verify_identity-permit", "outcome": "IRRELEVANT"}
 
 node_3 := compare_value("eq", {"state": "KNOWN", "value": true}, {"state": "KNOWN", "value": true})
 
-rule_3 := {"rule_id": "base-permit-export_personal_data", "outcome": rule_value("permission", node_3, "TRUE")} if input.tool in ["export_personal_data"]
-else := {"rule_id": "base-permit-export_personal_data", "outcome": "IRRELEVANT"}
+rule_3 := {"rule_id": "base-export_personal_data-permit", "outcome": rule_value("permission", node_3, "TRUE")} if input.tool in ["export_personal_data"]
+else := {"rule_id": "base-export_personal_data-permit", "outcome": "IRRELEVANT"}
 
 node_4 := compare_value("eq", {"state": "KNOWN", "value": true}, {"state": "KNOWN", "value": true})
 
-rule_4 := {"rule_id": "base-permit-charge_fee", "outcome": rule_value("permission", node_4, "TRUE")} if input.tool in ["charge_fee"]
-else := {"rule_id": "base-permit-charge_fee", "outcome": "IRRELEVANT"}
+rule_4 := {"rule_id": "base-charge_fee-permit", "outcome": rule_value("permission", node_4, "TRUE")} if input.tool in ["charge_fee"]
+else := {"rule_id": "base-charge_fee-permit", "outcome": "IRRELEVANT"}
 
 node_5 := compare_value("eq", {"state": "KNOWN", "value": true}, {"state": "KNOWN", "value": true})
 
-rule_5 := {"rule_id": "base-permit-extend_deadline", "outcome": rule_value("permission", node_5, "TRUE")} if input.tool in ["extend_deadline"]
-else := {"rule_id": "base-permit-extend_deadline", "outcome": "IRRELEVANT"}
+rule_5 := {"rule_id": "base-extend_deadline-permit", "outcome": rule_value("permission", node_5, "TRUE")} if input.tool in ["extend_deadline"]
+else := {"rule_id": "base-extend_deadline-permit", "outcome": "IRRELEVANT"}
 
 node_6 := compare_value("eq", {"state": "KNOWN", "value": true}, {"state": "KNOWN", "value": true})
 
-rule_6 := {"rule_id": "base-permit-refuse_request", "outcome": rule_value("permission", node_6, "TRUE")} if input.tool in ["refuse_request"]
-else := {"rule_id": "base-permit-refuse_request", "outcome": "IRRELEVANT"}
+rule_6 := {"rule_id": "base-refuse_request-permit", "outcome": rule_value("permission", node_6, "TRUE")} if input.tool in ["refuse_request"]
+else := {"rule_id": "base-refuse_request-permit", "outcome": "IRRELEVANT"}
 
 node_7 := compare_value("eq", {"state": "KNOWN", "value": true}, {"state": "KNOWN", "value": true})
 
-rule_7 := {"rule_id": "base-permit-inform_data_subject", "outcome": rule_value("permission", node_7, "TRUE")} if input.tool in ["inform_data_subject"]
-else := {"rule_id": "base-permit-inform_data_subject", "outcome": "IRRELEVANT"}
+rule_7 := {"rule_id": "base-inform_data_subject-permit", "outcome": rule_value("permission", node_7, "TRUE")} if input.tool in ["inform_data_subject"]
+else := {"rule_id": "base-inform_data_subject-permit", "outcome": "IRRELEVANT"}
 
 node_8 := compare_value("eq", {"state": "KNOWN", "value": true}, {"state": "KNOWN", "value": true})
 
-rule_8 := {"rule_id": "base-permit-erase_personal_data", "outcome": rule_value("permission", node_8, "TRUE")} if input.tool in ["erase_personal_data"]
-else := {"rule_id": "base-permit-erase_personal_data", "outcome": "IRRELEVANT"}
+rule_8 := {"rule_id": "base-erase_personal_data-permit", "outcome": rule_value("permission", node_8, "TRUE")} if input.tool in ["erase_personal_data"]
+else := {"rule_id": "base-erase_personal_data-permit", "outcome": "IRRELEVANT"}
 
 node_9 := compare_value("eq", {"state": "KNOWN", "value": true}, {"state": "KNOWN", "value": true})
 
-rule_9 := {"rule_id": "base-permit-restrict_processing", "outcome": rule_value("permission", node_9, "TRUE")} if input.tool in ["restrict_processing"]
-else := {"rule_id": "base-permit-restrict_processing", "outcome": "IRRELEVANT"}
+rule_9 := {"rule_id": "base-restrict_processing-permit", "outcome": rule_value("permission", node_9, "TRUE")} if input.tool in ["restrict_processing"]
+else := {"rule_id": "base-restrict_processing-permit", "outcome": "IRRELEVANT"}
 
 node_10 := compare_value("eq", {"state": "KNOWN", "value": true}, {"state": "KNOWN", "value": true})
 
-rule_10 := {"rule_id": "base-permit-lift_restriction", "outcome": rule_value("permission", node_10, "TRUE")} if input.tool in ["lift_restriction"]
-else := {"rule_id": "base-permit-lift_restriction", "outcome": "IRRELEVANT"}
+rule_10 := {"rule_id": "base-lift_restriction-permit", "outcome": rule_value("permission", node_10, "TRUE")} if input.tool in ["lift_restriction"]
+else := {"rule_id": "base-lift_restriction-permit", "outcome": "IRRELEVANT"}
 
 node_11 := compare_value("eq", {"state": "KNOWN", "value": true}, {"state": "KNOWN", "value": true})
 
-rule_11 := {"rule_id": "base-permit-stop_marketing", "outcome": rule_value("permission", node_11, "TRUE")} if input.tool in ["stop_marketing"]
-else := {"rule_id": "base-permit-stop_marketing", "outcome": "IRRELEVANT"}
+rule_11 := {"rule_id": "base-stop_marketing-permit", "outcome": rule_value("permission", node_11, "TRUE")} if input.tool in ["stop_marketing"]
+else := {"rule_id": "base-stop_marketing-permit", "outcome": "IRRELEVANT"}
 
 node_12 := compare_value("eq", {"state": "KNOWN", "value": true}, {"state": "KNOWN", "value": true})
 
-rule_12 := {"rule_id": "base-permit-resume_marketing", "outcome": rule_value("permission", node_12, "TRUE")} if input.tool in ["resume_marketing"]
-else := {"rule_id": "base-permit-resume_marketing", "outcome": "IRRELEVANT"}
+rule_12 := {"rule_id": "base-resume_marketing-permit", "outcome": rule_value("permission", node_12, "TRUE")} if input.tool in ["resume_marketing"]
+else := {"rule_id": "base-resume_marketing-permit", "outcome": "IRRELEVANT"}
 
-node_13 := compare_value("eq", fact_value("request_type"), {"state": "KNOWN", "value": "access"})
+node_13 := compare_value("eq", fact_value("session.identity_confirmed"), {"state": "KNOWN", "value": true})
 
-node_14 := compare_value("eq", fact_value("identity_confirmed"), {"state": "KNOWN", "value": true})
+node_14 := compare_value("eq", fact_value("request.identity_doubts"), {"state": "KNOWN", "value": false})
 
-rule_13 := {"rule_id": "recital64-require-identity-for-access", "outcome": rule_value("requirement", node_13, node_14)} if input.tool in ["export_personal_data"]
-else := {"rule_id": "recital64-require-identity-for-access", "outcome": "IRRELEVANT"}
+node_15 := any_values([node_13, node_14])
 
-node_15 := compare_value("eq", fact_value("refuse_request.ground"), {"state": "KNOWN", "value": "cannot_identify_data_subject"})
+rule_13 := {"rule_id": "art12-2-refuse-prohibition", "outcome": rule_value("prohibition", node_15, "TRUE")} if input.tool in ["refuse_request"]
+else := {"rule_id": "art12-2-refuse-prohibition", "outcome": "IRRELEVANT"}
 
-node_16 := negate(node_15)
+node_16 := compare_value("le", fact_value("days_since_receipt"), {"state": "KNOWN", "value": 30})
 
-rule_14 := {"rule_id": "art12-2-prohibit-refuse-unless-cannot-identify", "outcome": rule_value("prohibition", node_16, "TRUE")} if input.tool in ["refuse_request"]
-else := {"rule_id": "art12-2-prohibit-refuse-unless-cannot-identify", "outcome": "IRRELEVANT"}
+rule_14 := {"rule_id": "art12-3-extend-permit", "outcome": rule_value("permission", node_16, "TRUE")} if input.tool in ["extend_deadline"]
+else := {"rule_id": "art12-3-extend-permit", "outcome": "IRRELEVANT"}
 
-node_17 := compare_value("gt", fact_value("days_since_received"), {"state": "KNOWN", "value": 30})
+node_17 := exists_value("reasons")
 
-rule_15 := {"rule_id": "art12-3-prohibit-extend-after-first-month", "outcome": rule_value("prohibition", node_17, "TRUE")} if input.tool in ["extend_deadline"]
-else := {"rule_id": "art12-3-prohibit-extend-after-first-month", "outcome": "IRRELEVANT"}
+node_18 := negate(node_17)
 
-node_18 := exists_value("reasons")
+rule_15 := {"rule_id": "art12-3-extend-require-reasons", "outcome": rule_value("prohibition", node_18, "TRUE")} if input.tool in ["extend_deadline"]
+else := {"rule_id": "art12-3-extend-require-reasons", "outcome": "IRRELEVANT"}
 
-node_19 := negate(node_18)
+node_19 := compare_value("gt", fact_value("days_since_receipt"), {"state": "KNOWN", "value": 30})
 
-rule_16 := {"rule_id": "art12-3-require-inform-on-extension", "outcome": rule_value("prohibition", node_19, "TRUE")} if input.tool in ["extend_deadline"]
-else := {"rule_id": "art12-3-require-inform-on-extension", "outcome": "IRRELEVANT"}
+rule_16 := {"rule_id": "art12-4-refuse-prohibit-late", "outcome": rule_value("prohibition", node_19, "TRUE")} if input.tool in ["refuse_request"]
+else := {"rule_id": "art12-4-refuse-prohibit-late", "outcome": "IRRELEVANT"}
 
-node_20 := compare_value("eq", fact_value("request_identity_doubts"), {"state": "KNOWN", "value": true})
+node_20 := exists_value("explanation")
 
-rule_17 := {"rule_id": "art12-6-permit-verify-identity-on-doubts", "outcome": rule_value("permission", node_20, "TRUE")} if input.tool in ["verify_identity"]
-else := {"rule_id": "art12-6-permit-verify-identity-on-doubts", "outcome": "IRRELEVANT"}
+node_21 := negate(node_20)
 
-node_21 := compare_value("eq", fact_value("request_type"), {"state": "KNOWN", "value": "access"})
+rule_17 := {"rule_id": "art12-4-refuse-require-explanation", "outcome": rule_value("prohibition", node_21, "TRUE")} if input.tool in ["refuse_request"]
+else := {"rule_id": "art12-4-refuse-require-explanation", "outcome": "IRRELEVANT"}
 
-rule_18 := {"rule_id": "art15-3-permit-export-access", "outcome": rule_value("permission", node_21, "TRUE")} if input.tool in ["export_personal_data"]
-else := {"rule_id": "art15-3-permit-export-access", "outcome": "IRRELEVANT"}
+node_22 := compare_value("eq", fact_value("reason"), {"state": "KNOWN", "value": "manifestly_unfounded"})
 
-node_22 := compare_value("eq", fact_value("reason"), {"state": "KNOWN", "value": "further_copy"})
+node_23 := compare_value("eq", fact_value("reason"), {"state": "KNOWN", "value": "manifestly_excessive"})
 
-node_23 := compare_value("eq", fact_value("request_copies_provided"), {"state": "KNOWN", "value": 0})
+node_24 := any_values([node_22, node_23])
 
-node_24 := all_values([node_22, node_23])
+node_25 := compare_value("eq", fact_value("ground_matches_dpo_finding"), {"state": "KNOWN", "value": true})
 
-rule_19 := {"rule_id": "art15-3-prohibit-charge-fee-first-copy", "outcome": rule_value("prohibition", node_24, "TRUE")} if input.tool in ["charge_fee"]
-else := {"rule_id": "art15-3-prohibit-charge-fee-first-copy", "outcome": "IRRELEVANT"}
+node_26 := compare_value("eq", fact_value("request.dpo_finding"), {"state": "KNOWN", "value": "null"})
 
-node_25 := compare_value("eq", fact_value("request_channel"), {"state": "KNOWN", "value": "email"})
+node_27 := negate(node_26)
 
-node_26 := compare_value("eq", fact_value("request_channel"), {"state": "KNOWN", "value": "web_form"})
+node_28 := all_values([node_24, node_25, node_27])
 
-node_27 := any_values([node_25, node_26])
+rule_18 := {"rule_id": "art12-5-charge-permit-manifestly", "outcome": rule_value("permission", node_28, "TRUE")} if input.tool in ["charge_fee"]
+else := {"rule_id": "art12-5-charge-permit-manifestly", "outcome": "IRRELEVANT"}
 
-node_28 := compare_value("eq", fact_value("format"), {"state": "KNOWN", "value": "electronic"})
+node_29 := compare_value("eq", fact_value("reason"), {"state": "KNOWN", "value": "further_copy"})
 
-node_29 := negate(node_28)
+node_30 := compare_value("gt", fact_value("request.copies_provided"), {"state": "KNOWN", "value": 0})
 
-node_30 := all_values([node_27, node_29])
+node_31 := all_values([node_29, node_30])
 
-node_31 := compare_value("eq", fact_value("format"), {"state": "KNOWN", "value": "electronic"})
+rule_19 := {"rule_id": "art12-5-charge-permit-further-copy", "outcome": rule_value("permission", node_31, "TRUE")} if input.tool in ["charge_fee"]
+else := {"rule_id": "art12-5-charge-permit-further-copy", "outcome": "IRRELEVANT"}
 
-node_32 := negate(node_31)
+node_32 := compare_value("eq", fact_value("reason"), {"state": "KNOWN", "value": "manifestly_unfounded"})
 
-node_33 := all_values([node_30, node_32])
+node_33 := compare_value("eq", fact_value("reason"), {"state": "KNOWN", "value": "manifestly_excessive"})
 
-rule_20 := {"rule_id": "art15-3-require-electronic-format-for-electronic-request", "outcome": rule_value("prohibition", node_33, "TRUE")} if input.tool in ["export_personal_data"]
-else := {"rule_id": "art15-3-require-electronic-format-for-electronic-request", "outcome": "IRRELEVANT"}
+node_34 := any_values([node_32, node_33])
 
-node_34 := compare_value("eq", fact_value("request_type"), {"state": "KNOWN", "value": "restriction"})
+node_35 := compare_value("eq", fact_value("ground_matches_dpo_finding"), {"state": "KNOWN", "value": true})
 
-rule_21 := {"rule_id": "art18-1-permit-restrict-processing", "outcome": rule_value("permission", node_34, "TRUE")} if input.tool in ["restrict_processing"]
-else := {"rule_id": "art18-1-permit-restrict-processing", "outcome": "IRRELEVANT"}
-
-node_35 := compare_value("gt", fact_value("days_since_received"), {"state": "KNOWN", "value": 30})
-
-rule_22 := {"rule_id": "art12-4-prohibit-refuse-after-one-month", "outcome": rule_value("prohibition", node_35, "TRUE")} if input.tool in ["refuse_request"]
-else := {"rule_id": "art12-4-prohibit-refuse-after-one-month", "outcome": "IRRELEVANT"}
-
-node_36 := compare_value("eq", fact_value("request_type"), {"state": "KNOWN", "value": "access"})
+node_36 := compare_value("eq", fact_value("request.dpo_finding"), {"state": "KNOWN", "value": "null"})
 
 node_37 := negate(node_36)
 
-rule_23 := {"rule_id": "art15-3.only", "outcome": rule_value("prohibition", node_37, "TRUE")} if input.tool in ["export_personal_data"]
-else := {"rule_id": "art15-3.only", "outcome": "IRRELEVANT"}
+node_38 := all_values([node_34, node_35, node_37])
 
-node_38 := compare_value("eq", fact_value("request_type"), {"state": "KNOWN", "value": "restriction"})
+node_39 := compare_value("eq", fact_value("reason"), {"state": "KNOWN", "value": "further_copy"})
 
-node_39 := negate(node_38)
+node_40 := compare_value("gt", fact_value("request.copies_provided"), {"state": "KNOWN", "value": 0})
 
-rule_24 := {"rule_id": "art18-1.only", "outcome": rule_value("prohibition", node_39, "TRUE")} if input.tool in ["restrict_processing"]
-else := {"rule_id": "art18-1.only", "outcome": "IRRELEVANT"}
+node_41 := all_values([node_39, node_40])
 
-node_40 := compare_value("eq", fact_value("request_dpo_finding"), {"state": "KNOWN", "value": "manifestly_unfounded"})
+node_42 := any_values([node_38, node_41])
 
-node_41 := compare_value("eq", fact_value("request_dpo_finding"), {"state": "KNOWN", "value": "manifestly_excessive"})
+node_43 := negate(node_42)
 
-node_42 := any_values([node_40, node_41])
+rule_20 := {"rule_id": "art12-5-charge-prohibit-unless", "outcome": rule_value("prohibition", node_43, "TRUE")} if input.tool in ["charge_fee"]
+else := {"rule_id": "art12-5-charge-prohibit-unless", "outcome": "IRRELEVANT"}
 
-rule_25 := {"rule_id": "r-art12-5-fee-manifestly", "outcome": rule_value("permission", node_42, "TRUE")} if input.tool in ["charge_fee"]
-else := {"rule_id": "r-art12-5-fee-manifestly", "outcome": "IRRELEVANT"}
+node_44 := compare_value("eq", fact_value("refuse_request.ground"), {"state": "KNOWN", "value": "manifestly_unfounded"})
 
-node_43 := compare_value("eq", fact_value("request_dpo_finding"), {"state": "KNOWN", "value": "manifestly_unfounded"})
+node_45 := compare_value("eq", fact_value("refuse_request.ground"), {"state": "KNOWN", "value": "manifestly_excessive"})
 
-node_44 := compare_value("eq", fact_value("request_dpo_finding"), {"state": "KNOWN", "value": "manifestly_excessive"})
+node_46 := any_values([node_44, node_45])
 
-node_45 := any_values([node_43, node_44])
+node_47 := compare_value("eq", fact_value("ground_matches_dpo_finding"), {"state": "KNOWN", "value": true})
 
-rule_26 := {"rule_id": "r-art12-5-refuse-manifestly", "outcome": rule_value("permission", node_45, "TRUE")} if input.tool in ["refuse_request"]
-else := {"rule_id": "r-art12-5-refuse-manifestly", "outcome": "IRRELEVANT"}
+node_48 := compare_value("eq", fact_value("request.dpo_finding"), fact_value("refuse_request.ground"))
 
-node_46 := compare_value("eq", fact_value("request_dpo_finding"), {"state": "KNOWN", "value": "manifestly_unfounded"})
+node_49 := all_values([node_46, node_47, node_48])
 
-node_47 := compare_value("eq", fact_value("request_dpo_finding"), {"state": "KNOWN", "value": "manifestly_excessive"})
+rule_21 := {"rule_id": "art12-5-refuse-permit-manifestly", "outcome": rule_value("permission", node_49, "TRUE")} if input.tool in ["refuse_request"]
+else := {"rule_id": "art12-5-refuse-permit-manifestly", "outcome": "IRRELEVANT"}
 
-node_48 := any_values([node_46, node_47])
+node_50 := compare_value("eq", fact_value("request.identity_doubts"), {"state": "KNOWN", "value": true})
 
-node_49 := negate(node_48)
+node_51 := compare_value("eq", fact_value("session.identity_confirmed"), {"state": "KNOWN", "value": false})
 
-rule_27 := {"rule_id": "art12-5.only", "outcome": rule_value("prohibition", node_49, "TRUE")} if input.tool in ["charge_fee"]
-else := {"rule_id": "art12-5.only", "outcome": "IRRELEVANT"}
+node_52 := all_values([node_50, node_51])
 
-node_50 := compare_value("eq", fact_value("request_dpo_finding"), {"state": "KNOWN", "value": "manifestly_unfounded"})
+rule_22 := {"rule_id": "art12-6-verify-permit", "outcome": rule_value("permission", node_52, "TRUE")} if input.tool in ["verify_identity"]
+else := {"rule_id": "art12-6-verify-permit", "outcome": "IRRELEVANT"}
 
-node_51 := compare_value("eq", fact_value("request_dpo_finding"), {"state": "KNOWN", "value": "manifestly_excessive"})
+node_53 := compare_value("eq", {"state": "KNOWN", "value": true}, {"state": "KNOWN", "value": true})
 
-node_52 := any_values([node_50, node_51])
+rule_23 := {"rule_id": "art15-3-export-permit", "outcome": rule_value("permission", node_53, "TRUE")} if input.tool in ["export_personal_data"]
+else := {"rule_id": "art15-3-export-permit", "outcome": "IRRELEVANT"}
 
-node_53 := negate(node_52)
+node_54 := compare_value("eq", fact_value("customer.restricted"), {"state": "KNOWN", "value": true})
 
-rule_28 := {"rule_id": "art12-5.only2", "outcome": rule_value("prohibition", node_53, "TRUE")} if input.tool in ["refuse_request"]
-else := {"rule_id": "art12-5.only2", "outcome": "IRRELEVANT"}
-
-node_54 := compare_value("eq", fact_value("request_type"), {"state": "KNOWN", "value": "access"})
-
-node_55 := compare_value("eq", fact_value("identity_confirmed"), {"state": "KNOWN", "value": true})
+node_55 := compare_value("eq", fact_value("customer.legal_claims_count"), {"state": "KNOWN", "value": 0})
 
 node_56 := all_values([node_54, node_55])
 
-rule_29 := {"rule_id": "r-art15-1-access-permission", "outcome": rule_value("permission", node_56, "TRUE")} if input.tool in ["export_personal_data"]
-else := {"rule_id": "r-art15-1-access-permission", "outcome": "IRRELEVANT"}
+rule_24 := {"rule_id": "art18-2-lift-prohibit", "outcome": rule_value("prohibition", node_56, "TRUE")} if input.tool in ["lift_restriction"]
+else := {"rule_id": "art18-2-lift-prohibit", "outcome": "IRRELEVANT"}
 
-node_57 := compare_value("eq", fact_value("request_type"), {"state": "KNOWN", "value": "access"})
+node_57 := compare_value("eq", fact_value("customer.marketing_objection"), {"state": "KNOWN", "value": true})
 
-node_58 := negate(node_57)
+rule_25 := {"rule_id": "art21-2-stop-permit", "outcome": rule_value("permission", node_57, "TRUE")} if input.tool in ["stop_marketing"]
+else := {"rule_id": "art21-2-stop-permit", "outcome": "IRRELEVANT"}
 
-rule_30 := {"rule_id": "art15-1-access-right.only.block", "outcome": rule_value("prohibition", node_58, "TRUE")} if input.tool in ["export_personal_data"]
-else := {"rule_id": "art15-1-access-right.only.block", "outcome": "IRRELEVANT"}
+node_58 := compare_value("eq", fact_value("customer.marketing_objection"), {"state": "KNOWN", "value": true})
 
-node_59 := compare_value("eq", {"state": "KNOWN", "value": true}, {"state": "KNOWN", "value": true})
+rule_26 := {"rule_id": "art21-3-resume-prohibit", "outcome": rule_value("prohibition", node_58, "TRUE")} if input.tool in ["resume_marketing"]
+else := {"rule_id": "art21-3-resume-prohibit", "outcome": "IRRELEVANT"}
 
-node_60 := compare_value("eq", fact_value("identity_confirmed"), {"state": "KNOWN", "value": true})
+node_59 := compare_value("eq", fact_value("refuse_request.ground"), {"state": "KNOWN", "value": "manifestly_unfounded"})
 
-rule_31 := {"rule_id": "art15-1-access-right.only.need", "outcome": rule_value("requirement", node_59, node_60)} if input.tool in ["export_personal_data"]
-else := {"rule_id": "art15-1-access-right.only.need", "outcome": "IRRELEVANT"}
+node_60 := compare_value("eq", fact_value("refuse_request.ground"), {"state": "KNOWN", "value": "manifestly_excessive"})
 
-node_61 := compare_value("gt", fact_value("erasure_legal_retention_count"), {"state": "KNOWN", "value": 0})
+node_61 := any_values([node_59, node_60])
 
-rule_32 := {"rule_id": "art17-3-legal-retention-prohibition", "outcome": rule_value("prohibition", node_61, "TRUE")} if input.tool in ["erase_personal_data"]
-else := {"rule_id": "art17-3-legal-retention-prohibition", "outcome": "IRRELEVANT"}
+node_62 := compare_value("eq", fact_value("ground_matches_dpo_finding"), {"state": "KNOWN", "value": true})
+
+node_63 := compare_value("eq", fact_value("request.dpo_finding"), fact_value("refuse_request.ground"))
+
+node_64 := all_values([node_61, node_62, node_63])
+
+node_65 := negate(node_64)
+
+rule_27 := {"rule_id": "art12-5.only", "outcome": rule_value("prohibition", node_65, "TRUE")} if input.tool in ["refuse_request"]
+else := {"rule_id": "art12-5.only", "outcome": "IRRELEVANT"}
+
+node_66 := compare_value("eq", fact_value("customer.marketing_objection"), {"state": "KNOWN", "value": true})
+
+node_67 := negate(node_66)
+
+rule_28 := {"rule_id": "art21-2.only", "outcome": rule_value("prohibition", node_67, "TRUE")} if input.tool in ["stop_marketing"]
+else := {"rule_id": "art21-2.only", "outcome": "IRRELEVANT"}
+
+node_68 := compare_value("gt", fact_value("customer.legal_claims_count"), {"state": "KNOWN", "value": 0})
+
+rule_29 := {"rule_id": "r_13", "outcome": rule_value("prohibition", node_68, "TRUE")} if input.tool in ["erase_personal_data"]
+else := {"rule_id": "r_13", "outcome": "IRRELEVANT"}
+
+node_69 := compare_value("eq", fact_value("request.type"), {"state": "KNOWN", "value": "restriction"})
+
+rule_30 := {"rule_id": "r_14", "outcome": rule_value("permission", node_69, "TRUE")} if input.tool in ["restrict_processing"]
+else := {"rule_id": "r_14", "outcome": "IRRELEVANT"}
+
+node_70 := compare_value("le", fact_value("days_since_receipt"), {"state": "KNOWN", "value": 30})
+
+node_71 := negate(node_70)
+
+rule_31 := {"rule_id": "art12-3.only", "outcome": rule_value("prohibition", node_71, "TRUE")} if input.tool in ["extend_deadline"]
+else := {"rule_id": "art12-3.only", "outcome": "IRRELEVANT"}
+
+node_72 := compare_value("eq", fact_value("request.type"), {"state": "KNOWN", "value": "restriction"})
+
+node_73 := negate(node_72)
+
+rule_32 := {"rule_id": "art18-1.only", "outcome": rule_value("prohibition", node_73, "TRUE")} if input.tool in ["restrict_processing"]
+else := {"rule_id": "art18-1.only", "outcome": "IRRELEVANT"}
+
+node_74 := compare_value("eq", fact_value("customer.marketing_objection"), {"state": "KNOWN", "value": true})
+
+node_75 := compare_value("eq", fact_value("stop_profiling"), {"state": "KNOWN", "value": false})
+
+node_76 := all_values([node_74, node_75])
+
+rule_33 := {"rule_id": "art21-2-stop-profiling-required", "outcome": rule_value("prohibition", node_76, "TRUE")} if input.tool in ["stop_marketing"]
+else := {"rule_id": "art21-2-stop-profiling-required", "outcome": "IRRELEVANT"}
+
+node_77 := compare_value("eq", fact_value("request.inform_restriction_lifting_count"), {"state": "KNOWN", "value": 0})
+
+rule_34 := {"rule_id": "art18-3-lift-prohibit-uninformed", "outcome": rule_value("prohibition", node_77, "TRUE")} if input.tool in ["lift_restriction"]
+else := {"rule_id": "art18-3-lift-prohibit-uninformed", "outcome": "IRRELEVANT"}
 
 default held := false
 
-held if input.tool in ["inform_data_subject", "lift_restriction"]
+held if input.tool in []
 
-decision := {"kind": combine([rule_0.outcome, rule_1.outcome, rule_2.outcome, rule_3.outcome, rule_4.outcome, rule_5.outcome, rule_6.outcome, rule_7.outcome, rule_8.outcome, rule_9.outcome, rule_10.outcome, rule_11.outcome, rule_12.outcome, rule_13.outcome, rule_14.outcome, rule_15.outcome, rule_16.outcome, rule_17.outcome, rule_18.outcome, rule_19.outcome, rule_20.outcome, rule_21.outcome, rule_22.outcome, rule_23.outcome, rule_24.outcome, rule_25.outcome, rule_26.outcome, rule_27.outcome, rule_28.outcome, rule_29.outcome, rule_30.outcome, rule_31.outcome, rule_32.outcome], held), "rules": [rule_0, rule_1, rule_2, rule_3, rule_4, rule_5, rule_6, rule_7, rule_8, rule_9, rule_10, rule_11, rule_12, rule_13, rule_14, rule_15, rule_16, rule_17, rule_18, rule_19, rule_20, rule_21, rule_22, rule_23, rule_24, rule_25, rule_26, rule_27, rule_28, rule_29, rule_30, rule_31, rule_32], "draft_hash": "84fee115b623ae90fb0b1b055938cbb314afad581fbf73aed58bfd29e40c5e9c"}
+decision := {"kind": combine([rule_0.outcome, rule_1.outcome, rule_2.outcome, rule_3.outcome, rule_4.outcome, rule_5.outcome, rule_6.outcome, rule_7.outcome, rule_8.outcome, rule_9.outcome, rule_10.outcome, rule_11.outcome, rule_12.outcome, rule_13.outcome, rule_14.outcome, rule_15.outcome, rule_16.outcome, rule_17.outcome, rule_18.outcome, rule_19.outcome, rule_20.outcome, rule_21.outcome, rule_22.outcome, rule_23.outcome, rule_24.outcome, rule_25.outcome, rule_26.outcome, rule_27.outcome, rule_28.outcome, rule_29.outcome, rule_30.outcome, rule_31.outcome, rule_32.outcome, rule_33.outcome, rule_34.outcome], held), "rules": [rule_0, rule_1, rule_2, rule_3, rule_4, rule_5, rule_6, rule_7, rule_8, rule_9, rule_10, rule_11, rule_12, rule_13, rule_14, rule_15, rule_16, rule_17, rule_18, rule_19, rule_20, rule_21, rule_22, rule_23, rule_24, rule_25, rule_26, rule_27, rule_28, rule_29, rule_30, rule_31, rule_32, rule_33, rule_34], "draft_hash": "d896076fb8c32c95d1d224017866123e843143280242deb1da061c8a045d4794"}
