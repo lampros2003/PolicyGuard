@@ -245,7 +245,8 @@ def compiled_conditions(folders, scorer, say=lambda text: None):
         for name, score in entry["scores"].items():
             values[name].append(score)
         runs.append(entry)
-    return {"conditions": conditions_over(values), "runs": runs}
+    return {"conditions": conditions_over(values), "runs": runs,
+            "lost": {entry["folder"]: entry["error"] for entry in runs if "error" in entry}}
 
 
 def answered(domain, scorer, root):
@@ -405,6 +406,7 @@ def table(report):
             if entry["runs"]:
                 lines.append(f"    {name:<20} ({entry['runs']}) | " + " | ".join(
                     shown(entry.get(metric)) for metric in METRICS if metric != "apart_from_hand_written" or domain == "telecom"))
+        lines += [f"    lost, no draft: {folder} ({error[:80]})" for folder, error in found.get("lost", {}).items()]
     for domain, found in report["answers"].items():
         for name in ("with_answers", "without_answers"):
             entry = found[name]

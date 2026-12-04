@@ -123,3 +123,5 @@ def test_compile_records_a_lost_compile(tmp_path):
     config = json.loads((ablations.Path(__file__).resolve().parents[2] / "providers" / "nvidia-nemotron.json").read_text())
     record = ablations.compile_run("telecom", 1, tmp_path / "telecom-s1-r1", config, Refusing())
     assert "error" in record and json.loads((tmp_path / "telecom-s1-r1" / "result.json").read_text())["samples"] == 1
+    found = ablations.compiled_conditions([tmp_path / "telecom-s1-r1"], scorer=None)
+    assert list(found["lost"]) == ["telecom-s1-r1"] and found["conditions"]["one_compile"]["runs"] == 0
