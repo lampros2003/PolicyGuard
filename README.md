@@ -484,7 +484,7 @@ write call (`docs/tau2_compiled_results.json`, built by `scripts/tau2_results.py
 | **Retail, 1 trial** | | | | |
 | no gate | 92/114 | 1 | – | – |
 | model judge (the agent's model) | 92/114 | 1 | 6 | 3.8 s, 6,300 tokens |
-| **Telecom, 20 tasks × 3 trials** | | | | |
+| **Telecom, 20 tasks × 3 trials, the simulated user without its device tools** | | | | |
 | no gate | 12/60 | 14 | – | – |
 | compiled gate | 12/60 | **0** (0–16%; p = 0.001) | 23 | 1.9 ms |
 | model judge (the agent's model) | 12/60 | 7 | 4 | 6.3 s, 8,900 tokens |
@@ -494,7 +494,7 @@ without it executed a violation in 32 (43 violations). A model that judges each 
 many as no gate on airline and retail (12 against 11 episodes, 1 against 1) and half as many on telecom (7 against
 14); the larger judge 3 against 6, at 19 s a decision, and the guardrail model 5 against 6. With the gate the agent
 solved 129 tasks against 119 on airline (p = 0.035), 184 against 191 on retail (p = 0.30) and 12 against 12 on
-telecom; the gated episodes were run later than those without the gate, on the same models. Intervals and tests take the task as the unit (p is the exact sign test over tasks), so three trials of one
+telecom; the gated episodes were run later than those without the gate, on the same models. In these telecom runs the simulated user had none of its 30 device tools (the harness gave a user tools only when the task named them, and no telecom task does; fixed in `scripts/tau2_run.py`, which now gives them as τ²-bench's own runner does), so it could not do what the agent asked of the phone: the telecom rows compare the arms with one another but not with other τ²-bench telecom results, and they are being run again with the tools. Intervals and tests take the task as the unit (p is the exact sign test over tasks), so three trials of one
 task are not counted as three independent results.
 
 The one episode with counted violations under the gate (airline task 22, trial 3) changes a reservation's passenger,
@@ -565,7 +565,7 @@ more grid cases wrong and refuses more of the benchmark's correct actions on air
 the open clauses again take the pick's changes without a yes to none. Most refusals left in the retail and telecom
 bundles are calls held for a person by clauses the compile left open, and the person's answers clear them. Live,
 with a bare refusal the agent repeated refused calls more often (32 against 10) and solved fewer tasks, with no fewer
-violations.
+violations. The live pairs are airline 59, retail 81 and telecom 18 (agent and user nemotron-super); the telecom pairs ran before the simulated user had its device tools.
 
 ## Third-party material
 
