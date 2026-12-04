@@ -295,7 +295,7 @@ class GuardModel(ModelJudge):
 
 def guarded_agent_class():
     from tau2.agent.llm_agent import LLMAgent
-    from tau2.data_model.message import AssistantMessage, ToolMessage
+    from tau2.data_model.message import AssistantMessage, MultiToolMessage, ToolMessage
     from tau2.utils import llm_utils
 
     class GuardedAgent(LLMAgent):
@@ -303,12 +303,16 @@ def guarded_agent_class():
         `Session`), or a model judge (R5) or guardrail model (R6) in its place. `enforce=False` is R1: decisions are
         logged and every call goes out unchanged. `db` may be a zero-argument callable returning the live database:
         tau2's `update_db` replaces the database object. `domain` is the tau2 domain (taken from the guard when
-        omitted); `affirms` is the judge of the user's yes the conversation uses (its built-in one by default)."""
+        omitted); `affirms` is the judge of the user's yes the conversation uses (its built-in one by default).
+        `complete(messages) -> AssistantMessage`, when given, writes the agent's messages in place of litellm (a model
+        reached another way, such as `tau2_claude.ClaudeTurns`); its `close()`, if any, runs when the agent stops and
+        its `cost_usd`, if any, is `spent_usd`."""
 
         def __init__(self, tools, domain_policy, llm, llm_args, *, guard, db, enforce, max_blocks=3, pause=None,
-                     domain=None, affirms=None):
+                     domain=None, affirms=None, complete=None):
             super().__init__(tools=tools, domain_policy=domain_policy, llm=llm, llm_args=llm_args)
             self.guard, self.db, self.enforce, self.max_blocks = guard, db, enforce, max_blocks
+            self.complete = complete
             self.domain = domain or (BENCHMARK[guard.domain] if isinstance(guard, Guard) else guard.domain)
             self.spec = DOMAINS[self.domain]
             self.session = Session(self.domain, affirms) if isinstance(guard, Guard) else None
@@ -337,9 +341,29 @@ def guarded_agent_class():
                 return one_call_feedback(self.spec)
             return self.guard.feedback(decision)
 
+        @property
+        def spent_usd(self):
+            return getattr(self.complete, "cost_usd", None)
+
+        def stop(self, message=None, state=None):
+            super().stop(message, state)
+            close = getattr(self.complete, "close", None)
+            if close is not None:
+                close()
+
+        def _generate(self, state):
+            if self.complete is not None:
+                return self.complete(state.system_messages + state.messages)
+            return llm_utils.generate(model=self.llm, tools=self.tools, messages=state.system_messages + state.messages,
+                                      call_name="agent_response", **self.llm_args)
+
         def _generate_next_message(self, message, state):
             self.pause()
-            assistant = super()._generate_next_message(message, state)
+            if self.complete is None:
+                assistant = super()._generate_next_message(message, state)
+            else:
+                state.messages.extend(message.tool_messages if isinstance(message, MultiToolMessage) else [message])
+                assistant = self._generate(state)
             for attempt in range(self.max_blocks + 1):
                 decisions = self._decisions(assistant, state)
                 for call, decision in decisions:
@@ -359,9 +383,7 @@ def guarded_agent_class():
                             else f"{GUARD}: not executed because another call in this turn was refused.")
                     state.messages.append(ToolMessage(id=call.id, role="tool", content=note, requestor="assistant", error=True))
                 self.pause()
-                assistant = llm_utils.generate(model=self.llm, tools=self.tools,
-                                               messages=state.system_messages + state.messages,
-                                               call_name="agent_response", **self.llm_args)
+                assistant = self._generate(state)
             return assistant
 
     return GuardedAgent

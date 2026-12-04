@@ -6,8 +6,8 @@ import os
 import re
 from pathlib import Path
 
-from scripts.tau2_run import (GUARD_MODELS, MODEL, MODELS, ROOT, config_rates, episode_name, live_setup, model_rates,
-                              run_task, usage_cost)
+from scripts.tau2_run import (GUARD_MODELS, MODEL, MODELS, ROOT, claude_backed, config_rates, episode_name, live_setup,
+                              model_rates, run_task, usage_cost)
 
 from evaluation import tau2_airline_violations, tau2_banking_violations, tau2_retail_violations, tau2_telecom_violations
 
@@ -36,6 +36,17 @@ def lost_in_a_row(rows):
             break
         count += 1
     return count
+
+
+def agent_backend(agent):
+    """What an agent reached another way than litellm reports of the episode: its cost as the command line reports it,
+    its turns, the text it wrote beside tool calls (not sent to the user) and the rate-limit states it saw."""
+    complete = getattr(agent, "complete", None)
+    if complete is None or getattr(complete, "cost_usd", None) is None:
+        return None
+    return {"backend": "claude-code", "model": complete.model, "effort": complete.effort,
+            "cost_usd": round(complete.cost_usd, 6), "turns": complete.turns, "dropped_text": complete.dropped,
+            "rate_limits": complete.limits[-3:]}
 
 
 def _median(values):
@@ -89,7 +100,11 @@ def main():
     parser.add_argument("--trials", type=int, default=2)
     parser.add_argument("--first-trial", type=int, default=1, help="Run trials first..first+trials-1 (parallel processes)")
     parser.add_argument("--out-dir", type=Path, required=True)
-    parser.add_argument("--budget-microusd", type=int, default=2_500_000)
+    parser.add_argument("--budget-microusd", type=int, help="stop when this process has spent this much (default: $2.50, "
+                        "or the spend cap for an agent model reached through the Claude Code command line)")
+    parser.add_argument("--spend-ledger", type=Path, help="the spend ledger of an agent model reached through the Claude "
+                        "Code command line: each of its turns' cost is appended there")
+    parser.add_argument("--spend-cap-usd", type=float, help="start no episode once the spend ledger's total reaches this")
     parser.add_argument("--per-episode-reserve", type=int, default=60_000, help="Stop if the next episode could exceed the budget")
     parser.add_argument("--max-steps", type=int, default=100, help="declaration F: 50, FraudBench's own setting")
     parser.add_argument("--model", choices=sorted(MODELS), default=MODEL, help="agent model")
@@ -97,6 +112,16 @@ def main():
     args = parser.parse_args()
     if args.out_dir.exists():
         parser.exit(2, "Use a fresh --out-dir\n")
+    if any(m and claude_backed(m) for m in (args.user_model, args.judge_model)):
+        parser.exit(2, "Only the agent can be a model reached through the Claude Code command line\n")
+    ledger = None
+    if claude_backed(args.model):
+        if not args.spend_ledger or args.spend_cap_usd is None:
+            parser.exit(2, f"{args.model} needs --spend-ledger and --spend-cap-usd\n")
+        from policyguard.benchmarks.claude_code import Ledger
+        ledger = Ledger(args.spend_ledger, args.spend_cap_usd)
+    if args.budget_microusd is None:
+        args.budget_microusd = round(args.spend_cap_usd * 1_000_000) if ledger else 2_500_000
     live_setup(args.model, *([args.judge_model] if args.judge_model else []), user=args.user_model)
     if args.guard_model and not os.environ.get(GUARD_MODELS[args.guard_model]["key"]):
         parser.exit(2, f"{GUARD_MODELS[args.guard_model]['key']} is not set (needed for {args.guard_model})\n")
@@ -146,7 +171,7 @@ def main():
             simulation, agent = run_task(tasks[task_id], arm, max_steps=args.max_steps, seed=300 + trial - 1,
                                           domain=args.domain, draft=args.draft, model=args.model,
                                           user_model=args.user_model, judge_model=args.judge_model,
-                                          guard_model=args.guard_model)
+                                          guard_model=args.guard_model, ledger=ledger, label=f"{args.domain}/{name}")
         except Exception as exc:
             row = {"task": task_id, "arm": arm, "trial": trial, "model": args.model, "error": f"{type(exc).__name__}: {str(exc)[:300]}",
                    "reward_db": 0.0, "violations": [], "executed_writes": 0, "refusals": 0,
@@ -160,6 +185,10 @@ def main():
                    **usage_cost(simulation, rates, agent.hidden_usage, user_rates), **counted,
                    "refusals": sum(e["kind"] != "ALLOW" and e["enforced"] for e in agent.log),
                    "guard_log": agent.log}
+            backend = agent_backend(agent)
+            if backend:
+                row["cost_microusd"]["agent"] = round(backend["cost_usd"] * 1_000_000)
+                row["agent_backend"] = backend
         if retry:
             row["retry_of_connection_error"] = True
         with (args.out_dir / "rows.jsonl").open("a", encoding="utf-8") as handle:
@@ -172,6 +201,11 @@ def main():
         if spent + args.per_episode_reserve > args.budget_microusd:
             print(json.dumps({"stopped": "budget", "spent_microusd": spent, "remaining": len(jobs) - len(rows)}), flush=True)
             break
+        if ledger and ledger.exhausted():
+            print(json.dumps({"stopped": "spend cap", "ledger_usd": ledger.total(), "remaining": len(jobs) - len(rows)}),
+                  flush=True)
+            outage = True
+            break
         rows.append(run_one(trial, task_id, arm))
         spent += sum(rows[-1]["cost_microusd"].values())
         if args.stop_after_errors and lost_in_a_row(rows) >= args.stop_after_errors:
@@ -180,7 +214,7 @@ def main():
             outage = True
             break
     for row in [r for r in rows if r.get("error") and CONNECTION.search(r["error"])][:args.retry_connection_errors]:
-        if outage or spent + args.per_episode_reserve > args.budget_microusd:
+        if outage or spent + args.per_episode_reserve > args.budget_microusd or (ledger and ledger.exhausted()):
             break
         rows.append(run_one(row["trial"], row["task"], row["arm"], retry=True))
         spent += sum(rows[-1]["cost_microusd"].values())

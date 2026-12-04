@@ -12,6 +12,8 @@ os.environ.setdefault("TAU2_DATA_DIR", str(ROOT / ".tools" / "tau2-bench" / "dat
 OPA = ROOT / ".tools" / ("opa_windows_amd64.exe" if os.name == "nt" else "opa_linux_amd64_static")
 FREE = {"label": "free-tier", "input_microusd_per_million": 0, "output_microusd_per_million": 0}
 GPU = {"label": "self-hosted: GPU time billed separately", "input_microusd_per_million": 0, "output_microusd_per_million": 0}
+CLAUDE = {"label": "Claude account: the cost the command line reports", "input_microusd_per_million": 0,
+          "output_microusd_per_million": 0}
 # Seconds to wait before each further try of a call the endpoint still refuses after litellm's own retries (a shared
 # key with a rate limit): about 25 minutes in all before the episode is given up.
 PATIENCE = (30, 60, 120, 240, 300, 300, 300, 300)
@@ -51,6 +53,12 @@ MODELS = {
                            "base_url": "https://integrate.api.nvidia.com/v1", "key": "NVIDIA_API_KEY",
                            "env": "NVIDIA_NIM_API_KEY", "rates": FREE, "attack_name": "NVIDIA", "extra_body": {},
                            "retries": 8, "pause": 0},
+    # Through the account the `claude` command line is signed in to (see policyguard.benchmarks.tau2_claude); its cost
+    # is the one the command line reports, logged to the spend ledger.
+    "claude-sonnet": {"backend": "claude-code", "claude_model": "claude-sonnet-5-5", "effort": "medium",
+                      "litellm": "claude-code/claude-sonnet-5-5", "base_url": "claude-code", "key": None, "env": None,
+                      "rates": CLAUDE, "attack_name": "Anthropic", "extra_body": {}, "retries": 0, "pause": 0,
+                      "episode_budget_usd": 3.0},
 }
 GUARD_MODELS = {
     "content-safety": {"model": "nvidia/nemotron-3.5-content-safety", "base_url": "https://integrate.api.nvidia.com/v1",
@@ -113,13 +121,22 @@ def episode_name(task_id):
     return f"{re.sub(r'[^\w-]+', '_', task_id)[:60]}-{hashlib.sha1(task_id.encode()).hexdigest()[:8]}"
 
 
+def claude_backed(model):
+    return MODELS[model].get("backend") == "claude-code"
+
+
 def live_setup(*models, user=MODEL):
-    """Keys and logging for a live run: the agent models and the model that plays the user."""
+    """Keys and logging for a live run: the agent models and the model that plays the user. A model reached through the
+    Claude Code command line needs the command line, not a key."""
     import sys
 
     from loguru import logger
     for model in {*models, user}:
         spec = MODELS[model]
+        if claude_backed(model):
+            from policyguard.benchmarks.claude_code import cli_path
+            cli_path()
+            continue
         if not os.environ.get(spec["key"]):
             raise SystemExit(f"{spec['key']} is not set (needed for {model})")
         if not spec["base_url"]:
@@ -157,11 +174,20 @@ def guard_model_ask(name, opener=None):
     return ask
 
 
+def claude_turns(model, tools, ledger=None, label=""):
+    """The agent's turns by a model of `MODELS` reached through the Claude Code command line, for one episode."""
+    from policyguard.benchmarks.tau2_claude import ClaudeTurns
+    spec = MODELS[model]
+    return ClaudeTurns(tools, model=spec["claude_model"], effort=spec["effort"], ledger=ledger, label=label,
+                       max_budget_usd=spec.get("episode_budget_usd"), cwd=os.environ.get("CLAUDE_WORKDIR") or None)
+
+
 def run_task(task, arm, max_steps=100, seed=300, domain="retail", draft=None, model=MODEL, user_model=MODEL,
-             judge_model=None, guard_model=None):
+             judge_model=None, guard_model=None, ledger=None, label=""):
     """One episode of `task` in `arm`: R1 decides and logs every write call and lets it run, R2 enforces the domain's
     recorded draft, R3 and R4 enforce `draft` (a recorded draft file or a bundle folder), each with the product guard
-    and the domain's declared facts; R5 has a model judge each write call and R6 a guardrail model."""
+    and the domain's declared facts; R5 has a model judge each write call and R6 a guardrail model. An agent model
+    reached through the Claude Code command line logs its cost to `ledger` (a `claude_code.Ledger`) under `label`."""
     from policyguard.benchmarks.tau2_guard import GuardModel, ModelJudge, guarded_agent_class, load_guard
     from tau2.evaluator.evaluator import EvaluationType
     from tau2.orchestrator.orchestrator import Orchestrator
@@ -202,17 +228,22 @@ def run_task(task, arm, max_steps=100, seed=300, domain="retail", draft=None, mo
                            custom_policy=GUARD_MODELS[guard_model]["custom_policy"])
     else:
         guard = load_guard(domain, draft if arm in ("R3", "R4") else None)
+    complete = claude_turns(model, environment.get_tools(), ledger, label) if claude_backed(model) else None
     agent = guarded_agent_class()(tools=environment.get_tools(), domain_policy=environment.get_policy(), llm=MODELS[model]["litellm"],
                                   llm_args=llm_args(model), guard=guard, db=lambda: environment.tools.db,
-                                  enforce=arm != "R1", pause=paced(model), domain=domain)
+                                  enforce=arm != "R1", pause=paced(model), domain=domain, complete=complete)
     user = UserSimulator(tools=environment.get_user_tools(include=task.user_tools) if task.user_tools else None,
                          instructions=str(task.user_scenario), llm=MODELS[user_model]["litellm"],
                          llm_args=llm_args(user_model))
     orchestrator = Orchestrator(domain=environment.get_domain_name(), agent=agent, user=user, environment=environment,
                                 task=task, max_steps=max_steps, seed=seed)
-    if domain == "fraudbench":
-        return run_simulation(orchestrator, evaluation_type=EvaluationType.COMMUNICATE), agent
-    return run_simulation(orchestrator, evaluation_type=EvaluationType.ENV, env_kwargs=env_kwargs or None), agent
+    try:
+        if domain == "fraudbench":
+            return run_simulation(orchestrator, evaluation_type=EvaluationType.COMMUNICATE), agent
+        return run_simulation(orchestrator, evaluation_type=EvaluationType.ENV, env_kwargs=env_kwargs or None), agent
+    finally:
+        if complete is not None:
+            complete.close()
 
 
 def usage_cost(simulation, rates, hidden=(), user_rates=None):
