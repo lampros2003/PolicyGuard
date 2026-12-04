@@ -283,6 +283,24 @@ def test_the_facts_step_shows_each_fact_once_with_how_many_drafts_found_it_and_w
     assert "[type=" not in dropped and "For further information" not in dropped and "validation error" not in dropped
 
 
+def test_many_dropped_facts_are_shown_by_the_kind_of_reason_once_each():
+    """Three drafts' first answers can hold twenty facts the checks drop, most for the same reason: the person sees
+    each kind of reason once with the facts it dropped, and a reason only one fact had in full."""
+    from policyguard.fact_authoring import verdict
+    from policyguard.init import _dropped_lines
+    compared = "a verdict, not a reading: " + verdict({"eq": [{"session": "role"}, {"const": "owner"}]})
+    rejected = {**{f"is_{n}": compared for n in range(6)},
+                "paid_on": "reads a date as text, and a rule cannot measure text against a number of days: bind the days",
+                "renewal": "reads a date as text, and a rule cannot measure text against a number of days: bind the days",
+                "member": "never resolved on 1 real calls: a field, key or argument it reads does not exist as written"}
+    lines = _dropped_lines(rejected)
+    assert lines == ["   - a verdict, not a reading (6): is_0, is_1, is_2, is_3, is_4, is_5",
+                     "   - reads a date as text, and a rule cannot measure text against a number of days (2): paid_on, renewal",
+                     "   - member: never resolved on 1 real calls: a field, key or argument it reads does not exist as written"]
+    few = {"is_0": compared, "member": rejected["member"]}
+    assert _dropped_lines(few)[0].startswith("   - is_0: a verdict, not a reading: it compares a reading with the constant")
+
+
 def test_a_long_reason_for_dropping_a_fact_is_shown_in_whole_sentences():
     from policyguard.fact_authoring import verdict
     from policyguard.init import _plain_reason

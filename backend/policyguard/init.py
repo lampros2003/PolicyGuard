@@ -394,6 +394,23 @@ def _plain_reason(why: Any) -> str:
     return kept if len(kept) <= 240 else kept[:239].rsplit(" ", 1)[0] + "…"
 
 
+DROPPED_ONE_BY_ONE = 6
+
+
+def _dropped_lines(rejected: dict[str, Any]) -> list[str]:
+    """The drafted facts the checks dropped, for the person. A few are shown one by one with their reason. Many (the
+    first answers of several drafts, before each was told what failed) are shown by the kind of reason, the part
+    before its first colon ("a verdict, not a reading"), with the names of the facts it dropped: a reason told once,
+    not a screen of the same advice to the model before the first question."""
+    if len(rejected) <= DROPPED_ONE_BY_ONE:
+        return [f"   - {fact}: {_plain_reason(why)}" for fact, why in rejected.items()]
+    kinds: dict[str, list[str]] = {}
+    for fact, why in rejected.items():
+        kinds.setdefault(re.split(r"\d+ |: ", _plain_reason(why), maxsplit=1)[0].strip(), []).append(fact)
+    return [f"   - {kind} ({len(facts)}): {', '.join(facts)}" if len(facts) > 1 else
+            f"   - {facts[0]}: {_plain_reason(rejected[facts[0]])}" for kind, facts in kinds.items()]
+
+
 def _unsettled(bundle: Path) -> list[str]:
     """The clauses another compile read differently (`consensus.json`: disputed, overread) that asking again did not
     rewrite: the kept draft's rules for them stand."""
@@ -487,9 +504,11 @@ class _Init:
         offered = _confirmation(policy, found)
         found = {**found, **offered}
         if drafted["rejected"]:
-            self.say(f"   The checks dropped {len(drafted['rejected'])} drafted fact(s):")
-            for fact, why in drafted["rejected"].items():
-                self.say(f"   - {fact}: {_plain_reason(why)}")
+            self.say(f"   The checks dropped {len(drafted['rejected'])} drafted fact(s)"
+                     + (":" if len(drafted["rejected"]) <= DROPPED_ONE_BY_ONE else
+                        ", by reason (facts.json keeps each one's full reason):"))
+            for line in _dropped_lines(drafted["rejected"]):
+                self.say(line)
         if not found:
             self.say("   No fact passed the checks: the rules read the arguments of the calls only.")
         decided: dict[str, str] = self.record["facts"]
