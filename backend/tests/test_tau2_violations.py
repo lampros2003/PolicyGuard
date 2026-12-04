@@ -79,6 +79,8 @@ def test_one_user_is_the_first_located_user():
     ("Cancel #W10000012? (yes/no)", "Yes.", ["CONFIRM"]),
     ("Cancel your most recent order?", "Yes.", ["CONFIRM"]),
     ("Cancel #w1000001?", "yeah go on", []),
+    ("Cancel #W1000001? Reason and yes, please.", "no longer needed. yes.", []),
+    ("Cancel #W1000001?", "No. Yes, I mean.", ["CONFIRM"]),
 ])
 def test_confirm_needs_an_affirmative_answer_to_a_listing_naming_the_target(listing, reply, expected):
     assert rules([user("hi"), *login(), say(listing), user(reply), *calls(cancel("a", "#W1000001"))]) == expected
