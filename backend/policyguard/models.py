@@ -200,7 +200,8 @@ def register_domain(name: str, facts: dict[str, tuple[Any, ...]], tools: dict[st
     these texts; rules can then only mention these names, and a rule that compares a fact with a value it never
     takes is rejected. Registering the same name again with the same content is a no-op, with different content an
     error, except with `grows`: a vocabulary may then gain facts (a fact a person adds to settle a clause the compile
-    left open), keeping its tools and every fact it had as it was, so that rules written over it still mean the same.
+    left open), keeping its tools and every fact it had as it was, so that rules written over it still mean the same;
+    a fact it had may only reach the calls of more tools.
 
     `fact_tools` names, for a fact that only some tools' calls carry (an argument of one tool, the reason given for
     a cancellation), those tools; a fact it leaves out is carried by every call. The compiler is told which facts
@@ -252,15 +253,18 @@ def register_domain(name: str, facts: dict[str, tuple[Any, ...]], tools: dict[st
 
 def _grown(before: dict[str, Any], after: dict[str, Any]) -> bool:
     """Whether `after` is `before` with facts added: the same tools and constraints, and every fact it had with its
-    type, meaning, values, tools and being a prerequisite or not as they were."""
+    type, meaning, values and being a prerequisite or not as they were, carried by the calls of every tool that
+    carried it (a fact may reach the calls of more tools: no rule could read it for those before)."""
     old = set(before["facts"])
     scoped = lambda spec: {fact: tools for fact, tools in (spec.get("fact_tools") or {}).items() if fact in old}
     required = lambda spec: set(spec.get("prerequisites") or []) & old
+    was = scoped(before)
+    narrowed = any(fact not in was or not set(was[fact]) <= set(tools) for fact, tools in scoped(after).items())
     return (after["tools"] == before["tools"] and after["platform_constraints"] == before["platform_constraints"]
             and all(after["facts"].get(fact) == kind for fact, kind in before["facts"].items())
             and {fact: after["values"].get(fact) for fact in before["values"]} == before["values"]
             and not set(after["values"]) & (old - set(before["values"]))
-            and scoped(after) == scoped(before) and required(after) == required(before)
+            and not narrowed and required(after) == required(before)
             and ("prerequisites" in after) == ("prerequisites" in before))
 
 

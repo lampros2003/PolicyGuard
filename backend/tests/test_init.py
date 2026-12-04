@@ -379,6 +379,39 @@ def test_a_clause_left_open_for_a_missing_fact_is_settled_by_adding_the_fact_the
         "the cases are written over the vocabulary with the added fact"
 
 
+def test_a_fact_the_vocabulary_has_for_other_tools_is_extended_to_the_calls_of_the_open_clause(
+        tmp_path, inputs, monkeypatch, capsys):
+    """The facts step bound the account's status for password resets only; the compile then leaves "an account can be
+    closed only when the employee has left" open for want of the status on close_account calls. Drafted again, the
+    same reading under the same name reaches those calls once the person agrees, and the sentence's rules are
+    written with it."""
+    status = {**FACTS["account.status"], "tools": ["reset_password"]}
+    left = {**ENTRIES[1][0], "disposition": "UNSUPPORTED",
+            "clarification": "Missing fact 'account.status' on close_account calls."}
+    draft = {"change_rationale": None, "clauses": [ENTRIES[0][0], left], "rules": [ENTRIES[0][1]]}
+    rules = {"disposition": "SUPPORTED", "affected_tools": ["close_account"], "clarification": None,
+             "rules": [{**ENTRIES[1][1], "rule_id": None}]}
+
+    class Again(Model):
+        def send(self, packet, max_tokens):
+            if packet.get("context", {}).get("needed") is None:
+                return super().send(packet, max_tokens)
+            return json.dumps({"facts": {"account.status": FACTS["account.status"]}}), {"tokens": 10, "cost_microusd": 1}
+
+    out = tmp_path / "gate"
+    model = Again(facts={"is_owner": FACTS["is_owner"], "account.status": status}, draft=draft, replies=[rules])
+    answering(monkeypatch, "y", "y", "f", "y", "s", "s", "rita")
+    run_init(out, **inputs, transport=model)
+    printed = capsys.readouterr().out
+    assert ("account.status, which the vocabulary has for reset_password, for the calls of close_account, "
+            "unlock_account as well:") in printed and "Extend it to those calls?" in printed
+    assert "left: resolved; released close_account" in printed
+    vocabulary = json.loads((out / "vocabulary.json").read_text())
+    assert vocabulary["bindings"]["facts"]["account.status"]["tools"] == ACCOUNT_TOOLS
+    assert (decide(out, "close_account", {"account_id": "old"}), decide(out, "close_account", {"account_id": "ana"})) \
+        == ("ALLOW", "BLOCK")
+
+
 def test_a_policy_that_asks_for_a_confirmation_is_offered_the_conversations_own_reading_of_the_users_yes(
         tmp_path, inputs, capsys):
     """No draft may bind the user's yes, and the compile then reads "get the user's explicit yes" as restricting no

@@ -675,15 +675,31 @@ class _Init:
 
         def shape(binding: Binding) -> str:
             return json.dumps(binding.model_dump(mode="json", by_alias=True, exclude={"meaning"}), sort_keys=True)
+
+        def reading(binding: Binding) -> str:
+            return json.dumps([binding.type, binding.source], sort_keys=True)
         known = {shape(binding) for binding in have.values()}
-        new = {name: binding for name, binding in (found.facts if found else {}).items()
-               if name not in have and shape(binding) not in known}
+        drafted = found.facts if found else {}
+        new = {name: binding for name, binding in drafted.items() if name not in have and shape(binding) not in known}
+        # a fact the vocabulary has, drafted again for the calls of tools it does not reach yet: it reaches them too
+        reach = {name: have[name].model_copy(update={"tools": [*(have[name].tools or []), *(
+                     tool for tool in binding.tools or [] if tool not in (have[name].tools or []))]})
+                 for name, binding in drafted.items() if name in have and have[name].tools and binding.tools
+                 and reading(binding) == reading(have[name]) and set(binding.tools) - set(have[name].tools or [])}
         for fact, why in report["rejected"].items():
             self.say(f"       The checks dropped {fact}: {_plain_reason(why)}")
-        if not new:
+        if not new and not reach:
             raise ValueError("The model drafted no fact beyond those the vocabulary has: answer in plain words, "
                              "dismiss the sentence or skip it")
         kept: dict[str, Binding] = {}
+        for fact, binding in reach.items():
+            more = [tool for tool in binding.tools or [] if tool not in (have[fact].tools or [])]
+            self.say(f"       {fact}, which the vocabulary has for {', '.join(have[fact].tools or [])}, for the calls of "
+                     f"{', '.join(more)} as well:")
+            for line in _fact_lines(fact, binding, examples)[1:]:
+                self.say(f"       {line}")
+            if self.person.choose("       Extend it to those calls?", "yn", "y") == "y":
+                kept[fact] = binding
         for fact, binding in new.items():
             for line in _fact_lines(fact, binding, examples):
                 self.say(f"       {line}")

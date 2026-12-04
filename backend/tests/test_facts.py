@@ -164,6 +164,16 @@ def test_a_registered_vocabulary_may_gain_facts_when_asked_but_never_change_one_
         with pytest.raises(ValueError, match="already registered with a different vocabulary"):
             domain_from_tools("shop-grows", TOOLS, shrunk, grows=True)
 
+    # a fact may reach the calls of more tools (no rule could read it for them before), never fewer
+    damaged = LOOKUPS["facts"]["order.damaged_lines"]
+    scoped = lambda tools: Bindings.model_validate({"facts": {"order.damaged_lines": {**damaged, "tools": tools}}})  # noqa: E731
+    domain_from_tools("shop-reach", TOOLS, scoped(["refund_order"]))
+    domain_from_tools("shop-reach", TOOLS, scoped(["refund_order", "close_ticket"]), grows=True)
+    with use_domain("shop-reach"):
+        assert "order.damaged_lines" in carried_facts("close_ticket")
+    with pytest.raises(ValueError, match="already registered with a different vocabulary"):
+        domain_from_tools("shop-reach", TOOLS, scoped(["close_ticket"]), grows=True)
+
 
 def test_drafted_bindings_are_repaired_in_spelling_checked_on_examples_and_rejected_ones_go_back_once():
     from policyguard.fact_authoring import draft_bindings
