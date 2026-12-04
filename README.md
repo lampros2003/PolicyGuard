@@ -225,10 +225,12 @@ the guard's feedback as the result. Tools outside the vocabulary pass when the s
 only the user's confirmation of the call is missing and the client can ask the user, the proxy asks and runs the
 call on a yes. `policyguard mcp-tools -- python my_mcp_server.py` prints a server's tools as the schemas
 `draft-facts` takes. `gate` serves the same decisions over HTTP for an agent in any language: `POST /decide`
-`{"conversation", "tool", "arguments"}`, then `POST /executed` `{"decision_id"}`; `/session`, `/user-said` and
-`/confirm` feed the conversation. In Python, `policyguard.adapters` wraps plain tool functions (`gate_tools`), the
-OpenAI Agents SDK (`gate_function_tools`), LangGraph and LangChain (`tool_node_wrappers`, `policy_middleware`) and
-the Claude Agent SDK (`policy_hooks`). `python examples/helpdesk/mcp_demo.py` drives the example through the proxy.
+`{"conversation", "tool", "arguments"}`, then `POST /executed` `{"decision_id"}`; `/session`, `/agent-said`,
+`/user-said` and `/confirm` feed the conversation (given what the agent said, the user's yes confirms the call the
+agent showed, so an agent that asks before it calls is not asked twice). In Python, `policyguard.adapters` wraps
+plain tool functions (`gate_tools`), the OpenAI Agents SDK (`gate_function_tools`), LangGraph and LangChain
+(`tool_node_wrappers`, `policy_middleware`) and the Claude Agent SDK (`policy_hooks`).
+`python examples/helpdesk/mcp_demo.py` drives the example through the proxy.
 
 ### When a call goes to a person
 
