@@ -1,0 +1,12 @@
+% Written by paper/make_tables.py; do not edit by hand.
+% Numbers from docs/tau2_compiled_results.json
+% Numbers from docs/tau2_compiled_results.json (notes[0], the reading of each episode)
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}r>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.45\linewidth}@{}}
+\toprule
+Reading & $n$ & Episodes (task/trial) & What happened \\
+\midrule
+The policy rules the call out & 4 & retail 104/t2, retail 112/t1, retail 97/t1, retail 97/t2 & The agent changed the order's items first; the policy then rules out the address change the user also asked for (the benchmark's solution changes the address first). \\
+The refusal was not the cause & 3 & airline 12/t3, retail 59/t1, retail 59/t2 & The calls ran after the user's yes and the agent went wrong elsewhere: it priced a cabin upgrade for two passengers at \$600 instead of \$1,200, or said it could not tell which of two orders was older. \\
+The yes was not taken & 2 & retail 46/t2, retail 47/t1 & The judge did not read the user's reply as a plain yes; the simulated user ended the conversation with the next yes, before the call could run. \\
+\bottomrule
+\end{tabular}

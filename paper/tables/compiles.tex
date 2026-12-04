@@ -1,0 +1,24 @@
+% Written by paper/make_tables.py; do not edit by hand.
+% Numbers from docs/tau2_compiled_results.json (compiles)
+% Numbers from docs/tau2_compiled/<domain>/consensus.json, draft.json, review_log.json
+% Numbers from evaluation/tau2_<domain>_grid.json
+\begin{tabular}{@{}p{0.5\linewidth}rrr@{}}
+\toprule
+& Airline & Retail & Telecom \\
+\midrule
+Compile time (s) & 1{,}248 & 1{,}015 & -- \\
+Compiles ($k$) & 3 & 3 & 3 \\
+Inputs that separate the drafts, compared & 27{,}807 & 7{,}514 & 18 \\
+Kept draft's agreement with the majority (\%) & 99.8 & 100.0 & 100.0 \\
+Sentences settled from the other compiles & 3 & 0 & 0 \\
+Clauses asked again: answer taken / asked & 4/4 & 2/5 & 1/4 \\
+Open items at delivery & 0 & 3 & 4 \\
+Answers by a person (review log) & 0 & 3 & 4 \\
+Clauses / rules in the bundle used & 26/45 & 23/21 & 19/9 \\
+Label grid: decided as labelled, as delivered & 56/56 & 31/37 & -- \\
+Label grid: wrongly allowed, as delivered & 0 & 0 & -- \\
+Label grid: decided as labelled, bundle used & 56/56 & 37/37 & -- \\
+Reference write actions allowed & 48/49 & 174/176 & 108/108 \\
+The same actions without the user's yes, held back & 49/49 & 176/176 & 51/108 \\
+\bottomrule
+\end{tabular}

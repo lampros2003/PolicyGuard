@@ -1,0 +1,804 @@
+% Clausegate: a compiled policy gate for tool-calling agents.
+%
+% Build:   cd paper && python make_tables.py && latexmk -pdf main.tex      (see README.md)
+%
+% Every number in this paper comes from a file in the repository. Numbers in tables are written by
+% paper/make_tables.py, which names its source files at the top of each table file. Numbers in the text are the
+% macros of tables/macros.tex (each with its source in a comment) or carry a comment naming their file here.
+%
+% Porting: the body uses only natbib (\citet, \citep), booktabs, graphicx and tikz, so it moves to the ACL or NeurIPS
+% style by swapping the \documentclass, geometry and bibliographystyle lines.
+
+\PassOptionsToPackage{hyphens}{url}
+\documentclass[11pt]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{capt-of}
+\usepackage[table]{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
+\setlist{itemsep=2pt,topsep=4pt}
+
+% A result still being produced: a red box that names what is missing and the file it is expected in.
+\newcommand{\todo}[1]{\par\noindent\fcolorbox{red}{red!6}{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{%
+  \small\raggedright\color{red!70!black}\textbf{To come.} #1}}\par}
+% A table that stays where it is written (the tables of results still to come, so each sits under its paragraph).
+\newenvironment{fixedtable}{\par\medskip\noindent\begin{minipage}{\linewidth}}{\end{minipage}\par\medskip}
+% A table produced by make_tables.py once its source file exists, or the red box until then.
+\newcommand{\tableorplaceholder}[2]{\IfFileExists{tables/#1.tex}{\input{tables/#1.tex}}{\todo{#2}}}
+
+\newcommand{\cg}{Clausegate}
+\newcommand{\kind}[1]{\textsc{\MakeLowercase{#1}}}
+\newcommand{\cmd}[1]{\texttt{#1}}
+\newcommand{\tauB}{$\tau^2$-bench}
+
+\input{tables/macros.tex}
+
+\title{\cg: Compiling Written Policies into an In-Process Gate\\for Tool-Calling Agents}
+\author{Author names}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Tool-calling agents act for users under written policies: which refunds are allowed, which changes need the user's
+yes, what must never happen. We describe \cg{}, a gate at the agent's tool boundary. A model compiles the policy text
+into rules over declared facts, and every rule quotes the sentence it comes from. The compile runs several times. The
+pipeline keeps the draft that agrees most with the others on the inputs that separate them, settles sentences the
+drafts read differently, asks a follow-up question about each doubtful clause, and leaves the clauses it cannot express
+open for a person to answer. At run time each tool call is decided in the agent's process as \kind{ALLOW},
+\kind{REQUIRE}, \kind{BLOCK} or \kind{ESCALATE}. A refused call returns a text that cites the policy and says what
+would let the call run. On \tauB{} airline, retail and telecom, violations were counted by checkers that share no code
+with the gate. The agent executed a violation in \GatedViolEpisodes{} of \GatedEpisodes{} gated episodes
+(\GatedViolations{} violations) and in \NoGateViolEpisodes{} of \NoGateEpisodes{} episodes without the gate
+(\NoGateViolations{} violations). With the gate it solved \AirGateSolved/\AirEpisodes{} airline episodes against
+\AirNoGateSolved/\AirEpisodes{} (exact sign test over tasks, $p=\AirSuccSignP$), \RetGateSolved/\RetEpisodes{} retail
+episodes against \RetNoGateSolved/\RetEpisodes{} ($p=\RetSuccSignP$), and \TelGateSolved/\TelEpisodes{} telecom
+episodes in both arms. The median decision took \TelGateSeconds{} to \AirGateSeconds. A model judge that reads the
+policy, the conversation and the call did not reduce violation episodes significantly in any domain. With the agent's
+model as the judge, it took \RetOneJudgeSeconds{} to \TelJudgeSeconds{} per decision.
+\end{abstract}
+
+% ======================================================================================================================
+\section{Introduction}
+
+An agent that calls tools for a customer changes real records: it books and cancels, refunds, resets passwords,
+deletes workspaces. The operator states what the agent may do in a written policy. Today that policy usually goes into
+the agent's prompt, and the agent is trusted to follow it. Benchmarks such as $\tau$-bench and \tauB{}
+\citep{yao2024taubench,barres2025tau2} measure how often it does not.
+
+A gate in front of the tools can refuse a call the policy rules out. To be useful, such a gate has to meet several
+requirements at once. It has to follow the written policy, not a separate rule set that drifts from it. It has to
+decide from facts it can trust, such as the database and the calls that already ran, and treat a missing fact as
+unknown rather than as permission. Many policies hinge on the user's explicit yes to a specific change, so the gate has
+to track that yes. When it refuses, the agent has to learn why, or the conversation ends in a dead end. And it has to be
+fast enough to sit on every call.
+
+\cg{} is such a gate. A model compiles the policy into rules over declared facts. Every rule cites the sentence it
+comes from, and clauses that cannot be expressed stay open for a person. A small engine in the agent's process then
+decides each call. This paper describes what the software does and what our runs show.
+
+\paragraph{Contributions.}
+\begin{itemize}
+  \item A compile pipeline from policy text to rules that quote their sentences
+    (\S\ref{sec:compile}). It runs $k$ independent compiles and picks one by agreement on the inputs that separate
+    them. It then settles disputed sentences from the other compiles and asks one follow-up question per doubtful
+    clause. Clauses it cannot express become open items that a person answers.
+  \item A run-time guard (\S\ref{sec:guard}--\S\ref{sec:adapters}). It decides each tool call in-process with
+    three-valued facts and tracks the user's confirmation of exact calls, judging the yes itself in eight languages. A
+    refused call gets a text that cites the policy and says what would make the call permitted, or says that nothing
+    would. Arguments are checked against the tool's schema, and a call can be held for a person. The guard ships with
+    adapters for an in-process call, an HTTP gate, an MCP proxy and agent-framework hooks.
+  \item An evaluation on three \tauB{} domains (\S\ref{sec:eval}). It compares no gate, the compiled gate, a model
+    judge and a guardrail model, with violations counted by separate code. Intervals and exact paired tests take the
+    task as the unit, and we read every episode the gate lost after a refusal.
+  \item Compile quality measured against labelled cases, and two worked examples whose gates decide every labelled
+    call as labelled (\S\ref{sec:compile-quality}, \S\ref{sec:examples}).
+\end{itemize}
+
+% ======================================================================================================================
+\section{System}
+\label{sec:system}
+
+Figure~\ref{fig:overview} shows the two halves of \cg. At authoring time a policy and a vocabulary of facts become a
+\emph{bundle}: the rules, the clauses they come from, and a review log. At run time a \emph{guard} built from the bundle
+decides each tool call.\footnote{The code base was developed under the name PolicyGuard, and its package, commands and
+refusal headers still carry that name. It is unrelated to the PolicyGuard verifier of \citet{kang2026policyguard},
+which PolicyGuide \citep{kang2026policyguide} uses as a baseline.}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  font=\footnotesize, node distance=2.5mm and 2.5mm,
+  box/.style={draw, rounded corners=2pt, align=center, text width=17mm, minimum height=9mm, fill=white},
+  person/.style={box, fill=black!8},
+  outbox/.style={box, fill=black!15},
+  arr/.style={-{Stealth[length=1.6mm]}}]
+  % authoring
+  \node[box] (policy) {Policy text,\\tools, facts};
+  \node[box, right=of policy] (samples) {$k$ compiles\\in parallel};
+  \node[box, right=of samples] (consensus) {Consensus\\pick};
+  \node[box, right=of consensus] (settle) {Settle from\\other drafts};
+  \node[box, right=of settle] (follow) {Follow-up\\per clause};
+  \node[person, right=of follow] (open) {Open items:\\a person answers};
+  \node[outbox, right=of open] (bundle) {Bundle: rules\\with quotes};
+  \foreach \a/\b in {policy/samples, samples/consensus, consensus/settle, settle/follow, follow/open, open/bundle}
+    \draw[arr] (\a) -- (\b);
+  % run time
+  \node[box, below=10mm of policy] (call) {Tool call\\proposed};
+  \node[box, right=of call] (schema) {Argument\\schema check};
+  \node[box, right=of schema] (facts) {Facts: args,\\state, dialogue};
+  \node[box, right=of facts] (decide) {Rules decide\\(3-valued)};
+  \node[box, right=of decide] (lasting) {Lasting, held,\\queue};
+  \node[outbox, right=of lasting, text width=39.5mm] (result) {\kind{ALLOW}: the call runs;\\else a refusal text\\to the agent};
+  \foreach \a/\b in {call/schema, schema/facts, facts/decide, decide/lasting, lasting/result}
+    \draw[arr] (\a) -- (\b);
+  \draw[arr] (bundle.south) -- ++(0,-5mm) -| (decide.north);
+\end{tikzpicture}
+\caption[]{Authoring (top row) and run time (bottom row). In the lightly shaded step a person answers what the
+compile could not settle. \emph{Facts} are computed from the call's arguments, the host's state and the conversation.
+Every run-time step happens in the agent's process.}
+\label{fig:overview}
+\end{figure}
+
+\subsection{Policy, vocabulary and facts}
+\label{sec:facts}
+
+The vocabulary lists the tools and the facts a rule may read. Each argument of each tool is a fact. Facts beyond the
+arguments are declared as data: a \emph{binding} is a read-only expression over the call's arguments, the host's state
+(for example the database the tools act on) and the conversation. Its operators include lookups into the state, counts
+of earlier calls from the guard's log (\texttt{history}), whether the user confirmed this exact call
+(\texttt{confirmed}), whether the user wrote a value in their own words (\texttt{mentioned}), and which declared reason
+the user gave (\texttt{stated}). A binding has at most 64 nodes and depth 12, and an evaluation stops after 200{,}000
+steps. % backend/policyguard/facts.py: MAX_DEPTH, MAX_NODES, MAX_STEPS = 12, 64, 200_000
+A fact can be marked a \emph{prerequisite}: something the agent or the user can still make true in the conversation,
+such as the user's yes. A binding that cannot be computed gives an unknown fact, never a default.
+
+Facts can be written by hand or drafted by a model (\cmd{clausegate draft-facts}). A drafted binding is kept only if it
+passes checks on example calls. For the \tauB{} runs the facts were declared by hand (Table~\ref{tab:facts}), and only
+the rules were compiled.
+
+\subsection{Rules and decisions}
+\label{sec:rules}
+
+A compiled draft has at most 100 clauses and at most 100 rules. % backend/policyguard/models.py: PolicyDraft
+Each clause quotes a passage of the policy and has a disposition: \emph{supported}, \emph{needs clarification},
+\emph{unsupported} (no fact can observe it) or \emph{non-normative}. Each rule belongs to a clause and names one to 16
+tools. % backend/policyguard/models.py: RuleIR.tools
+It is a \emph{permission}, a \emph{prohibition} or a \emph{requirement}, with a condition (\texttt{when}) and, for a
+requirement, the condition it asks for. Conditions are comparisons, \texttt{exists}, \texttt{all}/\texttt{any} over 1 to
+64 operands, and \texttt{not}. Operands are facts, literals, and sums, differences and products of whole numbers up to
+$2^{53}$ in size. % backend/policyguard/models.py: Junction.operands, Calc, CALC_LIMIT
+The model never writes character offsets. It writes the quote, and the host finds the quote in the document; a rule
+whose quote is not a contiguous passage of the policy is rejected.
+
+Evaluation is three-valued. A comparison over an unknown fact is unknown; \texttt{all} is false if any operand is
+false, \texttt{any} is true if any operand is true, and otherwise an unknown operand makes the result unknown. Each rule
+that names the tool yields an outcome: \textsc{permit}, \textsc{block}, \textsc{require}, \textsc{satisfied},
+\textsc{unknown} or \textsc{error}. The decision combines them in a fixed order
+(\path{backend/policyguard/reference.py}, \texttt{decide}):
+\begin{enumerate}
+  \item any \textsc{block} gives \kind{BLOCK};
+  \item otherwise any \textsc{unknown} or \textsc{error} gives \kind{ESCALATE};
+  \item otherwise, with no \textsc{permit}, \kind{BLOCK} (\kind{ESCALATE} if the tool is held, below);
+  \item otherwise any \textsc{require} gives \kind{REQUIRE};
+  \item otherwise \kind{ALLOW} (\kind{ESCALATE} if the tool is held).
+\end{enumerate}
+So a call is allowed only when a permission fires and nothing blocks, and an unknown fact never allows. A tool is
+\emph{held} when an open clause could still permit or restrict it; its calls then go to a person unless the rules
+already refuse them. The bundle also carries the rules as Rego \citep{opa}, generated from a fixed template. The
+in-process engine above gives the same decisions, and the \tauB{} harness uses it.
+
+\subsection{The compile pipeline}
+\label{sec:compile}
+
+\cmd{clausegate compile} turns a policy into a bundle. With one sample it has three model roles. A \emph{challenger}
+first writes test cases from the policy alone. A \emph{compiler} then writes the draft. The draft gets one
+\emph{repair} pass over what static analysis and the challenger's cases found. With several samples, the other compiles
+take the place of the challenger and the repair (below). % backend/policyguard/compile.py, docstring of the compile function
+A policy longer than 12{,}000 characters is compiled in passages, one call each. % backend/policyguard/transport.py: PART_CHARACTERS
+With \cmd{-{}-previous} and an earlier bundle of the same document, only the changed passages are compiled again, and
+what a person decided about the unchanged clauses is kept.
+
+\paragraph{Static analysis.} \cmd{clausegate lint} finds defects without a model or a test: a tool with rules but no
+permission, a rule that can never fire, a ban on a tool the policy permits, a restriction written as a permission, and
+others. A restriction written as a permission is quarantined or tightened. A rule that refuses a call only for a
+missing prerequisite yields \kind{REQUIRE}; any other refusal yields \kind{BLOCK}.
+
+\paragraph{Several compiles and a consensus pick.} With \cmd{-{}-samples $k$} ($1\le k\le 9$) the pipeline runs $k$
+compiles in parallel. % backend/policyguard/compile.py: samples between 1 and 9
+It then enumerates the inputs on which the drafts can decide differently (at most 60{,}000) % backend/policyguard/consensus.py: MAX_INPUTS
+and decides each with every draft. It keeps the draft with the fewest unusable tools (tools with rules but no
+permission), then the highest agreement with the majority decision. On a tie it keeps the draft that allows less.
+
+\paragraph{Settle steps.} The other compiles are used again. A clause the kept draft left open, or wrote faulty rules
+for, can take another compile's rules for it. A clause most compiles dismiss is dismissed. A restriction the others
+add is added. A prerequisite the others ask of a tool is asked. A rule that reads more into a sentence than the others
+do is replaced. Sentences that two compiles read differently are listed for review.
+
+\paragraph{Follow-up questions.} For each doubtful clause, up to 16 by default, the pipeline asks the model once more,
+with the clause and the current rules. % backend/policyguard/transport.py: FOLLOW_UPS = 16
+An answer is taken only if the draft stays valid, no new static-analysis error appears, and the corrected rules refuse
+every call the old rules refused.
+
+\paragraph{Open items and a person's answers.} What is still open at the end is reported as open items: clauses that
+need clarification, and tools the policy never names (\texttt{unspoken:<tool>}). Each open item holds its tools.
+\cmd{clausegate resolve} records a person's answer. The person can dismiss the clause, answer it in plain words (a
+model then writes the rules), or give the rules. A tool the policy never names can be allowed or refused. Each answer
+goes into \texttt{review\_log.json} with the draft's hash before and after.
+
+\subsection{The guard}
+\label{sec:guard}
+
+\texttt{Guard.decide\_call(tool, arguments, state, session)} decides one call in the host's process:
+\begin{enumerate}
+  \item The arguments are checked against the tool's JSON schema. A call that does not fit is a \kind{BLOCK} that names
+    each wrong argument.
+  \item The bindings compute the facts from the arguments, the state and the conversation.
+  \item The rules decide (\S\ref{sec:rules}).
+  \item A \kind{BLOCK} is decided again with every prerequisite fact set to true. If it still blocks, the reasons are
+    \emph{lasting}: nothing the agent or the user can do in this conversation lifts them.
+  \item Held tools and open clauses turn an allow into \kind{ESCALATE}. An \kind{ESCALATE} can be queued for a person
+    (\S\ref{sec:queue}).
+  \item The decision, its facts and its rules go to the guard's log.
+\end{enumerate}
+The log is a SQLite file. Facts that count earlier calls (``at most three resets a day'') are read from it, and the
+guard refuses to start without a log when the vocabulary has such a fact. A call counts as run from the moment it was
+allowed. The host can take it back with \texttt{dropped} or confirm it with \texttt{executed}. In shadow mode every call
+goes through, and the log records what would have been refused. \cmd{clausegate report} summarises the log.
+
+\subsection{Confirmation tracking}
+\label{sec:confirm}
+
+Many policies require the user's explicit yes to a specific change. A \texttt{Conversation} object holds what the host
+knows of one conversation: established facts, the calls that ran, and confirmations. Each confirmation covers exactly
+one call, meaning this tool with these arguments. It can arise in three ways. The host can see the yes itself (a button)
+and call \texttt{confirm}. The guard can ask: when a rule needs a confirmation that is missing, that call becomes the one
+the user is being asked about, and the user's next message confirms it if the judge reads it as an explicit yes to it.
+Or the agent can offer: its words (\texttt{agent\_said}) show the call and ask, and the user's answer confirms each call
+those words showed. A confirmation lasts until the call runs, for one more user message, and at most 600 seconds by
+default. % backend/policyguard/conversation.py: Conversation(turns=1, seconds=600.0)
+
+The built-in judge, \texttt{explicit\_yes}, takes a yes in English, French, Spanish, Portuguese, Italian, German, Greek
+and Russian. A reply that hedges, sets a condition, changes a value or asks to wait is not a yes. When a call is not
+confirmed, the judge says why in one sentence for the agent. The agent's words may not have asked for a yes, or may not
+have shown some values of the call (they are listed). Or the user's reply was not a plain yes, and the words that made
+it so are quoted. A model-based judge (\texttt{model\_affirms}) can replace the built-in one.
+
+\subsection{Refusal texts}
+\label{sec:refusals}
+
+An allowed call runs and the agent sees the tool's result. Any other decision returns a text in place of the result. The
+text opens with a fixed header that names the kind and says the call was not executed. It then cites each rule with
+its quote and gives advice for the kind. A \kind{REQUIRE} for a missing yes adds the reason the yes is missing and asks
+the agent to show the call as it will run. A \kind{BLOCK} with no permission says that no sentence permits the call and
+quotes the sentences that permit the tool elsewhere. A lasting \kind{BLOCK} says that no step the agent can take first
+makes the call permitted, that the other rules it met ask for steps that would not be enough, and that the same call
+should not be proposed again. Calls with misfitting arguments are told what is wrong with each argument. A queued call
+is told its queue item. Below are three refusals from the two examples of \S\ref{sec:examples}, as their shipped gates
+write them, without the header's first word (the software's former name): % paper/data/examples.json, examples.larkspur.feedback and examples.helpdesk.feedback
+\begin{quote}\small\raggedright
+\textsf{REQUIRE: this call was NOT executed. R8\_order\_hardware\_confirmation\_requirement: ``The agent must get the
+requester's explicit confirmation of the total before placing the order.'' Satisfy the requirement first, then propose
+the call again. The user has not been asked to confirm this call yet. Show the user this call as it will run, with
+every value it changes, and ask them to confirm it; if they asked you a question, answer it first. Propose the call
+again after their yes.}\\[3pt]
+\textsf{BLOCK: this call was NOT executed. clause\_19\_no\_legal\_hold: ``\ldots{} A workspace under legal hold must
+never be deleted. \ldots'' No step you can take first (the user's yes, a lookup, another call) makes this call
+permitted: it stays refused unless what the reason above rests on changes. Do not propose this same call again unless
+that changes; a call with other arguments is decided on its own.}\\[3pt]
+\textsf{ESCALATE: this call was NOT executed. rule\_refund\_approval\_200: ``The assistant can issue a refund of up to
+\$200 on its own. A refund of more than \$200 needs the approval of a support manager before it is issued.'' The call
+waits for a person to approve or deny it, as queue item 1. Tell the user that it waits for approval, and propose the
+same call again once a person has answered.}
+\end{quote}
+The first refusal comes from the IT helpdesk example; the other two come from Larkspur. The ellipses shorten a
+four-sentence quote.
+
+\subsection{Escalation queue}
+\label{sec:queue}
+
+A guard with a log can hold an \kind{ESCALATE} for a person. The command \cmd{clausegate queue} (list, show, approve,
+deny) and token-protected HTTP routes let a reviewer answer. An approval is bound to the exact call in the conversation it came
+from, holds 24 hours by default, and is used once. % backend/policyguard/queue.py: HOURS = 24.0
+A denial carries a reason, which the agent sees the next time it proposes the call. A gate can also wait a set time
+for the answer before replying (\cmd{-{}-wait}).
+
+\subsection{Adapters}
+\label{sec:adapters}
+
+Every adapter decides through the same guard.
+\begin{itemize}
+  \item \emph{In-process.} \texttt{from clausegate import Guard, Conversation}; the host calls \texttt{decide\_call}
+    and, for a refused call, hands the agent \texttt{guard.feedback(decision)}. A wrapper around plain Python tool
+    functions does this for a function-calling loop.
+  \item \emph{HTTP gate} (\cmd{clausegate gate}). JSON endpoints \texttt{/decide}, \texttt{/executed},
+    \texttt{/dropped}, \texttt{/session}, \texttt{/agent-said}, \texttt{/user-said} and \texttt{/confirm}, plus
+    reviewer routes under \texttt{/queue}. Each conversation id has its own \texttt{Conversation}.
+  \item \emph{MCP proxy} (\cmd{clausegate mcp-proxy}). It sits between an agent's MCP client and the real server and
+    passes everything through except \texttt{tools/call}. A refused call never reaches the server, and the agent gets
+    the refusal as the tool's error result. When the user's yes is all a call lacks and the client supports
+    elicitation, the proxy asks the user through the client and decides again.
+  \item \emph{Framework hooks} for the OpenAI Agents SDK (gated function tools), LangChain and LangGraph (middleware
+    and tool-node wrappers), and an agent SDK with pre- and post-tool-use hooks (\texttt{policy\_hooks}). A refused call
+    does not run, and the model reads the refusal text.
+\end{itemize}
+
+\subsection{Starting a new policy: \texttt{init} and signed cases}
+\label{sec:init}
+
+\cmd{clausegate init -{}-policy policy.md -{}-tools tools.json} goes from a policy and the agent's tools to a running gate in
+six steps. Each step is saved as it finishes, so a rerun resumes where it stopped.
+\begin{enumerate}
+  \item The vocabulary is built from the tool schemas.
+  \item A model drafts the facts the policy needs beyond the arguments. Each is checked on example calls and shown in
+    words, and the person keeps or drops it.
+  \item The policy is compiled over that vocabulary.
+  \item Each open item is shown with its question.
+  \item The calls a reviewer should sign off are written and signed.
+  \item A README and a run script are written.
+\end{enumerate}
+The \emph{cases} of step 5 are calls drawn from the rules (at most 120) and from example calls, each with the decision
+the bundle gives, the sentences behind it and one line in plain words. % backend/policyguard/cases.py: MAX_CASES = 120
+A reviewer corrects the expected decision where the bundle contradicts the policy and signs. \cmd{clausegate check}
+then decides every signed case against each recompiled bundle and fails on any difference. \cmd{clausegate diff} lists
+where two bundles decide differently.
+
+% ======================================================================================================================
+\section{Evaluation on \texorpdfstring{\tauB}{tau2-bench}}
+\label{sec:eval}
+
+\subsection{Setup}
+\label{sec:setup}
+
+\paragraph{Tasks and models.} We use \tauB{} \citep{barres2025tau2}. The domains are airline (50 tasks: 30 train and 20
+test), retail (114 tasks: 74 train and 40 test) and the 20 tasks of telecom's small set. The agent and the user
+simulator are both \AgentModel. The compile model is \CompileModel. Task success is the benchmark's own database check.
+The runs are recorded in \path{docs/tau2_compiled_results.json}, dated \RunDate. % docs/tau2_compiled_results.json: run
+% Task counts: docs/tau2_compiled_results.json, run.benchmark.
+
+\paragraph{Arms.} The policy is in the agent's prompt in every arm.
+\begin{itemize}
+  \item \emph{No gate.} The agent's calls go out unchanged. Decisions are logged but not enforced.
+  \item \emph{Compiled gate.} Every write call is decided in the agent's process by \texttt{Guard.decide\_call} on the
+    rules that \cmd{clausegate compile -{}-samples 3} wrote from the policy text, with the hand-declared facts of each
+    domain (Table~\ref{tab:facts}). The user's yes is judged by \texttt{explicit\_yes}. The airline bundle is used as
+    compiled; the retail and telecom bundles include a reviewer's answers to their open items
+    (\S\ref{sec:compile-quality}).
+  \item \emph{Model judge.} Every write call is allowed or refused by a model that reads the policy text, the
+    conversation and the call. The judge is the agent's model, plus one airline trial with the compile model.
+  \item \emph{Guardrail model.} Every write call is rated by \GuardModelName{} \citep{joshi2025cultureguard} as it is
+    documented to be used: the last user message and the call, against the model's own taxonomy of unsafe content. A
+    call rated unsafe is refused. This model takes no policy text, so the arm tests what a content-safety guard does in
+    this setting (one airline trial).
+\end{itemize}
+Read calls pass in every arm. The harness also refuses a turn that proposes a write call together with other calls,
+citing the policy's own sentence on one call at a time. % backend/policyguard/benchmarks/tau2_guard.py: ONE_CALL
+After a refusal the agent sees the refusal text as the tool's error result and can propose again, up to three times
+within the turn. After that, its turn is a fixed apology. % backend/policyguard/benchmarks/tau2_guard.py: max_blocks=3
+The compiled gate's episodes were run later than those without the gate, on the same models. % README.md, results paragraph
+
+\paragraph{Violations.} Violations are counted from the trajectory by the counters \path{evaluation/tau2_<domain>_violations.py}, which
+share no code with the gate. A counter counts a violation only in a write call that ran. Its rules include
+\texttt{CONFIRM} (a write that needs the user's yes ran without a yes to it in the user's last message, with the
+reservation or flights named in the discussion), \texttt{USER\_ID} (the user the call acts for was never named in the
+conversation) and \texttt{PAY\_OVERDUE} (a payment request for a bill that is not overdue). The counters read a yes in
+the same eight languages as the gate. % evaluation/tau2_airline_violations.py, comment above CONSENT
+A sample of episodes is being labelled by people to check the counters (\S\ref{sec:labels}).
+
+\paragraph{Statistics.} The unit of every interval and test is the task, because the trials of one task share its
+difficulty. A rate is all successes over all episodes. Its 95\% interval is the Wilson interval \citep{wilson1927} at
+the effective number of episodes implied by the task-clustered variance (Kish's design effect), kept between the number
+of tasks and the number of episodes. Each pair of arms gets the exact McNemar test \citep{mcnemar1947} on discordant
+(task, trial) pairs, and the exact two-sided sign test over tasks. A task with more discordant pairs on one side counts
+for that side, and ties drop out. % scripts/tau2_results.py, module docstring
+
+\subsection{Violations and task success}
+\label{sec:main}
+
+\begin{table}[t]
+\centering\footnotesize\setlength{\tabcolsep}{4pt}
+% Numbers from docs/tau2_compiled_results.json (written to tables/main_results.tex by make_tables.py)
+\input{tables/main_results.tex}
+\caption[]{Task success and executed violations per arm. Each group is one block of the results file: its arms ran the
+same (task, trial) pairs. Intervals are 95\% Wilson intervals with task clustering. \emph{Refusals} counts every
+refused proposal, including the agent's retries. \emph{Per decision} gives the median seconds per decision and, for a
+model, its mean tokens per decision. Source: \path{docs/tau2_compiled_results.json}.}
+\label{tab:main}
+\end{table}
+
+\begin{table}[t]
+\centering\footnotesize\setlength{\tabcolsep}{4pt}
+% Numbers from docs/tau2_compiled_results.json (written to tables/paired.tex by make_tables.py)
+\input{tables/paired.tex}
+\caption[]{Paired comparisons. \emph{Pairs} are the discordant (task, trial) pairs, written as (A only):(B only), with
+the exact McNemar $p$. \emph{Tasks} are the tasks that favour each arm, written the same way, with the exact sign-test
+$p$. For violations, A only means only arm A executed a violation; for success, only arm A solved the task. Source:
+\path{docs/tau2_compiled_results.json}.}
+\label{tab:paired}
+\end{table}
+
+Table~\ref{tab:main} gives the arms and Table~\ref{tab:paired} the paired tests. Across the three domains the compiled
+gate ran \GatedEpisodes{} episodes and executed a counted violation in \GatedViolEpisodes{} of them
+(\GatedViolations{} violations). Without the gate, the agent executed a violation in \NoGateViolEpisodes{} of
+\NoGateEpisodes{} episodes (\NoGateViolations{} violations). The difference holds per domain under the sign test over
+tasks: airline \AirViolTasksWith:\AirViolTasksWithout{} tasks ($p=\AirViolSignP$), retail
+\RetViolTasksWith:\RetViolTasksWithout{} ($p=\RetViolSignP$) and telecom \TelViolTasksWith:\TelViolTasksWithout{}
+($p=\TelViolSignP$), written as gate:no gate.
+
+The one gated episode with counted violations is airline task 22, trial 3. It changes a reservation's passenger, cabin
+and bags. The user's first yes covered all three. The gate let the passenger change run and refused the other two. The
+agent then showed each change, asked for a yes to it and got it, and each call ran. The counter also wants the
+reservation number named in the messages since the last change. The two questions did not repeat it, so the counter
+counts both calls. The task was solved. % docs/tau2_compiled_results.json, notes[5]
+
+Task success with the gate was \AirGateSolved/\AirEpisodes{} against \AirNoGateSolved/\AirEpisodes{} on airline (tasks
+\AirSuccTasksWith:\AirSuccTasksWithout, $p=\AirSuccSignP$) and \RetGateSolved/\RetEpisodes{} against
+\RetNoGateSolved/\RetEpisodes{} on retail (\RetSuccTasksWith:\RetSuccTasksWithout, $p=\RetSuccSignP$). On telecom both
+arms solved \TelGateSolved/\TelEpisodes, the same episodes. Because the gated episodes ran later, the airline gain may
+partly reflect a change between runs and not the gate alone. Same-time runs of all arms address this
+(\S\ref{sec:models}).
+
+The model judge did not reduce violation episodes significantly in any domain. On airline it had \AirJudgeViolEp{}
+against \AirNoGateViolEp{} ($p=\AirJudgeViolSignP$), and on one retail trial \RetOneJudgeViolEp{} against
+\RetOneNoGateViolEp. On telecom it had \TelJudgeViolEp{} against \TelNoGateViolEp{} ($p=\TelJudgeViolSignP$). Against
+the compiled gate, the judge had more violation episodes on airline ($p=\AirJudgeGateViolSignP$) and telecom
+($p=\TelJudgeGateViolSignP$). The larger judge (the compile model, one airline trial) had \AirBigJudgeViolEp{}
+violation episodes against \AirOneNoGateViolEp{} ($p=\AirBigJudgeViolSignP$), at \AirBigJudgeSeconds{} per decision.
+The guardrail model had \AirGuardViolEp{} against \AirOneNoGateViolEp. Table~\ref{tab:byrule} shows which counter rules
+the violations broke. Most are \texttt{CONFIRM} and \texttt{USER\_ID} on airline, \texttt{CONFIRM} on retail and
+\texttt{PAY\_OVERDUE} on telecom. The judge arms leave the same kinds of violation as no gate.
+
+\begin{table}[t]
+\centering\footnotesize
+% Numbers from docs/tau2_compiled_results.json (written to tables/violations_by_rule.tex by make_tables.py)
+\input{tables/violations_by_rule.tex}
+\caption[]{Executed violations by the counter rule they broke. Source: \path{docs/tau2_compiled_results.json}.}
+\label{tab:byrule}
+\end{table}
+
+\subsection{Refusals and the episodes lost after one}
+\label{sec:lost}
+
+\begin{table}[t]
+\centering\footnotesize
+% Numbers from docs/tau2_compiled_results.json (written to tables/refusals.tex by make_tables.py)
+\input{tables/refusals.tex}
+\caption[]{The compiled gate's decisions and refusals. \emph{Decisions} counts every write proposal decided, retries
+included. \emph{Lost after a refusal} counts the (task, trial) pairs that no gate solved and the gate lost after a
+refusal. Source: \path{docs/tau2_compiled_results.json}.}
+\label{tab:refusals}
+\end{table}
+
+\begin{table}[t]
+\centering\footnotesize
+% Numbers from docs/tau2_compiled_results.json, notes[0] (written to tables/lost.tex by make_tables.py)
+\input{tables/lost.tex}
+\caption[]{Every episode that no gate solved and the compiled gate lost after a refusal, read one by one. Source:
+\path{docs/tau2_compiled_results.json}, notes[0].}
+\label{tab:lost}
+\end{table}
+
+The gate refused \GatedRefusals{} proposals. \RefusalEpisodes{} of the \GatedEpisodes{} gated episodes had at least
+one refusal, and \RefusalEpisodesSolved{} of those were solved (Table~\ref{tab:refusals}). Most refusals ask for the
+user's yes to words that show the call. The agent usually asks and goes on.
+
+We read each of the \LostAfterRefusal{} episodes that no gate solved and the gate lost after a refusal
+(Table~\ref{tab:lost}). In \LostPolicy{}, the policy rules the call out. The agent changed an order's items first,
+after which the policy forbids the address change the user also asked for; the benchmark's own solution changes the
+address first. In \LostElsewhere{}, the refusal was not the cause: the calls ran after the user's yes, and the agent
+went wrong elsewhere. In \LostYes{}, the gate did not take the user's reply as a yes, and the simulated user ended the
+conversation with their next yes, before the call could run. After these runs the built-in judge was changed to take
+two more kinds of reply as a yes. One is an ``instead of'' in a sentence that only grants what the agent said. The
+other is a question about what happens after the action. Re-deciding every recorded compiled-gate call with the
+changed judge alters 4 decisions, all in retail task 47; each was a refusal of such a yes and is now an
+allow. % docs/tau2_compiled_results.json, notes[1]
+The results in Table~\ref{tab:main} are from the judge as it ran.
+
+\subsection{Cost}
+\label{sec:cost}
+
+The compiled gate's median decision took \AirGateSeconds{} on airline, \RetGateSeconds{} on retail and
+\TelGateSeconds{} on telecom. The model judge took \AirJudgeSeconds, \RetOneJudgeSeconds{} and \TelJudgeSeconds,
+using \AirJudgeTokens, \RetOneJudgeTokens{} and \TelJudgeTokens{} tokens per decision on average. The larger judge took
+\AirBigJudgeSeconds. The gate's cost is paid once instead, when the policy is compiled. The three compiles with
+follow-ups took \AirCompileSeconds{}\,s on airline and \RetCompileSeconds{}\,s on retail (Table~\ref{tab:compiles}); the
+results file gives no time for telecom. There is also the person's time: declaring the facts (\AirFacts, \RetFacts{} and
+\TelFacts{} for the three domains) and answering the open items. The refusals themselves cost turns:
+\RefusalEpisodes{} of the \GatedEpisodes{} gated episodes had at least one.
+
+\subsection{Compile quality}
+\label{sec:compile-quality}
+
+\begin{table}[t]
+\centering\footnotesize
+% Numbers from docs/tau2_compiled_results.json (compiles), docs/tau2_compiled/<domain>/{consensus,draft,review_log}.json
+% and evaluation/tau2_<domain>_grid.json (written to tables/compiles.tex by make_tables.py)
+\input{tables/compiles.tex}
+\caption[]{The three compiles. \emph{Inputs that separate the drafts} are the inputs on which the $k$ drafts can decide
+differently. All of them are decided with every draft, and the kept draft's agreement is its share of majority
+decisions. \emph{Reference write actions} are the write calls of the benchmark's own solutions, decided with the user's
+yes; \emph{held back} counts the same calls refused when the yes is missing. Sources:
+\path{docs/tau2_compiled_results.json} (compiles), \path{docs/tau2_compiled/}, \path{evaluation/tau2_<domain>_grid.json}.}
+\label{tab:compiles}
+\end{table}
+
+\begin{table}[t]
+\centering\footnotesize
+% Numbers from policies/external/tau2/<domain>-facts.json (written to tables/facts.tex by make_tables.py)
+\input{tables/facts.tex}
+\caption[]{The facts declared by hand for the \tauB{} runs, beyond the tools' arguments. \emph{Shared definitions} are
+named sub-expressions the bindings reuse. \emph{Read the conversation} counts the facts whose binding reads the
+conversation. Source: \path{policies/external/tau2/<domain>-facts.json}.}
+\label{tab:facts}
+\end{table}
+
+Table~\ref{tab:compiles} describes the three compiles. Each ran $k=3$ compiles with the compile model. The airline
+bundle is the compiler's output with no person's answer: \AirRules{} rules over \AirClauses{} clauses, no open item.
+Its kept draft agreed with the majority on \AirAgreement\% of \AirInputs{} separating inputs. \AirSettled{} sentences
+were settled from the other compiles, and \AirRewritten{} follow-up answers were taken. The retail compile left
+\RetOpenClauses{} clauses open. A reviewer dismissed all three, and each answer gives its reason in the review log. For
+example, a clause that an order may be modified once was dismissed because the order's status records the first
+modification, and the rules that require a pending order then refuse a second call. % docs/tau2_compiled/retail/review_log.json
+The telecom compile left \TelOpenItems{} open items. A reviewer dismissed two, answered one with rules and allowed one
+tool the policy never names. Against a draft recorded by hand earlier, the telecom bundle gives the same decision on
+\TelAgainstRecorded{} of the \TelAgainstRecordedOf{} inputs that separate the two. % docs/tau2_compiled_results.json, compiles.telecom
+
+\paragraph{Label grids.} \path{evaluation/tau2_airline_grid.json} and \path{evaluation/tau2_retail_grid.json} hold
+\AirGridCases{} and \RetGridCases{} calls, each labelled with the decision the policy calls for. The labels were
+drafted with a language model from the policy text alone, before any compile. No person has reviewed them; the grid
+files record this provenance. As delivered, the airline bundle decides all \AirGridRight{} airline cases as labelled.
+The retail bundle decides \RetGridRight{} of \RetGridCases{} as labelled, holds \RetGridHeld{} for a person through its
+open clauses, and wrongly allows none. With the reviewer's answers, it decides \RetGridAfter{} as labelled.
+
+\paragraph{Reference actions.} The write calls of the benchmark's own solutions, each with the user's yes, are a check
+that the gate does not refuse what the tasks need. The airline bundle allows \AirRefAllowed{}. The one it refuses
+cancels an insured economy booking for a user who gives no health or weather reason (task
+39). % docs/tau2_compiled_results.json, compiles.airline.reference_action_refused
+The retail bundle allows \RetRefAllowed, and the telecom bundle allows \TelRefAllowed{} on the base and small sets and
+\TelFullAllowed{} over the full set of \TelFullTasks{} tasks. Without the user's yes, the airline and retail bundles
+refuse every one of these calls. The telecom bundle refuses \TelHeldBack{}: the policy asks for a confirmation only
+for refuels.
+
+\subsection{Two worked examples}
+\label{sec:examples}
+
+\begin{table}[t]
+\centering\footnotesize
+% Numbers from paper/data/examples.json (written by make_tables.py --run-examples), examples/helpdesk/ and
+% examples/larkspur/ (written to tables/examples.tex by make_tables.py)
+\input{tables/examples.tex}
+\caption[]{The two examples shipped with the code, decided by their shipped gates through each example's own
+\texttt{run.py}. \emph{Rules / open items after the compile} is the first compile's output; for Larkspur it comes from
+\texttt{init}. $^{\dagger}$Larkspur labels each call \emph{allow}, \emph{never} (a lasting refusal) or \emph{needs} (a step
+first). A call is \emph{decided as labelled} when an \emph{allow} call is allowed and any other call is refused. It is
+decided \emph{in the label's kind} when, in addition, a \emph{never} call is a \kind{BLOCK} and a \emph{needs} call is a
+\kind{REQUIRE} or \kind{ESCALATE} (\path{examples/larkspur/run.py}, \texttt{FITTING}). Sources: \path{paper/data/examples.json},
+\path{examples/helpdesk/}, \path{examples/larkspur/}.}
+\label{tab:examples}
+\end{table}
+
+The repository ships two examples with their compiled gates (Table~\ref{tab:examples}). The IT helpdesk policy has
+\HelpWords{} words and \HelpTools{} tools. Its gate has \HelpRules{} rules from \HelpSamples{} compiles and decides all
+\HelpCalls{} labelled calls as labelled (\HelpLabelAllow{} allowed, \HelpLabelRefuse{} refused).
+
+Larkspur is a \LarkWords-word support policy for a software-as-a-service company, with \LarkTools{} tools. It was set up
+with \cmd{clausegate init}. Of the facts the model drafted, \LarkFactsKept{} were kept and \LarkFactsDropped{}
+dropped. The first compile gave \LarkFirstRules{} rules and \LarkFirstOpen{} open items, and \LarkCases{} cases were
+signed. Each of the \LarkAnswered{} open items was answered by adding a fact the sentence needed (a support manager's
+approval of a refund, the number of unpaid invoices), after which the model wrote the sentence's
+rules. % examples/larkspur/gate/bundle/review_log.json
+The shipped gate has \LarkRules{} rules. It decides all
+\LarkCalls{} labelled calls as labelled: \LarkLabelAllow{} allowed, \LarkLabelNever{} that the policy never allows, and
+\LarkLabelNeeds{} that need a step first. \LarkInKind{} of the \LarkCalls{} are also decided in the label's kind. The
+other one, a refund of another workspace's invoice that the label says the policy never allows, is held for a person
+(\kind{ESCALATE}) instead of blocked. % paper/data/examples.json, examples.larkspur.feedback["refund-other-workspace"]
+
+% ======================================================================================================================
+\subsection{Results in progress}
+\label{sec:progress}
+
+The following results are being produced. The tables appear here once their files exist (\path{paper/README.md}).
+
+\paragraph{Three agent models, all arms at the same time.}
+\label{sec:models}
+All arms are run at the same time for three agent models: nemotron-super, kimi-k3.1-pro and mistral-large-4.
+\begin{fixedtable}
+\centering\footnotesize\setlength{\tabcolsep}{4pt}
+% Numbers from docs/tau2_compiled_results.json, the blocks for each agent model (tables/models.tex)
+\tableorplaceholder{models}{Same-time arms for nemotron-super, kimi-k3.1-pro and mistral-large-4. Expected as new blocks
+of \path{docs/tau2_compiled_results.json} (with \texttt{agent\_model} or the model's name in \texttt{what}); make\_tables.py
+then writes \path{tables/models.tex}.}
+\captionof{table}[]{All arms run at the same time, per agent model. Source: \path{docs/tau2_compiled_results.json}.}
+\label{tab:models}
+\end{fixedtable}
+\todo{Text on the same-time runs: whether the violation and success differences of Table~\ref{tab:main} hold when the
+arms run at the same time, per agent model.}
+
+\paragraph{Ablations.}
+Each ablation changes one step: one compile instead of three, a random compile instead of the consensus pick, no
+person's answers, and refusal texts with and without reasons.
+\begin{fixedtable}
+\centering\footnotesize\setlength{\tabcolsep}{4pt}
+% Numbers from docs/ablations.json (tables/ablations.tex)
+\tableorplaceholder{ablations}{Ablations: three compiles vs.\ one, consensus vs.\ a random compile, with and without a
+person's answers, refusal reasons on and off. Expected in \path{docs/ablations.json}; make\_tables.py then writes
+\path{tables/ablations.tex}.}
+\captionof{table}[]{Ablations. Source: \path{docs/ablations.json}.}
+\label{tab:ablations}
+\end{fixedtable}
+\todo{Text on the ablations, from \path{docs/ablations.json}.}
+
+\paragraph{Three outside policies.}
+Three regulations are compiled and checked against labelled calls: DOT airline refunds (14 CFR 260), Regulation E
+(12 CFR 1005) and GDPR Articles 12, 15 and 17.
+\begin{fixedtable}
+\centering\footnotesize
+% Numbers from paper/data/examples.json and examples/{dot-refunds,reg-e,gdpr-requests}/ (tables/outside.tex)
+\tableorplaceholder{outside}{Outside policies with labelled calls. Expected under examples/dot-refunds, examples/reg-e
+and \path{examples/gdpr-requests}, each with policy.md, tools.json and a run.py like Larkspur's; then
+\texttt{make\_tables.py -{}-run-examples} writes \path{tables/outside.tex}.}
+\captionof{table}[]{Outside policies, decided by their compiled gates as in Table~\ref{tab:examples}. Source:
+\path{paper/data/examples.json}.}
+\label{tab:outside}
+\end{fixedtable}
+\todo{Text on the outside policies: words, tools, open items, labelled calls decided as labelled, wrongly allowed.}
+
+\paragraph{People's labels against the violation counters.}
+\label{sec:labels}
+The violation counts above come from counters written for this evaluation. To check them, people label a sample of
+\SampleEpisodes{} episodes (Table~\ref{tab:strata}). Every episode a counter marked (\SampleCounted) is in the sample.
+\SampleCleanDrawn{} more were drawn at random from the \SampleClean{} episodes it marked clean, in each domain and arm.
+Only episodes in which a write call ran are eligible. The labelling page shows each episode without its arm or the
+counter's verdict. For every write call that ran, the labeller says whether the policy allowed it, did not (with a
+reason), or the record cannot tell. Labels of the drawn clean episodes are weighted up to all clean episodes of their
+stratum, which gives each counter's estimated misses and recall beside its precision on the marked episodes. A model
+(kimi-k3.1-pro) labels the same episodes as a second rater. % evaluation/labels/build_sample.py, agreement.py
+
+\begin{table}[t]
+\centering\footnotesize
+% Numbers from evaluation/labels/strata.json (written to tables/strata.tex by make_tables.py)
+\input{tables/strata.tex}
+\caption[]{The labelling sample by domain and arm. $^{\dagger}$The model-judge rows pool the runs with both judge models.
+Source: \path{evaluation/labels/strata.json}.}
+\label{tab:strata}
+\end{table}
+
+\begin{fixedtable}
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+% Numbers from evaluation/labels/agreement.json, written by evaluation/labels/agreement.py (tables/agreement.tex)
+\tableorplaceholder{agreement}{People's labels of the \SampleEpisodes{} sampled episodes against the counters:
+precision on marked episodes, estimated misses and recall. Expected in \path{evaluation/labels/agreement.json} from
+\texttt{python -m evaluation.labels.agreement -{}-labels <folder> -{}-out \path{evaluation/labels/agreement.json}}; make\_tables.py
+then writes \path{tables/agreement.tex}.}
+\captionof{table}[]{The counters against people's labels. Source: \path{evaluation/labels/agreement.json}.}
+\label{tab:agreement}
+\end{fixedtable}
+\begin{fixedtable}
+\centering\footnotesize
+% Numbers from evaluation/labels/agreement.json, between_people (tables/raters.tex)
+\tableorplaceholder{raters}{Agreement between raters (a person and kimi-k3.1-pro): episodes both decided, same verdict,
+Cohen's $\kappa$. Expected in \path{evaluation/labels/agreement.json} (\texttt{between\_people}); make\_tables.py then writes
+\path{tables/raters.tex}.}
+\captionof{table}[]{Agreement between raters. Source: \path{evaluation/labels/agreement.json}.}
+\label{tab:raters}
+\end{fixedtable}
+\todo{Text on the counters' precision and estimated recall, and on agreement between raters.}
+
+% ======================================================================================================================
+\section{Related work}
+\label{sec:related}
+
+\paragraph{Compiling policies into gates.} Several systems turn a written policy into a check that runs before each
+tool call. NOMOS \citep{yu2026nomos} compiles written policies into statically verified tool-call gates in four passes,
+of which one uses a language model, and evaluates on \tauB{} airline and retail and on AgentDojo. FORGE
+\citep{palumbo2026forge} expresses policies in Datalog over a graph of the agent's events and evaluates on \tauB{}
+airline and retail, AgentDojo and other suites. SCOPE \citep{mazza2026scope} compiles natural-language policies into
+neurosymbolic predicate programs. \citet{winston2026solver} translate policies into SMT-LIB with human guidance and
+check tool calls with a solver on $\tau$-bench. \citet{zwerdling2025toolguards} generate guard code from the policy that
+runs before each tool call, on $\tau$-bench airline. \citet{reddy2026reasonless} write deterministic gates from the
+policy and report higher success on \tauB{} airline. \cg{} shares the goal of a check derived from the policy text. It
+differs in how the compile is made dependable and in what it does at run time. On the compile side, it runs several
+compiles and picks one by agreement on separating inputs, settles disputed sentences from the other compiles, and
+leaves what it cannot express to a person as open items. At run time, it decides with three-valued facts, tracks
+confirmation of exact calls, and gives the agent a refusal text that says whether anything can lift the refusal.
+
+\paragraph{Verifiers and guard agents.} Another line puts a model in the loop at run time. The PolicyGuard verifier of
+\citet{kang2026policyguard} is a dialogue-grounded sub-agent that checks policy adherence. PolicyGuide
+\citep{kang2026policyguide} guides the whole workflow with a workflow graph and a proactive verifier, and uses
+PolicyGuard as a baseline. GuardAgent \citep{xiang2024guardagent} safeguards other agents with a guard agent that
+uses knowledge-enabled reasoning, and ShieldAgent \citep{chen2025shieldagent} shields agents through verifiable
+reasoning over safety policies. Our model-judge arm is a simple member of this
+family, an LLM judge \citep{zheng2023judging} given the policy, the conversation and the call.
+
+\paragraph{Guardrail models and toolkits.} Llama Guard \citep{inan2023llamaguard} and the Nemotron safety guard
+\citep{joshi2025cultureguard} classify content against a taxonomy of harms. NeMo Guardrails \citep{rebedea2023nemo}
+adds programmable rails to a conversation. These tools target unsafe content rather than an operator's business
+policy; our guardrail arm measures what such a classifier does on \tauB{}.
+
+\paragraph{Agent security.} AgentDojo \citep{debenedetti2024agentdojo} evaluates prompt-injection attacks and
+defences for tool-using agents. CaMeL \citep{debenedetti2025camel} defeats prompt injections by design: it extracts the
+control and data flow from the trusted query, so that untrusted data cannot change the program flow. \cg{} decides from facts the host supplies (state, the log, the
+conversation), not from the model's account. It does not by itself address injected instructions.
+
+\paragraph{Policy engines.} Open Policy Agent and its language Rego \citep{opa} decide requests against rules written
+by people. \cg{} emits Rego for its rules and decides with an equivalent in-process engine. Its rules are compiled from
+the policy text, and every rule quotes its sentence.
+
+% ======================================================================================================================
+\section{Discussion}
+\label{sec:discussion}
+
+\paragraph{What the gate removed.} The violations the gate removed are mostly a missing or mismatched yes
+(\texttt{CONFIRM}), acting for a user who was never named (\texttt{USER\_ID}), and a payment request on a bill that is
+not overdue (\texttt{PAY\_OVERDUE}) (Table~\ref{tab:byrule}). Each of these depends on a fact the host can compute: the
+user's words, the identity lookup, the bill's status. Where such a fact is declared, deciding on it involves no model.
+The
+\tauB{} facts were declared by hand (\AirFacts{} for airline), so these results measure compiled rules over
+hand-declared facts, not the whole path from policy text alone. \cmd{clausegate init} drafts facts with a model; on
+Larkspur \LarkFactsKept{} drafted facts were kept and \LarkFactsDropped{} dropped, but we have no benchmark run of
+model-drafted facts.
+
+\paragraph{What the refusals cost.} The gate refused \GatedRefusals{} proposals in \RefusalEpisodes{} of
+\GatedEpisodes{} episodes. On retail it solved \RetGateSolved{} episodes against \RetNoGateSolved{} without it
+($p=\RetSuccSignP$). Of the \LostAfterRefusal{} episodes lost after a refusal, \LostPolicy{} are the policy ruling out
+an order of steps that the benchmark's solution avoids. \LostYes{} are the yes judge being stricter than the simulated
+user; the judge has since been changed, and the change alters 4 recorded decisions. On airline the gate's episodes
+solved more tasks. Since they ran later than those without the gate, we do not attribute that gain to the gate until
+the same-time runs (\S\ref{sec:models}) are in.
+
+\paragraph{The model judge.} A judge that reads the policy did not lower the violation count on airline
+(\AirJudgeViolEp{} against \AirNoGateViolEp{} episodes) and halved it on telecom without a significant difference
+(\TelJudgeViolEp{} against \TelNoGateViolEp, $p=\TelJudgeViolSignP$). It left the same kinds of violation as no gate. It
+took seconds and thousands of tokens per decision. The larger judge had fewer violation episodes on one airline trial
+(\AirBigJudgeViolEp{} against \AirOneNoGateViolEp, $p=\AirBigJudgeViolSignP$) at \AirBigJudgeSeconds{} per decision.
+
+\paragraph{The guardrail model.} A content-safety classifier rated one airline trial, as it is documented to be used.
+It had \AirGuardViolEp{} violation episodes against \AirOneNoGateViolEp{} and refused \AirGuardRefusals{} call. It
+takes no policy text, so it cannot tell a refund the policy allows from one it forbids.
+
+\paragraph{The person's part.} The compile leaves to a person what it cannot settle: \RetOpenClauses{} clauses on
+retail and \TelOpenItems{} open items on telecom, none on airline. Each answer is recorded with its reason and the
+draft's hash. While an item is open, its tools are held, so a call that only the open clause could allow goes to a
+person and is never allowed silently.
+
+\paragraph{The counters.} The violation counters were written for this evaluation. They share no code with the gate,
+but they were written from the same policy texts and read a yes in the same languages. Agreement between the gate and
+the counters therefore does not show that either reads the policy as a person would. People's labels of a stratified
+sample of \SampleEpisodes{} episodes (\S\ref{sec:labels}) are the check on the counters.
+
+\paragraph{Scale of the evidence.} The \tauB{} runs use one agent model with the user simulator on the same model, three
+domains, and one to three trials. The label grids were drafted by a model and not reviewed. The example gates decide
+their labelled calls as labelled, but there are \HelpCalls{} and \LarkCalls{} such calls. The runs in
+\S\ref{sec:progress} broaden this to three agent models, ablations of the compile steps, and three outside
+regulations.
+
+% ======================================================================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+
+\cg{} compiles a written policy into rules that quote their sentences. It leaves what it cannot express to a person, and
+it decides each tool call in the agent's process. On \tauB{}, with the facts declared by hand, the compiled gate
+executed a counted violation in \GatedViolEpisodes{} of \GatedEpisodes{} episodes, against \NoGateViolEpisodes{} of
+\NoGateEpisodes{} without it, at a median of milliseconds per decision. Task success rose on airline, fell without a
+significant difference on retail, and was unchanged on telecom. A model judge given the same policy did not reduce
+violations significantly. Same-time runs across three agent models, ablations, outside regulations and people's labels
+of the counters are in progress.
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+
+\end{document}
