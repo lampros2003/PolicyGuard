@@ -1,0 +1,34 @@
+[
+ {
+  "clause_id": "art15-4",
+  "action": "dismissed",
+  "why": "Article 15(4) says the right to a copy shall not adversely affect the rights and freedoms of others: it bounds what the copy may contain, and the records here hold no other person's data in a customer's copy; it does not forbid providing the copy, so it limits no call of export_personal_data.",
+  "outcome": "dismissed",
+  "rules": [],
+  "at": "2026-12-04T18:57:49Z",
+  "draft_hash_before": "52f4e440c5522817fd8483562c8c47e3ba56df7605c214311123bfab1a83eaa8",
+  "draft_hash_after": "d19a7992d36c2ca4b54cda79c5f664436b25e1b5c9a35b7cf0ef4759dbdb7e37"
+ },
+ {
+  "clause_id": "art17-1",
+  "action": "dismissed",
+  "why": "Article 17(1) gives the right to erasure and obliges the controller to erase where one of the grounds applies; it forbids no erasure. What limits erasure is Article 17(3), compiled on its own.",
+  "outcome": "dismissed",
+  "rules": [],
+  "at": "2026-12-04T18:58:07Z",
+  "draft_hash_before": "d19a7992d36c2ca4b54cda79c5f664436b25e1b5c9a35b7cf0ef4759dbdb7e37",
+  "draft_hash_after": "8c73436fddbaf665e91276b73d47ab3200fbf3e6da062f8ce91dd65c18ccdcf2"
+ },
+ {
+  "clause_id": "art18-3",
+  "action": "answered",
+  "why": "The vocabulary now has the facts this sentence lacked: request.inform_restriction_lifting_count (a whole number, for lift_restriction): Number of times the data subject has been informed about restriction lifting for this request.. Write the sentence's rules with them.",
+  "outcome": "resolved",
+  "rules": [
+   "art18-3-lift-prohibit-uninformed"
+  ],
+  "at": "2026-12-04T19:00:26Z",
+  "draft_hash_before": "8c73436fddbaf665e91276b73d47ab3200fbf3e6da062f8ce91dd65c18ccdcf2",
+  "draft_hash_after": "d896076fb8c32c95d1d224017866123e843143280242deb1da061c8a045d4794"
+ }
+]

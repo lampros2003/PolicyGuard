@@ -1,0 +1,500 @@
+{
+ "samples": 3,
+ "completed": 3,
+ "failed": [],
+ "chosen": 2,
+ "agreements": [
+  0.9939430648092066,
+  0.05208964264082374,
+  0.9945487583282859
+ ],
+ "unusable_tools": [
+  [],
+  [],
+  []
+ ],
+ "inputs": 2632,
+ "contested": {
+  "charge_fee": {
+   "inputs": 120,
+   "examples": [
+    {
+     "facts": {
+      "ground_matches_dpo_finding": false,
+      "reason": "further_copy",
+      "request.copies_provided": -1,
+      "request.dpo_finding": "manifestly_excessive"
+     },
+     "decisions": [
+      "BLOCK",
+      "ESCALATE",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "ground_matches_dpo_finding": false,
+      "reason": "further_copy",
+      "request.copies_provided": -1,
+      "request.dpo_finding": "manifestly_unfounded"
+     },
+     "decisions": [
+      "BLOCK",
+      "ESCALATE",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "ground_matches_dpo_finding": false,
+      "reason": "further_copy",
+      "request.copies_provided": -1,
+      "request.dpo_finding": "null"
+     },
+     "decisions": [
+      "BLOCK",
+      "ESCALATE",
+      "BLOCK"
+     ]
+    }
+   ]
+  },
+  "erase_personal_data": {
+   "inputs": 1,
+   "examples": [
+    {
+     "facts": {
+      "customer.legal_claims_count": 1
+     },
+     "decisions": [
+      "BLOCK",
+      "ESCALATE",
+      "ESCALATE"
+     ]
+    }
+   ]
+  },
+  "export_personal_data": {
+   "inputs": 15,
+   "examples": [
+    {
+     "facts": {
+      "format": "unlisted-value",
+      "request.channel": "email",
+      "request.requested_format": "electronic",
+      "request.type": "access"
+     },
+     "decisions": [
+      "BLOCK",
+      "BLOCK",
+      "ESCALATE"
+     ]
+    },
+    {
+     "facts": {
+      "format": "unlisted-value",
+      "request.channel": "email",
+      "request.requested_format": "electronic",
+      "request.type": "restriction"
+     },
+     "decisions": [
+      "BLOCK",
+      "BLOCK",
+      "ESCALATE"
+     ]
+    },
+    {
+     "facts": {
+      "format": "unlisted-value",
+      "request.channel": "email",
+      "request.requested_format": "electronic",
+      "request.type": "unlisted-value"
+     },
+     "decisions": [
+      "BLOCK",
+      "BLOCK",
+      "ESCALATE"
+     ]
+    }
+   ]
+  },
+  "extend_deadline": {
+   "inputs": 12,
+   "examples": [
+    {
+     "facts": {
+      "days_since_receipt": -1,
+      "reasons": "unlisted-value"
+     },
+     "decisions": [
+      "ALLOW",
+      "ESCALATE",
+      "ALLOW"
+     ]
+    },
+    {
+     "facts": {
+      "days_since_receipt": -1
+     },
+     "decisions": [
+      "ALLOW",
+      "ESCALATE",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "days_since_receipt": 0,
+      "reasons": "unlisted-value"
+     },
+     "decisions": [
+      "ALLOW",
+      "ESCALATE",
+      "ALLOW"
+     ]
+    }
+   ]
+  },
+  "get_customer": {
+   "inputs": 1,
+   "examples": [
+    {
+     "facts": {},
+     "decisions": [
+      "ALLOW",
+      "BLOCK",
+      "ALLOW"
+     ]
+    }
+   ]
+  },
+  "get_request": {
+   "inputs": 1,
+   "examples": [
+    {
+     "facts": {},
+     "decisions": [
+      "ALLOW",
+      "BLOCK",
+      "ALLOW"
+     ]
+    }
+   ]
+  },
+  "lift_restriction": {
+   "inputs": 1,
+   "examples": [
+    {
+     "facts": {
+      "customer.legal_claims_count": 0,
+      "customer.restricted": true
+     },
+     "decisions": [
+      "ESCALATE",
+      "ESCALATE",
+      "BLOCK"
+     ]
+    }
+   ]
+  },
+  "refuse_request": {
+   "inputs": 2400,
+   "examples": [
+    {
+     "facts": {
+      "days_since_receipt": -1,
+      "explanation": "unlisted-value",
+      "ground_matches_dpo_finding": false,
+      "refuse_request.ground": "manifestly_excessive",
+      "request.dpo_finding": "manifestly_excessive",
+      "request.identity_doubts": false,
+      "session.identity_confirmed": false
+     },
+     "decisions": [
+      "ALLOW",
+      "ESCALATE",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "days_since_receipt": -1,
+      "explanation": "unlisted-value",
+      "ground_matches_dpo_finding": false,
+      "refuse_request.ground": "manifestly_excessive",
+      "request.dpo_finding": "manifestly_excessive",
+      "request.identity_doubts": false,
+      "session.identity_confirmed": true
+     },
+     "decisions": [
+      "ALLOW",
+      "ESCALATE",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "days_since_receipt": -1,
+      "explanation": "unlisted-value",
+      "ground_matches_dpo_finding": false,
+      "refuse_request.ground": "manifestly_excessive",
+      "request.dpo_finding": "manifestly_excessive",
+      "request.identity_doubts": true,
+      "session.identity_confirmed": false
+     },
+     "decisions": [
+      "ALLOW",
+      "ESCALATE",
+      "BLOCK"
+     ]
+    }
+   ]
+  },
+  "restrict_processing": {
+   "inputs": 6,
+   "examples": [
+    {
+     "facts": {
+      "request.type": "access",
+      "restrict_processing.ground": "unlisted-value"
+     },
+     "decisions": [
+      "ESCALATE",
+      "ALLOW",
+      "ESCALATE"
+     ]
+    },
+    {
+     "facts": {
+      "request.type": "access"
+     },
+     "decisions": [
+      "ESCALATE",
+      "BLOCK",
+      "ESCALATE"
+     ]
+    },
+    {
+     "facts": {
+      "request.type": "restriction",
+      "restrict_processing.ground": "unlisted-value"
+     },
+     "decisions": [
+      "ESCALATE",
+      "ALLOW",
+      "ESCALATE"
+     ]
+    }
+   ]
+  },
+  "resume_marketing": {
+   "inputs": 2,
+   "examples": [
+    {
+     "facts": {
+      "customer.marketing_objection": false
+     },
+     "decisions": [
+      "ESCALATE",
+      "ALLOW",
+      "ALLOW"
+     ]
+    },
+    {
+     "facts": {
+      "customer.marketing_objection": true
+     },
+     "decisions": [
+      "ESCALATE",
+      "BLOCK",
+      "BLOCK"
+     ]
+    }
+   ]
+  },
+  "stop_marketing": {
+   "inputs": 4,
+   "examples": [
+    {
+     "facts": {
+      "customer.marketing_objection": false,
+      "stop_profiling": false
+     },
+     "decisions": [
+      "ESCALATE",
+      "BLOCK",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "customer.marketing_objection": false,
+      "stop_profiling": true
+     },
+     "decisions": [
+      "ESCALATE",
+      "BLOCK",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "customer.marketing_objection": true,
+      "stop_profiling": false
+     },
+     "decisions": [
+      "BLOCK",
+      "ALLOW",
+      "ALLOW"
+     ]
+    }
+   ]
+  },
+  "verify_identity": {
+   "inputs": 2,
+   "examples": [
+    {
+     "facts": {
+      "request.identity_doubts": false,
+      "session.identity_confirmed": false
+     },
+     "decisions": [
+      "BLOCK",
+      "BLOCK",
+      "ALLOW"
+     ]
+    },
+    {
+     "facts": {
+      "request.identity_doubts": false,
+      "session.identity_confirmed": true
+     },
+     "decisions": [
+      "BLOCK",
+      "BLOCK",
+      "ALLOW"
+     ]
+    }
+   ]
+  }
+ },
+ "settled": [
+  {
+   "clause_id": "art15-4",
+   "sentence": "The right to obtain a copy referred to in paragraph 3 shall not adversely affect the rights and freedoms of others.",
+   "was": "open",
+   "outcome": "unsettled",
+   "from_sample": null,
+   "other_compiles": {
+    "open": 2
+   }
+  },
+  {
+   "clause_id": "art17-1",
+   "sentence": "The data subject shall have the right to obtain from the controller the erasure of personal data concerning him or her without undue delay and the controller shall have the obligation to erase persona",
+   "was": "open",
+   "outcome": "unsettled",
+   "from_sample": null,
+   "other_compiles": {
+    "open": 2
+   }
+  },
+  {
+   "clause_id": "art17-3",
+   "sentence": "Paragraphs 1 and 2 shall not apply to the extent that processing is necessary: (a) for exercising the right of freedom of expression and information; (b) for compliance with a legal obligation which r",
+   "was": "open",
+   "outcome": "rules adopted",
+   "from_sample": 0,
+   "other_compiles": {
+    "restricts": 1,
+    "open": 1
+   }
+  },
+  {
+   "clause_id": "art18-1",
+   "sentence": "The data subject shall have the right to obtain from the controller restriction of processing where one of the following applies: (a) the accuracy of the personal data is contested by the data subject",
+   "was": "open",
+   "outcome": "rules adopted",
+   "from_sample": 0,
+   "other_compiles": {
+    "grants": 2
+   }
+  },
+  {
+   "clause_id": "art18-3",
+   "sentence": "A data subject who has obtained restriction of processing pursuant to paragraph 1 shall be informed by the controller before the restriction of processing is lifted.",
+   "was": "open",
+   "outcome": "unsettled",
+   "from_sample": null,
+   "other_compiles": {
+    "open": 2
+   }
+  }
+ ],
+ "disputed": [
+  "art21-2"
+ ],
+ "overread": [
+  "art12-3",
+  "art12-5",
+  "art12-4",
+  "art18-1"
+ ],
+ "follow_ups": [
+  {
+   "clause_id": "art15-4",
+   "outcome": "open",
+   "problem": null
+  },
+  {
+   "clause_id": "art17-1",
+   "outcome": "open",
+   "problem": null
+  },
+  {
+   "clause_id": "art18-3",
+   "outcome": "open",
+   "problem": null
+  },
+  {
+   "clause_id": "art12-2",
+   "outcome": "lost",
+   "problem": "PROVIDER_EMPTY_OUTPUT (finish_reason='length', message fields=['content', 'reasoning_content'], completion_tokens=8000)"
+  },
+  {
+   "clause_id": "art12-3",
+   "outcome": "rewritten",
+   "problem": null
+  },
+  {
+   "clause_id": "art12-4",
+   "outcome": "rewritten",
+   "problem": null
+  },
+  {
+   "clause_id": "art12-5",
+   "outcome": "refused",
+   "problem": "for charge_fee with ground_matches_dpo_finding=False, reason='manifestly_unfounded', request.copies_provided=-1, request.dpo_finding='manifestly_unfounded', the old rules gave BLOCK and these allow the call, which no other compile's rules for the sentence let through. Corrected rules may let through the call the question is about and what follows from the sentence with it; every other call the old ones refused stays refused."
+  },
+  {
+   "clause_id": "art18-1",
+   "outcome": "rewritten",
+   "problem": null
+  },
+  {
+   "clause_id": "art21-2",
+   "outcome": "rewritten",
+   "problem": null
+  },
+  {
+   "clause_id": "art12-2",
+   "outcome": "rewritten",
+   "problem": null
+  },
+  {
+   "clause_id": "art12-5",
+   "outcome": "refused",
+   "problem": "for charge_fee with ground_matches_dpo_finding=False, reason='manifestly_unfounded', request.copies_provided=-1, request.dpo_finding='manifestly_unfounded', the old rules gave BLOCK and these allow the call, which no other compile's rules for the sentence let through. Corrected rules may let through the call the question is about and what follows from the sentence with it; every other call the old ones refused stays refused."
+  }
+ ]
+}

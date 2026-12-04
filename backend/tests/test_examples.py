@@ -57,7 +57,9 @@ TURNED = {"helpdesk": ("run.py", '("own password", "reset_password", {"account_i
           "larkspur": ("labelled.json", '"ran_before": [],\n  "expect": "allow",\n  "policy": "Anyone may ask',
                        '"ran_before": [],\n  "expect": "never",\n  "policy": "Anyone may ask'),
           "dot-refunds": ("labelled.json", '"expect": "allow",\n  "policy": [\n   "A covered carrier does not have an',
-                          '"expect": "never",\n  "policy": [\n   "A covered carrier does not have an')}
+                          '"expect": "never",\n  "policy": [\n   "A covered carrier does not have an'),
+          "gdpr-requests": ("labelled.json", '"expect": "never",\n  "policy": "Where the data subject objects to proces',
+                            '"expect": "allow",\n  "policy": "Where the data subject objects to proces')}
 
 
 @pytest.mark.parametrize("example", sorted(TURNED))
@@ -133,3 +135,34 @@ def test_the_dot_refunds_example_is_a_regulation_compiled_once_and_scored_on_cal
     printed = capsys.readouterr().out
     assert "25/49 as the regulation says" in printed and not example.changed(results)
     assert sorted(example.KNOWN) == sorted(call["id"] for call, _, right in results if not right)
+
+
+def test_the_gdpr_example_scores_its_gate_as_recorded_on_the_regulations_own_text(capsys):
+    """examples/gdpr-requests/gate is what `policyguard init` wrote for the GDPR excerpts and the files beside them, and it
+    decides 30 of the 44 calls labelled from the Regulation as the Regulation says: each other call is one run.py names
+    in KNOWN with its reason, and the policy is the Official Journal's text with its source in the header."""
+    folder = EXAMPLES / "gdpr-requests"
+    record = json.loads((folder / "gate" / "init.json").read_text(encoding="utf-8"))
+    assert set(record["done"]) == {"vocabulary", "facts", "compile", "open items", "cases", "files"}
+    for key, entry in record["inputs"].items():
+        if key == "config":
+            assert entry == {"provider": "nvidia-nemotron"}
+            continue
+        path = folder / "gate" / entry["path"]
+        assert path.resolve().parent == folder.resolve(), key
+        assert hashlib.sha256(path.read_bytes()).hexdigest() == entry["sha256"], key
+    readme = (folder / "gate" / "README.md").read_text(encoding="utf-8")
+    assert "--source ../policy.md" in readme and "--config nvidia-nemotron" in readme
+    assert json.loads((folder / "gate" / "bundle" / "open_clauses.json").read_text(encoding="utf-8")) == []
+    policy = (folder / "policy.md").read_text(encoding="utf-8")
+    assert "https://eur-lex.europa.eu/eli/reg/2016/679/oj" in policy and "2011/833/EU" in policy
+
+    spec = importlib.util.spec_from_file_location("gdpr_requests_example", folder / "run.py")
+    example = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(example)
+    results = example.main()
+    printed = capsys.readouterr().out
+    assert len(results) == 44 and "30/44 as the Regulation says" in printed
+    assert sorted(call["id"] for call, _, right in results if not right) == sorted(example.KNOWN)
+    labels = json.loads((folder / "labelled.json").read_text(encoding="utf-8"))
+    assert all(part in policy for call in labels for part in call["policy"].split(" […] "))
