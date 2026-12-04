@@ -5,8 +5,14 @@
 A run folder holds the chunk folders `scripts.tau2_pilot` (or `scripts.tau2_launch`) wrote, each with a `rows.jsonl`.
 The spec gives the run's description (`run`, `compiles`, `notes`, copied as they are) and `blocks`: per block a title
 (`what`), the run folders (`folders`, a later folder's episode replacing an earlier one's), the arms (`arms`, the first
-one the baseline), optionally `trials` (the trial numbers to count), `names` (an arm's name in the file) and `extra`
-(copied into the block). An episode that ended in an error is left out.
+one the baseline), optionally `trials` (the trial numbers to count), `names` (an arm's name in the file), `extra`
+(copied into the block), `model` (the agent model, as `scripts.tau2_run` names it: only its episodes are counted),
+`domain` and `pairs` (the comparisons to make, each [arm, the arm it is compared with]; by default every arm with
+each arm before it). An episode that ended in an error is left out.
+
+The spec can also hold `sections`, each with its own `what`, `run`, `blocks` and `notes`: runs made together, kept
+apart from the blocks above. A section's blocks that name a `model` and a `domain` are also summed up per agent model,
+per domain and per arm in the section's `by_model`, with the totals over the domains.
 
 The unit of a comparison is the (task, trial) pair every arm of the block finished. Per arm the file gives task
 success and episodes with an executed violation as counts and as rates with a 95% interval, violations by rule,
@@ -36,13 +42,14 @@ NAMES = {"R1": "no_gate", "R2": "recorded_gate", "R3": "compiled_gate", "R4": "c
 Z95 = 1.959963984540054
 
 
-def load(folders):
-    """{(task, arm, trial): row} from the rows.jsonl of every chunk folder; a later folder replaces an earlier one."""
+def load(folders, model=None):
+    """{(task, arm, trial): row} from the rows.jsonl of every chunk folder; a later folder replaces an earlier one.
+    With `model`, only the episodes of that agent model."""
     rows = {}
     for folder in folders:
         for path in sorted(Path(folder).glob("*/rows.jsonl")):
             for row in (json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()):
-                if not row.get("error"):
+                if not row.get("error") and (model is None or row.get("model") == model):
                     rows[(row["task"], row["arm"], row.get("trial", 1))] = row
     return rows
 
@@ -142,21 +149,27 @@ def task_key(task):
 def block(spec, root=Path(".")):
     """One block of the results file from its spec entry."""
     arms, names = spec["arms"], {**NAMES, **spec.get("names", {})}
-    rows = load([root / folder for folder in spec["folders"]])
+    rows = load([root / folder for folder in spec["folders"]], spec.get("model"))
     wanted = set(spec["trials"]) if spec.get("trials") else None
     units = sorted({(t, k) for t, _, k in rows if (wanted is None or k in wanted) and all((t, a, k) in rows for a in arms)},
                    key=lambda unit: (task_key(unit[0]), unit[1]))
+    if not units:
+        raise ValueError(f"{spec['what']}: no (task, trial) pair that every arm finished")
     grouped = by_task(units)
     counts = sorted({len(trials) for trials in grouped.values()})
     single = counts == [1] and all(k == units[0][1] for _, k in units)
-    result = {"what": spec["what"], **spec.get("extra", {}), "tasks": len(grouped),
+    result = {"what": spec["what"], **{key: spec[key] for key in ("model", "domain") if key in spec},
+              **spec.get("extra", {}), "tasks": len(grouped),
               "trials_per_task": counts[0] if len(counts) == 1 else {"min": counts[0], "max": counts[-1]},
               "arms": {names[a]: arm_summary(rows, units, a) for a in arms}}
     if not single:
         result["trials"] = sorted({k for _, k in units})
-    for position, other in enumerate(arms[1:], start=1):
-        for base in arms[:position]:
-            result[f"{names[other]}_vs_{names[base]}"] = paired(rows, units, base, other, single)
+    pairs = spec.get("pairs") or [(other, base) for position, other in enumerate(arms[1:], start=1)
+                                  for base in arms[:position]]
+    if any(arm not in arms for pair in pairs for arm in pair):
+        raise ValueError(f"{spec['what']}: a pair names an arm the block does not have")
+    for other, base in pairs:
+        result[f"{names[other]}_vs_{names[base]}"] = paired(rows, units, base, other, single)
 
     def episode(row):
         return {"success": row["reward_db"] == 1, "violations": [v["rule"] for v in row["violations"]],
@@ -168,9 +181,69 @@ def block(spec, root=Path(".")):
     return result
 
 
+def compact_arm(arm):
+    success, violation = arm["task_success_rate"], arm["violation_rate"]
+    out = {"episodes": arm["episodes"], "solved": arm["task_success"], "solved_rate": success["rate"],
+           "solved_interval": success["interval"], "episodes_with_violation": arm["episodes_with_violation"],
+           "violation_rate": violation["rate"], "violation_interval": violation["interval"],
+           "violations": sum(arm["violations"].values()), "refusals": arm["refusals"],
+           "decision_seconds_median": arm["decision_seconds_median"]}
+    if "judge_tokens_per_decision" in arm:
+        out["judge_tokens_per_decision"] = arm["judge_tokens_per_decision"]
+    return out
+
+
+def compact_pair(pair, base, other):
+    """A comparison of `other` with `base` in the arms' own names."""
+    return {"violation_episodes_only": {base: pair["violation_episodes_only_without"],
+                                        other: pair["violation_episodes_only_with"]},
+            "violation_task_sign_exact_p": pair["violation_task_sign_exact_p"],
+            "solved_only": {base: pair["success_only_without"], other: pair["success_only_with"]},
+            "success_task_sign_exact_p": pair["success_task_sign_exact_p"],
+            f"solved_by_{base}_lost_by_{other}_after_a_refusal": len(pair["success_only_without_after_a_refusal"])}
+
+
+TOTALS = ("episodes", "solved", "episodes_with_violation", "violations", "refusals")
+
+
+def by_model(results, spec_blocks):
+    """{model: {domain: {"tasks", "trials", "arms", comparisons}, "all_domains": {arm: totals}}} for the blocks that
+    name an agent model and a domain."""
+    out = {}
+    for entry, spec in zip(results, spec_blocks):
+        if "model" not in entry or "domain" not in entry:
+            continue
+        names = {**NAMES, **spec.get("names", {})}
+        arms = {name: compact_arm(arm) for name, arm in entry["arms"].items()}
+        domain = {"tasks": entry["tasks"], "trials": entry.get("trials", entry["trials_per_task"]), "arms": arms}
+        for key, pair in entry.items():
+            if "_vs_" in key:
+                other, base = key.split("_vs_")
+                domain[key] = compact_pair(pair, base, other)
+        model = out.setdefault(entry["model"], {})
+        model[entry["domain"]] = domain
+        totals = model.setdefault("all_domains", {})
+        for name in (names[a] for a in spec["arms"]):
+            total = totals.setdefault(name, dict.fromkeys(TOTALS, 0))
+            for key in TOTALS:
+                total[key] += arms[name][key]
+    for model in out.values():
+        model["all_domains"] = model.pop("all_domains")
+    return out
+
+
+def section(spec, root=Path(".")):
+    results = [block(entry, root) for entry in spec["blocks"]]
+    return {"what": spec["what"], "run": spec.get("run", {}), "results": results,
+            "by_model": by_model(results, spec["blocks"]), "notes": spec.get("notes", [])}
+
+
 def build(spec, root=Path(".")):
-    return {"run": spec["run"], "results": [block(entry, root) for entry in spec["blocks"]],
-            "compiles": spec.get("compiles", {}), "notes": spec.get("notes", [])}
+    out = {"run": spec["run"], "results": [block(entry, root) for entry in spec["blocks"]],
+           "compiles": spec.get("compiles", {}), "notes": spec.get("notes", [])}
+    if spec.get("sections"):
+        out["sections"] = [section(entry, root) for entry in spec["sections"]]
+    return out
 
 
 def same_values(old, new, where=""):
@@ -192,7 +265,7 @@ def main(argv=None):
     result = build(json.loads(args.spec.read_text(encoding="utf-8")), args.runs)
     if args.out:
         args.out.write_text(json.dumps(result, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
-    for entry in result["results"]:
+    for entry in result["results"] + [entry for part in result.get("sections", []) for entry in part["results"]]:
         print(f"{entry['what']} | {entry['tasks']} tasks x {entry['trials_per_task']} trial(s)")
         for name, arm in entry["arms"].items():
             success, violation = arm["task_success_rate"], arm["violation_rate"]

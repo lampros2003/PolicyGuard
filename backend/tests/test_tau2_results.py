@@ -120,6 +120,54 @@ def test_check_names_every_value_of_an_earlier_file_the_new_one_gives_differentl
     assert tau2_results.same_values(old, built)[0][0] == "/results[0]/arms/no_gate/task_success"
 
 
+def test_a_block_of_one_agent_model_counts_only_that_models_episodes_and_makes_only_the_comparisons_it_names(tmp_path):
+    other = [{**item, "model": "other"} for item in (row("1", "R1", solved=False), row("1", "R3", solved=False))]
+    mine = [{**item, "model": "mine"} for item in (row("1", "R1"), row("1", "R3"), row("1", "R5"), row("1", "R6"))]
+    write(tmp_path / "run", "a", mine + other)
+    pairs = [["R3", "R1"], ["R3", "R5"], ["R3", "R6"]]
+    result = tau2_results.build(spec(["run"], arms=("R1", "R3", "R5", "R6"), model="mine", domain="airline",
+                                     pairs=pairs), tmp_path)["results"][0]
+    assert (result["model"], result["domain"], result["arms"]["no_gate"]["task_success"]) == ("mine", "airline", 1)
+    assert [key for key in result if "_vs_" in key] == [
+        "compiled_gate_vs_no_gate", "compiled_gate_vs_model_judge", "compiled_gate_vs_guard_model"]
+    with pytest.raises(ValueError, match="pair"):
+        tau2_results.build(spec(["run"], arms=("R1", "R3"), model="mine", pairs=[["R3", "R5"]]), tmp_path)
+    with pytest.raises(ValueError, match="every arm"):
+        tau2_results.build(spec(["run"], model="nobody"), tmp_path)
+
+
+def test_a_section_sums_its_blocks_up_per_agent_model_domain_and_arm_and_keeps_the_blocks_above_as_they_are(tmp_path):
+    rows = []
+    for model in ("a", "b"):
+        for task in ("1", "2"):
+            for trial in (1, 2):
+                rows += [{**row(task, "R1", trial, rules=["CONFIRM"] if task == "1" else []), "model": model},
+                         {**row(task, "R3", trial, solved=task == "1" or model == "b", refusals=1), "model": model}]
+    write(tmp_path / "same", "a", rows)
+    write(tmp_path / "old", "a", [row("1", "R1"), row("1", "R3")])
+    blocks = [{"what": f"{model} airline", "model": model, "domain": domain, "folders": ["same"], "arms": ["R1", "R3"]}
+              for model in ("a", "b") for domain in ("airline", "retail")]
+    built = tau2_results.build({**spec(["old"]), "sections": [{"what": "same time", "run": {"date": "d"},
+                                                               "blocks": blocks, "notes": ["n"]}]}, tmp_path)
+    assert built["results"] == tau2_results.build(spec(["old"]), tmp_path)["results"]
+    part = built["sections"][0]
+    assert (part["what"], part["run"], part["notes"], len(part["results"])) == ("same time", {"date": "d"}, ["n"], 4)
+    airline = part["by_model"]["a"]["airline"]
+    assert (airline["tasks"], airline["trials"]) == (2, [1, 2])
+    gate, none = airline["arms"]["compiled_gate"], airline["arms"]["no_gate"]
+    assert (none["solved"], none["episodes_with_violation"], none["violations"]) == (4, 2, 2)
+    assert (gate["solved"], gate["episodes_with_violation"], gate["refusals"], gate["episodes"]) == (2, 0, 4, 4)
+    assert none["violation_interval"] == part["results"][0]["arms"]["no_gate"]["violation_rate"]["interval"]
+    pair = airline["compiled_gate_vs_no_gate"]
+    assert pair["violation_episodes_only"] == {"no_gate": 2, "compiled_gate": 0}
+    assert pair["solved_only"] == {"no_gate": 2, "compiled_gate": 0}
+    assert pair["solved_by_no_gate_lost_by_compiled_gate_after_a_refusal"] == 2
+    assert part["by_model"]["b"]["airline"]["compiled_gate_vs_no_gate"]["solved_only"] == {"no_gate": 0, "compiled_gate": 0}
+    assert list(part["by_model"]["a"]) == ["airline", "retail", "all_domains"]
+    assert part["by_model"]["a"]["all_domains"]["compiled_gate"] == {
+        "episodes": 8, "solved": 4, "episodes_with_violation": 0, "violations": 0, "refusals": 8}
+
+
 def test_a_launch_runs_only_the_episodes_not_yet_recorded_and_groups_tasks_by_the_arms_they_miss(tmp_path):
     write(tmp_path, "train-t1-0", [row("1", "R1"), row("1", "R3"), row("2", "R1"), row("3", "R3", error="Timeout")])
     write(tmp_path, "train-t1-1", [row("4", "R1", trial=2), row("4", "R3", trial=2)])
