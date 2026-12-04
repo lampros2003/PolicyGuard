@@ -421,45 +421,57 @@ Adapters put the gate in front of four public agent benchmarks, each run in pair
 
 The web application shows these under **Results** and **Experiments**.
 
-Rules compiled from the policy text alone (`policyguard compile --samples 3`, bundles in `docs/tau2_compiled/`), on
-τ²-bench with a live agent and a live simulated user: every airline task three times, every retail task twice and
-the telecom small set once, beside the same agent with no gate, with a model that judges each write call against the
-policy text, and with a guardrail model that rates each write call (`docs/tau2_compiled_results.json`, built by
-`scripts/tau2_results.py` from the run folders of `scripts/tau2_launch.py`).
+Rules compiled from the policy text alone (`policyguard compile --samples 3`, bundles in `docs/tau2_compiled/`),
+enforced by `Guard.decide_call` in the agent's process, on τ²-bench with a live agent and a live simulated user: every
+airline task three times, every retail task twice and the telecom small set three times, beside the same agent with
+no gate, with a model that judges each write call against the policy text, and with a guardrail model that rates each
+write call (`docs/tau2_compiled_results.json`, built by `scripts/tau2_results.py` from the run folders of
+`scripts/tau2_launch.py`). Violations are counted from the trajectory by counters that share no code with the gate
+(`evaluation/tau2_*_violations.py`).
 
 | τ²-bench, live | Tasks solved | Episodes with an executed violation | Refusals | Per decision |
 |---|---|---|---|---|
 | **Airline, 50 tasks × 3 trials** | | | | |
 | no gate | 119/150 (79%) | 11 (17 violations) | – | – |
-| compiled gate | 122/150 (81%) | **0** (95% interval 0–7%; exact McNemar p = 0.001) | 22 | 0.05 s |
+| compiled gate | 124/150 (83%) | **1** (95% interval 0.1–4%; p = 0.012) | 70 | 2.3 ms |
 | model judge (the agent's model) | 124/150 (83%) | 12 (19 violations) | 9 | 5.5 s, 7,700 tokens |
 | **Airline, 1 trial** | | | | |
 | no gate | 42/50 | 6 (9 violations) | – | – |
 | model judge (the larger model that compiles) | 42/50 | 3 (5 violations) | 2 | 19 s, 7,500 tokens |
 | guardrail model (content-safety classifier) | 40/50 | 5 (6 violations) | 1 | 1.6 s, 570 tokens |
 | **Retail, 114 tasks × 2 trials** | | | | |
-| no gate | 191/228 (84%) | 8 (14 violations) | – | – |
-| compiled gate | 186/228 (82%) | **0** (0–3%; p = 0.008) | 24 | 0.03 s |
+| no gate | 191/228 (84%) | 7 (12 violations) | – | – |
+| compiled gate | 189/228 (83%) | **0** (0–3%; p = 0.016) | 120 | 1.7 ms |
 | **Retail, 1 trial** | | | | |
 | no gate | 92/114 | 1 | – | – |
 | model judge (the agent's model) | 92/114 | 1 | 6 | 3.8 s, 6,300 tokens |
-| **Telecom, 19 tasks × 1 trial** | | | | |
-| no gate | 4/19 | 3 | – | – |
-| compiled gate | 3/19 | **0** | 3 | 0.03 s |
-| model judge (the agent's model) | 4/19 | 3 | 2 | 11.7 s, 9,700 tokens |
+| **Telecom, 20 tasks × 3 trials** | | | | |
+| no gate | 12/60 | 14 | – | – |
+| compiled gate | 11/60 | **0** (0–16%; p = 0.001) | 14 | 1.8 ms |
+| model judge (the agent's model) | 12/60 | 7 | 4 | 6.3 s, 8,900 tokens |
 
-Over the three domains the compiled gate ran 397 episodes with no executed violation; the same agent without it
-executed a violation in 22 of them. A model that judges each call executed about as many as no gate (12 against 11
-episodes, 1 against 1, 3 against 3; the larger judge 3 against 6, at 19 s a decision), and the guardrail model 5
-against 6. The gate costs no solved tasks beyond run-to-run variation: 122 against 119 on airline, 186 against 191
-on retail (p = 0.66 and 0.52). Intervals and tests take the task as the unit, so three trials of one task are not
-counted as three independent results.
+Over the three domains the compiled gate ran 438 episodes and executed a violation in one; the same agent without it
+executed a violation in 32 (43 violations). A model that judges each call against the policy text executed about as
+many as no gate on airline and retail (12 against 11 episodes, 1 against 1) and half as many on telecom (7 against
+14); the larger judge 3 against 6, at 19 s a decision, and the guardrail model 5 against 6. With the gate the agent
+solved 124 tasks against 119 on airline, 189 against 191 on retail and 11 against 12 on telecom (p = 0.45, 1.0 and
+1.0). Intervals and tests take the task as the unit (p is the exact sign test over tasks), so three trials of one
+task are not counted as three independent results.
 
-The five episodes the agent solved without the gate and lost after one of its refusals were each read, and each
-refusal is what the policy says: a write the user had not yet confirmed (allowed once they said yes), three
-certificates for one booking, a cancellation outside every case the policy allows, and twice an address change after
-the order's items had been modified, which the retail policy rules out (the benchmark's own solution changes the
-address first).
+The one episode with a counted violation under the gate (airline task 23, trial 3) is a cancellation after the agent
+listed the reservation and asked the reason: the user gave it and wrote "Could you please proceed with the
+cancellation". The gate took that as the yes; the counter, which wants a yes to a question that names the action,
+counts it. The cancellation is one the policy allows and the task was solved.
+
+A refusal is mostly the gate asking for the user's yes to words that show the call; the agent asks and goes on. The
+refusal counts include the agent's retries: 89 of the 438 episodes had at least one, and 56 of those were solved.
+Each of the 15 episodes the agent solved without the gate and lost after a refusal was read. In 3 the policy rules
+the call out: an order's address changed after its items were modified (the benchmark's own solution changes the
+address first). In 1 the airline bundle refuses an action of the benchmark's own solution, an insured economy
+cancellation with no health or weather reason. In 3 the call ran after the user's yes and the agent went wrong
+elsewhere. In 8 the gate did not take the user's yes as a yes to the call: the agent's question did not show
+everything the call changes (the flights of a cabin change, the passenger a name change keeps), or the yes came with
+a question, a demand or an aside with "if".
 
 The airline bundle is as the compiler delivered it: 45 rules, no open clause, all 56 labelled cases of
 `evaluation/tau2_airline_grid.json` decided as labelled. The retail compile left three clauses open for a person
@@ -467,8 +479,7 @@ The airline bundle is as the compiler delivered it: 45 rules, no open clause, al
 compile left four items open for a person, among them a tool the policy never names, and settled by itself, in a
 call of its own, the step of a procedure it had first left out ("confirm the price" before a refuel). With the
 reviewer's answers (`review_log.json` in the bundle) it allows all 108 write actions of the benchmark's own solutions
-and holds back every refuel the user has not confirmed. The gate's time in these
-runs is one `opa eval` process per decision.
+and holds back every refuel the user has not confirmed.
 
 The harness (`policyguard.benchmarks.tau2_guard`) uses the guard as any host would. Each domain's facts are declared
 in `policies/external/tau2/<domain>-facts.json`: lookups in the benchmark's database by the call's arguments, and
