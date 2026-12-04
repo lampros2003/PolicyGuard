@@ -160,7 +160,9 @@ where it stopped and does not redo a finished step:
    model drafts three times, since one draft can miss a record another one reads, and every fact a draft found is
    shown once in words, however many names the drafts gave it, with how many drafts found it, for you to keep or
    drop; when the policy speaks of a
-   confirmation and no draft bound one, the conversation's own reading of the user's yes is offered as well;
+   confirmation and no draft bound one, the conversation's own reading of the user's yes is offered as well; an
+   approval given outside the chat ("needs a manager's approval") is a yes/no your host records in the session once
+   it is given: no example carries it, and until the host records it the calls that need it go to a person;
 3. the compile, with `--samples 3` compiles that settle each other (several minutes; every model call is printed),
    and the sentences it read as restricting no call, which no rule enforces;
 4. every open item with its question: allow or refuse a tool the policy never names, dismiss a sentence, add the

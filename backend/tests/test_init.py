@@ -301,6 +301,19 @@ def test_many_dropped_facts_are_shown_by_the_kind_of_reason_once_each():
     assert _dropped_lines(few)[0].startswith("   - is_0: a verdict, not a reading: it compares a reading with the constant")
 
 
+def test_a_fact_the_host_records_later_says_so_and_who_decides_until_then():
+    from policyguard.facts import Binding
+    from policyguard.init import _fact_lines
+    approved = Binding.model_validate({"type": "bool", "meaning": "A manager approved it.",
+                                       "from": {"session": "manager_approved"}, "tools": ["reset_password"]})
+    example = {"tool": "reset_password", "arguments": {"account_id": "ana"}, "state": {}, "session": {}}
+    lines = _fact_lines("manager_approved", approved, [example])
+    assert "known on 0 of 1 calls" in lines[-2]
+    assert lines[-1].strip().startswith("no example carries the session field manager_approved: your host records it")
+    seen = _fact_lines("manager_approved", approved, [{**example, "session": {"manager_approved": True}}])
+    assert "no example carries" not in "\n".join(seen)
+
+
 def test_a_long_reason_for_dropping_a_fact_is_shown_in_whole_sentences():
     from policyguard.fact_authoring import verdict
     from policyguard.init import _plain_reason

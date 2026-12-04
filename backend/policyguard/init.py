@@ -359,6 +359,11 @@ def _fact_lines(name: str, binding: Binding, examples: Sequence[Mapping[str, Any
         seen = f"; values seen: {', '.join(map(_value, row['values']))}" if row["values"] else ""
         lines.append(f"    on the example calls: known on {row['resolved']} of {row['applicable']} calls of its tools{seen}"
                      + (f"; never known for {', '.join(row['never_for'])}" if row["never_for"] else ""))
+        from .fact_authoring import recorded_later
+        field = recorded_later(binding, {})
+        if field and row["applicable"] and not row["resolved"]:
+            lines.append(f"    no example carries the session field {field}: your host records it once it is given; until "
+                         "then a call whose rules need it goes to a person to decide")
     return lines
 
 

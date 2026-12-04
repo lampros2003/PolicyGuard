@@ -476,6 +476,44 @@ def vocabulary(tmp_path, name, marked):
     return load_vocabulary(path)
 
 
+def test_an_approval_given_outside_the_chat_is_a_fact_the_host_records_later_and_until_then_a_person_decides(tmp_path):
+    """"An order above $1000 needs the approval of a manager": no example call carries the approval, as the host
+    records it only once a manager gives it. The drafted fact is kept all the same (a misspelt field the session
+    lists, or one marked a prerequisite, is not), and the gate allows a small order, sends a large one to a person
+    until the approval is recorded, then decides by it."""
+    approved = {"type": "bool", "meaning": "A manager approved this order.", "from": {"session": "manager_approved"},
+                "tools": ["order_hardware"]}
+    transport, _ = fake({"facts": {"order.manager_approved": approved,
+                                   "requester.verified": {**approved, "from": {"session": "identity_verifed"}, "prerequisite": True},
+                                   "requester.listed": {**approved, "from": {"session": "requester_role"}}}})
+    bindings, report = draft_bindings(transport, TOOLS, {}, {"requester_id": "who asks", "requester_role": "their role"},
+                                      policy="An order above $1000 needs the approval of a manager.",
+                                      examples=lambda: EXAMPLES, retries=0)
+    assert report["accepted"] == ["order.manager_approved"] and not report["incomplete"]
+    assert sorted(report["rejected"]) == ["requester.listed", "requester.verified"]
+    assert "approval a person gives outside the chat" in packet(TOOLS, {}, {}, policy="P.")["instructions"]
+
+    policy = "Hardware may be ordered. An order above $1000 needs the approval of a manager."
+    source = SourceDocument.from_bytes("hardware", policy.encode())
+    above = {"op": "gt", "left": {"fact": "total_usd"}, "right": {"literal": 1000}}
+    rules = [("Hardware may be ordered.", "permission", TRUE, None),
+             ("An order above $1000 needs the approval of a manager.", "requirement", above,
+              {"op": "eq", "left": {"fact": "order.manager_approved"}, "right": {"literal": True}})]
+    path = tmp_path / "approvals.json"
+    path.write_text(json.dumps({"name": "approvals", "tool_schemas": TOOLS,
+                                "bindings": bindings.model_dump(mode="json", by_alias=True)}), encoding="utf-8")
+    _, loaded = load_vocabulary(path)
+    with use_domain("approvals"):
+        fixed = refusal_kinds(draft(source, rules))
+    guard = Guard("approvals", fixed, source, OPA, server=False, bindings=loaded)
+
+    def order(total, **session):
+        talk = Conversation({"requester_id": "bo", **session})
+        return guard.decide_call("order_hardware", {"team_id": "t1", "total_usd": total}, STATE, talk)["kind"]
+    assert [order(800), order(1500), order(1500, manager_approved=True), order(1500, manager_approved=False)] == [
+        "ALLOW", "ESCALATE", "ALLOW", "BLOCK"]
+
+
 def test_a_vocabulary_from_tool_schemas_gives_require_only_for_its_marked_prerequisites_and_block_for_the_rest(tmp_path):
     """The confirmation is marked: an order over the limit is a BLOCK although the compiler wrote it as a requirement,
     and an unconfirmed order, or one whose confirmation was for another total, is a REQUIRE. With nothing marked

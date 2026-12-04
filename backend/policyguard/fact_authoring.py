@@ -124,6 +124,10 @@ rules themselves. So, in a binding:
   of the customer the call names", filter by the relation and count by the field, {"count": {"filter": X, "as": "t",
   "where": {"eq": [{"get": {"var": "t"}, "key": "customer_id"}, {"arg": "customer_id"}]}}, "where": "status", "is":
   "open"}, and the rule compares the count with zero.
+- an approval a person gives outside the chat ("needs the approval of a manager", a sign-off) is a yes/no the host
+  records in the session once it is given: bind it as {"session": "<field>"} even though no session field lists it
+  yet, and do not mark it a prerequisite, as nothing said in the chat gives it. Until the host records it, a call
+  whose rules need it goes to a person to decide.
 - eq or ne between two readings, and `in`, relate readings and are fine: whether the requester is the account's
   owner, whether a card is one of the user's cards.
 Mark a fact "prerequisite": true when it is a yes/no the agent or the user can still make true in this
@@ -286,9 +290,12 @@ DATE_AS_TEXT = ('reads a date as text, and a rule cannot measure text against a 
 
 def _accept(raw: str, vocabulary: Mapping[str, tuple[Any, ...]] | None,
             examples: Callable[[], Iterable[Mapping[str, Any]]] | None, given: Bindings | None = None,
+            session_fields: Mapping[str, Any] | None = None,
             ) -> tuple[dict[str, Binding], dict[str, str], dict[str, str], dict[str, int]]:
     """The bindings that parse, have the requested type and resolve on the examples; why each other one was dropped;
-    what is incomplete about a kept one (tools it never resolves for); and on how many examples each kept one resolved."""
+    what is incomplete about a kept one (tools it never resolves for); and on how many examples each kept one resolved.
+    With the `session_fields` of a policy's draft, a yes/no the host records later (`recorded_later`) is kept although
+    no example carries it."""
     try:
         proposed = json.loads(raw)["facts"]
         if not isinstance(proposed, dict):
@@ -327,6 +334,8 @@ def _accept(raw: str, vocabulary: Mapping[str, tuple[Any, ...]] | None,
         report = check_bindings(Bindings(facts=kept), list(examples()))
         for name, row in report.items():
             resolved[name] = row["resolved"]
+            if row["applicable"] and not row["resolved"] and recorded_later(kept[name], session_fields):
+                continue
             if row["applicable"] and not row["resolved"]:
                 dropped[name] = (f"never resolved on {row['applicable']} real calls: a field, key or argument it reads "
                                  "does not exist as written, or its type differs from the declared one")
@@ -344,6 +353,18 @@ def _accept(raw: str, vocabulary: Mapping[str, tuple[Any, ...]] | None,
         if name not in kept and name not in dropped:
             dropped[name] = "left out"
     return kept, dropped, incomplete, resolved
+
+
+def recorded_later(binding: Binding, session_fields: Mapping[str, Any] | None) -> str | None:
+    """The session field a fact reads when it is a yes/no the host records once a person outside the chat gives it (a
+    manager's approval, a sign-off), so that no example call carries it: a plain read of a field the session does not
+    list, not a prerequisite, since nothing said in the chat gives it. Until the host records it, a call whose rules
+    need it is unknown to them and goes to a person; once recorded, it decides."""
+    field = binding.source.get("session") if set(binding.source) == {"session"} else None
+    if (session_fields is None or binding.type != "bool" or binding.prerequisite or not isinstance(field, str)
+            or field.startswith("called.") or field in session_fields):
+        return None
+    return field
 
 
 def _partial(row: Mapping[str, Any]) -> str:
@@ -496,7 +517,8 @@ def _draft_once(transport: Any, tools: list[Mapping[str, Any]], state_schema: An
             break  # the second answer was lost: what the first one got right stands
         rounds += 1
         usage = {key: usage[key] + spent[key] for key in usage}
-        accepted, rejected, partial, counts = _accept(raw, vocabulary, examples, given)
+        accepted, rejected, partial, counts = _accept(raw, vocabulary, examples, given,
+                                                      session_fields if policy is not None else None)
         for name, binding in accepted.items():
             if name not in kept or counts.get(name, 0) > resolved.get(name, 0):  # a second answer must resolve more often
                 kept[name] = binding
