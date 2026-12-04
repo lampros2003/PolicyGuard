@@ -1,8 +1,13 @@
 """The examples run as shipped."""
 import importlib.util
 import json
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
+
+import pytest
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
 
@@ -44,3 +49,33 @@ def test_the_helpdesk_example_decides_every_call_as_its_policy_says(capsys):
     marked = sorted(json.dumps(fact["from"]) for fact in facts.values() if fact.get("prerequisite"))
     assert marked == ['{"confirmed": "call"}', '{"session": "identity_verified"}']
     assert "confirmed_total_usd" not in json.loads((folder / "session.json").read_text(encoding="utf-8"))
+
+
+TURNED = {"helpdesk": ('("own password", "reset_password", {"account_id": "ana"}, session(), True)',
+                       '("own password", "reset_password", {"account_id": "ana"}, session(), False)')}
+
+
+@pytest.mark.parametrize("example", sorted(TURNED))
+def test_an_examples_run_script_is_a_regression_check_that_exits_0_as_shipped_and_1_on_a_wrong_decision(example, tmp_path):
+    """`python run.py` in an example folder exits 0 as shipped; with one of its labels turned around it exits 1."""
+    folder = EXAMPLES / example
+    environment = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, [str(EXAMPLES.parent / "backend"),
+                                                                            os.environ.get("PYTHONPATH")]))}
+
+    def run(script):
+        return subprocess.run([sys.executable, str(script)], cwd=tmp_path, env=environment, capture_output=True,
+                              text=True, timeout=300)
+
+    shipped = run(folder / "run.py")
+    assert shipped.returncode == 0, shipped.stdout[-2000:] + shipped.stderr[-2000:]
+    copy = tmp_path / example
+    copy.mkdir()
+    for path in folder.iterdir():
+        if path.is_file():
+            (copy / path.name).write_bytes(path.read_bytes())
+        elif path.name != "__pycache__":
+            (copy / path.name).symlink_to(path, target_is_directory=True)
+    text = (copy / "run.py").read_text(encoding="utf-8")
+    assert text.count(TURNED[example][0]) == 1
+    (copy / "run.py").write_text(text.replace(*TURNED[example]), encoding="utf-8")
+    assert run(copy / "run.py").returncode == 1
