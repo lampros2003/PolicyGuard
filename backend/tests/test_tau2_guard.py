@@ -220,6 +220,36 @@ def test_zip_and_item_ids_confirm_only_as_whole_tokens(world):
     assert decided(guard, items, history + talk(partial, "Yes."), db)["rules"] == ["C0.CONFIRM"]
 
 
+def test_a_yes_to_the_refund_on_one_card_does_not_confirm_the_call_on_another(world):
+    """Retail e041: the agent offered the refund to one of the user's cards, the user said yes, and the call carried
+    another. Once the session has the user's details as the lookup returned them, the yes covers only the card the
+    agent's words described; without them the words alone decide, as before."""
+    db, _, _, guard = world
+    order, card, other = next(
+        (order, cards[paid], spare) for order in db.orders.values()
+        if order.status == "delivered" and len(order.payment_history) == 1
+        and (paid := order.payment_history[0].payment_method_id).startswith("credit_card")
+        for cards in [{key: value for key, value in db.users[order.user_id].payment_methods.items()
+                       if key.startswith("credit_card")}]
+        for spare in cards.values()
+        if spare.id != paid and spare.brand != cards[paid].brand and spare.last_four != cards[paid].last_four)
+    items = [item.item_id for item in order.items]
+    details = ToolCall(id="d1", name="get_user_details", arguments={"user_id": order.user_id}, requestor="assistant")
+    start = [UserMessage(role="user", content="hi")] + lookup("l1", order.user_id)
+    profile = written(details, db.users[order.user_id].model_dump_json())
+
+    def offered(described):
+        return talk(f"I will return items {', '.join(items)} from order {order.order_id} and refund them to your "
+                    f"{described.brand.title()} ending in {described.last_four}.", "Yes.")
+    call = ToolCall(id="r1", name="return_delivered_order_items", requestor="assistant",
+                    arguments={"order_id": order.order_id, "item_ids": items, "payment_method_id": card.id})
+    refused = decided(guard, call, start + profile + offered(other), db)
+    assert refused["rules"] == ["C0.CONFIRM"], refused
+    assert f"described {other.id} (brand {other.brand}, last_four {other.last_four})" in refused["confirmation"]
+    assert decided(guard, call, start + profile + offered(card), db)["kind"] == "ALLOW"
+    assert decided(guard, call, start + offered(other), db)["kind"] == "ALLOW", "the words alone cannot tell"
+
+
 def test_agent_text_after_the_yes_and_refused_writes(world):
     db, pending, _, guard = world
     history = [UserMessage(role="user", content="hi")] + lookup("l1", pending.user_id) + talk(f"Cancel {pending.order_id}?", "Yes.")

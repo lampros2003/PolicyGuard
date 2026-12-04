@@ -10,7 +10,7 @@ from claude_agent_sdk._internal.transport import Transport  # noqa: E402
 from policyguard.adapters.claude_agent import policy_hooks, tool_name  # noqa: E402
 from policyguard.conversation import Conversation  # noqa: E402
 
-from test_adapters import STATE, bank_guard, spied  # noqa: E402
+from test_adapters import CARDS, FROZEN, KEPT, STATE, bank_guard, spied  # noqa: E402
 
 
 @pytest.fixture
@@ -21,9 +21,11 @@ def guard(tmp_path):
 class ScriptedCli(Transport):
     """The command line's side of the SDK's control protocol: it takes the hooks the SDK registers at initialize and
     sends each scripted tool call through them as the command line does (hook_callback requests), running a call
-    unless the PreToolUse hook denies it; "ask" is answered with the user's yes."""
+    unless the PreToolUse hook denies it; "ask" is answered with the user's yes. A call that ran returns what
+    `responses` gives for its tool, "done" by default."""
 
-    def __init__(self, calls):
+    def __init__(self, calls, responses=None):
+        self.responses = responses or {}
         self.calls, self.outbox, self.hooks, self.asked, self.numbers = calls, asyncio.Queue(), {}, {}, iter(range(10**6))
         self.decisions, self.ran = [], []
 
@@ -75,7 +77,7 @@ class ScriptedCli(Transport):
                 if fails:
                     await self.hook("PostToolUseFailure", tool, arguments, f"u{n}", error="the service is down")
                 else:
-                    await self.hook("PostToolUse", tool, arguments, f"u{n}", tool_response="done")
+                    await self.hook("PostToolUse", tool, arguments, f"u{n}", tool_response=self.responses.get(tool, "done"))
         await self.outbox.put({"type": "result", "subtype": "success", "duration_ms": 1, "duration_api_ms": 1,
                                "is_error": False, "num_turns": 1, "session_id": "s", "result": "done"})
 
@@ -115,3 +117,13 @@ def test_with_passing_named_the_hooks_deny_the_other_tools_outside_the_vocabular
 def test_an_mcp_tool_is_decided_by_its_own_name():
     assert tool_name("mcp__bank__freeze_card") == "freeze_card" and tool_name("Read") == "Read"
     assert tool_name("mcp__bank__a__b") == "a__b"
+
+
+def test_what_a_call_returned_goes_to_the_conversation_a_passing_tools_too(guard):
+    conversation = Conversation({"requester_id": "ana"})
+    cli = ScriptedCli([("Read", {"file_path": "cards.json"}, False),
+                       ("mcp__bank__freeze_card", {"account_id": "a1"}, False),
+                       ("mcp__bank__freeze_card", {"account_id": "b1"}, False)],
+                      {"Read": json.dumps(CARDS), "mcp__bank__freeze_card": FROZEN})
+    run(cli, policy_hooks(guard, state=STATE, session=conversation))
+    assert cli.ran == ["Read", "mcp__bank__freeze_card"] and conversation.records == KEPT

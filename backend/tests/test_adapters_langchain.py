@@ -1,4 +1,5 @@
 import asyncio
+import json
 
 import pytest
 
@@ -11,7 +12,7 @@ from langchain_core.tools import tool  # noqa: E402
 from policyguard.adapters.langchain import policy_middleware, tool_node_wrappers  # noqa: E402
 from policyguard.conversation import Conversation  # noqa: E402
 
-from test_adapters import STATE, bank_guard, spied  # noqa: E402
+from test_adapters import CARDS, STATE, bank_guard, spied  # noqa: E402
 
 
 @pytest.fixture
@@ -34,6 +35,12 @@ def freeze_card(account_id: str) -> str:
 def get_balance(account_id: str) -> int:
     """Read an account's balance."""
     return 42
+
+
+@tool
+def get_cards() -> str:
+    """List the cards."""
+    return json.dumps(CARDS)
 
 
 CALLS = [("freeze_card", {"account_id": "a1"}), ("freeze_card", {"account_id": "b1"}),
@@ -90,6 +97,14 @@ def test_the_session_can_be_found_per_request_for_one_conversation_per_thread(gu
     for thread, allowed in (("t1", True), ("t2", False)):
         answered = graph(node).invoke({"messages": [asking(CALLS[:1])]}, {"configurable": {"thread_id": thread}})
         assert (answered["messages"][-1].status != "error") == allowed
+
+
+def test_what_a_call_returned_goes_to_the_conversation(guard):
+    conversation = Conversation({"requester_id": "ana"})
+    node = prebuilt.ToolNode([get_cards, freeze_card], **tool_node_wrappers(guard, state=STATE, session=conversation,
+                                                                            passing=["get_cards"]))
+    graph(node).invoke({"messages": [asking([("get_cards", {})])]})
+    assert conversation.records == {"card_4419201": {"brand": "visa", "last_four": "6791"}}
 
 
 def test_an_agent_made_with_create_agent_and_the_middleware_runs_offline_and_is_gated(guard):

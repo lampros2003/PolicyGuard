@@ -4,8 +4,10 @@
     node = ToolNode(tools, **tool_node_wrappers(guard, state=load_db, session=conversation))
 
 A call that is not allowed does not run; the model gets an error `ToolMessage` with the guard's feedback. An allowed
-call runs, and the guard is told it ran, or that it was dropped when it raised or ended in an error message. `session`
-is the conversation, or a function of the `ToolCallRequest` that returns it (for one conversation per thread).
+call runs, and the guard is told it ran, or that it was dropped when it raised or ended in an error message. The
+content of the `ToolMessage` it returned goes to the conversation (`Conversation.returned`), a passing lookup's too,
+so the judge of the user's yes knows which card or item each id is; a tool that returns a `Command` gives it nothing.
+`session` is the conversation, or a function of the `ToolCallRequest` that returns it (for one conversation per thread).
 """
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from typing import Any
@@ -37,7 +39,7 @@ def _wrappers(guard: Guard | Gate, state: Any, session: Any, passing: Iterable[s
         if isinstance(result, ToolMessage) and result.status == "error":
             gate.dropped(decision)
         else:
-            gate.ran(decision, conversation)
+            gate.ran(decision, conversation, result.content if isinstance(result, ToolMessage) else None)
         return result
 
     def wrap(request: Any, execute: Callable[[Any], Any]) -> Any:

@@ -241,7 +241,12 @@ record it (`conversation.confirm(tool, arguments)`), or pass the messages and le
 the call the agent showed. A built-in judge reads a plain yes, in English, French, Spanish, Portuguese, Italian,
 German, Greek or Russian; `Conversation(affirms=model_affirms(ask))` asks a model of yours instead. A call refused
 for a missing yes tells the agent why: it did not ask the user, it did not show the values it lists, or the reply was
-not a plain yes, quoting the "but …", the "if …" or the question to answer first. `called.<tool>` reads whether a tool ran in this conversation. A fact bound as
+not a plain yes, quoting the "but …", the "if …" or the question to answer first. Given what the tools returned
+(`conversation.returned(tool, result)`; the adapters pass results on), the judge also reads which card or item each
+id is: a yes to "refund to your Visa ending 6791" does not confirm a call that carries the Mastercard ending 8484, and
+the reason names both. Only runs of three or more digits and whole names count, and what two cards share decides
+nothing. Replayed over the 3,251 recorded τ²-bench decisions, this refuses 5 writes that ran, all that one real
+mismatch (retail task 53, e041 and e197 among them), and no write the user had rightly confirmed. `called.<tool>` reads whether a tool ran in this conversation. A fact bound as
 `{"history": "reset_password", "same": ["account_id"], "hours": 24}` counts the earlier calls the guard logged with
 the same account in the last day; `"with": {"about": "restriction_lifting"}` beside it counts only the earlier calls
 whose argument held that value (a notice of one kind). A fact marked `"prerequisite": true` is one the conversation can still make true:
@@ -261,9 +266,10 @@ the guard's feedback as the result. Tools outside the vocabulary pass when the s
 only the user's confirmation of the call is missing and the client can ask the user, the proxy asks and runs the
 call on a yes. `policyguard mcp-tools -- python my_mcp_server.py` prints a server's tools as the schemas
 `draft-facts` takes. `gate` serves the same decisions over HTTP for an agent in any language: `POST /decide`
-`{"conversation", "tool", "arguments"}`, then `POST /executed` `{"decision_id"}`; `/session`, `/agent-said`,
-`/user-said` and `/confirm` feed the conversation (given what the agent said, the user's yes confirms the call the
-agent showed, so an agent that asks before it calls is not asked twice). In Python, `policyguard.adapters` wraps
+`{"conversation", "tool", "arguments"}`, then `POST /executed` `{"decision_id", "result"}`; `/session`, `/agent-said`,
+`/user-said`, `/confirm` and `/returned` (what a lookup returned) feed the conversation (given what the agent said, the
+user's yes confirms the call the agent showed, so an agent that asks before it calls is not asked twice; the gate sees
+no results the host does not post). In Python, `policyguard.adapters` wraps
 plain tool functions (`gate_tools`), the OpenAI Agents SDK (`gate_function_tools`), LangGraph and LangChain
 (`tool_node_wrappers`, `policy_middleware`) and the Claude Agent SDK (`policy_hooks`).
 `python examples/helpdesk/mcp_demo.py` drives the example through the proxy.
