@@ -12,6 +12,7 @@
 - `backend/policyguard/`: ο πυρήνας (γλώσσα κανόνων, compiler, πύλη, OPA, web)· `backend/tests/`: τα τεστ
 - `policies/`: πολιτικές και σχέδια κανόνων ανά πεδίο · `evaluation/`: ανεξάρτητη μέτρηση · `scripts/`: επιδείξεις και βοηθητικά τεστ
 - `docs/`: `ARCHITECTURE_EL.md` (αρχιτεκτονική), αρχεία αποτελεσμάτων `*.json`, `PolicyGuard_One_Pager_EL.docx`, `presentation/` (`index.html` και `PolicyGuard_Presentation.pptx`), `figures/`, `episodes/`
+- `examples/reg-e/`: το `policyguard init` μία φορά στο κείμενο του Regulation E (12 CFR 1005.6 και 1005.11, αυτούσιο από το eCFR) για βοηθό τράπεζας που χειρίζεται αμφισβητήσεις συναλλαγών· η πύλη που έγραψε αποφασίζει 30 από τις 50 κλήσεις, επισημασμένες από τον κανονισμό εκ των προτέρων, όπως ορίζει ο κανονισμός, και το `run.py` γράφει την αιτία καθεμιάς από τις άλλες 20 (`python examples/reg-e/run.py`)
 
 ## Εκτέλεση (Python 3.12 και uv)
 

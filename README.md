@@ -213,6 +213,10 @@ the commands wrote them and 21 calls to try: `python examples/helpdesk/run.py`. 
 is `policyguard init` run once on a SaaS support and billing policy (ten tools, 936 words): the gate it wrote decides
 all 35 calls labelled from the policy beforehand as the policy says (`python examples/larkspur/run.py`), and
 `live_agent.py` puts it in front of a live model that talks with scripted customers, in process or over HTTP.
+[`examples/reg-e`](examples/reg-e) is `policyguard init` run once on Regulation E's own text (12 CFR 1005.6 and
+1005.11, verbatim from the eCFR) for a bank's dispute-handling assistant: the gate it wrote decides 30 of the 50 calls
+labelled from the regulation beforehand as the regulation says, and `run.py` names the cause of each of the other 20
+(`python examples/reg-e/run.py`).
 
 ### The conversation and earlier calls
 

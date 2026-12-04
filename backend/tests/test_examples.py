@@ -55,7 +55,9 @@ def test_the_helpdesk_example_decides_every_call_as_its_policy_says(capsys):
 TURNED = {"helpdesk": ("run.py", '("own password", "reset_password", {"account_id": "ana"}, session(), True)',
                        '("own password", "reset_password", {"account_id": "ana"}, session(), False)'),
           "larkspur": ("labelled.json", '"ran_before": [],\n  "expect": "allow",\n  "policy": "Anyone may ask',
-                       '"ran_before": [],\n  "expect": "never",\n  "policy": "Anyone may ask')}
+                       '"ran_before": [],\n  "expect": "never",\n  "policy": "Anyone may ask'),
+          "reg-e": ("labelled.json", '"ran_before": [],\n  "expect": "allow",\n  "policy": "It handles',
+                    '"ran_before": [],\n  "expect": "never",\n  "policy": "It handles')}
 
 
 @pytest.mark.parametrize("example", sorted(TURNED))
@@ -102,3 +104,35 @@ def test_the_larkspur_gate_is_the_folder_init_wrote_for_the_files_beside_it():
     readme = (folder / "gate" / "README.md").read_text(encoding="utf-8")
     assert "--source ../policy.md" in readme and "--config nvidia-nemotron" in readme
     assert json.loads((folder / "gate" / "bundle" / "open_clauses.json").read_text(encoding="utf-8")) == []
+
+
+def test_the_reg_e_gate_decides_30_of_the_50_calls_labelled_from_regulation_e_as_it_says(capsys):
+    """examples/reg-e/gate is `policyguard init` run once on Regulation E's own text (12 CFR 1005.6 and 1005.11) for
+    the files beside it, with every open item answered. It decides 30 of the 50 calls labelled from the regulation
+    before the compile as the regulation says, and run.py's KNOWN names each of the other 20 with its reason."""
+    folder = EXAMPLES / "reg-e"
+    record = json.loads((folder / "gate" / "init.json").read_text(encoding="utf-8"))
+    assert set(record["done"]) == {"vocabulary", "facts", "compile", "open items", "cases", "files"}
+    for key, entry in record["inputs"].items():
+        if key == "config":
+            assert entry == {"provider": "nvidia-nemotron"}
+            continue
+        path = folder / "gate" / entry["path"]
+        assert path.resolve().parent == folder.resolve(), key
+        assert hashlib.sha256(path.read_bytes()).hexdigest() == entry["sha256"], key
+    readme = (folder / "gate" / "README.md").read_text(encoding="utf-8")
+    assert "--source ../policy.md" in readme and "--config nvidia-nemotron" in readme
+    assert json.loads((folder / "gate" / "bundle" / "open_clauses.json").read_text(encoding="utf-8")) == []
+    policy = (folder / "policy.md").read_text(encoding="utf-8")
+    draft = json.loads((folder / "gate" / "bundle" / "draft.json").read_text(encoding="utf-8"))
+    assert all(rule["source"]["quote"] in policy for rule in draft["rules"])
+
+    spec = importlib.util.spec_from_file_location("reg_e_example", folder / "run.py")
+    example = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(example)
+    results = example.main()
+    printed = capsys.readouterr().out
+    assert len(results) == 50 and "30/50 as the regulation says" in printed
+    assert sorted(call["expect"] for call, _, _ in results).count("allow") == 22
+    assert {call["id"] for call, _, right in results if not right} == set(example.KNOWN)
+    assert not example.changed(results)
