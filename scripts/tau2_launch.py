@@ -67,7 +67,8 @@ def command(args, split, arms, tasks, folder):
             "--retry-connection-errors", str(args.retry_connection_errors), "--out-dir", str(folder),
             *(["--draft", str(args.draft)] if args.draft else []),
             *(["--judge-model", args.judge_model] if args.judge_model else []),
-            *(["--guard-model", args.guard_model] if args.guard_model else [])]
+            *(["--guard-model", args.guard_model] if args.guard_model else []),
+            *(["--rate-limit-wait", str(args.rate_limit_wait)] if getattr(args, "rate_limit_wait", 0) else [])]
 
 
 def main(argv=None):
@@ -84,6 +85,8 @@ def main(argv=None):
     parser.add_argument("--model", choices=sorted(MODELS), default=MODEL)
     parser.add_argument("--user-model", choices=sorted(MODELS), default=MODEL)
     parser.add_argument("--retry-connection-errors", type=int, default=5)
+    parser.add_argument("--rate-limit-wait", type=float, default=0, help="passed to each pilot: on a rate-limit refusal, "
+                        "wait this many seconds and try the model call again, twice as long each time")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
     arms = args.arms.split(",")

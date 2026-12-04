@@ -17,6 +17,30 @@ COUNTERS = {"retail": tau2_retail_violations.count_violations, "airline": tau2_a
             "telecom": tau2_telecom_violations.count_violations,
             "banking_knowledge": tau2_banking_violations.count_violations}
 BY_TASK = {"telecom", "banking_knowledge", "fraudbench"}
+RATE_LIMITED = re.compile(r"RateLimit|\b429\b|Too Many Requests", re.IGNORECASE)
+PATIENCE = 8
+
+
+def patient(call, wait, sleep=None):
+    """`call` tried again after a rate-limit refusal that outlasts the model client's own retries: it waits `wait`
+    seconds, then twice as long each time up to ten minutes, at most `PATIENCE` times, so that an episode on a shared
+    key is not lost whole to one refused call. Any other error is raised at once."""
+    import time
+    sleep = sleep or time.sleep
+
+    def retried(*args, **kwargs):
+        pause = wait
+        for attempt in range(PATIENCE + 1):
+            try:
+                return call(*args, **kwargs)
+            except Exception as error:
+                if attempt == PATIENCE or not RATE_LIMITED.search(f"{type(error).__name__}: {error}"):
+                    raise
+            sleep(pause)
+            pause = min(2 * pause, 600)
+        raise AssertionError("unreachable")
+
+    return retried
 
 
 def _fraudbench_count(messages, task):
@@ -66,6 +90,9 @@ def main():
                         "(its own 20 tasks); test only for a declared sealed run (see STATUS)")
     parser.add_argument("--retry-connection-errors", type=int, default=0,
                         help="re-run up to N episodes lost to connection failures once, at the end")
+    parser.add_argument("--rate-limit-wait", type=float, default=0,
+                        help="on a rate-limit refusal that outlasts the client's retries, wait this many seconds and "
+                             "try the model call again, twice as long each time (0: the episode ends in the error)")
     parser.add_argument("--tasks-file", type=Path, help="JSON list of tau2 tasks to use instead of the train split")
     parser.add_argument("--arms", default="R1,R2", help="R3 or R4 enforces --draft instead of C0, R3b the same with a "
                         "bare refusal that gives no rule or reason; R5 has a model judge each write call against the "
@@ -86,6 +113,9 @@ def main():
     if args.out_dir.exists():
         parser.exit(2, "Use a fresh --out-dir\n")
     live_setup(args.model, *([args.judge_model] if args.judge_model else []), user=args.user_model)
+    if args.rate_limit_wait > 0:
+        from tau2.utils import llm_utils
+        llm_utils.completion = patient(llm_utils.completion, args.rate_limit_wait)
     if args.guard_model and not os.environ.get(GUARD_MODELS[args.guard_model]["key"]):
         parser.exit(2, f"{GUARD_MODELS[args.guard_model]['key']} is not set (needed for {args.guard_model})\n")
     from tau2.registry import registry

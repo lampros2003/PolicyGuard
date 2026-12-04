@@ -349,7 +349,7 @@ def live(folder):
     """Part 4 per domain and over every domain, from the run folders `ab-<domain>-t<trial>` in `folder`."""
     out, everything = {}, {}
     for domain in DOMAINS:
-        folders = sorted(Path(folder).glob(f"ab-{domain}-t*"))
+        folders = sorted(path for path in Path(folder).glob(f"ab-{domain}-t*") if path.is_dir())
         rows = {key: row for key, row in load(folders).items() if key[1] in {"R3", "R3b"}}
         found = live_comparison(rows)
         if found:
