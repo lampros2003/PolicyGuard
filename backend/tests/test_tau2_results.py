@@ -191,6 +191,45 @@ def test_a_chunk_folder_is_never_reused(tmp_path):
     assert tau2_launch.folder_for(tmp_path, "train", 1, 1).name == "train-t1-1"
 
 
+def test_a_launch_hands_each_process_the_number_of_lost_episodes_in_a_row_to_stop_at(tmp_path):
+    from types import SimpleNamespace
+    args = SimpleNamespace(domain="airline", trial=2, model="m", user_model="u", retry_connection_errors=5, draft=None,
+                           judge_model=None, guard_model="safety-guard", stop_after_errors=4)
+    command = tau2_launch.command(args, "train", ["R1", "R6"], ["1", "2"], tmp_path / "chunk")
+    assert command[command.index("--stop-after-errors") + 1] == "4" and "--guard-model" in command
+    assert "--stop-after-errors" not in tau2_launch.command(SimpleNamespace(**{**vars(args), "stop_after_errors": 0}),
+                                                            "train", ["R1"], ["1"], tmp_path / "chunk")
+
+
+def test_a_pilot_stops_when_episodes_in_a_row_are_lost_to_rate_limits_and_leaves_the_rest_to_the_next_launch(
+        tmp_path, monkeypatch):
+    pytest.importorskip("tau2")
+    from test_web import ROOT
+    if not (ROOT / ".tools" / "tau2-bench" / "data").is_dir():
+        pytest.skip("tau2-bench data checkout missing (.tools/tau2-bench)")
+    import sys
+
+    from scripts import tau2_pilot
+    rows = [{"error": "Timeout"}, {}, {"error": "RateLimitError: 429"}, {"error": "ServiceUnavailableError: 503"}]
+    assert tau2_pilot.lost_in_a_row(rows) == 2 and tau2_pilot.lost_in_a_row([{"error": "KeyError: x"}]) == 0
+    calls = []
+
+    def lost(task, arm, **options):
+        calls.append((task.id, arm))
+        raise RuntimeError("RateLimitError: Error code: 429 - Too Many Requests")
+
+    monkeypatch.setattr(tau2_pilot, "run_task", lost)
+    monkeypatch.setattr(tau2_pilot, "live_setup", lambda *models, **roles: None)
+    monkeypatch.setattr(sys, "argv", ["tau2_pilot", "--domain", "airline", "--split", "train", "--tasks", "0,1,3",
+                                      "--arms", "R1,R5", "--trials", "1", "--model", "nemotron-super",
+                                      "--user-model", "nemotron-super", "--retry-connection-errors", "5",
+                                      "--stop-after-errors", "3", "--out-dir", str(tmp_path / "run")])
+    tau2_pilot.main()
+    written = [json.loads(line) for line in (tmp_path / "run" / "rows.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert calls == [("0", "R1"), ("0", "R5"), ("1", "R1")] and len(written) == 3
+    assert not any(row.get("retry_of_connection_error") for row in written)
+
+
 def test_a_dry_run_launch_plans_every_task_of_the_named_split_and_an_unknown_split_is_refused(tmp_path, capsys):
     pytest.importorskip("tau2")
     from test_web import ROOT
