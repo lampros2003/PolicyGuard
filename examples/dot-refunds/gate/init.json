@@ -1,0 +1,140 @@
+{
+ "format": "policyguard-init/1",
+ "done": {
+  "vocabulary": {
+   "tools": [
+    "deny_refund_request",
+    "get_booking",
+    "get_flight_status",
+    "issue_refund",
+    "issue_travel_credit",
+    "rebook",
+    "refund_ancillary_fee"
+   ],
+   "argument_facts": [
+    "amount_usd_x100",
+    "booking_id",
+    "expires_on",
+    "fee_id",
+    "flight_id",
+    "item",
+    "method",
+    "new_flight_id",
+    "processing_fee_usd_x100",
+    "reason",
+    "release_on"
+   ]
+  },
+  "facts": {
+   "kept": [
+    "booking.alternative_offered",
+    "booking.flight_status",
+    "booking.itinerary",
+    "booking.longest_us_foreign_nonstop_hours",
+    "booking.passenger_has_disability",
+    "booking.passenger_response",
+    "booking.refund_requested_on",
+    "booking_current_accessibility_features_unavailable",
+    "booking_current_cabin",
+    "booking_current_connections_count",
+    "booking_current_destination",
+    "booking_current_origin",
+    "booking_fare_usd_x100",
+    "booking_original_accessibility_features_unavailable",
+    "booking_original_cabin",
+    "booking_original_connections_count",
+    "booking_original_destination",
+    "booking_original_origin",
+    "booking_payment_method",
+    "booking_refund_due_usd_x100",
+    "booking_refunded_usd_x100",
+    "booking_taxes_usd_x100",
+    "booking_ticket",
+    "booking_total_paid_usd_x100",
+    "fee_service",
+    "session_refund_rights_notice_shown",
+    "user_confirmed_call"
+   ],
+   "dropped": []
+  },
+  "compile": {
+   "rules": 27,
+   "open_items": [],
+   "unsettled": [],
+   "draft_hash": "5c36919e702a3ac9d5cd4b585f2161cf8a4b88f934eb0caf34f6272313a3488f"
+  },
+  "open items": {
+   "held": []
+  },
+  "cases": {
+   "cases": 47,
+   "decisions": {
+    "ALLOW": 15,
+    "BLOCK": 22,
+    "ESCALATE": 10
+   },
+   "signed_by": null
+  },
+  "files": [
+   "README.md",
+   "run.sh"
+  ]
+ },
+ "facts": {
+  "booking.flight_status": "keep",
+  "booking.alternative_offered": "keep",
+  "booking.passenger_response": "keep",
+  "booking.passenger_has_disability": "keep",
+  "booking.itinerary": "keep",
+  "booking_original_origin": "keep",
+  "booking_original_destination": "keep",
+  "booking_current_origin": "keep",
+  "booking_current_destination": "keep",
+  "booking_original_connections_count": "keep",
+  "booking_current_connections_count": "keep",
+  "booking_original_cabin": "keep",
+  "booking_current_cabin": "keep",
+  "booking_original_accessibility_features_unavailable": "keep",
+  "booking_current_accessibility_features_unavailable": "keep",
+  "booking_payment_method": "keep",
+  "booking_refunded_usd_x100": "keep",
+  "booking_fare_usd_x100": "keep",
+  "booking_taxes_usd_x100": "keep",
+  "booking_total_paid_usd_x100": "keep",
+  "booking_ticket": "keep",
+  "booking_refund_due_usd_x100": "keep",
+  "session_refund_rights_notice_shown": "keep",
+  "fee_service": "keep",
+  "booking.longest_us_foreign_nonstop_hours": "keep",
+  "booking.refund_requested_on": "keep",
+  "user_confirmed_call": "keep"
+ },
+ "skipped": [],
+ "inputs": {
+  "policy": {
+   "path": "../policy.md",
+   "sha256": "bcce5fd7125ec55d24eb496ace68649c59ef9dc03f1bb7f3ddd5cc60798abab6"
+  },
+  "tools": {
+   "path": "../tools.json",
+   "sha256": "88f1c1c4938823f2034399e587b8f862981ddfc831bab0a0719056d147b8deac"
+  },
+  "state_schema": {
+   "path": "../state.json",
+   "sha256": "653e356cdffaa6cfafb2d7a97e2a46ac45a721c451f67d7460b178afa2acb545"
+  },
+  "session": {
+   "path": "../session.json",
+   "sha256": "3a34ff8dbfd2c33020b940bbd6edc07863225878a480595317021474439c8675"
+  },
+  "examples": {
+   "path": "../calls.json",
+   "sha256": "1a3108a20a7119729645c6f9b718b8d94a3b68cf8eb3be0c0707bb57708f87af"
+  },
+  "config": {
+   "provider": "nvidia-nemotron"
+  }
+ },
+ "name": "dot-refunds",
+ "samples": 3
+}

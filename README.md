@@ -213,6 +213,15 @@ the commands wrote them and 21 calls to try: `python examples/helpdesk/run.py`. 
 is `policyguard init` run once on a SaaS support and billing policy (ten tools, 936 words): the gate it wrote decides
 all 35 calls labelled from the policy beforehand as the policy says (`python examples/larkspur/run.py`), and
 `live_agent.py` puts it in front of a live model that talks with scripted customers, in process or over HTTP.
+[`examples/dot-refunds`](examples/dot-refunds) is `policyguard init` run once on a real regulation, the U.S.
+Department of Transportation's airline refund rule (14 CFR Part 260, excerpted word for word from the eCFR), for an
+airline assistant with seven tools: its gate decides 25 of the 49 calls labelled from the regulation beforehand as the
+regulation says (`python examples/dot-refunds/run.py`, which names each of the other 24 and why).
+
+[`examples/gdpr-requests`](examples/gdpr-requests) is `policyguard init` run on text nobody wrote for PolicyGuard, the
+GDPR's articles on requests from data subjects (12, 15, 17, 18 and 21, word for word from the Official Journal), for a
+privacy-request assistant with 13 tools: its gate decides 30 of the 44 calls labelled from the Regulation as the
+Regulation says (`python examples/gdpr-requests/run.py` names each other call and why).
 
 ### The conversation and earlier calls
 
@@ -229,7 +238,8 @@ German, Greek or Russian; `Conversation(affirms=model_affirms(ask))` asks a mode
 for a missing yes tells the agent why: it did not ask the user, it did not show the values it lists, or the reply was
 not a plain yes, quoting the "but …", the "if …" or the question to answer first. `called.<tool>` reads whether a tool ran in this conversation. A fact bound as
 `{"history": "reset_password", "same": ["account_id"], "hours": 24}` counts the earlier calls the guard logged with
-the same account in the last day. A fact marked `"prerequisite": true` is one the conversation can still make true:
+the same account in the last day; `"with": {"about": "restriction_lifting"}` beside it counts only the earlier calls
+whose argument held that value (a notice of one kind). A fact marked `"prerequisite": true` is one the conversation can still make true:
 a call refused only for it gets REQUIRE with what to do, every other refusal gets BLOCK.
 
 ### In front of an agent that is already built
