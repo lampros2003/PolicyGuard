@@ -18,7 +18,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
-from .models import Digest, StrictModel
+from .models import Digest, StrictModel, carried_facts, names_prerequisites, prerequisite_facts
 
 
 ENGINE_ERRORS = (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, http.client.HTTPException)
@@ -41,6 +41,35 @@ def guard_decision(evaluate: Callable[[str, dict[str, Any]], Mapping[str, Any]],
     except ENGINE_ERRORS as exc:
         return {"kind": "ESCALATE", "rules": [], "facts": facts, "error": str(exc)[:200], **engine}
     return {"kind": result["kind"], "rules": fired_rules(result), "facts": facts, **engine}
+
+
+def lasting_rules(evaluate: Callable[[str, dict[str, Any]], Mapping[str, Any]], tool: str, facts: dict[str, Any],
+                  decision: Mapping[str, Any]) -> list[str] | None:
+    """For a BLOCK that cites rules, the rules it cites that would still stop the call once every prerequisite the
+    call carries holds: the call decided again with each of the active vocabulary's prerequisite facts (what the agent
+    or user can still make true in the conversation) set to true. Those reasons stay whatever happens next in the
+    conversation. An empty list means no rule it cites stays, and the call is still refused because no rule permits it.
+
+    None when there is nothing to say: the decision is not such a BLOCK, the vocabulary does not name its
+    prerequisites, the call would then not be blocked (the conversation can still lift the refusal), it would be
+    blocked only by a rule that does not stop it now, or the second decision fails. Only reads the rules: the
+    decision is never changed."""
+    if decision["kind"] != "BLOCK" or not decision["rules"] or "error" in decision or not names_prerequisites():
+        return None
+    carried = carried_facts(tool)
+    wanted = sorted(fact for fact in prerequisite_facts() if carried is None or fact in carried)
+    if all(facts.get(fact) is True for fact in wanted):  # each already holds, or there is none: every reason stays
+        return list(decision["rules"])
+    try:
+        result = evaluate(tool, {**facts, **dict.fromkeys(wanted, True)})
+        outcomes = {row["rule_id"]: row["outcome"] for row in result["rules"]}
+        kind = result["kind"]
+    except ENGINE_ERRORS:
+        return None
+    blocking = {rule for rule, outcome in outcomes.items() if outcome == "BLOCK"}
+    if kind != "BLOCK" or (blocking and not blocking & set(decision["rules"])):
+        return None
+    return [rule for rule in decision["rules"] if outcomes.get(rule) in FIRING]
 
 
 class Snapshot(StrictModel):

@@ -37,6 +37,7 @@ one evaluation takes at most a fixed number of steps, however long the lists it 
 A binding that cannot be resolved yields no value: the fact is then unknown, and an unknown fact never allows.
 """
 
+import copy
 import json
 import re
 from collections import ChainMap
@@ -628,6 +629,93 @@ def _kind(schema: Any) -> str | None:
     return kind if isinstance(kind, str) else None
 
 
+BASIC_TYPES = {"string": "string", "number": "number", "integer": "number", "boolean": "boolean", "array": "array",
+               "object": "object", "null": "null"}
+"""JSON Schema's types as the basic kinds of value a call's argument is checked for: a whole number is a number."""
+
+
+def _declared(schema: Any) -> list[str] | None:
+    """The JSON types an argument's schema names, from "type" or from the alternatives of "anyOf" or "oneOf"; None
+    when it does not name them plainly (no type, a reference, an alternative without one, an unknown type)."""
+    if not isinstance(schema, Mapping):
+        return None
+    kind = schema.get("type")
+    if kind is None:
+        options = next((schema[key] for key in ("anyOf", "oneOf") if isinstance(schema.get(key), list)), None)
+        found = [_declared(option) for option in options or ()]
+        if not found or any(names is None for names in found):
+            return None
+        return list(dict.fromkeys(name for names in found for name in names or ()))
+    names = [kind] if isinstance(kind, str) else kind if isinstance(kind, list) and kind else None
+    if names is None or not all(isinstance(name, str) and name in BASIC_TYPES for name in names):
+        return None
+    return list(dict.fromkeys(names))
+
+
+def _basic(value: Any) -> str:
+    """The basic JSON kind of a value."""
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "boolean"
+    if isinstance(value, (int, float)):
+        return "number"
+    if isinstance(value, str):
+        return "string"
+    if isinstance(value, (list, tuple)):
+        return "array"
+    return "object" if isinstance(value, Mapping) else type(value).__name__
+
+
+def argument_problems(schema: Any, arguments: Mapping[str, Any]) -> list[dict[str, str]]:
+    """How a call's arguments do not fit its tool's JSON Schema (the tool's "parameters"), in the order found:
+    {"argument", "problem": "unknown"} for an argument the schema's properties do not have, unless the schema admits
+    others ("additionalProperties" true or a schema, or "patternProperties"); {"argument", "problem": "missing"} for a
+    required argument the call leaves out; {"argument", "problem": "type", "expected", "given"} for a value of another
+    basic kind than the schema names (text, number, true/false, list, object; a whole number is a number).
+
+    Only what the schema says plainly is checked: nothing for a schema without "properties", no type for an argument
+    whose schema names none, and a null value is never taken for a wrong type. [] when the arguments fit."""
+    properties = schema.get("properties") if isinstance(schema, Mapping) else None
+    if not isinstance(properties, Mapping):
+        return []
+    extra = schema.get("additionalProperties")
+    admits_others = extra is True or isinstance(extra, Mapping) or "patternProperties" in schema
+    problems: list[dict[str, str]] = []
+    for name, value in arguments.items():
+        if name not in properties:
+            if not admits_others:
+                problems.append({"argument": name, "problem": "unknown"})
+            continue
+        declared = _declared(properties[name])
+        given = _basic(value)
+        if declared is not None and value is not None and given not in {BASIC_TYPES[kind] for kind in declared}:
+            problems.append({"argument": name, "problem": "type",
+                             "expected": " or ".join(kind for kind in declared if kind != "null") or "null",
+                             "given": given})
+    required = schema.get("required")
+    for name in required if isinstance(required, list) else ():
+        if isinstance(name, str) and name not in arguments:
+            problems.append({"argument": name, "problem": "missing"})
+    return problems
+
+
+def described_arguments(schema: Any) -> str:
+    """The arguments a tool takes, as its JSON Schema lists them, for the agent: each with its type, and which are
+    required."""
+    properties = _properties(schema)
+    if not properties:
+        return "no arguments"
+    required = schema.get("required")
+    needed = set(required) if isinstance(required, list) else set()
+    described = []
+    for name, spec in properties.items():
+        notes = [note for note in (" or ".join(kind for kind in _declared(spec) or () if kind != "null"),
+                                   "required" if name in needed else "") if note]
+        described.append(f"{name} ({', '.join(notes)})" if notes else name)
+    return ", ".join(described)
+
+
 def argument_bindings(tools: Iterable[Mapping[str, Any]]) -> tuple[dict[str, str], Bindings]:
     """Tool descriptions and one binding per scalar argument, read off function-calling tool schemas.
 
@@ -685,13 +773,18 @@ def domain_from_tools(name: str, tools: Iterable[Mapping[str, Any]], more: Bindi
     The bindings marked `"prerequisite": true` are the vocabulary's prerequisites, and its refusals always get the
     kind their cause calls for: REQUIRE for a call that only waits for a prerequisite, BLOCK for every other one
     (every one, when none is marked). With `grows`, the vocabulary registered under `name` before may gain facts
-    (`register_domain`).
+    (`register_domain`). The vocabulary keeps each tool's schema, so `Guard.decide_call` checks every call's arguments
+    against it.
     """
+    tools = list(tools)
     described, bindings = argument_bindings(tools)
     if more is not None:
         bindings = bindings.merged(more)
+    specs = [tool.get("function", tool) for tool in tools]
+    schemas = {spec["name"]: copy.deepcopy(dict(spec["parameters"])) for spec in specs
+               if isinstance(spec.get("parameters"), Mapping)}
     register_domain(name, bindings.vocabulary(), described, fact_tools=bindings.fact_tools(),
-                    prerequisites=bindings.prerequisites(), grows=grows)
+                    prerequisites=bindings.prerequisites(), grows=grows, arguments=schemas)
     return bindings
 
 
