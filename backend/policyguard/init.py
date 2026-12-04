@@ -383,7 +383,9 @@ def _fact_lines(name: str, binding: Binding, examples: Sequence[Mapping[str, Any
     return lines
 
 
-CONFIRMS = re.compile(r"\bconfirm|\bexplicit(?:ly)? (?:yes|consent|agreement|approval)\b|\bsays? yes\b", re.IGNORECASE)
+CONFIRMS = re.compile(r"\bconfirm|\bexplicit(?:ly)? (?:yes|consent|agreement|approval)\b|\bsays? yes\b"
+                      r"|\bagree(?:s|d)?\b|\bconsent(?:s|ed)?\b", re.IGNORECASE)
+"""A policy that speaks of the user's yes: a confirmation, or the user agreeing or consenting to what is done."""
 CONFIRMED = "user_confirmed_call"
 
 

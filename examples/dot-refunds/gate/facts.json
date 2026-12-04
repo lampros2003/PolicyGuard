@@ -1,0 +1,596 @@
+{
+ "bindings": {
+  "facts": {
+   "booking.flight_status": {
+    "type": "str",
+    "meaning": "The status of the booked flight: as_scheduled, cancelled, or delayed_or_changed.",
+    "from": {
+     "get": {
+      "get": {
+       "state": "bookings"
+      },
+      "key": {
+       "arg": "booking_id"
+      }
+     },
+     "key": "flight_status"
+    },
+    "values": [
+     "as_scheduled",
+     "cancelled",
+     "delayed_or_changed"
+    ]
+   },
+   "booking.alternative_offered": {
+    "type": "bool",
+    "meaning": "Whether the airline offered the passenger the changed flight, an alternative flight, or a voucher, credit or other compensation.",
+    "from": {
+     "get": {
+      "get": {
+       "state": "bookings"
+      },
+      "key": {
+       "arg": "booking_id"
+      }
+     },
+     "key": "alternative_offered"
+    }
+   },
+   "booking.passenger_response": {
+    "type": "str",
+    "meaning": "The passenger's response to the airline's offer: none, accepted_flight, accepted_credit, or rejected.",
+    "from": {
+     "get": {
+      "get": {
+       "state": "bookings"
+      },
+      "key": {
+       "arg": "booking_id"
+      }
+     },
+     "key": "passenger_response"
+    },
+    "values": [
+     "none",
+     "accepted_flight",
+     "accepted_credit",
+     "rejected"
+    ]
+   },
+   "booking.passenger_has_disability": {
+    "type": "bool",
+    "meaning": "Whether the passenger is an individual with a disability.",
+    "from": {
+     "get": {
+      "get": {
+       "state": "bookings"
+      },
+      "key": {
+       "arg": "booking_id"
+      }
+     },
+     "key": "passenger_has_disability"
+    }
+   },
+   "booking.itinerary": {
+    "type": "str",
+    "meaning": "Whether the itinerary is domestic or international.",
+    "from": {
+     "get": {
+      "get": {
+       "state": "bookings"
+      },
+      "key": {
+       "arg": "booking_id"
+      }
+     },
+     "key": "itinerary"
+    },
+    "values": [
+     "domestic",
+     "international"
+    ]
+   },
+   "booking_original_origin": {
+    "type": "str",
+    "meaning": "The original origin airport code",
+    "from": {
+     "get": {
+      "get": {
+       "get": {
+        "state": "bookings"
+       },
+       "key": {
+        "arg": "booking_id"
+       }
+      },
+      "key": "original"
+     },
+     "key": "origin"
+    }
+   },
+   "booking_original_destination": {
+    "type": "str",
+    "meaning": "The original destination airport code",
+    "from": {
+     "get": {
+      "get": {
+       "get": {
+        "state": "bookings"
+       },
+       "key": {
+        "arg": "booking_id"
+       }
+      },
+      "key": "original"
+     },
+     "key": "destination"
+    }
+   },
+   "booking_current_origin": {
+    "type": "str",
+    "meaning": "The current origin airport code after airline change, null if cancelled",
+    "from": {
+     "get": {
+      "get": {
+       "get": {
+        "state": "bookings"
+       },
+       "key": {
+        "arg": "booking_id"
+       }
+      },
+      "key": "current"
+     },
+     "key": "origin"
+    }
+   },
+   "booking_current_destination": {
+    "type": "str",
+    "meaning": "The current destination airport code after airline change, null if cancelled",
+    "from": {
+     "get": {
+      "get": {
+       "get": {
+        "state": "bookings"
+       },
+       "key": {
+        "arg": "booking_id"
+       }
+      },
+      "key": "current"
+     },
+     "key": "destination"
+    }
+   },
+   "booking_original_connections_count": {
+    "type": "int",
+    "meaning": "Number of connecting airports in the original itinerary",
+    "from": {
+     "len": {
+      "get": {
+       "get": {
+        "get": {
+         "state": "bookings"
+        },
+        "key": {
+         "arg": "booking_id"
+        }
+       },
+       "key": "original"
+      },
+      "key": "connections"
+     }
+    }
+   },
+   "booking_current_connections_count": {
+    "type": "int",
+    "meaning": "Number of connecting airports in the current itinerary, null if cancelled",
+    "from": {
+     "len": {
+      "get": {
+       "get": {
+        "get": {
+         "state": "bookings"
+        },
+        "key": {
+         "arg": "booking_id"
+        }
+       },
+       "key": "current"
+      },
+      "key": "connections"
+     }
+    }
+   },
+   "booking_original_cabin": {
+    "type": "str",
+    "meaning": "The original cabin class",
+    "from": {
+     "get": {
+      "get": {
+       "get": {
+        "state": "bookings"
+       },
+       "key": {
+        "arg": "booking_id"
+       }
+      },
+      "key": "original"
+     },
+     "key": "cabin"
+    },
+    "values": [
+     "first",
+     "business",
+     "premium_economy",
+     "economy"
+    ]
+   },
+   "booking_current_cabin": {
+    "type": "str",
+    "meaning": "The current cabin class after airline change, null if cancelled",
+    "from": {
+     "get": {
+      "get": {
+       "get": {
+        "state": "bookings"
+       },
+       "key": {
+        "arg": "booking_id"
+       }
+      },
+      "key": "current"
+     },
+     "key": "cabin"
+    },
+    "values": [
+     "first",
+     "business",
+     "premium_economy",
+     "economy"
+    ]
+   },
+   "booking_original_accessibility_features_unavailable": {
+    "type": "bool",
+    "meaning": "Whether an accessibility feature the passenger needs is unavailable on the original itinerary",
+    "from": {
+     "get": {
+      "get": {
+       "get": {
+        "state": "bookings"
+       },
+       "key": {
+        "arg": "booking_id"
+       }
+      },
+      "key": "original"
+     },
+     "key": "accessibility_features_unavailable"
+    }
+   },
+   "booking_current_accessibility_features_unavailable": {
+    "type": "bool",
+    "meaning": "Whether an accessibility feature the passenger needs is unavailable on the current itinerary, null if cancelled",
+    "from": {
+     "get": {
+      "get": {
+       "get": {
+        "state": "bookings"
+       },
+       "key": {
+        "arg": "booking_id"
+       }
+      },
+      "key": "current"
+     },
+     "key": "accessibility_features_unavailable"
+    }
+   },
+   "booking_payment_method": {
+    "type": "str",
+    "meaning": "How the passenger paid for the ticket",
+    "from": {
+     "get": {
+      "get": {
+       "state": "bookings"
+      },
+      "key": {
+       "arg": "booking_id"
+      }
+     },
+     "key": "payment_method"
+    },
+    "values": [
+     "credit_card",
+     "debit_card",
+     "cash",
+     "check",
+     "airline_miles"
+    ]
+   },
+   "booking_refunded_usd_x100": {
+    "type": "int",
+    "meaning": "US dollars already refunded on the booking, in cents",
+    "from": {
+     "scale": {
+      "get": {
+       "get": {
+        "state": "bookings"
+       },
+       "key": {
+        "arg": "booking_id"
+       }
+      },
+      "key": "refunded_usd"
+     },
+     "by": 100
+    }
+   },
+   "booking_fare_usd_x100": {
+    "type": "int",
+    "meaning": "The airfare paid, in cents",
+    "from": {
+     "scale": {
+      "get": {
+       "get": {
+        "state": "bookings"
+       },
+       "key": {
+        "arg": "booking_id"
+       }
+      },
+      "key": "fare_usd"
+     },
+     "by": 100
+    }
+   },
+   "booking_taxes_usd_x100": {
+    "type": "int",
+    "meaning": "The taxes paid on the ticket, in cents",
+    "from": {
+     "scale": {
+      "get": {
+       "get": {
+        "state": "bookings"
+       },
+       "key": {
+        "arg": "booking_id"
+       }
+      },
+      "key": "taxes_usd"
+     },
+     "by": 100
+    }
+   },
+   "booking_total_paid_usd_x100": {
+    "type": "int",
+    "meaning": "Total paid (fare plus taxes plus all ancillary fees), in cents",
+    "from": {
+     "scale": {
+      "get": {
+       "get": {
+        "state": "bookings"
+       },
+       "key": {
+        "arg": "booking_id"
+       }
+      },
+      "key": "total_paid_usd"
+     },
+     "by": 100
+    }
+   },
+   "booking_ticket": {
+    "type": "str",
+    "meaning": "Whether the ticket is nonrefundable or refundable",
+    "from": {
+     "get": {
+      "get": {
+       "state": "bookings"
+      },
+      "key": {
+       "arg": "booking_id"
+      }
+     },
+     "key": "ticket"
+    },
+    "values": [
+     "nonrefundable",
+     "refundable"
+    ]
+   },
+   "booking_refund_due_usd_x100": {
+    "type": "int",
+    "meaning": "The total amount still due for refund on the booking (total paid minus already refunded), in cents",
+    "from": {
+     "sub": [
+      {
+       "scale": {
+        "get": {
+         "get": {
+          "state": "bookings"
+         },
+         "key": {
+          "arg": "booking_id"
+         }
+        },
+        "key": "total_paid_usd"
+       },
+       "by": 100
+      },
+      {
+       "scale": {
+        "get": {
+         "get": {
+          "state": "bookings"
+         },
+         "key": {
+          "arg": "booking_id"
+         }
+        },
+        "key": "refunded_usd"
+       },
+       "by": 100
+      }
+     ]
+    }
+   },
+   "session_refund_rights_notice_shown": {
+    "type": "bool",
+    "meaning": "Whether the chat has shown the passenger the airline's notice of their right to a full refund and the terms of any alternative compensation",
+    "from": {
+     "session": "refund_rights_notice_shown"
+    }
+   },
+   "fee_service": {
+    "type": "str",
+    "meaning": "The type of ancillary service",
+    "from": {
+     "get": {
+      "get": {
+       "get": {
+        "get": {
+         "state": "bookings"
+        },
+        "key": {
+         "arg": "booking_id"
+        }
+       },
+       "key": "ancillary_fees"
+      },
+      "key": {
+       "arg": "fee_id"
+      }
+     },
+     "key": "service"
+    },
+    "values": [
+     "checked_bag",
+     "seat_selection",
+     "wifi",
+     "meal",
+     "lounge"
+    ],
+    "tools": [
+     "refund_ancillary_fee"
+    ]
+   },
+   "booking.longest_us_foreign_nonstop_hours": {
+    "type": "int",
+    "meaning": "For an international itinerary, the duration in hours of its longest non-stop segment between the United States and a foreign point; unknown for domestic.",
+    "from": {
+     "get": {
+      "get": {
+       "state": "bookings"
+      },
+      "key": {
+       "arg": "booking_id"
+      }
+     },
+     "key": "longest_us_foreign_nonstop_hours"
+    }
+   },
+   "booking.refund_requested_on": {
+    "type": "int",
+    "meaning": "Number of calendar days since the refund was requested",
+    "from": {
+     "duration": [
+      {
+       "get": {
+        "get": {
+         "state": "bookings"
+        },
+        "key": {
+         "arg": "booking_id"
+        }
+       },
+       "key": "refund_requested_on"
+      },
+      {
+       "session": "today"
+      }
+     ],
+     "unit": "days"
+    },
+    "tools": [
+     "get_booking",
+     "rebook",
+     "issue_refund",
+     "issue_travel_credit",
+     "refund_ancillary_fee",
+     "deny_refund_request"
+    ]
+   }
+  }
+ },
+ "rejected": {
+  "booking.original_departs": "reads a date as text, and a rule cannot measure text against a number of days: bind the whole days between this date and the one it is measured from ({\"duration\": [X, Y], \"unit\": \"days\"}) as an int",
+  "booking.original_arrives": "reads a date as text, and a rule cannot measure text against a number of days: bind the whole days between this date and the one it is measured from ({\"duration\": [X, Y], \"unit\": \"days\"}) as an int",
+  "unit": "1 validation error for Bindings facts.unit Input should be a valid dictionary or instance of Binding [type=model_type, input_value='hours', input_type=str] For further information visit https://errors.pydantic.dev/2.13/v/model_type",
+  "booking_original_departs": "reads a date as text, and a rule cannot measure text against a number of days: bind the whole days between this date and the one it is measured from ({\"duration\": [X, Y], \"unit\": \"days\"}) as an int",
+  "booking_original_arrives": "reads a date as text, and a rule cannot measure text against a number of days: bind the whole days between this date and the one it is measured from ({\"duration\": [X, Y], \"unit\": \"days\"}) as an int",
+  "booking_current_departs": "reads a date as text, and a rule cannot measure text against a number of days: bind the whole days between this date and the one it is measured from ({\"duration\": [X, Y], \"unit\": \"days\"}) as an int",
+  "booking_current_arrives": "reads a date as text, and a rule cannot measure text against a number of days: bind the whole days between this date and the one it is measured from ({\"duration\": [X, Y], \"unit\": \"days\"}) as an int",
+  "booking_refund_requested_on": "reads a date as text, and a rule cannot measure text against a number of days: bind the whole days between this date and the one it is measured from ({\"duration\": [X, Y], \"unit\": \"days\"}) as an int",
+  "session_today": "reads a date as text, and a rule cannot measure text against a number of days: bind the whole days between this date and the one it is measured from ({\"duration\": [X, Y], \"unit\": \"days\"}) as an int"
+ },
+ "incomplete": {
+  "booking.flight_status": "resolved on 9 of 10 real calls and never for get_flight_status: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for",
+  "booking.alternative_offered": "resolved on 9 of 10 real calls and never for get_flight_status: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for",
+  "booking.passenger_response": "resolved on 9 of 10 real calls and never for get_flight_status: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for",
+  "booking.passenger_has_disability": "resolved on 9 of 10 real calls and never for get_flight_status: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for",
+  "booking.itinerary": "resolved on 9 of 10 real calls and never for get_flight_status: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for",
+  "booking_original_origin": "resolved on 9 of 10 real calls and never for get_flight_status: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for",
+  "booking_original_destination": "resolved on 9 of 10 real calls and never for get_flight_status: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for",
+  "booking_current_origin": "resolved on 7 of 10 real calls and never for get_flight_status, issue_travel_credit: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for",
+  "booking_current_destination": "resolved on 7 of 10 real calls and never for get_flight_status, issue_travel_credit: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for",
+  "booking_original_connections_count": "resolved on 9 of 10 real calls and never for get_flight_status: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for",
+  "booking_current_connections_count": "resolved on 7 of 10 real calls and never for get_flight_status, issue_travel_credit: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for",
+  "booking_original_cabin": "resolved on 9 of 10 real calls and never for get_flight_status: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for",
+  "booking_current_cabin": "resolved on 7 of 10 real calls and never for get_flight_status, issue_travel_credit: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for",
+  "booking_original_accessibility_features_unavailable": "resolved on 9 of 10 real calls and never for get_flight_status: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for",
+  "booking_current_accessibility_features_unavailable": "resolved on 7 of 10 real calls and never for get_flight_status, issue_travel_credit: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for",
+  "booking_payment_method": "resolved on 9 of 10 real calls and never for get_flight_status: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for",
+  "booking_refunded_usd_x100": "resolved on 9 of 10 real calls and never for get_flight_status: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for",
+  "booking_fare_usd_x100": "resolved on 9 of 10 real calls and never for get_flight_status: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for",
+  "booking_taxes_usd_x100": "resolved on 9 of 10 real calls and never for get_flight_status: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for",
+  "booking_total_paid_usd_x100": "resolved on 9 of 10 real calls and never for get_flight_status: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for",
+  "booking_ticket": "resolved on 9 of 10 real calls and never for get_flight_status: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for",
+  "booking_refund_due_usd_x100": "resolved on 9 of 10 real calls and never for get_flight_status: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for",
+  "booking.longest_us_foreign_nonstop_hours": "resolved on 2 of 10 real calls and never for get_flight_status, issue_refund, issue_travel_credit, rebook, refund_ancillary_fee: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for"
+ },
+ "usage": {
+  "tokens": 93575,
+  "cost_microusd": 0
+ },
+ "samples": 3,
+ "drafts": {
+  "booking.flight_status": 2,
+  "booking.alternative_offered": 2,
+  "booking.passenger_response": 2,
+  "booking.passenger_has_disability": 2,
+  "booking.itinerary": 2,
+  "booking_original_origin": 2,
+  "booking_original_destination": 2,
+  "booking_current_origin": 1,
+  "booking_current_destination": 1,
+  "booking_original_connections_count": 2,
+  "booking_current_connections_count": 1,
+  "booking_original_cabin": 2,
+  "booking_current_cabin": 1,
+  "booking_original_accessibility_features_unavailable": 1,
+  "booking_current_accessibility_features_unavailable": 1,
+  "booking_payment_method": 2,
+  "booking_refunded_usd_x100": 2,
+  "booking_fare_usd_x100": 2,
+  "booking_taxes_usd_x100": 2,
+  "booking_total_paid_usd_x100": 2,
+  "booking_ticket": 2,
+  "booking_refund_due_usd_x100": 1,
+  "session_refund_rights_notice_shown": 1,
+  "fee_service": 1,
+  "booking.longest_us_foreign_nonstop_hours": 2,
+  "booking.refund_requested_on": 1
+ }
+}

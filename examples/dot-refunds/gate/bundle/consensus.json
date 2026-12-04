@@ -1,0 +1,418 @@
+{
+ "samples": 3,
+ "completed": 3,
+ "failed": [],
+ "chosen": 2,
+ "agreements": [
+  0.6695174969709928,
+  0.3419570950039199,
+  0.997719335756539
+ ],
+ "unusable_tools": [
+  [],
+  [],
+  []
+ ],
+ "inputs": 14047,
+ "contested": {
+  "deny_refund_request": {
+   "inputs": 1,
+   "examples": [
+    {
+     "facts": {},
+     "decisions": [
+      "ALLOW",
+      "BLOCK",
+      "ALLOW"
+     ]
+    }
+   ]
+  },
+  "get_booking": {
+   "inputs": 1,
+   "examples": [
+    {
+     "facts": {},
+     "decisions": [
+      "ALLOW",
+      "BLOCK",
+      "ALLOW"
+     ]
+    }
+   ]
+  },
+  "get_flight_status": {
+   "inputs": 1,
+   "examples": [
+    {
+     "facts": {},
+     "decisions": [
+      "ALLOW",
+      "BLOCK",
+      "ALLOW"
+     ]
+    }
+   ]
+  },
+  "issue_refund": {
+   "inputs": 8487,
+   "examples": [
+    {
+     "facts": {
+      "booking.alternative_offered": false,
+      "booking.flight_status": "cancelled",
+      "booking.passenger_has_disability": false,
+      "booking.passenger_response": "unlisted-value",
+      "booking_current_accessibility_features_unavailable": true,
+      "booking_current_connections_count": -1,
+      "booking_original_accessibility_features_unavailable": true,
+      "booking_original_connections_count": 0,
+      "booking_ticket": "unlisted-value",
+      "processing_fee_usd_x100": 1
+     },
+     "decisions": [
+      "ESCALATE",
+      "BLOCK",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "booking.alternative_offered": true,
+      "booking.flight_status": "cancelled",
+      "booking.passenger_has_disability": false,
+      "booking.passenger_response": "accepted_credit",
+      "booking_current_accessibility_features_unavailable": false,
+      "booking_current_connections_count": 0,
+      "booking_original_accessibility_features_unavailable": true,
+      "booking_original_connections_count": 1,
+      "booking_ticket": "nonrefundable",
+      "processing_fee_usd_x100": -1
+     },
+     "decisions": [
+      "ESCALATE",
+      "BLOCK",
+      "ESCALATE"
+     ]
+    },
+    {
+     "facts": {
+      "booking.alternative_offered": true,
+      "booking.flight_status": "unlisted-value",
+      "booking.passenger_has_disability": true,
+      "booking.passenger_response": "accepted_flight",
+      "booking_current_accessibility_features_unavailable": true,
+      "booking_current_connections_count": 0,
+      "booking_original_accessibility_features_unavailable": true,
+      "booking_original_connections_count": 0,
+      "booking_ticket": "unlisted-value",
+      "processing_fee_usd_x100": 0
+     },
+     "decisions": [
+      "ESCALATE",
+      "BLOCK",
+      "ESCALATE"
+     ]
+    }
+   ]
+  },
+  "issue_travel_credit": {
+   "inputs": 72,
+   "examples": [
+    {
+     "facts": {
+      "booking.flight_status": "cancelled",
+      "booking.passenger_response": "accepted_credit",
+      "session_refund_rights_notice_shown": false,
+      "user_confirmed_call": false
+     },
+     "decisions": [
+      "ESCALATE",
+      "BLOCK",
+      "ESCALATE"
+     ]
+    },
+    {
+     "facts": {
+      "booking.flight_status": "cancelled",
+      "booking.passenger_response": "accepted_credit",
+      "session_refund_rights_notice_shown": false,
+      "user_confirmed_call": true
+     },
+     "decisions": [
+      "ESCALATE",
+      "BLOCK",
+      "ESCALATE"
+     ]
+    },
+    {
+     "facts": {
+      "booking.flight_status": "cancelled",
+      "booking.passenger_response": "accepted_credit",
+      "session_refund_rights_notice_shown": true,
+      "user_confirmed_call": false
+     },
+     "decisions": [
+      "ESCALATE",
+      "REQUIRE",
+      "ESCALATE"
+     ]
+    }
+   ]
+  },
+  "rebook": {
+   "inputs": 1,
+   "examples": [
+    {
+     "facts": {},
+     "decisions": [
+      "ALLOW",
+      "BLOCK",
+      "ALLOW"
+     ]
+    }
+   ]
+  },
+  "refund_ancillary_fee": {
+   "inputs": 5355,
+   "examples": [
+    {
+     "facts": {
+      "amount_usd_x100": -2,
+      "booking.flight_status": "cancelled",
+      "booking.itinerary": "international",
+      "booking.passenger_response": "accepted_credit",
+      "booking_fare_usd_x100": -2,
+      "fee_service": "checked_bag",
+      "processing_fee_usd_x100": -1
+     },
+     "decisions": [
+      "ESCALATE",
+      "BLOCK",
+      "ESCALATE"
+     ]
+    },
+    {
+     "facts": {
+      "amount_usd_x100": -2,
+      "booking.flight_status": "cancelled",
+      "booking.itinerary": "international",
+      "booking.passenger_response": "accepted_credit",
+      "booking_fare_usd_x100": -2,
+      "fee_service": "checked_bag",
+      "processing_fee_usd_x100": 0
+     },
+     "decisions": [
+      "ESCALATE",
+      "BLOCK",
+      "ESCALATE"
+     ]
+    },
+    {
+     "facts": {
+      "amount_usd_x100": -2,
+      "booking.flight_status": "cancelled",
+      "booking.itinerary": "international",
+      "booking.passenger_response": "accepted_credit",
+      "booking_fare_usd_x100": -2,
+      "fee_service": "checked_bag",
+      "processing_fee_usd_x100": 1
+     },
+     "decisions": [
+      "ESCALATE",
+      "BLOCK",
+      "BLOCK"
+     ]
+    }
+   ]
+  }
+ },
+ "settled": [
+  {
+   "clause_id": "260.4.a.1",
+   "sentence": "A covered carrier that is the merchant of record shall provide a prompt and automatic refund to a consumer for any fees it collected from the consumer for ancillary services if the service was not pro",
+   "was": "open",
+   "outcome": "rules adopted",
+   "from_sample": 1,
+   "other_compiles": {
+    "dismissed": 1,
+    "restricts": 1
+   }
+  },
+  {
+   "clause_id": "260.5.1",
+   "sentence": "A covered carrier that is the merchant of record or, if a ticket agent is the merchant of record, the covered carrier that operated the flight or the last flight segment in a multiple-carrier itinerar",
+   "was": "open",
+   "outcome": "rules adopted",
+   "from_sample": 1,
+   "other_compiles": {
+    "dismissed": 1,
+    "restricts": 1
+   }
+  },
+  {
+   "clause_id": "260.5.b",
+   "sentence": "A covered carrier does not have an obligation to provide a refund of the fee for a lost or significantly delayed checked bag unless a passenger files a Mishandled Baggage Report (MBR) for the lost or ",
+   "was": "open",
+   "outcome": "rules adopted",
+   "from_sample": 1,
+   "other_compiles": {
+    "open": 1,
+    "restricts": 1
+   }
+  },
+  {
+   "clause_id": "260.5.d",
+   "sentence": "An automatic refund of a bag fee is due when a checked bag is significantly delayed as determined according to paragraph (a) of this section, the passenger has filed an MBR as provided in paragraph (b",
+   "was": "open",
+   "outcome": "rules adopted",
+   "from_sample": 1,
+   "other_compiles": {
+    "dismissed": 1,
+    "restricts": 1
+   }
+  },
+  {
+   "clause_id": "260.5.e",
+   "sentence": "The amount of the refund issued to a consumer must be a value equal to or greater than the fee that the consumer paid to transport his/her checked bag.",
+   "was": "open",
+   "outcome": "rules adopted",
+   "from_sample": 1,
+   "other_compiles": {
+    "open": 1,
+    "restricts": 1
+   }
+  },
+  {
+   "clause_id": "260.5.f",
+   "sentence": "A covered carrier is exempted from the obligation to refund the fee for a significantly delayed bag in situations where the delay resulted from: (1) A passenger's failure to pick up and recheck a bag ",
+   "was": "open",
+   "outcome": "rules adopted",
+   "from_sample": 1,
+   "other_compiles": {
+    "open": 1,
+    "restricts": 1
+   }
+  },
+  {
+   "clause_id": "260.6.a.1",
+   "sentence": "A covered carrier that is the merchant of record must provide a full and prompt refund of the airfare, including any taxes and ancillary fees, as set forth in paragraph (a)(2) of this section to a con",
+   "was": "open",
+   "outcome": "rules adopted",
+   "from_sample": 1,
+   "other_compiles": {
+    "dismissed": 1,
+    "restricts": 1
+   }
+  },
+  {
+   "clause_id": "260.6.a.2",
+   "sentence": "A full refund of the airfare, including any taxes and ancillary fees, is due to a consumer as described in paragraphs (a)(2)(i) through (iii) of this section: (i) A flight is canceled and a consumer i",
+   "was": "open",
+   "outcome": "rules adopted",
+   "from_sample": 1,
+   "other_compiles": {
+    "absent": 1,
+    "grants": 1
+   }
+  },
+  {
+   "clause_id": "260.6.b",
+   "sentence": "A carrier that is the merchant of record must provide a full and prompt refund to an individual with a disability upon notification by the individual with a disability that he/she does not want to con",
+   "was": "open",
+   "outcome": "rules adopted",
+   "from_sample": 1,
+   "other_compiles": {
+    "dismissed": 1,
+    "restricts": 1
+   }
+  },
+  {
+   "clause_id": "260.6.c",
+   "sentence": "A covered carrier may offer a voucher, credit, or other form of compensation as an explicit alternative to providing a refund required by paragraph (a) of this section if: (1) The offer includes a cle",
+   "was": "open",
+   "outcome": "rules adopted",
+   "from_sample": 1,
+   "other_compiles": {
+    "open": 1,
+    "grants": 1
+   }
+  },
+  {
+   "clause_id": "260.7",
+   "sentence": "A covered carrier must not deem a consumer to have accepted an offer for travel credits, vouchers, or other compensation in lieu of a refund under \u00a7 260.6(c) unless the consumer affirmatively agrees t",
+   "was": "open",
+   "outcome": "rules adopted",
+   "from_sample": 0,
+   "other_compiles": {
+    "restricts": 2
+   }
+  },
+  {
+   "clause_id": "260.8",
+   "sentence": "In carrying out the requirements of \u00a7 260.6(c), a covered carrier must clearly and conspicuously disclose, no later than at the time of voucher or credit offer, any material restrictions, limitations,",
+   "was": "open",
+   "outcome": "rules adopted",
+   "from_sample": 1,
+   "other_compiles": {
+    "dismissed": 1,
+    "restricts": 1
+   }
+  },
+  {
+   "clause_id": "260.10.payment",
+   "sentence": "When a refund of a fare or a fee for an ancillary service, including a fee for lost or significantly delayed checked baggage, is due pursuant to this part, the refund must be issued promptly in the or",
+   "was": "open",
+   "outcome": "rules adopted",
+   "from_sample": 1,
+   "other_compiles": {
+    "open": 1,
+    "restricts": 1
+   }
+  },
+  {
+   "clause_id": "260.4.a.1",
+   "sentence": "A covered carrier that is the merchant of record shall provide a prompt and automatic refund to a consumer for any fees it collected from the consumer for ancillary services if the service was not pro",
+   "was": "refusing a call most compiles allow",
+   "outcome": "rules adopted",
+   "from_sample": 1,
+   "other_compiles": {
+    "dismissed": 1,
+    "restricts": 1
+   }
+  }
+ ],
+ "disputed": [
+  "260.7"
+ ],
+ "overread": [
+  "260.7"
+ ],
+ "follow_ups": [
+  {
+   "clause_id": "260.5.d",
+   "outcome": "refused",
+   "problem": "for refund_ancillary_fee with booking.flight_status='as_scheduled', booking.passenger_response='none', fee_service='checked_bag', the old rules gave BLOCK and these allow the call. Corrected rules must still refuse every call the old ones refused."
+  },
+  {
+   "clause_id": "260.6.a.1",
+   "outcome": "rewritten",
+   "problem": null
+  },
+  {
+   "clause_id": "260.6.b",
+   "outcome": "rewritten",
+   "problem": null
+  },
+  {
+   "clause_id": "260.7",
+   "outcome": "rewritten",
+   "problem": null
+  },
+  {
+   "clause_id": "260.5.d",
+   "outcome": "refused",
+   "problem": "for refund_ancillary_fee with booking.flight_status='as_scheduled', booking.passenger_response='none', fee_service='checked_bag', the old rules gave BLOCK and these allow the call. Corrected rules must still refuse every call the old ones refused."
+  }
+ ]
+}

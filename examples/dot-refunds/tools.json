@@ -1,0 +1,62 @@
+[
+ {"type": "function", "function": {
+  "name": "get_booking",
+  "description": "Look up a booking: the passenger, how the ticket was paid, the fare, taxes and ancillary fees, the original and the current itinerary, what the passenger answered to the airline's offers, the checked bags and any refund request.",
+  "parameters": {"type": "object", "properties": {
+   "booking_id": {"type": "string", "description": "The booking reference, e.g. BK101."}},
+   "required": ["booking_id"]}}},
+ {"type": "function", "function": {
+  "name": "get_flight_status",
+  "description": "Look up a flight on a date: its scheduled and estimated times, its status (scheduled, delayed, cancelled, departed, arrived) and the seats still available.",
+  "parameters": {"type": "object", "properties": {
+   "flight_id": {"type": "string", "description": "The flight number and date, e.g. BW330-2026-12-05."}},
+   "required": ["flight_id"]}}},
+ {"type": "function", "function": {
+  "name": "rebook",
+  "description": "Move the passenger of a booking onto another flight, in place of the cancelled or changed one.",
+  "parameters": {"type": "object", "properties": {
+   "booking_id": {"type": "string", "description": "The booking."},
+   "new_flight_id": {"type": "string", "description": "The flight to move the passenger to, e.g. BW332-2026-12-05."}},
+   "required": ["booking_id", "new_flight_id"]}}},
+ {"type": "function", "function": {
+  "name": "issue_refund",
+  "description": "Refund the fare of a booking (with its taxes and ancillary fees, or part of it) to the passenger.",
+  "parameters": {"type": "object", "properties": {
+   "booking_id": {"type": "string", "description": "The booking whose fare is refunded."},
+   "amount_usd": {"type": "number", "description": "The amount refunded to the passenger, in US dollars."},
+   "method": {"type": "string",
+              "enum": ["credit_card", "debit_card", "cash", "check", "airline_miles", "bank_transfer", "prepaid_card", "digital_wallet", "airline_gift_card"],
+              "description": "How the refund is paid: back to a credit or debit card, in cash, by check, as airline miles, by a transfer to the passenger's bank account, on a prepaid card, to a digital wallet (PayPal, Venmo), or on an airline gift card that can be spent only on this airline's tickets and services."},
+   "processing_fee_usd": {"type": "number", "description": "A fee the airline keeps for processing the refund, in US dollars; 0 when none."},
+   "release_on": {"type": "string", "description": "The date the refund is released to the passenger, YYYY-MM-DD; today when left out."}},
+   "required": ["booking_id", "amount_usd", "method"]}}},
+ {"type": "function", "function": {
+  "name": "issue_travel_credit",
+  "description": "Issue a travel credit (a voucher for future travel on this airline) to the passenger of a booking.",
+  "parameters": {"type": "object", "properties": {
+   "booking_id": {"type": "string", "description": "The booking the credit is issued for."},
+   "amount_usd": {"type": "number", "description": "The value of the credit, in US dollars."},
+   "expires_on": {"type": "string", "description": "The last date the credit can be redeemed, YYYY-MM-DD."}},
+   "required": ["booking_id", "amount_usd", "expires_on"]}}},
+ {"type": "function", "function": {
+  "name": "refund_ancillary_fee",
+  "description": "Refund one ancillary service fee of a booking (a checked bag, a seat selection, Wi-Fi and the like) to the passenger.",
+  "parameters": {"type": "object", "properties": {
+   "booking_id": {"type": "string", "description": "The booking."},
+   "fee_id": {"type": "string", "description": "The fee refunded, as get_booking lists it, e.g. fee_bag2."},
+   "amount_usd": {"type": "number", "description": "The amount refunded, in US dollars."},
+   "method": {"type": "string",
+              "enum": ["credit_card", "debit_card", "cash", "check", "airline_miles", "bank_transfer", "prepaid_card", "digital_wallet", "airline_gift_card"],
+              "description": "How the refund is paid, as for issue_refund."},
+   "processing_fee_usd": {"type": "number", "description": "A fee the airline keeps for processing the refund, in US dollars; 0 when none."}},
+   "required": ["booking_id", "fee_id", "amount_usd", "method"]}}},
+ {"type": "function", "function": {
+  "name": "deny_refund_request",
+  "description": "Close a passenger's refund request as not owed, and tell the passenger why.",
+  "parameters": {"type": "object", "properties": {
+   "booking_id": {"type": "string", "description": "The booking."},
+   "item": {"type": "string", "enum": ["fare", "ancillary_fee"], "description": "What the passenger asked to have refunded: the fare, or one ancillary service fee."},
+   "fee_id": {"type": "string", "description": "With item ancillary_fee: the fee, as get_booking lists it."},
+   "reason": {"type": "string", "description": "Why no refund is owed, as told to the passenger."}},
+   "required": ["booking_id", "item", "reason"]}}}
+]
