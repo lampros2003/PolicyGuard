@@ -48,16 +48,18 @@ Repository = "https://github.com/lampros2003/PolicyGuard"
 # without a source checkout. policyguard.paths finds them in either place.
 [tool.setuptools]
 packages = ["policyguard", "policyguard.adapters", "policyguard.benchmarks", "policyguard.web", "policyguard.policies",
-            "policyguard.docs"]
+            "policyguard.docs", "policyguard.providers"]
 
 [tool.setuptools.package-dir]
 policyguard = "backend/policyguard"
 "policyguard.policies" = "policies"
 "policyguard.docs" = "docs"
+"policyguard.providers" = "providers"
 
 [tool.setuptools.package-data]
 policyguard = ["agents.toml", "*.rego", "web/templates/*.html", "web/static/*"]
 "policyguard.policies" = ["**/*.md", "**/*.json", "**/LICENSE"]
+"policyguard.providers" = ["*.json"]
 "policyguard.docs" = ["results.json", "tau2_results.json", "episodes/*.json"]
 
 [tool.pytest.ini_options]

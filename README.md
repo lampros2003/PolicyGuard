@@ -145,7 +145,7 @@ From a policy document and the tool schemas your agent already has, one command 
 ```bash
 pip install .
 export NVIDIA_API_KEY=...    # the variable the provider file names
-policyguard init --policy policy.md --tools tools.json --config providers/nvidia-nemotron.json --out gate \
+policyguard init --policy policy.md --tools tools.json --config nvidia-nemotron --out gate \
     --state-schema state.json --session session.json --examples calls.json
 ./gate/run.sh --state-file db.json    # the gate over HTTP
 ```
@@ -348,8 +348,9 @@ model's reasoning, what the drafts settled among
 themselves and what was asked again. `--transcripts <folder>` keeps one file per model call with what was sent,
 the model's reasoning and its answer.
 [`providers/nvidia.json`](providers/nvidia.json) and [`providers/nvidia-nemotron.json`](providers/nvidia-nemotron.json)
-are ready for the NVIDIA API catalog (`export NVIDIA_API_KEY=...`). Both read the answer as a stream, which a slow
-reasoning model needs. The first makes one call at a time; the second names a faster model and makes three calls at
+are ready for the NVIDIA API catalog (`export NVIDIA_API_KEY=...`). They ship with the package: `--config
+nvidia-nemotron` names one from any folder, and `--config` takes a file of your own as well. Both read the answer as
+a stream, which a slow reasoning model needs. The first makes one call at a time; the second names a faster model and makes three calls at
 once: with `--samples 3` it compiles a 1,300-word policy three times and settles the drafts in about 20 minutes.
 
 ## Install

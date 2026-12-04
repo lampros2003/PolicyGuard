@@ -256,6 +256,24 @@ def test_yes_keeps_every_fact_that_passes_leaves_the_open_items_held_and_signs_a
     assert decide(out, "reset_password", {"account_id": "ana"}) == "ALLOW"
 
 
+def test_the_facts_step_says_what_its_model_call_is_doing_while_a_slow_model_answers(tmp_path, inputs, capsys):
+    """Drafting the facts with a reasoning model takes minutes: the step says once a minute how much of the answer has
+    arrived and when it came, as the compile does, instead of printing nothing until it is done."""
+    from policyguard.transport import _LISTENER
+
+    class Slow(Model):
+        def send(self, packet, max_tokens):
+            if "argument_facts" in packet.get("context", {}):
+                _LISTENER.heard(60, 5400, 800)  # what a streamed answer reports once a minute
+            return super().send(packet, max_tokens)
+
+    run_init(tmp_path / "gate", **inputs, yes=True, by="ci", transport=Slow())
+    printed = capsys.readouterr().out
+    asked = printed.index("Asking the model")
+    assert printed.index("   call 1: 5400 characters after 60 s, 800 of them the answer") > asked
+    assert printed.index("   call 1: answered after 0 s, 10 tokens") < printed.index("3. Compiling")
+
+
 def test_the_command_line_stops_before_any_work_when_the_models_key_is_not_set(tmp_path, inputs, monkeypatch, capsys):
     monkeypatch.delenv(CONFIG["key_env"])
     out = tmp_path / "gate"
@@ -353,3 +371,43 @@ def test_the_help_lists_the_product_commands_init_first_and_lab_holds_the_resear
     monkeypatch.setattr(sys, "argv", ["policyguard", "lab", "demo"])
     cli.main()
     assert json.loads(capsys.readouterr().out)["mode"] == "OFFLINE_CONTRACT_DEMO"
+
+
+def test_config_takes_the_name_of_a_provider_that_ships_from_any_folder_and_names_them_when_it_finds_none(
+        tmp_path, monkeypatch, capsys):
+    """A user who installed the package works in a folder of their own, where providers/ does not exist: --config takes
+    the name of a shipped provider (or the README's providers/<name>.json), and an unknown name lists the shipped ones.
+    The provider files ship inside the wheel."""
+    import tomllib
+
+    from policyguard.paths import PROVIDERS, provider_file, shipped_providers
+    setuptools = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["setuptools"]
+    assert "policyguard.providers" in setuptools["packages"]
+    assert setuptools["package-dir"]["policyguard.providers"] == "providers"
+    assert setuptools["package-data"]["policyguard.providers"] == ["*.json"]
+    assert {"nvidia", "nvidia-nemotron"} <= set(shipped_providers())
+
+    monkeypatch.chdir(tmp_path)
+    assert provider_file("nvidia-nemotron") == provider_file("providers/nvidia-nemotron.json") \
+        == PROVIDERS / "nvidia-nemotron.json"
+    (tmp_path / "nvidia.json").write_text("{}", encoding="utf-8")
+    assert provider_file("nvidia.json") == Path("nvidia.json")  # a file of the user's own comes first
+    with pytest.raises(ValueError, match=r"No provider config at nvidia-ultra: .*\(nvidia, nvidia-nemotron\)"):
+        provider_file("nvidia-ultra")
+
+    key = json.loads((PROVIDERS / "nvidia-nemotron.json").read_text(encoding="utf-8"))["key_env"]
+    monkeypatch.delenv(key, raising=False)
+    (tmp_path / "policy.md").write_text(POLICY, encoding="utf-8")
+    (tmp_path / "tools.json").write_text(json.dumps(TOOLS), encoding="utf-8")
+    for given, said in (("nvidia-nemotron", f"{key} is not set. {PROVIDERS / 'nvidia-nemotron.json'} reads the model's key"),
+                        ("nvidia-ultra", "No provider config at nvidia-ultra")):
+        monkeypatch.setattr(sys, "argv", ["policyguard", "init", "--policy", "policy.md", "--tools", "tools.json",
+                                          "--config", given, "--out", "gate"])
+        with pytest.raises(SystemExit) as stop:
+            cli.main()
+        assert stop.value.code == 2 and said in capsys.readouterr().err and not (tmp_path / "gate").exists()
+    monkeypatch.setattr(sys, "argv", ["policyguard", "compile", "--source", "policy.md", "--document-id", "desk",
+                                      "--config", "nvidia-ultra", "--database", "runs.sqlite3", "--output", "bundle"])
+    with pytest.raises(SystemExit) as stop:
+        cli.main()
+    assert stop.value.code == 2 and "ships with PolicyGuard (nvidia, nvidia-nemotron)" in capsys.readouterr().err

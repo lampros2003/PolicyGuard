@@ -32,13 +32,15 @@ import re
 import shlex
 import shutil
 import sys
+import time
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 from .facts import COMPARISONS, OPERATORS, Binding, Bindings, argument_bindings, check_bindings, load_vocabulary
-from .transport import CONFIG_KEYS, DEFAULT_KEY_ENV, ProviderRefusal
+from .paths import provider_file, shipped_providers
+from .transport import CONFIG_KEYS, DEFAULT_KEY_ENV, ProviderRefusal, listening
 
 FORMAT = "policyguard-init/1"
 RECORD = "init.json"
@@ -62,6 +64,30 @@ def provider(config: Mapping[str, Any]) -> Any:
     """The model the provider config names, as `policyguard compile` and `draft-facts` reach it."""
     from .cli import _provider
     return _provider(config)
+
+
+class _Told:
+    """The model, with what each of its calls is doing said to the person: once a minute how much of a slow answer
+    has arrived, and when it answered. A reasoning model can take minutes, and a step that prints nothing meanwhile
+    looks stuck."""
+
+    def __init__(self, inner: Any, say: Callable[[str], None]) -> None:
+        self._inner, self._say, self._calls = inner, say, itertools.count(1)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
+
+    def send(self, packet: dict[str, Any], max_tokens: int) -> tuple[str, dict[str, Any]]:
+        number, started = next(self._calls), time.monotonic()
+        try:
+            with listening(lambda seconds, characters, answered: self._say(
+                    f"   call {number}: {characters} characters after {seconds} s, {answered} of them the answer")):
+                answer, usage = self._inner.send(packet, max_tokens)
+        except Exception as error:
+            self._say(f"   call {number}: no answer after {round(time.monotonic() - started)} s: {str(error)[:200]}")
+            raise
+        self._say(f"   call {number}: answered after {round(time.monotonic() - started)} s, {usage['tokens']} tokens")
+        return answer, usage
 
 
 class _Person:
@@ -368,7 +394,7 @@ class _Init:
         if not drafted_path.exists():
             self.say("   Asking the model (one call, sometimes two)...")
             bindings, report = draft_bindings(
-                self.model("Drafting the facts"), schemas, state if state is not None else {},
+                _Told(self.model("Drafting the facts"), self.say), schemas, state if state is not None else {},
                 session if session is not None else {}, policy=policy,
                 examples=(lambda: examples) if examples else None,
                 max_tokens=(self.config or {}).get("max_output_tokens", 8000))
@@ -485,7 +511,7 @@ class _Init:
         clause = item["clause_id"]
         if choice == "w":
             answer = self.person.text("       Your answer:")
-            model = self.model("An answer in plain words")
+            model = _Told(self.model("An answer in plain words"), self.say)
             return resolve(domain, bundle, clause, answer=answer, transport=model,
                            max_tokens=(self.config or {}).get("max_output_tokens", 16000))
         if choice == "a":
@@ -674,11 +700,12 @@ def run_init(out: str | Path, policy: str | Path | None = None, tools: str | Pat
         raise ValueError(f"{out} holds the vocabulary {record['name']!r}: give that --name, or a new --out folder")
     record["name"] = record.get("name") if "vocabulary" in done else _name(out, name)
     if config is not None:
-        record["inputs"]["config"] = {"path": str(Path(config).resolve())}
+        record["inputs"]["config"] = {"path": str(provider_file(config).resolve())}
     config_path = Path(record["inputs"]["config"]["path"]) if record["inputs"].get("config") else None
     needs_model = "facts" not in done or "compile" not in done
     if needs_model and config_path is None:
-        raise ValueError("Give --config: the provider file that names the model (see providers/)")
+        raise ValueError("Give --config: the provider file that names the model, or the name of one that ships with "
+                         f"PolicyGuard ({', '.join(shipped_providers())})")
     settings = (_config(config_path, key=needs_model and transport is None)
                 if config_path is not None and (needs_model or config_path.exists()) else None)
     if "compile" not in done and samples is not None:
@@ -754,7 +781,8 @@ def add_commands(commands: Any, with_vocabulary: Any) -> dict[str, Any]:
                                                   "vocabulary file's tool_schemas do too)")
     tools.add_argument("--mcp", metavar="COMMAND", help="The command that starts the MCP server the agent uses, in "
                                                          "quotes: its tools are the agent's tools")
-    init.add_argument("--config", type=Path, help="Provider config naming the model, e.g. providers/nvidia-nemotron.json")
+    init.add_argument("--config", help="Provider config naming the model: a JSON file, or the name of one that ships "
+                                       f"with PolicyGuard ({', '.join(shipped_providers())})")
     init.add_argument("--state-schema", type=Path, help="JSON description of the host's state the facts are read from")
     init.add_argument("--session", type=Path, help="JSON object: session field name to its meaning")
     init.add_argument("--examples", type=Path, help="JSON list of real calls {tool, arguments, state, session}: the "
