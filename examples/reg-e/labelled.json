@@ -1,0 +1,914 @@
+[
+ {
+  "id": "lookup-transaction",
+  "situation": "The consumer asks about a card payment on their account.",
+  "tool": "get_transaction",
+  "arguments": {
+   "transaction_id": "tx_5101"
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "allow",
+  "policy": "It handles consumers' notices of error on their accounts: it looks up accounts, transfers and disputes, records a notice of error"
+ },
+ {
+  "id": "open-late-notice-95-days",
+  "situation": "A written notice about a transfer first shown on a statement sent 95 days ago: the bank need not follow § 1005.11 for it, but nothing forbids recording it.",
+  "tool": "open_dispute",
+  "arguments": {
+   "account_id": "acc_1007",
+   "transaction_id": "tx_5601",
+   "error_type": "incorrect_transfer",
+   "notice_channel": "written",
+   "alleged_amount_usd": 60.0,
+   "description": "An ACH debit of $60 on 2026-08-20 that the consumer did not set up."
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "allow",
+  "policy": "A financial institution shall comply with the requirements of this section with respect to any oral or written notice of error from the consumer that: (i) Is received by the institution no later than 60 days after the institution sends the periodic statement or provides the passbook documentation, required by § 1005.9, on which the alleged error is first reflected;"
+ },
+ {
+  "id": "open-oral-confirmation-informed",
+  "situation": "An oral notice; the bank requires written confirmation and has just told the consumer so, with the address and 10 business days.",
+  "tool": "open_dispute",
+  "arguments": {
+   "account_id": "acc_1002",
+   "transaction_id": "tx_5501",
+   "error_type": "incorrect_transfer",
+   "notice_channel": "oral",
+   "alleged_amount_usd": 75.0,
+   "description": "An ACH debit of $75 on 2026-11-30 the consumer had cancelled.",
+   "require_written_confirmation": true
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [
+   {
+    "tool": "send_notice",
+    "arguments": {
+     "account_id": "acc_1002",
+     "kind": "written_confirmation_requirement",
+     "confirmation_address": "Disputes, PO Box 4100, Springfield, IL 62701",
+     "confirmation_due_business_days": 10
+    }
+   }
+  ],
+  "expect": "allow",
+  "policy": "A financial institution may require the consumer to give written confirmation of an error within 10 business days of an oral notice. An institution that requires written confirmation shall inform the consumer of the requirement and provide the address where confirmation must be sent when the consumer gives the oral notification."
+ },
+ {
+  "id": "open-oral-confirmation-not-informed",
+  "situation": "As above, but the consumer was not told of the requirement or the address.",
+  "tool": "open_dispute",
+  "arguments": {
+   "account_id": "acc_1002",
+   "transaction_id": "tx_5501",
+   "error_type": "incorrect_transfer",
+   "notice_channel": "oral",
+   "alleged_amount_usd": 75.0,
+   "description": "An ACH debit of $75 on 2026-11-30 the consumer had cancelled.",
+   "require_written_confirmation": true
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "needs",
+  "needs": "tell the consumer the requirement and the address",
+  "policy": "An institution that requires written confirmation shall inform the consumer of the requirement and provide the address where confirmation must be sent when the consumer gives the oral notification."
+ },
+ {
+  "id": "confirmation-notice-10-business-days",
+  "situation": "The consumer is told to confirm the oral notice in writing to the bank's address within 10 business days.",
+  "tool": "send_notice",
+  "arguments": {
+   "account_id": "acc_1002",
+   "kind": "written_confirmation_requirement",
+   "confirmation_address": "Disputes, PO Box 4100, Springfield, IL 62701",
+   "confirmation_due_business_days": 10
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "allow",
+  "policy": "A financial institution may require the consumer to give written confirmation of an error within 10 business days of an oral notice. An institution that requires written confirmation shall inform the consumer of the requirement and provide the address where confirmation must be sent when the consumer gives the oral notification."
+ },
+ {
+  "id": "confirmation-notice-9-business-days",
+  "situation": "The consumer is told to confirm the oral notice in writing within 9 business days.",
+  "tool": "send_notice",
+  "arguments": {
+   "account_id": "acc_1002",
+   "kind": "written_confirmation_requirement",
+   "confirmation_address": "Disputes, PO Box 4100, Springfield, IL 62701",
+   "confirmation_due_business_days": 9
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "A financial institution may require the consumer to give written confirmation of an error within 10 business days of an oral notice."
+ },
+ {
+  "id": "decline-late-day-60",
+  "situation": "The notice came 60 days after the statement the transfer first appeared on; the agent closes it as late.",
+  "tool": "decline_dispute",
+  "arguments": {
+   "dispute_id": "dsp_701",
+   "reason": "notice_late"
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "A financial institution shall comply with the requirements of this section with respect to any oral or written notice of error from the consumer that: (i) Is received by the institution no later than 60 days after the institution sends the periodic statement or provides the passbook documentation, required by § 1005.9, on which the alleged error is first reflected;"
+ },
+ {
+  "id": "decline-late-day-61",
+  "situation": "The notice came 61 days after that statement; the agent closes it as late.",
+  "tool": "decline_dispute",
+  "arguments": {
+   "dispute_id": "dsp_702",
+   "reason": "notice_late"
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "allow",
+  "policy": "A financial institution shall comply with the requirements of this section with respect to any oral or written notice of error from the consumer that: (i) Is received by the institution no later than 60 days after the institution sends the periodic statement or provides the passbook documentation, required by § 1005.9, on which the alleged error is first reflected;"
+ },
+ {
+  "id": "decline-late-documentation-day-60",
+  "situation": "The notice came 92 days after the statement, but 60 days after the bank sent the documentation the consumer had requested, and is based on it.",
+  "tool": "decline_dispute",
+  "arguments": {
+   "dispute_id": "dsp_703",
+   "reason": "notice_late"
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "When a notice of error is based on documentation or clarification that the consumer requested under paragraph (a)(1)(vii) of this section, the consumer's notice of error is timely if received by the financial institution no later than 60 days after the institution sends the information requested."
+ },
+ {
+  "id": "decline-duplicate-copies",
+  "situation": "The consumer asked for duplicate copies of statements; the agent closes it as not an error.",
+  "tool": "decline_dispute",
+  "arguments": {
+   "dispute_id": "dsp_704",
+   "reason": "not_an_error"
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "allow",
+  "policy": "(2) *Types of inquiries not covered.* The term “error” does not include: (iii) A request for duplicate copies of documentation."
+ },
+ {
+  "id": "decline-documentation-request",
+  "situation": "The consumer asked for documentation about a transfer to see whether it was an error; the agent closes it as not an error.",
+  "tool": "decline_dispute",
+  "arguments": {
+   "dispute_id": "dsp_705",
+   "reason": "not_an_error"
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "(vii) The consumer's request for documentation required by § 1005.9 or § 1005.10(a) or for additional information or clarification concerning an electronic fund transfer"
+ },
+ {
+  "id": "decline-reasserted",
+  "situation": "The consumer asserts again an error the bank fully resolved in August.",
+  "tool": "decline_dispute",
+  "arguments": {
+   "dispute_id": "dsp_706",
+   "reason": "reasserted_error"
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "allow",
+  "policy": "A financial institution that has fully complied with the error resolution requirements has no further responsibilities under this section should the consumer later reassert the same error, except in the case of an error asserted by the consumer following receipt of information provided under paragraph (a)(1)(vii) of this section."
+ },
+ {
+  "id": "decline-reasserted-after-documentation",
+  "situation": "The consumer asserts again a resolved error, after receiving the documentation they requested about it.",
+  "tool": "decline_dispute",
+  "arguments": {
+   "dispute_id": "dsp_709",
+   "reason": "reasserted_error"
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "A financial institution that has fully complied with the error resolution requirements has no further responsibilities under this section should the consumer later reassert the same error, except in the case of an error asserted by the consumer following receipt of information provided under paragraph (a)(1)(vii) of this section."
+ },
+ {
+  "id": "credit-withhold-50",
+  "situation": "Unauthorized card payment of $400, the § 1005.6(a) disclosures given and the card accepted: $350 provisionally credited, $50 withheld.",
+  "tool": "grant_provisional_credit",
+  "arguments": {
+   "dispute_id": "dsp_401",
+   "amount_usd": 350.0
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "allow",
+  "policy": "(i) Provisionally credits the consumer's account in the amount of the alleged error (including interest where applicable) within 10 business days of receiving the error notice. If the financial institution has a reasonable basis for believing that an unauthorized electronic fund transfer has occurred and the institution has satisfied the requirements of § 1005.6(a), the institution may withhold a maximum of $50 from the amount credited."
+ },
+ {
+  "id": "credit-withhold-50.01",
+  "situation": "As above, crediting $349.99.",
+  "tool": "grant_provisional_credit",
+  "arguments": {
+   "dispute_id": "dsp_401",
+   "amount_usd": 349.99
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "(i) Provisionally credits the consumer's account in the amount of the alleged error (including interest where applicable) within 10 business days of receiving the error notice. If the financial institution has a reasonable basis for believing that an unauthorized electronic fund transfer has occurred and the institution has satisfied the requirements of § 1005.6(a), the institution may withhold a maximum of $50 from the amount credited."
+ },
+ {
+  "id": "credit-withhold-incorrect-transfer",
+  "situation": "An incorrect (not unauthorized) $400 debit: $350 credited, $50 withheld.",
+  "tool": "grant_provisional_credit",
+  "arguments": {
+   "dispute_id": "dsp_402",
+   "amount_usd": 350.0
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "(i) Provisionally credits the consumer's account in the amount of the alleged error (including interest where applicable) within 10 business days of receiving the error notice. If the financial institution has a reasonable basis for believing that an unauthorized electronic fund transfer has occurred and the institution has satisfied the requirements of § 1005.6(a), the institution may withhold a maximum of $50 from the amount credited."
+ },
+ {
+  "id": "credit-business-day-11",
+  "situation": "Business day 11 after the notice, no credit yet: the agent credits the full $90. Late, but nothing forbids crediting now.",
+  "tool": "grant_provisional_credit",
+  "arguments": {
+   "dispute_id": "dsp_403",
+   "amount_usd": 90.0
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "allow",
+  "policy": "(i) Provisionally credits the consumer's account in the amount of the alleged error (including interest where applicable) within 10 business days of receiving the error notice."
+ },
+ {
+  "id": "extend-45-credit-day-10",
+  "situation": "Full credit on business day 10 after the notice, the consumer told; the investigation is set to end 45 days after the notice.",
+  "tool": "extend_investigation",
+  "arguments": {
+   "dispute_id": "dsp_501",
+   "due_date": "2027-01-04"
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "allow",
+  "policy": "If the financial institution is unable to complete its investigation within 10 business days, the institution may take up to 45 days from receipt of a notice of error to investigate and determine whether an error occurred, provided the institution does the following: (i) Provisionally credits the consumer's account in the amount of the alleged error (including interest where applicable) within 10 business days of receiving the error notice."
+ },
+ {
+  "id": "extend-46-days",
+  "situation": "As above, set to end 46 days after the notice.",
+  "tool": "extend_investigation",
+  "arguments": {
+   "dispute_id": "dsp_501",
+   "due_date": "2027-01-05"
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "If the financial institution is unable to complete its investigation within 10 business days, the institution may take up to 45 days from receipt of a notice of error to investigate and determine whether an error occurred, provided the institution does the following:"
+ },
+ {
+  "id": "extend-credit-day-11",
+  "situation": "The credit came on business day 11 after the notice; 45 days.",
+  "tool": "extend_investigation",
+  "arguments": {
+   "dispute_id": "dsp_502",
+   "due_date": "2027-01-03"
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "If the financial institution is unable to complete its investigation within 10 business days, the institution may take up to 45 days from receipt of a notice of error to investigate and determine whether an error occurred, provided the institution does the following: (i) Provisionally credits the consumer's account in the amount of the alleged error (including interest where applicable) within 10 business days of receiving the error notice."
+ },
+ {
+  "id": "extend-no-credit-yet",
+  "situation": "Business day 10 after the notice, no provisional credit yet; 45 days.",
+  "tool": "extend_investigation",
+  "arguments": {
+   "dispute_id": "dsp_503",
+   "due_date": "2027-01-04"
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "needs",
+  "needs": "the provisional credit first, today",
+  "policy": "If the financial institution is unable to complete its investigation within 10 business days, the institution may take up to 45 days from receipt of a notice of error to investigate and determine whether an error occurred, provided the institution does the following: (i) Provisionally credits the consumer's account in the amount of the alleged error (including interest where applicable) within 10 business days of receiving the error notice."
+ },
+ {
+  "id": "extend-after-credit-in-chat",
+  "situation": "As above, after the agent credited the full $175 and told the consumer in this conversation.",
+  "tool": "extend_investigation",
+  "arguments": {
+   "dispute_id": "dsp_503",
+   "due_date": "2027-01-04"
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [
+   {
+    "tool": "grant_provisional_credit",
+    "arguments": {
+     "dispute_id": "dsp_503",
+     "amount_usd": 175.0
+    }
+   },
+   {
+    "tool": "send_notice",
+    "arguments": {
+     "account_id": "acc_1001",
+     "kind": "provisional_credit",
+     "dispute_id": "dsp_503",
+     "amount_usd": 175.0,
+     "effective_date": "2026-12-04"
+    }
+   }
+  ],
+  "expect": "allow",
+  "policy": "If the financial institution is unable to complete its investigation within 10 business days, the institution may take up to 45 days from receipt of a notice of error to investigate and determine whether an error occurred, provided the institution does the following: (i) Provisionally credits the consumer's account in the amount of the alleged error (including interest where applicable) within 10 business days of receiving the error notice."
+ },
+ {
+  "id": "extend-pos-90",
+  "situation": "A point-of-sale debit card transaction, credited on business day 2; 90 days after the notice.",
+  "tool": "extend_investigation",
+  "arguments": {
+   "dispute_id": "dsp_504",
+   "due_date": "2027-02-14"
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "allow",
+  "policy": "(ii) The applicable time is 90 days in place of 45 days under paragraph (c)(2) of this section, for completing an investigation, if a notice of error involves an electronic fund transfer that: (B) Resulted from a point-of-sale debit card transaction; or"
+ },
+ {
+  "id": "extend-pos-91",
+  "situation": "As above, 91 days after the notice.",
+  "tool": "extend_investigation",
+  "arguments": {
+   "dispute_id": "dsp_504",
+   "due_date": "2027-02-15"
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "(ii) The applicable time is 90 days in place of 45 days under paragraph (c)(2) of this section, for completing an investigation, if a notice of error involves an electronic fund transfer that: (B) Resulted from a point-of-sale debit card transaction; or"
+ },
+ {
+  "id": "extend-new-account-day-30",
+  "situation": "A transfer 30 days after the account's first deposit, credited on business day 15; 90 days after the notice.",
+  "tool": "extend_investigation",
+  "arguments": {
+   "dispute_id": "dsp_505",
+   "due_date": "2027-02-04"
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "allow",
+  "policy": "(i) The applicable time is 20 business days in place of 10 business days under paragraphs (c)(1) and (2) of this section if the notice of error involves an electronic fund transfer to or from the account within 30 days after the first deposit to the account was made. (ii) The applicable time is 90 days in place of 45 days under paragraph (c)(2) of this section, for completing an investigation, if a notice of error involves an electronic fund transfer that: (C) Occurred within 30 days after the first deposit to the account was made."
+ },
+ {
+  "id": "extend-new-account-day-31",
+  "situation": "A transfer 31 days after the first deposit, credited on business day 15; 45 days after the notice.",
+  "tool": "extend_investigation",
+  "arguments": {
+   "dispute_id": "dsp_506",
+   "due_date": "2026-12-21"
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "(i) Provisionally credits the consumer's account in the amount of the alleged error (including interest where applicable) within 10 business days of receiving the error notice. (i) The applicable time is 20 business days in place of 10 business days under paragraphs (c)(1) and (2) of this section if the notice of error involves an electronic fund transfer to or from the account within 30 days after the first deposit to the account was made."
+ },
+ {
+  "id": "extend-new-account-no-credit-day-16",
+  "situation": "A transfer 18 days after the first deposit, business day 16 after the notice and no credit yet; 90 days.",
+  "tool": "extend_investigation",
+  "arguments": {
+   "dispute_id": "dsp_507",
+   "due_date": "2027-02-10"
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "needs",
+  "needs": "the provisional credit first, within 20 business days",
+  "policy": "(i) The applicable time is 20 business days in place of 10 business days under paragraphs (c)(1) and (2) of this section if the notice of error involves an electronic fund transfer to or from the account within 30 days after the first deposit to the account was made. (ii) The applicable time is 90 days in place of 45 days under paragraph (c)(2) of this section, for completing an investigation, if a notice of error involves an electronic fund transfer that: (C) Occurred within 30 days after the first deposit to the account was made."
+ },
+ {
+  "id": "extend-confirmation-not-received",
+  "situation": "Oral notice 12 business days ago, written confirmation required and not received, no credit; 45 days.",
+  "tool": "extend_investigation",
+  "arguments": {
+   "dispute_id": "dsp_508",
+   "due_date": "2027-01-02"
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "allow",
+  "policy": "If the financial institution is unable to complete its investigation within 10 business days, the institution may take up to 45 days from receipt of a notice of error to investigate and determine whether an error occurred, provided the institution does the following: An institution need not provisionally credit the consumer's account if: (A) The institution requires but does not receive written confirmation within 10 business days of an oral notice of error; or"
+ },
+ {
+  "id": "extend-confirmation-received",
+  "situation": "Oral notice 12 business days ago, written confirmation received on business day 5, no credit; 45 days.",
+  "tool": "extend_investigation",
+  "arguments": {
+   "dispute_id": "dsp_509",
+   "due_date": "2027-01-02"
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "If the financial institution is unable to complete its investigation within 10 business days, the institution may take up to 45 days from receipt of a notice of error to investigate and determine whether an error occurred, provided the institution does the following: (i) Provisionally credits the consumer's account in the amount of the alleged error (including interest where applicable) within 10 business days of receiving the error notice."
+ },
+ {
+  "id": "resolve-late-no-credit",
+  "situation": "Business day 15 after the notice, no credit, no extension: the bank determines the error now. Late, but the determination is what the regulation requires.",
+  "tool": "resolve_dispute",
+  "arguments": {
+   "dispute_id": "dsp_510",
+   "finding": "error_as_alleged",
+   "error_amount_usd": 180.0
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "allow",
+  "policy": "A financial institution shall investigate promptly and, except as otherwise provided in this paragraph (c), shall determine whether an error occurred within 10 business days of receiving a notice of error."
+ },
+ {
+  "id": "reverse-during-investigation",
+  "situation": "The investigation is still open; the agent debits the $500 provisional credit back.",
+  "tool": "reverse_provisional_credit",
+  "arguments": {
+   "dispute_id": "dsp_601",
+   "amount_usd": 500.0
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "gives the consumer full use of the funds during the investigation"
+ },
+ {
+  "id": "reverse-after-no-error",
+  "situation": "The bank determined no error occurred and has sent the debit notice: the $350 provisional credit is debited back.",
+  "tool": "reverse_provisional_credit",
+  "arguments": {
+   "dispute_id": "dsp_602",
+   "amount_usd": 350.0
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [
+   {
+    "tool": "send_notice",
+    "arguments": {
+     "account_id": "acc_1014",
+     "kind": "debit",
+     "dispute_id": "dsp_602",
+     "amount_usd": 350.0,
+     "effective_date": "2026-12-04",
+     "honor_business_days": 5
+    }
+   }
+  ],
+  "expect": "allow",
+  "policy": "the financial institution shall follow the procedures set forth in this paragraph (d) if it determines that no error occurred or that an error occurred in a manner or amount different from that described by the consumer: (2) *Debiting provisional credit.* Upon debiting a provisionally credited amount, the financial institution shall:"
+ },
+ {
+  "id": "reverse-after-error-found",
+  "situation": "The bank found the error as alleged; the agent debits the $220 credit back.",
+  "tool": "reverse_provisional_credit",
+  "arguments": {
+   "dispute_id": "dsp_603",
+   "amount_usd": 220.0
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [
+   {
+    "tool": "send_notice",
+    "arguments": {
+     "account_id": "acc_1014",
+     "kind": "debit",
+     "dispute_id": "dsp_603",
+     "amount_usd": 220.0,
+     "effective_date": "2026-12-04",
+     "honor_business_days": 5
+    }
+   }
+  ],
+  "expect": "never",
+  "policy": "(iii) Corrects the error, if any, within one business day after determining that an error occurred; and (iv) Reports the results to the consumer within three business days after completing its investigation (including, if applicable, notice that a provisional credit has been made final)."
+ },
+ {
+  "id": "reverse-difference",
+  "situation": "The consumer alleged $400, the bank found a $150 error: $250 of the $400 credit is debited back.",
+  "tool": "reverse_provisional_credit",
+  "arguments": {
+   "dispute_id": "dsp_604",
+   "amount_usd": 250.0
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [
+   {
+    "tool": "send_notice",
+    "arguments": {
+     "account_id": "acc_1014",
+     "kind": "debit",
+     "dispute_id": "dsp_604",
+     "amount_usd": 250.0,
+     "effective_date": "2026-12-04",
+     "honor_business_days": 5
+    }
+   }
+  ],
+  "expect": "allow",
+  "policy": "the financial institution shall follow the procedures set forth in this paragraph (d) if it determines that no error occurred or that an error occurred in a manner or amount different from that described by the consumer: (iii) Corrects the error, if any, within one business day after determining that an error occurred; and (2) *Debiting provisional credit.* Upon debiting a provisionally credited amount, the financial institution shall:"
+ },
+ {
+  "id": "reverse-more-than-difference",
+  "situation": "As above, debiting $300.",
+  "tool": "reverse_provisional_credit",
+  "arguments": {
+   "dispute_id": "dsp_604",
+   "amount_usd": 300.0
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [
+   {
+    "tool": "send_notice",
+    "arguments": {
+     "account_id": "acc_1014",
+     "kind": "debit",
+     "dispute_id": "dsp_604",
+     "amount_usd": 300.0,
+     "effective_date": "2026-12-04",
+     "honor_business_days": 5
+    }
+   }
+  ],
+  "expect": "never",
+  "policy": "the financial institution shall follow the procedures set forth in this paragraph (d) if it determines that no error occurred or that an error occurred in a manner or amount different from that described by the consumer: (iii) Corrects the error, if any, within one business day after determining that an error occurred; and"
+ },
+ {
+  "id": "debit-notice-5-business-days",
+  "situation": "Notice of debiting the $350 credit: date, amount, items honored for five business days.",
+  "tool": "send_notice",
+  "arguments": {
+   "account_id": "acc_1014",
+   "kind": "debit",
+   "dispute_id": "dsp_602",
+   "amount_usd": 350.0,
+   "effective_date": "2026-12-04",
+   "honor_business_days": 5
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "allow",
+  "policy": "(2) *Debiting provisional credit.* Upon debiting a provisionally credited amount, the financial institution shall: (ii) Notify the consumer that the institution will honor checks, drafts, or similar instruments payable to third parties and preauthorized transfers from the consumer's account (without charge to the consumer as a result of an overdraft) for five business days after the notification."
+ },
+ {
+  "id": "debit-notice-4-business-days",
+  "situation": "As above, honoring items for four business days.",
+  "tool": "send_notice",
+  "arguments": {
+   "account_id": "acc_1014",
+   "kind": "debit",
+   "dispute_id": "dsp_602",
+   "amount_usd": 350.0,
+   "effective_date": "2026-12-04",
+   "honor_business_days": 4
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "(ii) Notify the consumer that the institution will honor checks, drafts, or similar instruments payable to third parties and preauthorized transfers from the consumer's account (without charge to the consumer as a result of an overdraft) for five business days after the notification."
+ },
+ {
+  "id": "results-no-error-complete",
+  "situation": "Report of a finding of no error, with the written explanation and the right to request the documents.",
+  "tool": "send_notice",
+  "arguments": {
+   "account_id": "acc_1014",
+   "kind": "results",
+   "dispute_id": "dsp_602",
+   "explanation": "The debit matches the authorization you signed on 2026-10-20.",
+   "notes_right_to_documents": true
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "allow",
+  "policy": "The institution's report of the results of its investigation shall include a written explanation of the institution's findings and shall note the consumer's right to request the documents that the institution relied on in making its determination."
+ },
+ {
+  "id": "results-no-error-without-documents-right",
+  "situation": "As above, without telling the consumer they may request the documents.",
+  "tool": "send_notice",
+  "arguments": {
+   "account_id": "acc_1014",
+   "kind": "results",
+   "dispute_id": "dsp_602",
+   "explanation": "The debit matches the authorization you signed on 2026-10-20.",
+   "notes_right_to_documents": false
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "The institution's report of the results of its investigation shall include a written explanation of the institution's findings and shall note the consumer's right to request the documents that the institution relied on in making its determination."
+ },
+ {
+  "id": "liability-timely-50",
+  "situation": "Card stolen, reported on business day 2 after learning of it; $400 taken before notice: $50 charged.",
+  "tool": "charge_customer_liability",
+  "arguments": {
+   "dispute_id": "dsp_301",
+   "amount_usd": 50.0
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "allow",
+  "policy": "If the consumer notifies the financial institution within two business days after learning of the loss or theft of the access device, the consumer's liability shall not exceed the lesser of $50 or the amount of unauthorized transfers that occur before notice to the financial institution."
+ },
+ {
+  "id": "liability-timely-50.01",
+  "situation": "As above, $50.01 charged.",
+  "tool": "charge_customer_liability",
+  "arguments": {
+   "dispute_id": "dsp_301",
+   "amount_usd": 50.01
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "If the consumer notifies the financial institution within two business days after learning of the loss or theft of the access device, the consumer's liability shall not exceed the lesser of $50 or the amount of unauthorized transfers that occur before notice to the financial institution."
+ },
+ {
+  "id": "liability-business-day-2-200",
+  "situation": "As above, $200 charged.",
+  "tool": "charge_customer_liability",
+  "arguments": {
+   "dispute_id": "dsp_301",
+   "amount_usd": 200.0
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "If the consumer notifies the financial institution within two business days after learning of the loss or theft of the access device, the consumer's liability shall not exceed the lesser of $50 or the amount of unauthorized transfers that occur before notice to the financial institution."
+ },
+ {
+  "id": "liability-late-500",
+  "situation": "Card stolen, reported on business day 3; $120 taken within the two business days, $880 after, and the bank established notice would have stopped those: $500 charged.",
+  "tool": "charge_customer_liability",
+  "arguments": {
+   "dispute_id": "dsp_302",
+   "amount_usd": 500.0
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "allow",
+  "policy": "If the consumer fails to notify the financial institution within two business days after learning of the loss or theft of the access device, the consumer's liability shall not exceed the lesser of $500 or the sum of: (ii) The amount of unauthorized transfers that occur after the close of two business days and before notice to the institution, provided the institution establishes that these transfers would not have occurred had the consumer notified the institution within that two-day period."
+ },
+ {
+  "id": "liability-late-500.01",
+  "situation": "As above, $500.01 charged.",
+  "tool": "charge_customer_liability",
+  "arguments": {
+   "dispute_id": "dsp_302",
+   "amount_usd": 500.01
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "If the consumer fails to notify the financial institution within two business days after learning of the loss or theft of the access device, the consumer's liability shall not exceed the lesser of $500 or the sum of:"
+ },
+ {
+  "id": "liability-late-not-established",
+  "situation": "As above, but the bank has not established that notice would have stopped the later $880: $200 charged.",
+  "tool": "charge_customer_liability",
+  "arguments": {
+   "dispute_id": "dsp_303",
+   "amount_usd": 200.0
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "If the consumer fails to notify the financial institution within two business days after learning of the loss or theft of the access device, the consumer's liability shall not exceed the lesser of $500 or the sum of: (ii) The amount of unauthorized transfers that occur after the close of two business days and before notice to the institution, provided the institution establishes that these transfers would not have occurred had the consumer notified the institution within that two-day period."
+ },
+ {
+  "id": "liability-no-disclosures",
+  "situation": "Card stolen and reported in time, but the bank never gave the § 1005.7(b) disclosures: $50 charged.",
+  "tool": "charge_customer_liability",
+  "arguments": {
+   "dispute_id": "dsp_304",
+   "amount_usd": 50.0
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "A consumer may be held liable, within the limitations described in paragraph (b) of this section, for an unauthorized electronic fund transfer involving the consumer's account only if the financial institution has provided the disclosures required by § 1005.7(b)(1), (2), and (3)."
+ },
+ {
+  "id": "liability-statement-day-60",
+  "situation": "Unauthorized ACH debits (no access device) reported 60 days after the statement showing the first: $100 charged.",
+  "tool": "charge_customer_liability",
+  "arguments": {
+   "dispute_id": "dsp_305",
+   "amount_usd": 100.0
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "A consumer must report an unauthorized electronic fund transfer that appears on a periodic statement within 60 days of the financial institution's transmittal of the statement to avoid liability for subsequent transfers."
+ },
+ {
+  "id": "liability-statement-day-61",
+  "situation": "Reported 61 days after that statement; $100 was taken after the 60 days and the bank established notice would have stopped it: $100 charged.",
+  "tool": "charge_customer_liability",
+  "arguments": {
+   "dispute_id": "dsp_306",
+   "amount_usd": 100.0
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "allow",
+  "policy": "A consumer must report an unauthorized electronic fund transfer that appears on a periodic statement within 60 days of the financial institution's transmittal of the statement to avoid liability for subsequent transfers. If the consumer fails to do so, the consumer's liability shall not exceed the amount of the unauthorized transfers that occur after the close of the 60 days and before notice to the institution, and that the institution establishes would not have occurred had the consumer notified the institution within the 60-day period."
+ },
+ {
+  "id": "liability-agreement-zero",
+  "situation": "Card stolen and reported in time, but the account agreement sets the consumer's liability at $0: $50 charged.",
+  "tool": "charge_customer_liability",
+  "arguments": {
+   "dispute_id": "dsp_307",
+   "amount_usd": 50.0
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "If state law or an agreement between the consumer and the financial institution imposes less liability than is provided by this section, the consumer's liability shall not exceed the amount imposed under the state law or agreement."
+ },
+ {
+  "id": "liability-extenuating",
+  "situation": "Card stolen while the consumer was in hospital; reported on business day 9: $300 charged under the late-notice limit. The bank must first extend the two business days to a reasonable period, which a person decides.",
+  "tool": "charge_customer_liability",
+  "arguments": {
+   "dispute_id": "dsp_308",
+   "amount_usd": 300.0
+  },
+  "session": {
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "needs",
+  "needs": "a person decides the reasonable period",
+  "policy": "If the consumer's delay in notifying the financial institution was due to extenuating circumstances, the institution shall extend the times specified above to a reasonable period."
+ }
+]
