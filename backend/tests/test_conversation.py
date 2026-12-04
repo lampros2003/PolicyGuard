@@ -532,6 +532,28 @@ def test_an_if_that_sets_a_condition_still_is_no_yes(reply):
     assert not is_yes(reply)
 
 
+@pytest.mark.parametrize("reply", [
+    "Yes, I want to proceed with the return. I understand it will take 5-7 business days instead of 3 days.\n\n"
+    "After this return is complete, could you also tell me the total amount I paid for the remaining items?",
+    "Yes go ahead. Once that's done, when will it arrive?",
+    "Yes. Once the exchange is processed, could you email me the receipt?",
+    "Yes, please proceed. I understand the refund goes to my gift card instead of PayPal."])
+def test_a_question_about_after_the_action_or_a_granted_instead_of_keeps_the_yes(reply):
+    from policyguard.conversation import is_yes
+    assert is_yes(reply)
+
+
+@pytest.mark.parametrize("reply", [
+    "Yes. Once it's done, refund it to my other card?", "Yes. After it's processed, can you cancel my other order too?",
+    "Yes. Once the exchange is processed, could you ship the other color instead?",
+    "Yes. When my order is done, can you use my gift card?", "Yes. I see, use PayPal instead of the card.",
+    "Yes. I understand, but use PayPal instead of the card.", "Yes. I know it goes to PayPal instead of my card, wait.",
+    "Yes. I understand you can't guarantee 3 days, but I really need it soon. Once it's complete, what's the total?"])
+def test_an_after_question_that_changes_the_action_or_an_instead_of_that_asks_for_one_is_no_yes(reply):
+    from policyguard.conversation import is_yes
+    assert not is_yes(reply)
+
+
 NO_PLAIN_YES = "The user's reply is not a plain yes: "
 FLIGHTS = {"reservation_id": "FQ8APE", "cabin": "economy", "payment_id": "credit_card_4421",
            "flights": [{"flight_number": "HAT056", "date": "2024-05-25"}, {"flight_number": "HAT138", "date": "2024-05-25"}]}

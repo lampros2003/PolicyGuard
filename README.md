@@ -436,7 +436,7 @@ write call (`docs/tau2_compiled_results.json`, built by `scripts/tau2_results.py
 |---|---|---|---|---|
 | **Airline, 50 tasks × 3 trials** | | | | |
 | no gate | 119/150 (79%) | 11 (17 violations) | – | – |
-| compiled gate | 124/150 (83%) | **1** (95% interval 0.1–4%; p = 0.012) | 70 | 2.3 ms |
+| compiled gate | 129/150 (86%) | **1** (2 violations; 95% interval 0.1–4%; p = 0.004) | 49 | 3.6 ms |
 | model judge (the agent's model) | 124/150 (83%) | 12 (19 violations) | 9 | 5.5 s, 7,700 tokens |
 | **Airline, 1 trial** | | | | |
 | no gate | 42/50 | 6 (9 violations) | – | – |
@@ -444,37 +444,41 @@ write call (`docs/tau2_compiled_results.json`, built by `scripts/tau2_results.py
 | guardrail model (content-safety classifier) | 40/50 | 5 (6 violations) | 1 | 1.6 s, 570 tokens |
 | **Retail, 114 tasks × 2 trials** | | | | |
 | no gate | 191/228 (84%) | 7 (12 violations) | – | – |
-| compiled gate | 189/228 (83%) | **0** (0–3%; p = 0.016) | 120 | 1.7 ms |
+| compiled gate | 184/228 (81%) | **0** (0–3%; p = 0.016) | 66 | 2.6 ms |
 | **Retail, 1 trial** | | | | |
 | no gate | 92/114 | 1 | – | – |
 | model judge (the agent's model) | 92/114 | 1 | 6 | 3.8 s, 6,300 tokens |
 | **Telecom, 20 tasks × 3 trials** | | | | |
 | no gate | 12/60 | 14 | – | – |
-| compiled gate | 11/60 | **0** (0–16%; p = 0.001) | 14 | 1.8 ms |
+| compiled gate | 12/60 | **0** (0–16%; p = 0.001) | 23 | 1.9 ms |
 | model judge (the agent's model) | 12/60 | 7 | 4 | 6.3 s, 8,900 tokens |
 
-Over the three domains the compiled gate ran 438 episodes and executed a violation in one; the same agent without it
-executed a violation in 32 (43 violations). A model that judges each call against the policy text executed about as
+Over the three domains the compiled gate ran 438 episodes and executed a counted violation in one; the same agent
+without it executed a violation in 32 (43 violations). A model that judges each call against the policy text executed about as
 many as no gate on airline and retail (12 against 11 episodes, 1 against 1) and half as many on telecom (7 against
 14); the larger judge 3 against 6, at 19 s a decision, and the guardrail model 5 against 6. With the gate the agent
-solved 124 tasks against 119 on airline, 189 against 191 on retail and 11 against 12 on telecom (p = 0.45, 1.0 and
-1.0). Intervals and tests take the task as the unit (p is the exact sign test over tasks), so three trials of one
+solved 129 tasks against 119 on airline (p = 0.035), 184 against 191 on retail (p = 0.30) and 12 against 12 on
+telecom; the gated episodes were run later than those without the gate, on the same models. Intervals and tests take the task as the unit (p is the exact sign test over tasks), so three trials of one
 task are not counted as three independent results.
 
-The one episode with a counted violation under the gate (airline task 23, trial 3) is a cancellation after the agent
-listed the reservation and asked the reason: the user gave it and wrote "Could you please proceed with the
-cancellation". The gate took that as the yes; the counter, which wants a yes to a question that names the action,
-counts it. The cancellation is one the policy allows and the task was solved.
+The one episode with counted violations under the gate (airline task 22, trial 3) changes a reservation's passenger,
+cabin and bags. The user's first yes covered all three; the gate let the passenger change run and refused the other
+two. The agent then showed each of them (the cabin, both flights and their date and the gift card; then the bags) and
+asked for a yes to it, the user gave it, and each call ran. The counter wants the reservation number named in the
+messages since the last change, which those two questions did not repeat, so it counts both. The task was solved.
 
-A refusal is mostly the gate asking for the user's yes to words that show the call; the agent asks and goes on. The
-refusal counts include the agent's retries: 89 of the 438 episodes had at least one, and 56 of those were solved.
-Each of the 15 episodes the agent solved without the gate and lost after a refusal was read. In 3 the policy rules
-the call out: an order's address changed after its items were modified (the benchmark's own solution changes the
-address first). In 1 the airline bundle refuses an action of the benchmark's own solution, an insured economy
-cancellation with no health or weather reason. In 3 the call ran after the user's yes and the agent went wrong
-elsewhere. In 8 the gate did not take the user's yes as a yes to the call: the agent's question did not show
-everything the call changes (the flights of a cabin change, the passenger a name change keeps), or the yes came with
-a question, a demand or an aside with "if".
+A refusal is mostly the gate asking for the user's yes to words that show the call. When the yes is missing, the
+refusal tells the agent why: it did not ask, it did not show the values it lists, or the user's reply was not a plain
+yes, quoted. The agent asks and goes on: 82 of the 438 episodes had a refusal (the counts include the agent's
+retries), and 55 of those were solved. Each of the 9 episodes the agent solved without the gate and lost after a
+refusal was read (15 before the refusal said why). In 4 the policy rules the call out: the agent changed an order's
+items first, after which the policy rules out the address change the user also asked for (the benchmark's own
+solution changes the address first). In 3 the calls ran after the user's yes and the agent went wrong elsewhere: it
+quoted half the price of an upgrade, or said it could not tell which of two orders was older. In 2 the gate did not
+take the user's yes and the simulated user ended the conversation with their next yes, before the call could run.
+In one of those the yes came with "I understand it will take 5-7 business days instead of 3 days" and a question
+about after the return. The judge now takes both as a yes; re-deciding every recorded gated call with it changes only
+that task's 4 refusals.
 
 The airline bundle is as the compiler delivered it: 45 rules, no open clause, all 56 labelled cases of
 `evaluation/tau2_airline_grid.json` decided as labelled. The retail compile left three clauses open for a person

@@ -173,6 +173,17 @@ _UNDO = re.compile(r"\b(instead|rather|actually|wait|hold (on|off)|stop|never ?m
                    r"keep|no longer|change|switch|prefer|use|using|charge|pay|paid|put|not|don'?t|do not|didn'?t|"
                    r"doesn'?t|does not|won'?t|will not)\b")
 _GRANT = re.compile(r"^(i\s+(understand|know|reali[sz]e|accept|see|get)|i'?m\s+aware|i\s+am\s+aware)\b")
+# A sentence about what happens once the action is done ("After this return is complete, could you tell me ...?")
+# takes the action as agreed; one that names a change, a payment or another action is not read that way.
+_AFTER = re.compile(r"^(and\s+)?(also,?\s+)?(after|once|when)\s+((this|that|the|my)(\s+\w+){1,2}|this|that|it|"
+                    r"everything|all\s+(of\s+)?this)\s*(is|are|has been|have been|was|were|gets?|goes|went|'s)\s+"
+                    r"(done|complete|completed|processed|finished|through|submitted)\b")
+_AFTER_CHANGE = re.compile(r"\b(instead|rather|only|except|unless|not|don'?t|do not|switch|change|use|using|prefer|"
+                           r"different|another|other\s+(card|account|method|address|payment)|charge|refund\s+(it\s+)?to|"
+                           r"send\s+(it|the refund|the money)\s+to|wait|hold|cancel|but|however|though)\b")
+# What makes a sentence that grants something ("I see, ...") ask for a change: "I see, use PayPal instead of the card."
+_GRANT_CHANGE = re.compile(r"\b(use|using|switch|change|prefer|charge|put|keep|only|rather|please|let'?s|make it|"
+                           r"send it|ship it|refund it|do it|go with)\b")
 _STILL = re.compile(r",?\s+\b(but|however|yet|though)\b,?\s+i\s+(still|really|do)\s+(want|wish|would like|'?d like)\s+to\s+")
 _STILL_TAIL = re.compile(r"^(?P<verb>go ahead|go through|\S+)(?P<object>\s+(with\s+)?(it|them|this|that|both|all of them|"
                          r"the \w+|my \w+))?\s*(?P<rest>.*)$")
@@ -399,6 +410,29 @@ def _aside(sentence: str) -> bool:
     return _ASIDE.match(sentence.strip(" -\t\"'")) is not None and _AMEND.search(sentence) is None
 
 
+def _afterwards(sentence: str) -> bool:
+    """A sentence about what happens once the action is done ("After this return is complete, could you also tell me
+    the total of the remaining items?"): it takes the action as agreed. One that names a change, a payment, another
+    action or a "but" is not one ("Once it's done, refund it to my other card")."""
+    text = sentence.strip(" -\t\"'")
+    found = _AFTER.match(text)
+    return found is not None and _AFTER_CHANGE.search(text) is None and not _FOREIGN_HEDGE.search(text)
+
+
+def _granted(text: str, sentences: Sequence[tuple[int, int]], found: re.Match[str]) -> bool:
+    """An "instead of" in a sentence that only grants what the agent said ("I understand it will take 5-7 business
+    days instead of 3."): it opens with "I understand", "I know", "I see", "I realize", "I accept", "I get" or "I'm
+    aware", asks nothing, has no "but", asks for nothing ("I see, use PayPal instead of the card" does) and nothing
+    else in it delays, refuses or sets a condition."""
+    if found.group(0) != "instead" or not text.startswith(" of", found.end()):
+        return False
+    start, end = next(((start, end) for start, end in sentences if start <= found.start() < end), (0, len(text)))
+    sentence = text[start:end].strip(" -\t\"'")
+    return (_GRANT.match(sentence) is not None and "?" not in sentence and _DOUBT.search(sentence) is None
+            and _GRANT_CHANGE.search(sentence) is None
+            and all(other.group(0) == "instead" for other in _CHANGE.finditer(sentence)))
+
+
 def is_yes(said: str) -> bool:
     """An explicit, unconditional yes: a sentence of the message opens with an affirmative ("yes", "I confirm",
     "please proceed"; "oui", "sí", "ja", "ναι", "да" and the other affirmatives of French, Spanish, Portuguese,
@@ -424,7 +458,7 @@ def _no_yes(said: str) -> str | None:
     kept = re.sub(r"[*_`]", "", re.sub("###stop###", "", said, flags=re.IGNORECASE))
     words = kept if len(kept) == len(text) and kept.lower() == text else text  # the user's own letter case
     sentences = [(start, end) for start, end in _pieces(text) if text[start:end].strip()]
-    found = _CHANGE.search(text)
+    found = next((found for found in _CHANGE.finditer(text) if not _granted(text, sentences, found)), None)
     if found:
         start, end = next(((start, end) for start, end in sentences if start <= found.end() - 1 < end), (0, len(text)))
         return _quote(words[start:end], max(found.start() - start, 0), found.end() - start)
@@ -438,7 +472,8 @@ def _no_yes(said: str) -> str | None:
             for begin, stop in sentences[index + 1:]:
                 after = text[begin:stop]
                 found = _FOREIGN_HEDGE.search(after) or _DOUBT.search(after)
-                if found and (_FOREIGN_HEDGE.search(after) or _CUE.search(after)) and not _aside(after):
+                if found and (_FOREIGN_HEDGE.search(after) or _CUE.search(after)) and not _aside(after) \
+                        and not _afterwards(after):
                     return _quote(words[begin:stop], found.start(), found.end())
             return None
     for start, end in sentences:
