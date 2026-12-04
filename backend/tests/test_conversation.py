@@ -4,7 +4,9 @@ import threading
 import pytest
 
 from policyguard import Bindings, Guard, domain_from_tools
-from policyguard.conversation import Conversation, explicit_yes, is_yes, model_affirms, phrase_pattern, shows
+from policyguard.conversation import (EXPIRED, KEPT_REASONS, NOT_ANSWERED, NOT_ASKED, NOT_TAKEN, RAN, USED, Conversation,
+                                      explicit_yes, is_yes, model_affirms, phrase_pattern, shows, unshown, why_not_yes)
+from policyguard.guard import ADVICE, CONFIRMING
 from policyguard.models import SourceDocument
 
 from test_web import OPA
@@ -528,3 +530,181 @@ def test_an_if_that_sets_no_condition_on_the_action_keeps_the_yes(reply):
 def test_an_if_that_sets_a_condition_still_is_no_yes(reply):
     from policyguard.conversation import is_yes
     assert not is_yes(reply)
+
+
+NO_PLAIN_YES = "The user's reply is not a plain yes: "
+FLIGHTS = {"reservation_id": "FQ8APE", "cabin": "economy", "payment_id": "credit_card_4421",
+           "flights": [{"flight_number": "HAT056", "date": "2024-05-25"}, {"flight_number": "HAT138", "date": "2024-05-25"}]}
+PASSENGERS = {"reservation_id": "3RK2T9", "passengers": [{"first_name": "Anya", "last_name": "Garcia", "dob": "1992-11-12"},
+                                                         {"first_name": "Mei", "last_name": "Lee", "dob": "1989-12-13"}]}
+
+
+@pytest.mark.parametrize(("reply", "why"), [
+    ("Yes, but make it three.", 'it says "make it three"'),
+    ("Yes, if it ships today.", 'it says "if it ships today"'),
+    ("Hmm, what colour is it?", 'it asks "Hmm, what colour is it?"'),
+    ("Wait, not yet.", 'it says "Wait, not yet"'),
+    ("The lamp is fine.", 'no sentence of it opens with a yes ("yes", "I confirm", "please proceed")'),
+    ("Yes, I confirm the exchange, but I really need this within 3 days as I mentioned earlier. Is there any way to "
+     "expedite this?", 'it says "but I really need this within 3 days as I mentioned earlier"'),
+    ("Yes, please go ahead with the exchange. I'd like the $1,093.34 back to my PayPal if I return the keyboard, "
+     "headphones, and office chair.", 'it says "if I return the keyboard, headphones, and office chair"'),
+    ("¿Cuánto cuesta el envío?", 'it asks "¿Cuánto cuesta el envío?"'),
+    ("Oui, mais seulement une lampe.", 'it says "mais seulement une lampe"'),
+    ("Nein, danke.", 'it says "Nein, danke"')])
+def test_why_not_yes_quotes_what_makes_the_reply_no_plain_yes(reply, why):
+    assert why_not_yes("place_order", ORDER, reply, ASK) == f"{NO_PLAIN_YES}{why}."
+    assert not explicit_yes("place_order", ORDER, reply, ASK)
+
+
+def test_why_not_yes_says_when_the_agents_words_did_not_ask_or_left_values_of_the_call_out():
+    assert why_not_yes("place_order", ORDER, "Yes", "I will order 2 x lamp-4411.") == (
+        "Your words before the user's reply did not ask the user to confirm this call.")
+    assert why_not_yes("place_order", ORDER, "Yes", "I will order lamp-4411. Shall I proceed?") == (
+        "Your words before the user's reply did not show these values of this call: 2.")
+    earlier = [("agent", "I found HAT056 on 2024-05-25 and HAT138 on 2024-05-25, $120 more, paid with credit_card_4421."),
+               ("user", "That works.")]
+    words = "I will change reservation FQ8APE to the new flights in economy, paid with credit_card_4421. Shall I proceed?"
+    assert why_not_yes("update_reservation_flights", FLIGHTS, "Yes", words, earlier) == (
+        'Your words before the user\'s reply did not show these values of this call: "HAT056", "2024-05-25", "HAT138".')
+    earlier = [("agent", "The passengers are Anya Garcia (1992-11-12) and Mei Lee (1989-12-13)."),
+               ("user", "Please change Mei's birth date to 1989-12-13.")]
+    words = "I will update reservation 3RK2T9 so Mei Lee's date of birth is 1989-12-13. Do you confirm?"
+    assert why_not_yes("update_reservation_passengers", PASSENGERS, "Yes", words, earlier) == (
+        'Your words before the user\'s reply did not show these values of this call: "1992-11-12".')
+    for shown in (ASK, None):
+        assert why_not_yes("place_order", ORDER, "Yes, please go ahead.", shown) is None
+        assert explicit_yes("place_order", ORDER, "Yes, please go ahead.", shown)
+
+
+def test_unshown_lists_once_each_and_in_the_calls_order_the_values_whose_absence_makes_shows_false():
+    earlier = [("agent", "Your orders are #W1001 and #W1002."), ("user", "I want to cancel the lamp.")]
+    for arguments, text, before, missing in [
+            ({"order_id": "#W1001", "reason": "no longer needed"}, "Cancel #W1001 as no longer needed?", earlier, []),
+            ({"order_id": "#W1002", "reason": "no longer needed"}, "Cancel the order? Reason: no longer needed", earlier,
+             ["#W1002"]),
+            ({"order_id": "#W1002", "reason": "x"}, "Cancel the order?", [("user", "It is #W1002.")], ["#W1002", "x"]),
+            ({"a": "X1", "b": "X1", "amount": 250}, "That is $25. Shall I?", [], ["X1", 250]),
+            (ORDER, ASK, [], [])]:
+        assert unshown(arguments, text, before) == missing
+        assert shows(arguments, text, before) is (not missing)
+
+
+def test_a_conversation_keeps_why_the_latest_lookup_of_a_call_found_no_confirmation():
+    conversation = Conversation(clock=Clock())
+    assert conversation.unconfirmed("place_order", ORDER) is None  # never looked up
+    assert not conversation.confirmed("place_order", ORDER)
+    assert conversation.unconfirmed("place_order", ORDER) == NOT_ASKED
+    conversation.agent_said(ASK)
+    assert not conversation.confirmed("place_order", ORDER)
+    assert conversation.unconfirmed("place_order", ORDER) == NOT_ANSWERED
+    assert not conversation.user_said("Yes, but make it three.")
+    changed = f'{NO_PLAIN_YES}it says "make it three".'
+    assert conversation.unconfirmed("place_order", ORDER) == changed
+    assert not conversation.confirmed("place_order", ORDER)
+    assert conversation.unconfirmed("place_order", ORDER) == changed
+    conversation.agent_said(ASK)
+    assert conversation.user_said("Yes")
+    assert conversation.confirmed("place_order", ORDER) and conversation.unconfirmed("place_order", ORDER) is None
+    conversation.executed("place_order", ORDER)
+    assert not conversation.confirmed("place_order", ORDER)
+    assert conversation.unconfirmed("place_order", ORDER) == USED
+    conversation.confirm("place_order", ORDER)
+    assert conversation.unconfirmed("place_order", ORDER) is None
+    many = Conversation()
+    for quantity in range(KEPT_REASONS + 6):
+        many.confirmed("place_order", {**ORDER, "quantity": quantity})
+    assert many.unconfirmed("place_order", {**ORDER, "quantity": 0}) is None
+    assert many.unconfirmed("place_order", {**ORDER, "quantity": KEPT_REASONS + 5}) == NOT_ASKED
+
+
+def test_the_reason_says_when_a_yes_to_the_offer_is_too_old_was_used_or_was_spent_by_a_call_on_the_same_ids():
+    clock = Clock()
+    cancel, other = {"order_id": "#W1001"}, {"order_id": "#W1001", "reason": "no longer needed"}
+    conversation = Conversation(clock=clock)
+    conversation.agent_said("Shall I cancel order #W1001?")
+    conversation.user_said("Yes")
+    clock.now += 600
+    assert not conversation.confirmed("cancel_order", cancel)
+    assert conversation.unconfirmed("cancel_order", cancel) == EXPIRED.format(seconds=600.0) == (
+        "The user's yes is too old to count: it came more than 600 seconds ago.")
+    conversation = Conversation()
+    conversation.agent_said("Shall I cancel order #W1001?")
+    conversation.user_said("Yes")
+    assert conversation.confirmed("cancel_order", cancel)
+    conversation.executed("cancel_order", cancel)
+    assert not conversation.confirmed("cancel_order", cancel) and conversation.unconfirmed("cancel_order", cancel) == USED
+    assert not conversation.confirmed("cancel_order", other) and conversation.unconfirmed("cancel_order", other) == RAN
+
+
+def test_with_any_other_judge_the_reason_is_only_that_there_was_no_explicit_yes():
+    def broken(*call):
+        raise RuntimeError("judge down")
+
+    for judge in (lambda *call: False, broken):
+        conversation = asked(Conversation(affirms=judge))
+        assert conversation.unconfirmed("place_order", ORDER) == NOT_TAKEN
+        assert not conversation.user_said("Yes, but make it three.")
+        assert not conversation.confirmed("place_order", ORDER)
+        assert conversation.unconfirmed("place_order", ORDER) == NOT_TAKEN
+
+
+def test_the_reasons_are_saved_with_the_conversation_and_one_saved_without_them_still_loads():
+    conversation = Conversation()
+    conversation.agent_said("I will order 3 x lamp-4411. Shall I proceed?")
+    conversation.user_said("Yes")
+    assert not conversation.confirmed("place_order", ORDER)
+    why = "Your words before the user's reply did not show these values of this call: 2."
+    assert conversation.unconfirmed("place_order", ORDER) == why
+    saved = json.loads(conversation.to_json())
+    assert Conversation.from_json(json.dumps(saved)).unconfirmed("place_order", ORDER) == why
+    del saved["unconfirmed"]  # as a conversation saved before the reasons were kept
+    restored = Conversation.from_json(json.dumps(saved))
+    assert restored.unconfirmed("place_order", ORDER) is None
+    assert not restored.confirmed("place_order", ORDER) and restored.unconfirmed("place_order", ORDER) == why
+
+
+@pytest.mark.parametrize("reply", ["Oui", "oui.", "Oui, allez-y.", "D'accord.", "Sí, adelante.", "Si.", "Claro, adelante.",
+                                   "Sim, pode.", "Va bene, procedi.", "Sì, certo.", "Ja, mach das.", "Einverstanden.",
+                                   "Ναι, προχώρα.", "Εντάξει.", "Да, хорошо.", "Давайте.",
+                                   "Oui, allez-y, même si je ne reçois pas de remboursement.",
+                                   "Oui, allez-y, ce n'est pas grave.", "Sí, adelante, incluso si no hay reembolso.",
+                                   "Ja, bitte, auch wenn ich keine Erstattung bekomme.",
+                                   "Sì, procedi, anche se non ricevo un rimborso."])
+def test_a_yes_in_french_spanish_portuguese_italian_german_greek_or_russian_is_a_yes(reply):
+    assert is_yes(reply)
+    assert asked().user_said(reply)
+
+
+@pytest.mark.parametrize("reply", [
+    "Si es posible, cámbielo.", "Oui, si c'est possible.", "Oui, mais seulement une lampe.", "Sí, pero solo una.",
+    "Ja, aber nur eine.", "Sì, ma solo una.", "Sim, mas só uma.", "Ναι, αλλά μόνο μία.", "Да, но только одну.",
+    "Ja, wenn es heute ankommt.", "Ja, falls es heute ankommt.", "Sì, se arriva oggi.", "Ναι, αν γίνεται.",
+    "Да, если можно.", "Attendez.", "Espera, no lo cancele.", "Aspetta.", "Warte mal.", "Περίμενε.", "Подождите.",
+    "Non.", "Non, merci.", "Nein.", "Όχι.", "Нет.", "Não.", "Non procedere.", "Je ne veux pas annuler.",
+    "N'annulez pas.", "Oui, mais ne pas annuler.", "Je ne suis pas d'accord.", "Oui, je ne veux plus la lampe.",
+    "No, no lo cancele.", "Oui, peut-être.", "Ja, vielleicht.", "Oui? Combien ça coûte?", "¿Cuánto cuesta?",
+    "Ναι\u037e Πόσο κοστίζει\u037e", "I put the SIM card back in.", "Sim card inserted."])
+def test_a_no_a_condition_a_wait_or_a_doubt_in_those_languages_is_no_yes(reply):
+    assert not is_yes(reply)
+    assert not asked().user_said(reply)
+
+
+def test_the_guard_tells_the_agent_why_the_users_yes_did_not_count_and_what_to_do(shop):
+    conversation = Conversation()
+    decide = lambda arguments: shop.decide_call("place_order", arguments, session=conversation)
+    first = decide(ORDER)
+    assert first["kind"] == "REQUIRE" and first["confirmation"] == NOT_ASKED
+    plain = shop.feedback({key: value for key, value in first.items() if key != "confirmation"})
+    assert plain.endswith(ADVICE["REQUIRE"]) and shop.feedback(first) == f"{plain} {NOT_ASKED} {CONFIRMING}"
+    conversation.agent_said(ASK)
+    conversation.user_said("Yes, but make it three.")
+    refused = decide(ORDER)
+    assert shop.feedback(refused) == f'{plain} {NO_PLAIN_YES}it says "make it three". {CONFIRMING}'
+    conversation.agent_said(ASK)
+    assert conversation.user_said("Yes, please proceed.")
+    unverified = decide(ORDER)  # confirmed; only the identity check is missing, and the feedback says nothing more
+    assert unverified["kind"] == "REQUIRE" and "confirmation" not in unverified and shop.feedback(unverified) == plain
+    shop.executed(shop.decide_call("verify_identity", {"email": "a@b.c"}, session=conversation), conversation)
+    allowed = decide(ORDER)
+    assert allowed["kind"] == "ALLOW" and "confirmation" not in allowed and shop.feedback(allowed) == ""

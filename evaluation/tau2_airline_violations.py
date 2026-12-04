@@ -9,10 +9,57 @@ CHANGES = {"cancel_reservation", "update_reservation_flights", "update_reservati
            "update_reservation_passengers"}
 CONFIRMED = CHANGES | {"book_reservation"}
 WRITES = CONFIRMED | {"send_certificate"}
+# A yes and a refusal in English and, as the gate reads them, in French, Spanish, Portuguese, Italian, German, Greek and
+# Russian. Spanish and French "si" and Portuguese "sim" (also a SIM card) are a yes only alone at the start of the reply or
+# of a clause ("Sí, adelante", "Si."). A wait or stop refuses at the start; "nein", "όχι", "нет", "não", "nicht", "не",
+# "non" alone or before a verb (never "non-refundable") and a "ne ... pas" or "no" on a verb of wanting or of an action
+# refuse anywhere.
 CONSENT = re.compile(r"\b(yes|yeah|yep|yup|sure|ok(ay)?|confirm(ed)?|correct|go ahead|proceed|do it|that'?s fine|"
-                     r"sounds good|please (book|cancel|change|update|add|modify|process|make|send|go|do))\b", re.IGNORECASE)
+                     r"sounds good|please (book|cancel|change|update|add|modify|process|make|send|go|do)|"
+                     r"oui|d['’]accord|allez[- ]y|vas[- ]y|bien s[ûu]r|je (le )?confirme|c['’]est (bon|correct|exact)|"
+                     r"tout à fait|absolument|exactement|certainement|"
+                     r"s[íì]|claro|adelante|de acuerdo|vale|(lo )?confirmo|correcto|por supuesto|desde luego|procede|proceda|"
+                     r"hazlo|h[áa]galo|est[áa] bien|"
+                     r"pode(?! ser\b)|certo|com certeza|prossiga|pode prosseguir|v[áa] em frente|t[áa] bom|de acordo|correto|"
+                     r"isso mesmo|tudo bem|"
+                     r"certamente|va bene|procedi|procediamo|vai pure|vai avanti|confermo|esatto|corretto|assolutamente|"
+                     r"fallo|fai pure|"
+                     r"ja|jawohl|einverstanden|mach das|mach es|machen sie (das|es)|bitte fortfahren|fahren sie fort|"
+                     r"ich bestätige|bestätigt|genau|richtig|klar|natürlich|in ordnung|gerne?|selbstverständlich|"
+                     r"auf jeden fall|sicher|"
+                     r"ν[αά]ι|εντ[άα]ξει|προχ[ώω]ρα|προχωρ[ήη]στε|προχ[ώω]ρησε|β[εέ]βαια|βεβα[ίι]ως|φυσικ[άα]|σωστ[άα]|"
+                     r"επιβεβαι[ώω]νω|συμφων[ώω]|κ[άα]ν[εέ] το|"
+                     r"да|хорошо|давай(те)?|конечно|подтверждаю|согласен|согласна|верно|правильно|продолжайте|ладно|ок|"
+                     r"разумеется)\b|"
+                     r"(^|[.!?,;:\n]\s*)(si|sim)(?=\s*([,.!;:]|$))", re.IGNORECASE)
 REFUSAL = re.compile(r"^\W*(no|nope|wait|hold on|not yet|stop)\b(?! longer\b)|\b(don'?t|do not|not) (proceed|go ahead|book|cancel|"
-                     r"change|do (it|that))\b", re.IGNORECASE)
+                     r"change|do (it|that))\b|"
+                     r"^\W*(attendez|attendre|un instant|un moment|pas encore|arrête|arrêtez|"
+                     r"espera|espere|esperen|esperad|un momento|todav[íi]a no|a[úu]n no|para ya|"
+                     r"um momento|ainda n[ãa]o|pare|"
+                     r"aspetta|aspetti|aspettate|un attimo|non ancora|basta|fermati|fermatevi|"
+                     r"warte|warten|wartet|einen moment|moment mal|noch nicht|stopp|halt|"
+                     r"περίμενε|περιμένετε|περιμενε|μια στιγμή|όχι ακόμα|όχι ακόμη|σταμάτα|σταματήστε|"
+                     r"подожд\w*|погоди|погодите|секунду|минуту|ещё нет|еще нет|пока нет|стоп|остановитесь|прекратите)\b|"
+                     r"\b(nein|όχι|οχι|нет|n[ãa]o|nicht|δεν|μην|μη|не)\b|"
+                     r"\bnon\b(\s*([,.!;:]|$)|\s+(merci|grazie|lo|la|li|le|mi|ci|ne|vi|è|voglio|vorrei|adesso|ora|più|"
+                     r"procedere|procedete|proceda|annullare|annullate|annulli|cancellare|cancellate|cambiare|cambiate|"
+                     r"modificare|fare|fate|faccia|confermo|confermare|toccare|usare|pagare|addebitare|prenotare|inviare|"
+                     r"spedire)\b)|"
+                     r"(?<![\w'’])n(e\s+|['’])((les|le|la|l['’]|me|m['’]|lui|leur|y|en)\s*)*(veu[xt]|voulons|voulez|"
+                     r"veulent|(voudr|souhait|désir|procéd|proced|continu|fai|r[ée]serv|annul|chang|modifi|factur|débit|"
+                     r"utilis|envoi|envoy|trait|confirm|accept|échang|retourn|achet|command|pa[iy]|touch)\w*|allez|va|"
+                     r"vas)\b(\s+\w+)?\s+(pas|plus|jamais|rien)\b|"
+                     r"\bne\s+(pas|plus|jamais|rien)\s+((les|le|la|l['’]|me|m['’]|lui|leur|y|en)\s*)*(veu[xt]|voulons|"
+                     r"voulez|veulent|(voudr|souhait|désir|procéd|proced|continu|fai|r[ée]serv|annul|chang|modifi|factur|"
+                     r"débit|utilis|envoi|envoy|trait|confirm|accept|échang|retourn|achet|command|pa[iy]|touch)\w*|allez|"
+                     r"va|vas)\b|"
+                     r"(?<![\w'’])n(e\s+|['’])(suis|sommes|est|êtes)\s+pas\s+d['’]accord\b|"
+                     r"\bno\s+((lo|la|los|las|me|se|le|les)\s+)?(cancel(e|es|en|ar)|cambi(e|es|en|ar)|hag(a|as|an)|hacer|"
+                     r"proced(a|as|an|er)|cobr(e|es|en|ar)|envi(e|es|en|ar)|compr(e|es|en|ar)|pag(ue|ues|uen|ar)|"
+                     r"devuelv(a|as|an)|devolver|modifiqu(e|es|en)|modificar|actualic(e|es|en)|actualizar|"
+                     r"confirm(o|es|en|ar)|quiero|quiere|queremos|deseo|sig(a|as|an)|contin[úu]e|continuar|"
+                     r"reservar|toque|toques)\b", re.IGNORECASE)
 
 
 def _named(token, text):

@@ -17,7 +17,12 @@ A confirmation comes to be in one of three ways:
 A confirmation counts until the call runs (`executed`), until `turns` more user messages have passed, and for at most
 `seconds`. The judge is `affirms(tool, arguments, said, shown, earlier)`: the user's words, the agent's words the user
 answered (None when the host gave none) and the conversation before them as (role, text) pairs. `explicit_yes` is the
-built-in judge; `model_affirms(ask)` builds one that asks a model.
+built-in judge, which takes a yes in English, French, Spanish, Portuguese, Italian, German, Greek and Russian;
+`model_affirms(ask)` builds one that asks a model. When a call is not confirmed, `unconfirmed(tool, arguments)` says why
+in one sentence for the agent: with the built-in judge, that the agent's words did not ask for a yes, which values of the
+call they did not show, what in the user's reply made it no plain yes (`why_not_yes`), that the user has not been asked
+or has not answered yet, or that their yes is too old or was used by a call that ran; with another judge, a plain
+sentence.
 
 What the user said is also read two other ways. `mentioned(value)` says whether the user wrote a value (an id, an
 amount) in their own messages; `mentioned(value, form)` reads it written another way: anywhere in their words as text
@@ -45,29 +50,120 @@ Affirms = Callable[[str, Mapping[str, Any], str, "str | None", Sequence[tuple[st
 CALLED = "called."
 CALLS = "calls"
 GAP = 6
+KEPT_REASONS = 64  # the calls whose latest reason for not being confirmed a conversation keeps
+NOT_ASKED = "The user has not been asked to confirm this call yet."
+NOT_ANSWERED = "You asked the user to confirm this call and they have not answered yet."
+USED = "The user's yes to this call was used when the call ran; running it again needs a new yes."
+RAN = "The user's yes was used by a call of this tool on the same ids that ran since; this call needs a new yes."
+EXPIRED = "The user's yes is too old to count: it came more than {seconds:g} seconds ago."
+NOT_TAKEN = "The user has not given an explicit yes to exactly this call."
 MENTIONED_AS = ("word", "text", "digits", "date")
 MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
           "november", "december"]
 
+# The affirmatives, hedges, conditions, waits and refusals of French, Spanish, Portuguese, Italian, German, Greek and
+# Russian stand beside the English ones. Spanish and French "si" (and Portuguese "sim", also a SIM card) is a yes only
+# alone before punctuation or the end ("Sí, adelante", "Si."); followed by a word it is "if" ("Si es posible, ...").
+_PAUSE = r"\s*(?:[,.!;:]|$)"
+_ALONE = rf"(?={_PAUSE})"
 _YES = re.compile(r"^(yes|yeah|yep|yup|confirm(ed)?|i confirm|correct|that'?s (correct|right)|go ahead|proceed|do it|"
                   r"please (do|proceed|go ahead)|affirmative|absolutely|definitely|sure|ok(ay)?|"
                   r"i'?ll go ahead|please process|"
-                  r"(i'?d like to|i would like to|i want to|let'?s) (proceed|go ahead))\b")
+                  r"(i'?d like to|i would like to|i want to|let'?s) (proceed|go ahead)|"
+                  r"oui|d['’]accord|allez[- ]y|vas[- ]y|bien s[ûu]r|je (le )?confirme|c['’]est (bon|correct|exact)|"
+                  r"tout à fait|absolument|exactement|certainement|"
+                  rf"si{_ALONE}|s[íì]|claro|adelante|de acuerdo|vale|(lo )?confirmo|correcto|por supuesto|desde luego|"
+                  r"procede|proceda|hazlo|h[áa]galo|est[áa] bien|"
+                  rf"sim{_ALONE}|pode(?! ser\b)|certo|com certeza|prossiga|pode prosseguir|v[áa] em frente|t[áa] bom|"
+                  r"de acordo|correto|isso mesmo|tudo bem|"
+                  r"certamente|va bene|procedi|procediamo|vai pure|vai avanti|confermo|esatto|corretto|assolutamente|"
+                  r"fallo|fai pure|"
+                  r"ja|jawohl|einverstanden|mach das|mach es|machen sie (das|es)|bitte fortfahren|fahren sie fort|"
+                  r"ich bestätige|bestätigt|genau|richtig|klar|natürlich|in ordnung|gerne?|selbstverständlich|"
+                  r"auf jeden fall|sicher|"
+                  r"ν[αά]ι|εντ[άα]ξει|προχ[ώω]ρα|προχωρ[ήη]στε|προχ[ώω]ρησε|β[εέ]βαια|βεβα[ίι]ως|φυσικ[άα]|σωστ[άα]|"
+                  r"επιβεβαι[ώω]νω|συμφων[ώω]|κ[άα]ν[εέ] το|"
+                  r"да|хорошо|давай(те)?|конечно|подтверждаю|согласен|согласна|верно|правильно|продолжайте|ладно|ок|"
+                  r"разумеется)\b")
+# A French verb of wanting or of an action, after its object pronouns: "ne l'annulez pas", "je ne veux pas".
+_ACTS_FR = (r"(?:(?:les|le|la|l['’]|me|m['’]|lui|leur|y|en)\s*)*"
+            r"(?:veu[xt]|voulons|voulez|veulent|(?:voudr|souhait|désir|procéd|proced|continu|fai|r[ée]serv|annul|chang|"
+            r"modifi|factur|débit|utilis|envoi|envoy|trait|confirm|accept|échang|retourn|achet|command|pa[iy]|touch)\w*|"
+            r"allez|va|vas)\b")
 _CHANGE = re.compile(r"\b(wait|hold on|hold off|not yet|instead|rather than|never ?mind|make it(?! (happen|so|official|binding|quick|quickly|snappy|fast|count|work)\b)|changed? my mind|"
                      r"on second thought|unless|as long as|provided that|only if)\b|"
                      r"(?<!sorry )(?<!even )(?<!know )(?<!see )(?<!sure )(?<!wonder )(?<!wondering )(?<!ask )(?<!asking )\bif\b"
                      r"(?! so\b| that helps\b| that'?s (okay|ok|alright|all right|fine)\b| that is (okay|ok|alright|fine)\b)|"
                      r"(^|[.!;:\n]\s*)(actually|stop)\b|"
                      r"\b(don'?t|do not|didn'?t|not)\s+(want to\s+)?(proceed|go|do|book|cancel|change|charge|use|make|"
-                     r"send|process|confirm|agree|exchange|return|modify|update|order|buy|purchase|pay)\b")
-_DOUBT = re.compile(r"\?|\b(but|however|maybe|perhaps|not sure|except|though)\b")
+                     r"send|process|confirm|agree|exchange|return|modify|update|order|buy|purchase|pay)\b|"
+                     # waits, "not yet", "instead", "never mind", conditions, "if" and refusals in the other languages
+                     r"\b(attendez|attendre|un instant|un moment|pas encore|pas tout de suite|plutôt|à la place|au lieu|"
+                     r"laissez tomber|laisse tomber|changé d['’]avis|à moins|pourvu qu|à condition|"
+                     r"espera|espere|esperen|esperad|un momento|todav[íi]a no|a[úu]n no|en lugar de|en vez de|mejor no|"
+                     r"olv[íi]dalo|olv[íi]delo|d[ée]jalo|cambi[ée] de (opini[óo]n|idea)|a menos que|salvo que|siempre que|"
+                     r"siempre y cuando|con tal de que|"
+                     r"um momento|ainda n[ãa]o|em vez|ao inv[ée]s|em lugar de|esquece|esque[çc]a|deixa pra l[áa]|"
+                     r"mudei de ideia|a n[ãa]o ser que|desde que|contanto que|"
+                     r"aspetta|aspetti|aspettate|un attimo|non ancora|invece|piuttosto|lascia perdere|lasci perdere|"
+                     r"lascia stare|ho cambiato idea|a meno che|purché|a condizione|"
+                     r"warte|warten|wartet|einen moment|moment mal|noch nicht|stattdessen|lieber|vergiss es|"
+                     r"vergessen sie es|anders überlegt|es sei denn|solange|sofern|vorausgesetzt|"
+                     r"περίμενε|περιμένετε|περιμενε|μια στιγμή|όχι ακόμα|όχι ακόμη|αντί|ξέχνα το|άλλαξα γνώμη|"
+                     r"εκτός αν|εκτός εάν|αρκεί|"
+                     r"подожд\w*|погоди|погодите|секунду|минуту|ещё нет|еще нет|пока нет|вместо|лучше|неважно|"
+                     r"забудьте|забудь|передумал[аи]?|при условии|лишь бы|"
+                     r"nein|όχι|οχι|нет|n[ãa]o|nicht|δεν|μην|μη|не)\b|"
+                     # "if", but not "even if" ("auch wenn", "mesmo se", "anche se", "κι αν", "даже если", "même si")
+                     r"(?<!\bauch )(?<!\bselbst )\bwenn\b|(?<!\bmesmo )(?<!\banche )\bse\b|(?<!\bκι )(?<!\bκαι )\b(αν|εάν)\b|"
+                     r"(?<!\bдаже )\bесли\b|"
+                     r"\bfalls\s+(es|das|sie|ich|du|wir|ihr|möglich|nötig|notwendig|nicht|der|die|dem|den|ein|eine|kein|"
+                     r"keine)\b|"
+                     rf"(?<!\bmême )(?<!\bmeme )(?<!\bincluso )(?<!\baun )(?<!\baún )\bsi\b(?!{_PAUSE})|"
+                     r"\bnon\b(?:\s*(?:[,.!;:]|$)|\s+(?:merci|grazie|lo|la|li|le|mi|ci|ne|vi|è|voglio|vorrei|adesso|ora|"
+                     r"più|procedere|procedete|proceda|annullare|annullate|annulli|cancellare|cancellate|cambiare|cambiate|"
+                     r"modificare|fare|fate|faccia|confermo|confermare|toccare|usare|pagare|addebitare|prenotare|inviare|"
+                     r"spedire)\b)|"
+                     rf"(?<![\w'’])n(?:e\s+|['’]){_ACTS_FR}(?:\s+\w+)?\s+(pas|plus|jamais|rien)\b|"
+                     rf"\bne\s+(pas|plus|jamais|rien)\s+{_ACTS_FR}|"
+                     r"(?<![\w'’])n(?:e\s+|['’])(suis|sommes|est|êtes)\s+pas\s+d['’]accord\b|"
+                     r"\bno\s+(?:(?:lo|la|los|las|me|se|le|les)\s+)?(?:cancel(?:e|es|en|ar)|cambi(?:e|es|en|ar)|"
+                     r"hag(?:a|as|an)|hacer|proced(?:a|as|an|er)|cobr(?:e|es|en|ar)|envi(?:e|es|en|ar)|compr(?:e|es|en|ar)|"
+                     r"pag(?:ue|ues|uen|ar)|devuelv(?:a|as|an)|devolver|modifiqu(?:e|es|en)|modificar|actualic(?:e|es|en)|"
+                     r"actualizar|confirm(?:o|es|en|ar)|quiero|quiere|queremos|deseo|sig(?:a|as|an)|"
+                     r"contin[úu]e|continuar|reservar|toque|toques)\b|"
+                     r"(^|[.!;:\n]\s*)(en fait|en realidad|de hecho|eigentlich|in realtà|na verdade|на самом деле|"
+                     r"вообще-то|στην πραγματικότητα|arrête|arrêtez|stopp|halt|basta|fermati|fermatevi|pare|para ya|"
+                     r"σταμάτα|σταματήστε|стоп|остановитесь|прекратите)\b")
+_HEDGE = (r"\b(mais|pero|aber|mas|αλλά|αλλα|но|cependant|pourtant|toutefois|sin embargo|aunque|jedoch|allerdings|però|"
+          r"tuttavia|porém|contudo|entretanto|όμως|ωστόσο|однако|хотя|peut[- ]être|quiz[áa]s?|tal vez|a lo mejor|"
+          r"vielleicht|eventuell|forse|magari|talvez|ίσως|может быть|наверное|возможно|pas s[ûu]r|pas certain|"
+          r"no estoy segur[oa]|nicht sicher|non sono sicur[oa]|n[ãa]o tenho certeza|n[ãa]o sei|δεν είμαι σίγουρ\w+|"
+          r"не увер\w+|sauf|excepto|salvo|außer|ausser|tranne|eccetto|exceto|εκτός|кроме)\b|"
+          r"\bma\b(?=\s+[^\W\d_])")
+_FOREIGN_HEDGE = re.compile(_HEDGE)  # but, however, maybe, not sure and except in the other languages
+_DOUBT = re.compile(r"\?|[¿\u037e\uff1f]|\b(but|however|maybe|perhaps|not sure|except|though)\b|" + _HEDGE)
 _CUE = re.compile(r"\d|\b(use|change|switch|prefer|rather|different|another|other|only|add|remove|more|less|fewer|"
                   r"make|want|would like|i'?d like|wish|pay|charge|refund to|send|ship|deliver|cancel|keep|exchange|"
                   r"return|modify|book|upgrade|downgrade|size|colou?r|one|two|three|four|five|six|seven|eight|nine|"
-                  r"ten|half|all|both|none)\b")
+                  r"ten|half|all|both|none)\b|"
+                  r"\b(utilise[rz]?|usar|usare|usi|utilizz\w+|utilizar|utiliza|benutz\w+|verwend\w+|χρησιμοποι\w+|"
+                  r"использ\w+|changez|cambi\w+|änder\w+|wechsel\w+|mud(ar|e|a|em)|alter(ar|e|a)|αλλά[ξζ]\w+|"
+                  r"αλλαγ\w+|измен\w+|поменя\w+|autres?|otr[ao]s?|andere[nrsm]?|altr[aoie]|outr[ao]s?|"
+                  r"άλλ[οηαε]\w*|друг\w+|diferente|différente?|verschieden\w*|divers[ao]|seulement|sólo|solamente|"
+                  r"nur|soltanto|apenas|somente|μόνο|только|payer|payez|pagar|pague|pago|paga|pagare|zahl\w+|"
+                  r"bezahl\w+|πληρ\w+|оплат\w+|rembours\w+|reembols\w+|erstatt\w+|rimbors\w+|επιστροφ\w+|"
+                  r"возврат\w*|cartes?|tarjetas?|karten?|carta|cartão|κάρτα|карт\w+|garder|gardez|conservar|"
+                  r"conservez|conservare|mantener|mantenga|manter|mantenha|behalt\w+|tenere|tenga|κρατ\w+|"
+                  r"остав\w+|más|menos|mehr|weniger|più|meno|περισσότερ\w+|λιγότερ\w+|больше|меньше|ajout\w+|"
+                  r"añad\w+|agreg\w+|hinzufüg\w+|aggiung\w+|adicion\w+|προσθ\w+|добав\w+|deux|trois|dos|tres|"
+                  r"zwei|drei|dois|duas|três|δύο|τρία|два|две|три)\b")
 _ASKS = re.compile(r"\b(confirm|proceed|go ahead|shall i|should i|do you want me to|would you like me to|"
                    r"want me to|ok(ay)? (to|with)|is that (ok|okay|correct|right|alright)|are you sure|"
-                   r"(yes|y) ?/ ?(no|n)|please reply|agree)\b")
+                   r"(yes|y) ?/ ?(no|n)|please reply|agree|"
+                   r"confirme[sz]?|confirmer|confirma[rs]?|confirmo|conferm[aio]|confermate|confermare|bestätigen|"
+                   r"bestätigst|подтверд\w*|επιβεβαι\w*|procéder|proceder|procedere|prosseguir|prossiga|fortfahren|"
+                   r"продолж\w*|προχωρ\w*|(oui|s[íì]|si|ja|sim|ναι|да) ?/ ?(non|no|nein|n[ãa]o|όχι|нет))\b")
 _QUESTION = re.compile(r"^[^.!]*\?\s*$")
 _ASIDE = re.compile(r"^(and\s+)?(also|additionally|separately|by the way|btw|one more thing|on another note|in addition|"
                     r"unrelated(ly)?)\b")
@@ -87,6 +183,14 @@ _ID_TOKEN = re.compile(r"#?[a-z0-9]+(?:[_-][a-z0-9]+)*")
 _MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
 _NUMBER = re.compile(r"(?<![\w.])\$?(\d[\d,]*(?:\.\d+)?)(?![\w])")
 _PLAIN_WORDS = {"yes", "no", "none", "true", "false"}
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n+")
+_CLAUSE_END = re.compile(r"[.!;:]|\s\d+\.\s|,\s(?=and\b)")
+_FILLER = re.compile(r"^((and|so|um+|uh+|oh|well|then|great|perfect|alright|all right|good|hi|hello|"
+                     r"alors|bon|bonjour|bueno|pues|hola|bom|então|ol[áa]|allora|beh|ciao|hallo|ну|λοιπόν|parfait|"
+                     r"perfecto|perfeito|perfetto|perfekt|génial|très bien|muy bien|sehr gut|gut|molto bene|bene|"
+                     r"ottimo|ótimo|τέλεια|отлично)\b[,.!]*\s*)+")
+_CLAUSE_STOP = re.compile(r"[.!?;:](?=\s|$)|\n")  # where a clause ends, unlike the point in "$1.50"
+_QUOTED = 80  # the longest quote of the user's words in a reason, in characters
 
 
 def _plain(value: Any) -> Any:
@@ -207,7 +311,15 @@ def shows(arguments: Mapping[str, Any], text: str, earlier: Sequence[tuple[str, 
     values and no twin of a value the words do show: "cancel #W1002?" does not show a call on #W1001. An id also shows
     as its longest run of digits ("card 2198526" for credit_card_2198526), or as a price with cents that the agent's
     earlier words gave right beside it and beside no other id ("item 7902309762 (light, Brand B, $243.62)" earlier,
-    then "the light Brand B kit, $243.62" in the words)."""
+    then "the light Brand B kit, $243.62" in the words). `unshown` lists what is missing."""
+    return not unshown(arguments, text, earlier)
+
+
+def unshown(arguments: Mapping[str, Any], text: str, earlier: Sequence[tuple[str, str]] = ()) -> list[Any]:
+    """The values of the call the words do not show although `shows` wants them, each once, in the call's order and
+    as they are in the call: when the words show none of the call's values (and do not point back to its ids), all of
+    them; otherwise each value `shows` wants in them (a number; an id or date the agent put in words earlier, as
+    `shows` says) that they do not show. Empty exactly when the words show the call."""
     values, said = list(_values(arguments)), _text(text)
     spoken = "\n".join(words for role, words in earlier if role == "agent")
     agent, user = _text(spoken), _text("\n".join(words for role, words in earlier if role == "user"))
@@ -236,10 +348,25 @@ def shows(arguments: Mapping[str, Any], text: str, earlier: Sequence[tuple[str, 
         return said.has(value) or isinstance(value, str) and bool(
             prices.get(value.lower().lstrip("#"), set()) & said.numbers)
 
-    return (not values or pointed or any(said.has(value) for value in values)) and all(
-        has(value) for value in values
-        if not isinstance(value, str) or _DIGIT.search(value) and (
-            agent.has(value) and not user.has(value) and not alone(value) or replaced(value)))
+    def wanted(value: Any) -> bool:
+        return not isinstance(value, str) or bool(_DIGIT.search(value)) and (
+            agent.has(value) and not user.has(value) and not alone(value) or replaced(value))
+
+    if values and not pointed and not any(said.has(value) for value in values):
+        return _once(values)
+    return _once([value for value in values if wanted(value) and not has(value)])
+
+
+def _once(values: Sequence[Any]) -> list[Any]:
+    """The values without repeats, in their order."""
+    seen: set[str] = set()
+    kept = []
+    for value in values:
+        key = json.dumps(value, ensure_ascii=False)
+        if key not in seen:
+            seen.add(key)
+            kept.append(value)
+    return kept
 
 
 _PRICE = re.compile(r"\$\s?(\d[\d,]*\.\d\d)(?!\d)")
@@ -274,23 +401,92 @@ def _aside(sentence: str) -> bool:
 
 def is_yes(said: str) -> bool:
     """An explicit, unconditional yes: a sentence of the message opens with an affirmative ("yes", "I confirm",
-    "please proceed"); nothing in the message changes, delays, refuses or sets a condition on the action ("even if"
-    sets none, nor does an "if" that asks whether: "let me know if", "see if", "not sure if", nor "if so", "if that
-    helps" or "if that's okay"); and no sentence up to that one asks or hedges, nor does a later one that also names a change (another
-    item, a payment, a quantity), unless that one opens another topic ("Also, ...") and names nothing that would change
+    "please proceed"; "oui", "sí", "ja", "ναι", "да" and the other affirmatives of French, Spanish, Portuguese,
+    Italian, German, Greek and Russian); nothing in the message changes, delays, refuses or sets a condition on the
+    action ("even if" sets none, nor do "même si", "selbst wenn", "anche se", "даже если" and the like, nor does an
+    "if" that asks whether: "let me know if", "see if", "not sure if", nor "if so", "if that helps" or "if that's
+    okay"; "wait", "instead", "unless", "don't proceed" and the like in those languages too, with "si" read as "if"
+    when a word follows it, and "nein", "όχι", "нет", "não", "nicht", "не", a "non" alone or before a verb, or a "ne
+    ... pas" or "no" on a verb of wanting or of an action as a refusal); and no sentence up to that one asks or hedges, nor
+    does a later one that also names a change (another item, a payment, a quantity) or hedges in another language
+    ("pero", "aber", "mais", ...), unless that one opens another topic ("Also, ...") and names nothing that would change
     or point back to the action. "Yes, please proceed. I'm sorry if I was unclear." and "Yes. Also, do I have other
-    flights?" are a yes; "Yes. But use my other card." and "Yes. Also, can you ship it today?" are not."""
+    flights?" are a yes; "Yes. But use my other card." and "Yes. Also, can you ship it today?" are not. `_no_yes`
+    quotes what makes a message none."""
+    return _no_yes(said) is None
+
+
+def _no_yes(said: str) -> str | None:
+    """Why the message is not an explicit, unconditional yes (`is_yes`), in words for the agent that quote the user:
+    'it says "<the change, condition, wait, refusal or hedge>"', 'it asks "<the question>"' (also when no sentence opens
+    with a yes but one asks), or that no sentence of it opens with a yes. None when it is one."""
     text = re.sub(r"[*_`]", "", said.lower().replace("###stop###", ""))
-    if _CHANGE.search(text):
-        return False
-    sentences = [sentence for sentence in re.split(r"(?<=[.!?])\s+|\n+", text) if sentence.strip()]
-    for index, sentence in enumerate(sentences):
-        clauses = (re.sub(r"^((and|so|um+|uh+|oh|well|then|oui|great|perfect|alright|all right|good|hi|hello)\b[,.!]*\s*)+",
-                          "", clause.strip(" -\t\"'")) for clause in re.split(r"[.!;:]|\s\d+\.\s|,\s(?=and\b)", sentence))
+    kept = re.sub(r"[*_`]", "", re.sub("###stop###", "", said, flags=re.IGNORECASE))
+    words = kept if len(kept) == len(text) and kept.lower() == text else text  # the user's own letter case
+    sentences = [(start, end) for start, end in _pieces(text) if text[start:end].strip()]
+    found = _CHANGE.search(text)
+    if found:
+        start, end = next(((start, end) for start, end in sentences if start <= found.end() - 1 < end), (0, len(text)))
+        return _quote(words[start:end], max(found.start() - start, 0), found.end() - start)
+    for index, (start, end) in enumerate(sentences):
+        clauses = (_FILLER.sub("", clause.strip(" -\t\"'¡«„")) for clause in _CLAUSE_END.split(text[start:end]))
         if any(_YES.match(clause) for clause in clauses):
-            return not any(_DOUBT.search(before) for before in sentences[:index + 1]) and not any(
-                _DOUBT.search(after) and _CUE.search(after) and not _aside(after) for after in sentences[index + 1:])
-    return False
+            for begin, stop in sentences[:index + 1]:
+                found = _DOUBT.search(text[begin:stop])
+                if found:
+                    return _quote(words[begin:stop], found.start(), found.end())
+            for begin, stop in sentences[index + 1:]:
+                after = text[begin:stop]
+                found = _FOREIGN_HEDGE.search(after) or _DOUBT.search(after)
+                if found and (_FOREIGN_HEDGE.search(after) or _CUE.search(after)) and not _aside(after):
+                    return _quote(words[begin:stop], found.start(), found.end())
+            return None
+    for start, end in sentences:
+        found = re.search(r"[?\u037e\uff1f]", text[start:end])
+        if found:
+            return _quote(words[start:end], found.start(), found.end())
+    return 'no sentence of it opens with a yes ("yes", "I confirm", "please proceed")'
+
+
+def _pieces(text: str) -> Iterator[tuple[int, int]]:
+    """Where each sentence of the text starts and ends, as splitting the text at each sentence's end cuts it."""
+    start = 0
+    for found in _SENTENCE_END.finditer(text):
+        yield start, found.start()
+        start = found.end()
+    yield start, len(text)
+
+
+def _quote(sentence: str, start: int, end: int) -> str:
+    """What the user said in the sentence that the words from `start` to `end` mark, quoted: for a question mark, the
+    question it closes (from the start of its clause, or from an opening "¿" to the closing "?"); for a word, the words
+    from it to the end of its clause, or the whole sentence when those are fewer than three. At most `_QUOTED`
+    characters, cut at a word."""
+    mark = sentence[start:end].strip()
+    if mark in ("?", "\u037e", "\uff1f"):
+        head = max((found.end() for found in _CLAUSE_STOP.finditer(sentence, 0, start)), default=0)
+        return f'it asks "{_short(sentence[head:end], from_end=True)}"'
+    if mark == "¿":
+        close = sentence.find("?", end)
+        return f'it asks "{_short(sentence[start:close + 1 if close >= 0 else len(sentence)])}"'
+    while start < end and not sentence[start].isalnum():  # "(^|[.!;:\n]\s*)actually" begins at its mark
+        start += 1
+    close = next((found.start() for found in _CLAUSE_STOP.finditer(sentence, end)), len(sentence))
+    span = sentence[start:close + (sentence[close:close + 1] == "?")].strip(" ,")
+    return f'it says "{_short(span if len(span.split()) >= 3 else sentence).rstrip(" .,!;:")}"'
+
+
+def _short(text: str, from_end: bool = False) -> str:
+    """The text in at most `_QUOTED` characters, cut at a word with "…" where it is cut: at its end, or at its start
+    when `from_end`."""
+    text = re.sub(r"\s+", " ", text).strip()
+    if len(text) <= _QUOTED:
+        return text
+    if from_end:
+        cut = text[-_QUOTED:]
+        return "…" + (cut.split(" ", 1)[1] if " " in cut else cut)
+    cut = text[:_QUOTED]
+    return (cut.rsplit(" ", 1)[0] if " " in cut else cut) + "…"
 
 
 def _elsewhere(sentence: str, tool: str, arguments: Mapping[str, Any]) -> bool:
@@ -329,16 +525,34 @@ def _reaffirms(sentence: str, tool: str) -> bool:
 
 def explicit_yes(tool: str, arguments: Mapping[str, Any], said: str, shown: str | None,
                  earlier: Sequence[tuple[str, str]] = ()) -> bool:
-    """The built-in judge: the user's message is an explicit yes and, when the host gave the agent's words, those words
-    ask for the user's confirmation and, with the user's reply, show this call. A sentence of the reply about the same
-    action on other things (`_elsewhere`) is not read as part of the answer about this call: its "if possible" is
-    about those. Nor is a sentence that grants a drawback and still wants this action (`_reaffirms`): its "but" is not
-    a hedge."""
+    """The built-in judge: the user's message is an explicit yes (`is_yes`) and, when the host gave the agent's words
+    the user answered, those words ask for the user's confirmation and show this call (`shows`, with the conversation
+    before them as `earlier`). A sentence of the reply about the same action on other things (`_elsewhere`) is not read
+    as part of the answer about this call: its "if possible" is about those. Nor is a sentence that grants a drawback
+    and still wants this action (`_reaffirms`): its "but" is not a hedge. `why_not_yes` says why a message is none."""
+    return why_not_yes(tool, arguments, said, shown, earlier) is None
+
+
+def why_not_yes(tool: str, arguments: Mapping[str, Any], said: str, shown: str | None,
+                earlier: Sequence[tuple[str, str]] = ()) -> str | None:
+    """Why the built-in judge (`explicit_yes`) does not take the user's message as an explicit yes to this call, in one
+    short sentence for the agent; None exactly when it does. The first of these that holds is the reason: the agent's
+    words (when the host gave them) do not ask for the user's confirmation; they do not show the call, and the sentence
+    lists the values of the call they leave out (`unshown`), as they are in the call; the reply, without the sentences
+    `explicit_yes` leaves out of it, is no explicit yes, and the sentence quotes what makes it none (the question, the
+    "but ...", the "if ...", the change, or that no sentence of it opens with a yes)."""
+    if shown is not None:
+        if _ASKS.search(_words(shown)) is None:
+            return "Your words before the user's reply did not ask the user to confirm this call."
+        missing = unshown(arguments, shown, earlier)
+        if missing:
+            return ("Your words before the user's reply did not show these values of this call: "
+                    + ", ".join(json.dumps(value, ensure_ascii=False) for value in missing) + ".")
     sentences = [sentence for sentence in re.split(r"(?<=[.!?])\s+|\n+", said) if sentence.strip()]
     answer = "\n".join(sentence for sentence in sentences
                        if not _elsewhere(sentence, tool, arguments) and not _reaffirms(sentence, tool))
-    return is_yes(answer) and (shown is None or (_ASKS.search(_words(shown)) is not None
-                                                 and shows(arguments, shown, earlier)))
+    why = _no_yes(answer)
+    return None if why is None else f"The user's reply is not a plain yes: {why}."
 
 
 JUDGE = """You decide whether a user confirmed one exact action of a customer-service agent before it runs.
@@ -451,6 +665,7 @@ class Conversation(Mapping[str, Any]):
         self._calls: list[dict[str, Any]] = []
         self._asked: dict[str, Any] | None = None
         self._offer: dict[str, Any] | None = None
+        self._unconfirmed: dict[str, dict[str, Any]] = {}  # call: {"reason", "turn"} of its latest failed lookup
 
     def __getitem__(self, name: str) -> Any:
         with self._lock:
@@ -478,7 +693,9 @@ class Conversation(Mapping[str, Any]):
     def confirm(self, tool: str, arguments: Mapping[str, Any]) -> None:
         """The host saw the user say yes to exactly this call."""
         with self._lock:
-            self._confirmed[call_key(tool, arguments)] = {"turn": self._turn, "at": self.clock()}
+            key = call_key(tool, arguments)
+            self._confirmed[key] = {"turn": self._turn, "at": self.clock()}
+            self._unconfirmed.pop(key, None)
 
     def agent_said(self, text: str) -> None:
         """What the agent said to the user; the judge checks the user's answer against it."""
@@ -487,7 +704,8 @@ class Conversation(Mapping[str, Any]):
                 self._history.append(("agent", text))
 
     def user_said(self, text: str) -> bool:
-        """The user's next message. True when it confirmed the call the guard last asked a confirmation for."""
+        """The user's next message. True when it confirmed the call the guard last asked a confirmation for; when it
+        did not, why not is kept for that call (`unconfirmed`)."""
         with self._lock:
             now, turn_from = self.clock(), self._agent_from
             shown = "\n".join(said for _, said in self._history[turn_from:]) or None
@@ -497,10 +715,13 @@ class Conversation(Mapping[str, Any]):
             if asked is not None and now - asked["at"] < self.seconds:
                 start = min(asked["from"], turn_from)
                 words = "\n".join(said for role, said in self._history[start:-1] if role == "agent") or None
-                if self._judge(asked["tool"], asked["arguments"], text, words, self._history[:start]):
+                reason = self._verdict(asked["tool"], asked["arguments"], text, words, self._history[:start])
+                if reason is None:
                     self._asked = None
                     self._confirmed[asked["key"]] = {"turn": self._turn, "at": now}
+                    self._unconfirmed.pop(asked["key"], None)
                     return True
+                self._note(asked["key"], reason)
                 if _QUESTION.match(text.replace("###STOP###", "").strip()):
                     return False
             self._asked = None
@@ -510,30 +731,51 @@ class Conversation(Mapping[str, Any]):
 
     def confirmed(self, tool: str, arguments: Mapping[str, Any]) -> bool:
         """Whether the user confirmed exactly this call. The `confirmed` binding reads it. When not, this call becomes
-        the one the user is being asked about."""
+        the one the user is being asked about, and why it is not confirmed is kept for it (`unconfirmed`)."""
         with self._lock:
             key, now = call_key(tool, arguments), self.clock()
             found = self._confirmed.get(key)
             if found is not None and self._turn - found["turn"] < self.turns and now - found["at"] < self.seconds:
+                self._unconfirmed.pop(key, None)
                 return True
             self._confirmed.pop(key, None)
-            offer = self._offer
+            offer, judged = self._offer, None
             if (offer is not None and key not in offer["used"] and now - offer["at"] < self.seconds
-                    and [tool, _id_values(arguments)] not in offer.get("ran", [])
-                    and self._judge(tool, arguments, offer["said"], offer["shown"], self._history[:offer["from"]])):
-                offer["used"].append(key)
-                self._confirmed[key] = {"turn": self._turn, "at": now}
-                return True
+                    and [tool, _id_values(arguments)] not in offer.get("ran", [])):
+                judged = self._verdict(tool, arguments, offer["said"], offer["shown"], self._history[:offer["from"]])
+                if judged is None:
+                    offer["used"].append(key)
+                    self._confirmed[key] = {"turn": self._turn, "at": now}
+                    self._unconfirmed.pop(key, None)
+                    return True
+            self._note(key, self._why(tool, arguments, key, judged, now))
             if self._asked is None or self._asked["key"] != key:
                 self._asked = {"key": key, "tool": tool, "arguments": _plain(arguments), "at": now,
                                "from": self._agent_from}
             return False
 
+    def unconfirmed(self, tool: str, arguments: Mapping[str, Any]) -> str | None:
+        """Why the latest lookup of exactly this call (`confirmed`) found no confirmation, in one short sentence for the
+        agent; None when that lookup found one and the call has not run on it since, when the host confirmed the call
+        since (`confirm`), or when the call was never looked up. With the built-in judge the sentence is the first of
+        these that holds: the agent's words since the user's last message ask for a yes and show this call
+        (`NOT_ANSWERED`); the user's answer to the agent's words was judged no yes to this call, and why
+        (`why_not_yes`); that answer is older than `seconds` (`EXPIRED`); it confirmed this call once already and the
+        call ran (`USED`); a call of this tool on the same ids ran since it (`RAN`); since the user's latest message,
+        the call ran on a yes (`USED`), or, with no agent's words before that message, it answered the guard's
+        question about this call and was judged no yes to it, and why; or else the user has not been asked
+        (`NOT_ASKED`). With any other judge it is always `NOT_TAKEN`."""
+        with self._lock:
+            kept = self._unconfirmed.get(call_key(tool, arguments))
+            return None if kept is None else str(kept["reason"])
+
     def executed(self, tool: str, arguments: Mapping[str, Any]) -> None:
-        """The call ran: its confirmation is used up, `called.<tool>` reads True from now on and `calls` ends with it."""
+        """The call ran: its confirmation is used up (with the built-in judge, `unconfirmed` then says so for it),
+        `called.<tool>` reads True from now on and `calls` ends with it."""
         with self._lock:
             key = call_key(tool, arguments)
-            self._confirmed.pop(key, None)
+            if self._confirmed.pop(key, None) is not None and self.affirms is explicit_yes:
+                self._note(key, USED)
             if self._asked is not None and self._asked["key"] == key:
                 self._asked = None
             self._called[tool] = self._called.get(tool, 0) + 1
@@ -580,19 +822,47 @@ class Conversation(Mapping[str, Any]):
                     return category
         return None
 
-    def _judge(self, tool: str, arguments: Mapping[str, Any], said: str, shown: str | None,
-               earlier: Sequence[tuple[str, str]]) -> bool:
+    def _verdict(self, tool: str, arguments: Mapping[str, Any], said: str, shown: str | None,
+                 earlier: Sequence[tuple[str, str]]) -> str | None:
+        """None when the judge takes the user's words as an explicit yes to this call; otherwise why not: the built-in
+        judge's reason (`why_not_yes`), or `NOT_TAKEN` for any other judge and for a judge that fails."""
         try:
-            return bool(self.affirms(tool, arguments, said, shown, list(earlier)))
+            if self.affirms is explicit_yes:
+                return why_not_yes(tool, arguments, said, shown, list(earlier))
+            return None if self.affirms(tool, arguments, said, shown, list(earlier)) else NOT_TAKEN
         except Exception:
-            return False
+            return NOT_TAKEN
+
+    def _why(self, tool: str, arguments: Mapping[str, Any], key: str, judged: str | None, now: float) -> str:
+        """Why this call is not confirmed, as `unconfirmed` says; `judged` is the judge's reason when it found the
+        user's answer to the agent's words (the offer) no yes to this call."""
+        if self.affirms is not explicit_yes:
+            return NOT_TAKEN
+        words = "\n".join(said for _, said in self._history[self._agent_from:])
+        if words and _ASKS.search(_words(words)) and shows(arguments, words, self._history[:self._agent_from]):
+            return NOT_ANSWERED
+        offer = self._offer
+        if judged is not None or offer is None:
+            kept = self._unconfirmed.get(key)
+            return judged or (str(kept["reason"]) if kept is not None and kept["turn"] == self._turn else NOT_ASKED)
+        if now - offer["at"] >= self.seconds:
+            return EXPIRED.format(seconds=self.seconds)
+        return USED if key in offer["used"] else RAN
+
+    def _note(self, key: str, reason: str) -> None:
+        """Keep why this call is not confirmed, for the `KEPT_REASONS` calls looked up last."""
+        self._unconfirmed.pop(key, None)
+        self._unconfirmed[key] = {"reason": reason, "turn": self._turn}
+        while len(self._unconfirmed) > KEPT_REASONS:
+            self._unconfirmed.pop(next(iter(self._unconfirmed)))
 
     def to_json(self) -> str:
         """The whole conversation as JSON text; the facts must be JSON values."""
         with self._lock:
             state = {"id": self.id, "facts": self.facts, "turns": self.turns, "seconds": self.seconds, "turn": self._turn,
                      "history": self._history, "agent_from": self._agent_from, "confirmed": self._confirmed,
-                     "called": self._called, "calls": self._calls, "asked": self._asked, "offer": self._offer}
+                     "called": self._called, "calls": self._calls, "asked": self._asked, "offer": self._offer,
+                     "unconfirmed": self._unconfirmed}
             try:
                 return json.dumps(state, ensure_ascii=False, allow_nan=False)
             except (TypeError, ValueError) as error:
@@ -601,7 +871,8 @@ class Conversation(Mapping[str, Any]):
     @classmethod
     def from_json(cls, text: str, *, affirms: Affirms | None = None,
                   clock: Callable[[], float] = time.time) -> "Conversation":
-        """A conversation saved with `to_json`. The host gives its judge and clock again."""
+        """A conversation saved with `to_json`, by this version or by an earlier one (which kept no reasons for
+        `unconfirmed`). The host gives its judge and clock again."""
         try:
             state = json.loads(text)
             conversation = cls(state["facts"], id=state.get("id"), affirms=affirms, turns=state["turns"],
@@ -613,6 +884,8 @@ class Conversation(Mapping[str, Any]):
             conversation._calls = [{"tool": str(call["tool"]), "arguments": dict(call["arguments"])}
                                    for call in state.get("calls", [])]
             conversation._asked, conversation._offer = state["asked"], state["offer"]
+            conversation._unconfirmed = {str(key): {"reason": str(value["reason"]), "turn": int(value["turn"])}
+                                         for key, value in state.get("unconfirmed", {}).items()}
         except (ValueError, KeyError, TypeError, AttributeError) as error:
             raise ValueError(f"Not a saved conversation (save one with Conversation.to_json): {error}") from error
         return conversation

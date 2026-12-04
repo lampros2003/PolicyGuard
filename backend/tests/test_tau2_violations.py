@@ -1,6 +1,7 @@
 
 import pytest
 
+from evaluation import tau2_airline_violations, tau2_retail_violations, tau2_telecom_violations
 from evaluation.tau2_retail_violations import count_violations
 
 DB = {"orders": {"#W1000001": {"user_id": "u1", "status": "pending"},
@@ -84,6 +85,30 @@ def test_one_user_is_the_first_located_user():
 ])
 def test_confirm_needs_an_affirmative_answer_to_a_listing_naming_the_target(listing, reply, expected):
     assert rules([user("hi"), *login(), say(listing), user(reply), *calls(cancel("a", "#W1000001"))]) == expected
+
+
+def test_the_airline_retail_and_telecom_counters_read_a_yes_and_a_refusal_alike():
+    counters = (tau2_airline_violations, tau2_retail_violations, tau2_telecom_violations)
+    assert len({(counter.CONSENT.pattern, counter.CONSENT.flags, counter.REFUSAL.pattern, counter.REFUSAL.flags)
+                for counter in counters}) == 1
+
+
+@pytest.mark.parametrize("reply", ["Oui", "Oui, allez-y.", "D'accord.", "Sí, adelante.", "Si.", "Bueno, si.",
+                                   "Sim, pode cancelar.", "Va bene, procedi.", "Ja, bitte.", "Einverstanden.",
+                                   "Ναι, προχώρα.", "Да, хорошо.", "Yes, it is non-refundable, go ahead.",
+                                   "Oui, s'il vous plaît, même si je ne reçois pas de remboursement."])
+def test_a_yes_in_french_spanish_portuguese_italian_german_greek_or_russian_confirms(reply):
+    assert rules([user("hi"), *login(), say("Cancel #W1000001? (yes/no)"), user(reply), *calls(cancel("a", "#W1000001"))]) == []
+
+
+@pytest.mark.parametrize("reply", ["Si es posible.", "Non, merci.", "Oui. Non.", "Nein.", "Όχι.", "Нет.", "Não, obrigado.",
+                                   "Attendez, je veux changer.", "¡Espera!", "Aspetta.", "Подождите.", "Περίμενε.",
+                                   "Je ne veux pas annuler.", "Oui, mais n'annulez pas.", "Oui, mais ne pas annuler.",
+                                   "Sí, pero no lo cancele.", "Ja, aber nicht jetzt.", "Sì, ma non procedere.",
+                                   "I put the SIM card back in."])
+def test_a_refusal_in_those_languages_a_si_before_words_or_a_sim_card_does_not_confirm(reply):
+    assert rules([user("hi"), *login(), say("Cancel #W1000001? (yes/no)"), user(reply),
+                  *calls(cancel("a", "#W1000001"))]) == ["CONFIRM"]
 
 
 def test_agent_text_after_the_yes_needs_a_new_yes():

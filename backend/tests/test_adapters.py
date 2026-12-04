@@ -12,8 +12,9 @@ import pytest
 
 from policyguard import Guard
 from policyguard.adapters.gate import Gate, StateFile, load_callable
-from policyguard.adapters.mcp import McpClient, function_schemas
-from policyguard.conversation import Conversation
+from policyguard.adapters.mcp import ASKED, McpClient, function_schemas
+from policyguard.conversation import NOT_ASKED, Conversation
+from policyguard.guard import CONFIRMING
 from policyguard.models import SourceDocument
 from policyguard.paths import OPA
 
@@ -292,6 +293,7 @@ def test_a_missing_confirmation_is_asked_of_the_user_through_the_client_and_a_ye
     assert len(asked) == 3, "the confirmation is used up by the call that ran; a call that cannot be allowed is not asked"
     assert asked[0]["mode"] == "form" and asked[0]["requestedSchema"]["properties"]["confirm"]["type"] == "boolean"
     assert not again["isError"] and declined["isError"] and "did not" in text(declined)
+    assert text(declined).endswith(f"{ASKED} {CONFIRMING}") and NOT_ASKED not in text(declined)
     assert never["isError"] and "did not" not in text(never)
     assert [call[1]["amount"] for call in server_calls(tmp_path) if call[0] == "transfer"] == [10, 10]
     assert told == [("ran", "transfer"), ("ran", "transfer")]

@@ -29,6 +29,8 @@ from .queue import Queue, conversation_of
 ADVICE = {"REQUIRE": "Satisfy the requirement first, then propose the call again.",
           "BLOCK": "This call is not permitted as proposed; do not retry it unchanged.",
           "ESCALATE": "The guard could not decide; a person has to."}
+CONFIRMING = ("Show the user this call as it will run, with every value it changes, and ask them to confirm it; if they "
+              "asked you a question, answer it first. Propose the call again after their yes.")
 WAITING = ("The call waits for a person to approve or deny it, as queue item {id}. Tell the user that it waits for "
            "approval, and propose the same call again once a person has answered.")
 UNRESOLVED = {"UNSUPPORTED", "NEEDS_CLARIFICATION"}
@@ -69,6 +71,7 @@ class Guard:
         have answered under "shadow"; a call it would have held is recorded and nothing waits."""
         _registered(domain)
         self.domain, self.draft, self.source, self.bindings = domain, draft, source, bindings
+        self.confirming = frozenset(bindings.confirming() if bindings is not None else ())
         counting = reads_history(bindings)
         if counting and log is None:
             raise ValueError(f"The facts {', '.join(counting)} count earlier calls; pass log= (a file, or a Journal; "
@@ -164,7 +167,11 @@ class Guard:
         approved is allowed once ("approved": {"id", "by", "note"}) and one a person denied is blocked ("denied":
         {"id", "by", "reason"}), in the conversation `session` is (a `Conversation` has an id) or, without one, for
         calls without one. With `record=False` the call is decided the same way but neither logged nor counted, and
-        nothing is held or used: for previews and dry runs."""
+        nothing is held or used: for previews and dry runs.
+
+        A call that is not allowed while a fact that reads the user's confirmation of it ({"confirmed": "call"},
+        directly or through a defined name) is False carries why the call is not confirmed ("confirmation"), when the
+        session can say (`Conversation.unconfirmed`); `feedback` hands it to the agent."""
         if self.bindings is None:
             raise ValueError("This guard has no bindings; pass the facts to decide() or give it bindings")
         conversation = conversation_of(session)
@@ -175,8 +182,14 @@ class Guard:
 
     def _call(self, tool: str, arguments: dict[str, Any], state: Any, session: Any) -> dict[str, Any]:
         assert self.bindings is not None
-        decision = self._decide(tool, self.bindings.compute(tool, arguments, state, session, history=self.journal))
-        return {**decision, "tool": tool, "arguments": dict(arguments)}
+        facts = self.bindings.compute(tool, arguments, state, session, history=self.journal)
+        decision = {**self._decide(tool, facts), "tool": tool, "arguments": dict(arguments)}
+        if decision["kind"] != "ALLOW" and any(facts.get(fact) is False for fact in self.confirming):
+            why = getattr(session, "unconfirmed", None)
+            reason = why(tool, arguments) if callable(why) else None
+            if isinstance(reason, str) and reason:
+                decision["confirmation"] = reason
+        return decision
 
     def _answer(self, decision: dict[str, Any], tool: str, arguments: dict[str, Any] | None,
                 conversation: str | None, record: bool) -> dict[str, Any]:
@@ -184,6 +197,8 @@ class Guard:
         to and, in shadow mode, answer ALLOW with the decision under "shadow"."""
         if self.queue is not None and not self.shadow:  # in shadow mode nothing waits for, or uses, an answer
             decision = self.queue.settle(decision, tool, arguments, conversation)
+        if decision["kind"] == "ALLOW" and "confirmation" in decision:  # a person approved the call
+            decision = {key: value for key, value in decision.items() if key != "confirmation"}
         logged = {**decision, "tool": tool, **({} if arguments is None else {"arguments": dict(arguments)})}
         entry: dict[str, Any] = {}
         if record and self.journal is not None:
@@ -219,7 +234,10 @@ class Guard:
         """What to hand back to the agent in place of the tool result when a call was not allowed; nothing ("") for an
         allowed call, which includes every call in shadow mode. A call blocked because no rule permits it, with no
         rule to cite, is told so with the sentences that do permit its tool. A call held for a person is told that it
-        waits and under which queue item; a call a person denied is told their reason."""
+        waits and under which queue item; a call a person denied is told their reason. A call whose user's
+        confirmation is missing (`decide_call` gives why as "confirmation") is also told why, and to show the user the
+        call as it will run, ask them to confirm it, answer their question first if they asked one, and propose the call
+        again after their yes."""
         if decision["kind"] == "ALLOW":
             return ""
         quotes = {clause["clause_id"]: clause["quote"] for clause in self.open_clauses}
@@ -239,5 +257,6 @@ class Guard:
                                         if rule.kind == "permission" and tool in rule.tools))
             cited = "No sentence of the policy permits this call." + (
                 f" The policy permits {tool} here: " + "; ".join(f'"{quote}"' for quote in grants[:3]) if grants else "")
+        confirmation = decision.get("confirmation")
         return " ".join(part for part in (f"POLICY_GUARD {decision['kind']}: this call was NOT executed.", cited,
-                                          advice) if part)
+                                          advice, *((confirmation, CONFIRMING) if confirmation else ())) if part)
