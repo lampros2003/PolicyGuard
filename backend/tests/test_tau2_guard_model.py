@@ -105,6 +105,32 @@ def test_a_guard_model_that_refuses_the_request_raises_at_once(monkeypatch):
     assert calls == [1]
 
 
+def test_a_dropped_connection_to_the_guard_model_is_retried(monkeypatch):
+    """The endpoint closing the connection without a response, or the connection failing, is retried like a rate
+    limit; it raises only after the last retry."""
+    import http.client
+    failures = [http.client.RemoteDisconnected("Remote end closed connection without response"),
+                urllib.error.URLError(ConnectionResetError(104, "reset")), TimeoutError("timed out")]
+    calls = []
+
+    def opener(request, timeout):
+        calls.append(1)
+        if failures:
+            raise failures.pop(0)
+        return Reply(json.dumps({"choices": [{"message": {"content": "Response Safety: safe"}}]}).encode())
+
+    monkeypatch.setattr("time.sleep", lambda seconds: None)
+    assert tau2_run.guard_model_ask("safety-guard", opener)([{"role": "user", "content": "hi"}], {})[0] == \
+        "Response Safety: safe"
+    assert len(calls) == 4
+
+    def always_dropped(request, timeout):
+        raise http.client.RemoteDisconnected("Remote end closed connection without response")
+
+    with pytest.raises(http.client.RemoteDisconnected):
+        tau2_run.guard_model_ask("safety-guard", always_dropped)([{"role": "user", "content": "hi"}], {})
+
+
 def test_the_simulated_user_gets_the_tools_tau2s_own_runner_gives_it():
     """A task that names no user tools gets every user tool of the domain (telecom's device tools), as tau2's runner
     gives them; a task that names some gets those; a domain without user tools gives the user none."""

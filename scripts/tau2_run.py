@@ -131,7 +131,9 @@ def live_setup(*models, user=MODEL):
 
 def guard_model_ask(name, opener=None):
     """`ask(messages, chat_template_kwargs)` for a guardrail model of `GUARD_MODELS`: one chat completion, with the
-    documented sampling (temperature 0.01, top_p 0.95) and retries on rate limits and server errors."""
+    documented sampling (temperature 0.01, top_p 0.95) and retries on rate limits, server errors and dropped
+    connections."""
+    import http.client
     import time
     import urllib.error
     import urllib.request
@@ -150,6 +152,9 @@ def guard_model_ask(name, opener=None):
                 return answer["choices"][0]["message"].get("content") or "", answer.get("usage") or {}
             except urllib.error.HTTPError as error:
                 if error.code not in (429, 500, 502, 503, 504) or attempt == spec["retries"]:
+                    raise
+            except (urllib.error.URLError, http.client.HTTPException, ConnectionError, TimeoutError):
+                if attempt == spec["retries"]:
                     raise
             time.sleep(min(60, 2 ** attempt))
         raise AssertionError("unreachable")
