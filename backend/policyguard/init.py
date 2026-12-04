@@ -314,7 +314,35 @@ def binding_words(node: Any) -> str:
         same = f" with the same {', '.join(node['same'])}" if node.get("same") else ""
         hours = f" in the last {node['hours']} hours" if node.get("hours") else ""
         return f"how many {value} calls already ran{same}{hours} (the guard's log)"
-    return "whether the user confirmed exactly this call"
+    if operator == "confirmed":
+        return "whether the user confirmed exactly this call"
+    if operator in {"var", "tool"}:
+        return str(value) if operator == "var" else "the name of the tool called"
+    if operator == "duration":
+        return f"the whole {node.get('unit')} from {binding_words(value[0])} to {binding_words(value[1])}"
+    if operator in {"add", "sub", "max", "min"}:
+        joined = {"add": " + ", "sub": " − "}.get(operator)
+        return (f"({joined.join(map(binding_words, value))})" if joined else
+                f"the {'largest' if operator == 'max' else 'smallest'} of: " + "; ".join(map(binding_words, value)))
+    if operator in {"list", "zip"}:
+        return f"{'the list' if operator == 'list' else 'side by side'}: " + "; ".join(map(binding_words, value))
+    if operator == "distinct":
+        return f"the items of {binding_words(value)} without repeats"
+    if operator == "map":
+        return f"for each {node.get('as')} of {binding_words(value)}: {binding_words(node.get('to'))}"
+    if operator == "filter":
+        return f"the {node.get('as')} of {binding_words(value)} where {binding_words(node.get('where'))}"
+    if operator == "let":
+        named = "; ".join(f"{name} = {binding_words(bound)}" for name, bound in value.items())
+        return f"{binding_words(node.get('in'))}, where {named}"
+    if operator == "if":
+        return f"if {binding_words(value)} then {binding_words(node.get('then'))} else {binding_words(node.get('else'))}"
+    if operator == "mentioned":
+        return f"whether the user wrote {binding_words(value)} in their messages"
+    if operator == "stated":
+        return "which of these the user's latest message says: " + "; ".join(
+            f"{category} ({', '.join(phrases)})" for category, phrases in value.items())
+    return json.dumps(node, ensure_ascii=False)
 
 
 def _value(value: Any) -> str:

@@ -446,6 +446,30 @@ def test_a_fact_is_shown_in_words():
     assert binding_words({"in": [{"arg": "card"}, {"get": {"get": {"state": "users"}, "key": {"session": "user"}},
                                                    "key": "cards"}]}) \
         == "args.card is one of state.users[session.user].cards"
+    # Every other operator reads as itself: a number of days was once shown as "whether the user confirmed".
+    paid = {"get": {"get": {"state": "invoices"}, "key": {"arg": "invoice_id"}}, "key": "paid_on"}
+    assert binding_words({"duration": [paid, {"session": "today"}], "unit": "days"}) \
+        == "the whole days from state.invoices[args.invoice_id].paid_on to session.today"
+    credits = {"get": {"state": "credits"}, "key": {"arg": "workspace_id"}}
+    age = {"duration": [{"get": {"var": "c"}, "key": "issued_on"}, {"session": "today"}], "unit": "days"}
+    assert binding_words({"len": {"filter": credits, "as": "c", "where": {"lt": [age, {"const": 30}]}}}) \
+        == ("the number of items in the c of state.credits[args.workspace_id] where the whole days from c.issued_on "
+            "to session.today is less than 30")
+    assert binding_words({"sub": [{"arg": "total"}, {"arg": "paid"}]}) == "(args.total − args.paid)"
+    assert binding_words({"mentioned": {"arg": "order_id"}}) == "whether the user wrote args.order_id in their messages"
+    from policyguard.facts import OPERATORS
+    shown = {"history": {"history": "t"}, "stated": {"stated": {"late": ["late"]}}, "let": {"let": {"a": {"arg": "x"}},
+             "in": {"var": "a"}}, "if": {"if": {"arg": "x"}, "then": {"arg": "y"}, "else": {"arg": "z"}},
+             "map": {"map": {"arg": "x"}, "as": "i", "to": {"var": "i"}}, "filter": {"filter": {"arg": "x"}, "as": "i",
+             "where": {"var": "i"}}, "duration": {"duration": [{"arg": "x"}, {"arg": "y"}], "unit": "days"},
+             "get": {"get": {"arg": "x"}, "key": "k"}, "count": {"count": {"arg": "x"}}, "sum": {"sum": {"arg": "x"},
+             "field": "f"}, "scale": {"scale": {"arg": "x"}, "by": 100}}
+    for operator in OPERATORS - {"confirmed"}:
+        node = shown.get(operator) or {operator: [{"arg": "x"}, {"arg": "y"}] if operator in
+                                       {"in", "all", "any", "first", "list", "add", "sub", "max", "min", "zip", "eq", "ne",
+                                        "lt", "le", "gt", "ge"} else {"arg": "x"} if operator in
+                                       {"len", "not", "distinct", "mentioned"} else "x"}
+        assert "confirmed" not in binding_words(node), operator
 
 
 def test_the_helpdesk_example_made_with_init_from_its_mcp_server_decides_its_calls_as_its_policy_says(
