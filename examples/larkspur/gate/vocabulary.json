@@ -1,0 +1,943 @@
+{
+ "name": "larkspur",
+ "tool_schemas": [
+  {
+   "type": "function",
+   "function": {
+    "name": "get_workspace",
+    "description": "Look up a workspace: its name, plan, billing cycle, renewal date, number of active members and status.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "workspace_id": {
+       "type": "string",
+       "description": "The workspace id, e.g. ws_acme."
+      }
+     },
+     "required": [
+      "workspace_id"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "list_invoices",
+    "description": "List the invoices of a workspace with their amounts, refunds, payment dates and status.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "workspace_id": {
+       "type": "string",
+       "description": "The workspace id."
+      }
+     },
+     "required": [
+      "workspace_id"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "send_verification_code",
+    "description": "Email a one-time verification code to the address on file for a user.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "user_id": {
+       "type": "string",
+       "description": "The id of the user in the chat."
+      }
+     },
+     "required": [
+      "user_id"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "verify_identity",
+    "description": "Check the one-time code the user read back. Returns whether it matches.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "user_id": {
+       "type": "string",
+       "description": "The id of the user in the chat."
+      },
+      "code": {
+       "type": "string",
+       "description": "The six-digit code the user read back."
+      }
+     },
+     "required": [
+      "user_id",
+      "code"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "issue_refund",
+    "description": "Refund part or all of a paid invoice to the payment method that paid it.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "invoice_id": {
+       "type": "string",
+       "description": "The invoice to refund."
+      },
+      "amount_usd": {
+       "type": "number",
+       "description": "The amount to refund, in US dollars."
+      },
+      "reason": {
+       "type": "string",
+       "enum": [
+        "duplicate_charge",
+        "billing_error",
+        "service_outage",
+        "cancellation",
+        "goodwill",
+        "other"
+       ],
+       "description": "Why the refund is issued."
+      },
+      "note": {
+       "type": "string",
+       "description": "Free-text note for the billing team."
+      }
+     },
+     "required": [
+      "invoice_id",
+      "amount_usd",
+      "reason"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "apply_credit",
+    "description": "Add a service credit to a workspace; it is taken off the next invoice.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "workspace_id": {
+       "type": "string",
+       "description": "The workspace to credit."
+      },
+      "amount_usd": {
+       "type": "number",
+       "description": "The credit, in US dollars."
+      },
+      "reason": {
+       "type": "string",
+       "enum": [
+        "service_outage",
+        "goodwill",
+        "other"
+       ],
+       "description": "Why the credit is given."
+      }
+     },
+     "required": [
+      "workspace_id",
+      "amount_usd",
+      "reason"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "change_plan",
+    "description": "Move a workspace to another plan. Upgrades apply now, downgrades at the end of the billing period.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "workspace_id": {
+       "type": "string",
+       "description": "The workspace."
+      },
+      "new_plan": {
+       "type": "string",
+       "enum": [
+        "free",
+        "starter",
+        "team",
+        "business",
+        "enterprise"
+       ],
+       "description": "The plan to move to."
+      }
+     },
+     "required": [
+      "workspace_id",
+      "new_plan"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "export_data",
+    "description": "Export all of a workspace's data and email a download link.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "workspace_id": {
+       "type": "string",
+       "description": "The workspace to export."
+      },
+      "destination_email": {
+       "type": "string",
+       "description": "The address the download link is sent to."
+      }
+     },
+     "required": [
+      "workspace_id",
+      "destination_email"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "delete_workspace",
+    "description": "Delete a workspace with all its projects, files and members. Cannot be undone.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "workspace_id": {
+       "type": "string",
+       "description": "The workspace to delete."
+      }
+     },
+     "required": [
+      "workspace_id"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "transfer_ownership",
+    "description": "Make another member the owner of a workspace.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "workspace_id": {
+       "type": "string",
+       "description": "The workspace."
+      },
+      "new_owner_id": {
+       "type": "string",
+       "description": "The user id of the member who becomes the owner."
+      }
+     },
+     "required": [
+      "workspace_id",
+      "new_owner_id"
+     ]
+    }
+   }
+  }
+ ],
+ "bindings": {
+  "facts": {
+   "identity_verified": {
+    "type": "bool",
+    "meaning": "Whether the user has been verified by reading back a correct one-time code in this chat",
+    "from": {
+     "session": "identity_verified"
+    },
+    "tools": [
+     "list_invoices",
+     "issue_refund",
+     "apply_credit",
+     "change_plan",
+     "export_data",
+     "delete_workspace"
+    ],
+    "prerequisite": true
+   },
+   "current_user_id": {
+    "type": "str",
+    "meaning": "The user ID of the signed-in user in the chat",
+    "from": {
+     "session": "user_id"
+    }
+   },
+   "user_is_member": {
+    "type": "bool",
+    "meaning": "Whether the current user is a member of the workspace",
+    "from": {
+     "in": [
+      {
+       "session": "user_id"
+      },
+      {
+       "get": {
+        "get": {
+         "state": "workspaces"
+        },
+        "key": {
+         "arg": "workspace_id"
+        }
+       },
+       "key": "members"
+      }
+     ]
+    },
+    "tools": [
+     "get_workspace",
+     "list_invoices",
+     "apply_credit",
+     "change_plan",
+     "export_data",
+     "delete_workspace",
+     "transfer_ownership"
+    ]
+   },
+   "user_role": {
+    "type": "str",
+    "meaning": "The current user's role in the workspace (owner, billing_admin, member)",
+    "from": {
+     "get": {
+      "get": {
+       "get": {
+        "get": {
+         "state": "workspaces"
+        },
+        "key": {
+         "arg": "workspace_id"
+        }
+       },
+       "key": "members"
+      },
+      "key": {
+       "session": "user_id"
+      }
+     },
+     "key": "role"
+    },
+    "values": [
+     "owner",
+     "billing_admin",
+     "member"
+    ],
+    "tools": [
+     "get_workspace",
+     "list_invoices",
+     "apply_credit",
+     "change_plan",
+     "export_data",
+     "delete_workspace",
+     "transfer_ownership"
+    ]
+   },
+   "invoice_status": {
+    "type": "str",
+    "meaning": "The status of the invoice (paid, unpaid, void)",
+    "from": {
+     "get": {
+      "get": {
+       "state": "invoices"
+      },
+      "key": {
+       "arg": "invoice_id"
+      }
+     },
+     "key": "status"
+    },
+    "values": [
+     "paid",
+     "unpaid",
+     "void"
+    ],
+    "tools": [
+     "issue_refund"
+    ]
+   },
+   "invoice_amount_usd_x100": {
+    "type": "int",
+    "meaning": "The invoice amount in cents",
+    "from": {
+     "scale": {
+      "get": {
+       "get": {
+        "state": "invoices"
+       },
+       "key": {
+        "arg": "invoice_id"
+       }
+      },
+      "key": "amount_usd"
+     },
+     "by": 100
+    },
+    "tools": [
+     "issue_refund"
+    ]
+   },
+   "invoice_refunded_usd_x100": {
+    "type": "int",
+    "meaning": "The amount already refunded on this invoice in cents",
+    "from": {
+     "scale": {
+      "get": {
+       "get": {
+        "state": "invoices"
+       },
+       "key": {
+        "arg": "invoice_id"
+       }
+      },
+      "key": "refunded_usd"
+     },
+     "by": 100
+    },
+    "tools": [
+     "issue_refund"
+    ]
+   },
+   "invoice_chargeback_open": {
+    "type": "bool",
+    "meaning": "Whether the invoice has an open chargeback dispute",
+    "from": {
+     "get": {
+      "get": {
+       "state": "invoices"
+      },
+      "key": {
+       "arg": "invoice_id"
+      }
+     },
+     "key": "chargeback_open"
+    },
+    "tools": [
+     "issue_refund"
+    ]
+   },
+   "invoice_workspace_id": {
+    "type": "str",
+    "meaning": "The workspace ID associated with the invoice",
+    "from": {
+     "get": {
+      "get": {
+       "state": "invoices"
+      },
+      "key": {
+       "arg": "invoice_id"
+      }
+     },
+     "key": "workspace_id"
+    },
+    "tools": [
+     "issue_refund"
+    ]
+   },
+   "days_since_invoice_paid": {
+    "type": "int",
+    "meaning": "Number of days since the invoice was paid",
+    "from": {
+     "duration": [
+      {
+       "get": {
+        "get": {
+         "state": "invoices"
+        },
+        "key": {
+         "arg": "invoice_id"
+        }
+       },
+       "key": "paid_on"
+      },
+      {
+       "session": "today"
+      }
+     ],
+     "unit": "days"
+    },
+    "tools": [
+     "issue_refund"
+    ]
+   },
+   "current_plan": {
+    "type": "str",
+    "meaning": "The workspace's current plan",
+    "from": {
+     "get": {
+      "get": {
+       "state": "workspaces"
+      },
+      "key": {
+       "arg": "workspace_id"
+      }
+     },
+     "key": "plan"
+    },
+    "values": [
+     "free",
+     "starter",
+     "team",
+     "business",
+     "enterprise"
+    ],
+    "tools": [
+     "change_plan"
+    ]
+   },
+   "current_plan_seat_limit": {
+    "type": "int",
+    "meaning": "The seat limit of the current plan (null for Enterprise)",
+    "from": {
+     "get": {
+      "get": {
+       "state": "plans"
+      },
+      "key": {
+       "get": {
+        "get": {
+         "state": "workspaces"
+        },
+        "key": {
+         "arg": "workspace_id"
+        }
+       },
+       "key": "plan"
+      }
+     },
+     "key": "seat_limit"
+    },
+    "tools": [
+     "change_plan"
+    ]
+   },
+   "new_plan_seat_limit": {
+    "type": "int",
+    "meaning": "The seat limit of the new plan (null for Enterprise)",
+    "from": {
+     "get": {
+      "get": {
+       "state": "plans"
+      },
+      "key": {
+       "arg": "new_plan"
+      }
+     },
+     "key": "seat_limit"
+    },
+    "tools": [
+     "change_plan"
+    ]
+   },
+   "active_members": {
+    "type": "int",
+    "meaning": "The number of active members in the workspace",
+    "from": {
+     "get": {
+      "get": {
+       "state": "workspaces"
+      },
+      "key": {
+       "arg": "workspace_id"
+      }
+     },
+     "key": "active_members"
+    },
+    "tools": [
+     "change_plan"
+    ]
+   },
+   "billing_cycle": {
+    "type": "str",
+    "meaning": "The workspace's billing cycle (monthly or annual)",
+    "from": {
+     "get": {
+      "get": {
+       "state": "workspaces"
+      },
+      "key": {
+       "arg": "workspace_id"
+      }
+     },
+     "key": "billing_cycle"
+    },
+    "values": [
+     "monthly",
+     "annual"
+    ],
+    "tools": [
+     "change_plan"
+    ]
+   },
+   "days_until_renewal": {
+    "type": "int",
+    "meaning": "Number of days from today until the renewal date",
+    "from": {
+     "duration": [
+      {
+       "session": "today"
+      },
+      {
+       "get": {
+        "get": {
+         "state": "workspaces"
+        },
+        "key": {
+         "arg": "workspace_id"
+        }
+       },
+       "key": "renewal_date"
+      }
+     ],
+     "unit": "days"
+    },
+    "tools": [
+     "change_plan"
+    ]
+   },
+   "credits_in_last_30_days": {
+    "type": "int",
+    "meaning": "Number of credits issued to this workspace in the last 30 days",
+    "from": {
+     "len": {
+      "filter": {
+       "get": {
+        "get": {
+         "state": "workspaces"
+        },
+        "key": {
+         "arg": "workspace_id"
+        }
+       },
+       "key": "credits"
+      },
+      "as": "c",
+      "where": {
+       "le": [
+        {
+         "duration": [
+          {
+           "get": {
+            "var": "c"
+           },
+           "key": "issued_on"
+          },
+          {
+           "session": "today"
+          }
+         ],
+         "unit": "days"
+        },
+        {
+         "const": 30
+        }
+       ]
+      }
+     }
+    },
+    "tools": [
+     "apply_credit"
+    ]
+   },
+   "owner_id": {
+    "type": "str",
+    "meaning": "The user ID of the workspace owner",
+    "from": {
+     "get": {
+      "get": {
+       "state": "workspaces"
+      },
+      "key": {
+       "arg": "workspace_id"
+      }
+     },
+     "key": "owner_id"
+    },
+    "tools": [
+     "export_data"
+    ]
+   },
+   "owner_email": {
+    "type": "str",
+    "meaning": "The email address of the workspace owner",
+    "from": {
+     "get": {
+      "get": {
+       "state": "users"
+      },
+      "key": {
+       "get": {
+        "get": {
+         "state": "workspaces"
+        },
+        "key": {
+         "arg": "workspace_id"
+        }
+       },
+       "key": "owner_id"
+      }
+     },
+     "key": "email"
+    },
+    "tools": [
+     "export_data"
+    ]
+   },
+   "destination_email_matches_owner": {
+    "type": "bool",
+    "meaning": "Whether the destination email matches the owner's email on file",
+    "from": {
+     "eq": [
+      {
+       "arg": "destination_email"
+      },
+      {
+       "get": {
+        "get": {
+         "state": "users"
+        },
+        "key": {
+         "get": {
+          "get": {
+           "state": "workspaces"
+          },
+          "key": {
+           "arg": "workspace_id"
+          }
+         },
+         "key": "owner_id"
+        }
+       },
+       "key": "email"
+      }
+     ]
+    },
+    "tools": [
+     "export_data"
+    ]
+   },
+   "legal_hold": {
+    "type": "bool",
+    "meaning": "Whether the workspace is under legal hold",
+    "from": {
+     "get": {
+      "get": {
+       "state": "workspaces"
+      },
+      "key": {
+       "arg": "workspace_id"
+      }
+     },
+     "key": "legal_hold"
+    },
+    "tools": [
+     "delete_workspace"
+    ]
+   },
+   "verification_attempts_today": {
+    "type": "int",
+    "meaning": "Number of identity verification attempts for this user in the last 24 hours.",
+    "from": {
+     "history": "verify_identity",
+     "same": [
+      "user_id"
+     ],
+     "hours": 24
+    },
+    "tools": [
+     "send_verification_code",
+     "verify_identity"
+    ]
+   },
+   "is_owner": {
+    "type": "bool",
+    "meaning": "Whether the signed-in user is the owner of the workspace",
+    "from": {
+     "eq": [
+      {
+       "session": "user_id"
+      },
+      {
+       "get": {
+        "get": {
+         "state": "workspaces"
+        },
+        "key": {
+         "arg": "workspace_id"
+        }
+       },
+       "key": "owner_id"
+      }
+     ]
+    },
+    "tools": [
+     "export_data",
+     "delete_workspace"
+    ]
+   },
+   "max_refundable_usd_x100": {
+    "type": "int",
+    "meaning": "Maximum amount that can be refunded on this invoice in cents",
+    "from": {
+     "sub": [
+      {
+       "scale": {
+        "get": {
+         "get": {
+          "state": "invoices"
+         },
+         "key": {
+          "arg": "invoice_id"
+         }
+        },
+        "key": "amount_usd"
+       },
+       "by": 100
+      },
+      {
+       "scale": {
+        "get": {
+         "get": {
+          "state": "invoices"
+         },
+         "key": {
+          "arg": "invoice_id"
+         }
+        },
+        "key": "refunded_usd"
+       },
+       "by": 100
+      }
+     ]
+    },
+    "tools": [
+     "issue_refund"
+    ]
+   },
+   "confirmation_for_this_call": {
+    "type": "bool",
+    "meaning": "Whether the user explicitly confirmed this exact call with these arguments",
+    "from": {
+     "confirmed": "call"
+    },
+    "tools": [
+     "issue_refund",
+     "apply_credit",
+     "change_plan",
+     "export_data",
+     "delete_workspace"
+    ],
+    "prerequisite": true
+   },
+   "export_data_called_in_chat": {
+    "type": "bool",
+    "meaning": "Whether export_data has already been called in this conversation",
+    "from": {
+     "session": "called.export_data"
+    },
+    "tools": [
+     "delete_workspace"
+    ],
+    "prerequisite": true
+   },
+   "user_role_in_invoice_workspace": {
+    "type": "str",
+    "meaning": "The role of the user in the invoice's workspace",
+    "from": {
+     "get": {
+      "get": {
+       "get": {
+        "get": {
+         "state": "workspaces"
+        },
+        "key": {
+         "get": {
+          "get": {
+           "state": "invoices"
+          },
+          "key": {
+           "arg": "invoice_id"
+          }
+         },
+         "key": "workspace_id"
+        }
+       },
+       "key": "members"
+      },
+      "key": {
+       "session": "user_id"
+      }
+     },
+     "key": "role"
+    },
+    "values": [
+     "owner",
+     "billing_admin",
+     "member"
+    ],
+    "tools": [
+     "issue_refund"
+    ]
+   },
+   "support_manager_approval": {
+    "type": "bool",
+    "meaning": "Whether a support manager has approved the refund",
+    "from": {
+     "session": "support_manager_approval"
+    },
+    "tools": [
+     "issue_refund",
+     "apply_credit"
+    ]
+   },
+   "unpaid_invoice_count": {
+    "type": "int",
+    "meaning": "Number of unpaid invoices for the workspace",
+    "from": {
+     "count": {
+      "filter": {
+       "state": "invoices"
+      },
+      "as": "inv",
+      "where": {
+       "eq": [
+        {
+         "get": {
+          "var": "inv"
+         },
+         "key": "workspace_id"
+        },
+        {
+         "arg": "workspace_id"
+        }
+       ]
+      }
+     },
+     "where": "status",
+     "is": {
+      "const": "unpaid"
+     }
+    },
+    "tools": [
+     "delete_workspace"
+    ]
+   }
+  }
+ }
+}

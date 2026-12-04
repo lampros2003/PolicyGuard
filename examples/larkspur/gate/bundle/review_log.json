@@ -1,0 +1,41 @@
+[
+ {
+  "clause_id": "clause_10",
+  "action": "answered",
+  "why": "The vocabulary now has the facts this sentence lacked: support_manager_approval (yes/no, for issue_refund): Whether a support manager has approved the refund. Write the sentence's rules with them.",
+  "outcome": "resolved",
+  "rules": [
+   "rule_refund_approval_200"
+  ],
+  "at": "2026-12-04T10:32:53Z",
+  "draft_hash_before": "33abc7632b5f776e5eef9fb90b8b34aa3332fa244489e5df9433bba00a3e106f",
+  "draft_hash_after": "5b444d916a3e6df9b3850c12af78596ee81d9cd3b3680caef2154b69605648f8"
+ },
+ {
+  "clause_id": "clause_13b",
+  "action": "answered",
+  "why": "The vocabulary now has the facts this sentence lacked: support_manager_approval (yes/no, for issue_refund, apply_credit): Whether a support manager has approved the refund. Write the sentence's rules with them.",
+  "outcome": "resolved",
+  "rules": [
+   "rule_13b_max_amount",
+   "rule_13b_approval_required"
+  ],
+  "at": "2026-12-04T10:37:15Z",
+  "draft_hash_before": "5b444d916a3e6df9b3850c12af78596ee81d9cd3b3680caef2154b69605648f8",
+  "draft_hash_after": "a9ff420b1dd39b0c1f7cde2593dbadce5f070378b95f46f3d69b003c967ea9ee"
+ },
+ {
+  "clause_id": "clause_19",
+  "action": "answered",
+  "why": "The vocabulary now has the facts this sentence lacked: unpaid_invoice_count (a whole number, for delete_workspace): Number of unpaid invoices for the workspace. Write the sentence's rules with them.",
+  "outcome": "resolved",
+  "rules": [
+   "clause_19_no_unpaid_invoices",
+   "clause_19_no_legal_hold",
+   "clause_19_export_before_delete"
+  ],
+  "at": "2026-12-04T10:44:39Z",
+  "draft_hash_before": "a9ff420b1dd39b0c1f7cde2593dbadce5f070378b95f46f3d69b003c967ea9ee",
+  "draft_hash_after": "78a4fddbd6213c872b1c3d733d59d28801f0d4ca25fd721cfc5e94b2b91b2bbf"
+ }
+]

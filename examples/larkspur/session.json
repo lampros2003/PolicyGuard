@@ -1,0 +1,3 @@
+{"user_id": "user id of the signed-in user in the chat",
+ "identity_verified": "true once the user read back a correct one-time code in this chat",
+ "today": "today's date, YYYY-MM-DD"}

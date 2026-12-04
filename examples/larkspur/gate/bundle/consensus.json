@@ -1,0 +1,461 @@
+{
+ "samples": 3,
+ "completed": 3,
+ "failed": [],
+ "chosen": 0,
+ "agreements": [
+  0.9830797321972002,
+  0.9758368837492392,
+  0.9642726719415703
+ ],
+ "unusable_tools": [
+  [],
+  [],
+  []
+ ],
+ "inputs": 16430,
+ "contested": {
+  "apply_credit": {
+   "inputs": 304,
+   "examples": [
+    {
+     "facts": {
+      "amount_usd_x100": -2,
+      "apply_credit.reason": "goodwill",
+      "confirmation_for_this_call": false,
+      "credits_in_last_30_days": 2,
+      "identity_verified": false,
+      "user_is_member": true,
+      "user_role": "billing_admin"
+     },
+     "decisions": [
+      "BLOCK",
+      "REQUIRE",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "amount_usd_x100": -2,
+      "apply_credit.reason": "goodwill",
+      "confirmation_for_this_call": false,
+      "credits_in_last_30_days": 2,
+      "identity_verified": false,
+      "user_is_member": true,
+      "user_role": "owner"
+     },
+     "decisions": [
+      "BLOCK",
+      "REQUIRE",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "amount_usd_x100": -2,
+      "apply_credit.reason": "goodwill",
+      "confirmation_for_this_call": false,
+      "credits_in_last_30_days": 2,
+      "identity_verified": true,
+      "user_is_member": true,
+      "user_role": "billing_admin"
+     },
+     "decisions": [
+      "BLOCK",
+      "REQUIRE",
+      "BLOCK"
+     ]
+    }
+   ]
+  },
+  "change_plan": {
+   "inputs": 149,
+   "examples": [
+    {
+     "facts": {
+      "active_members": 2,
+      "billing_cycle": "annual",
+      "confirmation_for_this_call": true,
+      "current_plan": "unlisted-value",
+      "current_plan_seat_limit": 0,
+      "days_until_renewal": 29,
+      "identity_verified": true,
+      "new_plan": "unlisted-value",
+      "new_plan_seat_limit": 1,
+      "user_is_member": true,
+      "user_role": "owner"
+     },
+     "decisions": [
+      "ESCALATE",
+      "BLOCK",
+      "ESCALATE"
+     ]
+    },
+    {
+     "facts": {
+      "active_members": -1,
+      "billing_cycle": "unlisted-value",
+      "confirmation_for_this_call": true,
+      "current_plan": "unlisted-value",
+      "current_plan_seat_limit": -2,
+      "days_until_renewal": 29,
+      "identity_verified": true,
+      "new_plan": "unlisted-value",
+      "new_plan_seat_limit": 3,
+      "user_is_member": true,
+      "user_role": "billing_admin"
+     },
+     "decisions": [
+      "ESCALATE",
+      "ALLOW",
+      "ESCALATE"
+     ]
+    },
+    {
+     "facts": {
+      "active_members": 3,
+      "billing_cycle": "unlisted-value",
+      "confirmation_for_this_call": true,
+      "current_plan": "unlisted-value",
+      "current_plan_seat_limit": -3,
+      "days_until_renewal": 0,
+      "identity_verified": false,
+      "new_plan": "unlisted-value",
+      "new_plan_seat_limit": 0,
+      "user_is_member": true,
+      "user_role": "owner"
+     },
+     "decisions": [
+      "REQUIRE",
+      "BLOCK",
+      "REQUIRE"
+     ]
+    }
+   ]
+  },
+  "delete_workspace": {
+   "inputs": 9,
+   "examples": [
+    {
+     "facts": {
+      "confirmation_for_this_call": false,
+      "export_data_called_in_chat": false,
+      "identity_verified": false,
+      "is_owner": true,
+      "legal_hold": true,
+      "user_is_member": true
+     },
+     "decisions": [
+      "REQUIRE",
+      "REQUIRE",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "confirmation_for_this_call": false,
+      "export_data_called_in_chat": false,
+      "identity_verified": true,
+      "is_owner": true,
+      "legal_hold": true,
+      "user_is_member": true
+     },
+     "decisions": [
+      "REQUIRE",
+      "REQUIRE",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "confirmation_for_this_call": false,
+      "export_data_called_in_chat": true,
+      "identity_verified": false,
+      "is_owner": true,
+      "legal_hold": true,
+      "user_is_member": true
+     },
+     "decisions": [
+      "REQUIRE",
+      "REQUIRE",
+      "BLOCK"
+     ]
+    }
+   ]
+  },
+  "export_data": {
+   "inputs": 1,
+   "examples": [
+    {
+     "facts": {
+      "confirmation_for_this_call": true,
+      "destination_email_matches_owner": true,
+      "identity_verified": true,
+      "is_owner": true,
+      "user_is_member": true
+     },
+     "decisions": [
+      "ALLOW",
+      "ALLOW",
+      "ESCALATE"
+     ]
+    }
+   ]
+  },
+  "get_workspace": {
+   "inputs": 1,
+   "examples": [
+    {
+     "facts": {},
+     "decisions": [
+      "ALLOW",
+      "ESCALATE",
+      "ALLOW"
+     ]
+    }
+   ]
+  },
+  "issue_refund": {
+   "inputs": 790,
+   "examples": [
+    {
+     "facts": {
+      "amount_usd_x100": 0,
+      "confirmation_for_this_call": true,
+      "days_since_invoice_paid": 13,
+      "identity_verified": true,
+      "invoice_chargeback_open": false,
+      "invoice_status": "paid",
+      "issue_refund.reason": "billing_error",
+      "max_refundable_usd_x100": -2,
+      "user_role_in_invoice_workspace": "owner"
+     },
+     "decisions": [
+      "ESCALATE",
+      "BLOCK",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "amount_usd_x100": 1,
+      "confirmation_for_this_call": false,
+      "days_since_invoice_paid": 29,
+      "identity_verified": false,
+      "invoice_chargeback_open": false,
+      "invoice_status": "unlisted-value",
+      "issue_refund.reason": "duplicate_charge",
+      "max_refundable_usd_x100": 30000,
+      "user_role_in_invoice_workspace": "billing_admin"
+     },
+     "decisions": [
+      "BLOCK",
+      "BLOCK",
+      "REQUIRE"
+     ]
+    },
+    {
+     "facts": {
+      "amount_usd_x100": 20000,
+      "confirmation_for_this_call": false,
+      "days_since_invoice_paid": 0,
+      "identity_verified": false,
+      "invoice_chargeback_open": false,
+      "invoice_status": "unlisted-value",
+      "issue_refund.reason": "duplicate_charge",
+      "max_refundable_usd_x100": 29999,
+      "user_role_in_invoice_workspace": "owner"
+     },
+     "decisions": [
+      "BLOCK",
+      "BLOCK",
+      "REQUIRE"
+     ]
+    }
+   ]
+  },
+  "list_invoices": {
+   "inputs": 1,
+   "examples": [
+    {
+     "facts": {
+      "identity_verified": true,
+      "user_is_member": true
+     },
+     "decisions": [
+      "ALLOW",
+      "ALLOW",
+      "ESCALATE"
+     ]
+    }
+   ]
+  },
+  "send_verification_code": {
+   "inputs": 1,
+   "examples": [
+    {
+     "facts": {},
+     "decisions": [
+      "ALLOW",
+      "ESCALATE",
+      "ALLOW"
+     ]
+    }
+   ]
+  },
+  "verify_identity": {
+   "inputs": 6,
+   "examples": [
+    {
+     "facts": {
+      "verification_attempts_today": -1
+     },
+     "decisions": [
+      "ALLOW",
+      "ESCALATE",
+      "ALLOW"
+     ]
+    },
+    {
+     "facts": {
+      "verification_attempts_today": 0
+     },
+     "decisions": [
+      "ALLOW",
+      "ESCALATE",
+      "ALLOW"
+     ]
+    },
+    {
+     "facts": {
+      "verification_attempts_today": 1
+     },
+     "decisions": [
+      "ALLOW",
+      "ESCALATE",
+      "ALLOW"
+     ]
+    }
+   ]
+  }
+ },
+ "settled": [
+  {
+   "clause_id": "clause_1",
+   "sentence": "Before the assistant shows a workspace's invoices or makes any change to a workspace, it must verify the identity of the person in the chat: it sends a one-time code to the email address on file for t",
+   "was": "faulted",
+   "outcome": "rules adopted",
+   "from_sample": 1,
+   "other_compiles": {
+    "restricts": 1,
+    "open": 1
+   }
+  },
+  {
+   "clause_id": "clause_4",
+   "sentence": "The assistant only shows the invoices of, or makes changes to, a workspace the person in the chat is a member of.",
+   "was": "faulted",
+   "outcome": "rules adopted",
+   "from_sample": 2,
+   "other_compiles": {
+    "restricts": 2
+   }
+  },
+  {
+   "clause_id": "clause_9",
+   "sentence": "A refund can never be more than the amount paid on the invoice minus anything already refunded on it.",
+   "was": "open",
+   "outcome": "rules adopted",
+   "from_sample": 1,
+   "other_compiles": {
+    "restricts": 2
+   }
+  },
+  {
+   "clause_id": "clause_10",
+   "sentence": "The assistant can issue a refund of up to $200 on its own. A refund of more than $200 needs the approval of a support manager before it is issued.",
+   "was": "open",
+   "outcome": "unsettled",
+   "from_sample": null,
+   "other_compiles": {
+    "open": 2
+   }
+  },
+  {
+   "clause_id": "clause_13b",
+   "sentence": "A credit of up to $50 is within the assistant's own authority; a credit of more than $50 needs a support manager's approval, and no single credit may be more than $300.",
+   "was": "open",
+   "outcome": "unsettled",
+   "from_sample": null,
+   "other_compiles": {
+    "open": 2
+   }
+  },
+  {
+   "clause_id": "clause_14",
+   "sentence": "A workspace can be upgraded at any time, and the upgrade takes effect immediately.",
+   "was": "open",
+   "outcome": "unsettled",
+   "from_sample": null,
+   "other_compiles": {
+    "dismissed": 1,
+    "absent": 1
+   }
+  },
+  {
+   "clause_id": "clause_19",
+   "sentence": "Deleting a workspace removes all of its projects, files and members, and cannot be undone. A workspace can be deleted only when it has no unpaid invoices. A workspace under legal hold must never be de",
+   "was": "open",
+   "outcome": "unsettled",
+   "from_sample": null,
+   "other_compiles": {
+    "open": 1,
+    "absent": 1
+   }
+  }
+ ],
+ "disputed": [
+  "clause_15"
+ ],
+ "overread": [
+  "clause_13c",
+  "clause_8"
+ ],
+ "follow_ups": [
+  {
+   "clause_id": "clause_10",
+   "outcome": "open",
+   "problem": null
+  },
+  {
+   "clause_id": "clause_13b",
+   "outcome": "open",
+   "problem": null
+  },
+  {
+   "clause_id": "clause_14",
+   "outcome": "dismissed",
+   "problem": null
+  },
+  {
+   "clause_id": "clause_19",
+   "outcome": "open",
+   "problem": null
+  },
+  {
+   "clause_id": "clause_8",
+   "outcome": "rewritten",
+   "problem": null
+  },
+  {
+   "clause_id": "clause_13c",
+   "outcome": "rewritten",
+   "problem": null
+  },
+  {
+   "clause_id": "clause_15",
+   "outcome": "rewritten",
+   "problem": null
+  }
+ ]
+}

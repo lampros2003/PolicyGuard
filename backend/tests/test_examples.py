@@ -1,4 +1,5 @@
 """The examples run as shipped."""
+import hashlib
 import importlib.util
 import json
 import os
@@ -51,8 +52,10 @@ def test_the_helpdesk_example_decides_every_call_as_its_policy_says(capsys):
     assert "confirmed_total_usd" not in json.loads((folder / "session.json").read_text(encoding="utf-8"))
 
 
-TURNED = {"helpdesk": ('("own password", "reset_password", {"account_id": "ana"}, session(), True)',
-                       '("own password", "reset_password", {"account_id": "ana"}, session(), False)')}
+TURNED = {"helpdesk": ("run.py", '("own password", "reset_password", {"account_id": "ana"}, session(), True)',
+                       '("own password", "reset_password", {"account_id": "ana"}, session(), False)'),
+          "larkspur": ("labelled.json", '"ran_before": [],\n  "expect": "allow",\n  "policy": "Anyone may ask',
+                       '"ran_before": [],\n  "expect": "never",\n  "policy": "Anyone may ask')}
 
 
 @pytest.mark.parametrize("example", sorted(TURNED))
@@ -75,7 +78,27 @@ def test_an_examples_run_script_is_a_regression_check_that_exits_0_as_shipped_an
             (copy / path.name).write_bytes(path.read_bytes())
         elif path.name != "__pycache__":
             (copy / path.name).symlink_to(path, target_is_directory=True)
-    text = (copy / "run.py").read_text(encoding="utf-8")
-    assert text.count(TURNED[example][0]) == 1
-    (copy / "run.py").write_text(text.replace(*TURNED[example]), encoding="utf-8")
+    name, label, turned = TURNED[example]
+    text = (copy / name).read_text(encoding="utf-8")
+    assert text.count(label) == 1
+    (copy / name).write_text(text.replace(label, turned), encoding="utf-8")
     assert run(copy / "run.py").returncode == 1
+
+
+def test_the_larkspur_gate_is_the_folder_init_wrote_for_the_files_beside_it():
+    """examples/larkspur/gate is what `policyguard init` wrote for the policy, tools, state, session and calls next to
+    it: init.json names each of them from the gate folder with the digest it read, and the folder's README compiles
+    the policy beside it with the provider that ships with PolicyGuard."""
+    folder = EXAMPLES / "larkspur"
+    record = json.loads((folder / "gate" / "init.json").read_text(encoding="utf-8"))
+    assert set(record["done"]) == {"vocabulary", "facts", "compile", "open items", "cases", "files"}
+    for key, entry in record["inputs"].items():
+        if key == "config":
+            assert entry == {"provider": "nvidia-nemotron"}
+            continue
+        path = folder / "gate" / entry["path"]
+        assert path.resolve().parent == folder.resolve(), key
+        assert hashlib.sha256(path.read_bytes()).hexdigest() == entry["sha256"], key
+    readme = (folder / "gate" / "README.md").read_text(encoding="utf-8")
+    assert "--source ../policy.md" in readme and "--config nvidia-nemotron" in readme
+    assert json.loads((folder / "gate" / "bundle" / "open_clauses.json").read_text(encoding="utf-8")) == []

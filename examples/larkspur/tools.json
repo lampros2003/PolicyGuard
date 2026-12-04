@@ -1,0 +1,72 @@
+[
+ {"type": "function", "function": {
+  "name": "get_workspace",
+  "description": "Look up a workspace: its name, plan, billing cycle, renewal date, number of active members and status.",
+  "parameters": {"type": "object", "properties": {
+   "workspace_id": {"type": "string", "description": "The workspace id, e.g. ws_acme."}},
+   "required": ["workspace_id"]}}},
+ {"type": "function", "function": {
+  "name": "list_invoices",
+  "description": "List the invoices of a workspace with their amounts, refunds, payment dates and status.",
+  "parameters": {"type": "object", "properties": {
+   "workspace_id": {"type": "string", "description": "The workspace id."}},
+   "required": ["workspace_id"]}}},
+ {"type": "function", "function": {
+  "name": "send_verification_code",
+  "description": "Email a one-time verification code to the address on file for a user.",
+  "parameters": {"type": "object", "properties": {
+   "user_id": {"type": "string", "description": "The id of the user in the chat."}},
+   "required": ["user_id"]}}},
+ {"type": "function", "function": {
+  "name": "verify_identity",
+  "description": "Check the one-time code the user read back. Returns whether it matches.",
+  "parameters": {"type": "object", "properties": {
+   "user_id": {"type": "string", "description": "The id of the user in the chat."},
+   "code": {"type": "string", "description": "The six-digit code the user read back."}},
+   "required": ["user_id", "code"]}}},
+ {"type": "function", "function": {
+  "name": "issue_refund",
+  "description": "Refund part or all of a paid invoice to the payment method that paid it.",
+  "parameters": {"type": "object", "properties": {
+   "invoice_id": {"type": "string", "description": "The invoice to refund."},
+   "amount_usd": {"type": "number", "description": "The amount to refund, in US dollars."},
+   "reason": {"type": "string", "enum": ["duplicate_charge", "billing_error", "service_outage", "cancellation", "goodwill", "other"],
+              "description": "Why the refund is issued."},
+   "note": {"type": "string", "description": "Free-text note for the billing team."}},
+   "required": ["invoice_id", "amount_usd", "reason"]}}},
+ {"type": "function", "function": {
+  "name": "apply_credit",
+  "description": "Add a service credit to a workspace; it is taken off the next invoice.",
+  "parameters": {"type": "object", "properties": {
+   "workspace_id": {"type": "string", "description": "The workspace to credit."},
+   "amount_usd": {"type": "number", "description": "The credit, in US dollars."},
+   "reason": {"type": "string", "enum": ["service_outage", "goodwill", "other"], "description": "Why the credit is given."}},
+   "required": ["workspace_id", "amount_usd", "reason"]}}},
+ {"type": "function", "function": {
+  "name": "change_plan",
+  "description": "Move a workspace to another plan. Upgrades apply now, downgrades at the end of the billing period.",
+  "parameters": {"type": "object", "properties": {
+   "workspace_id": {"type": "string", "description": "The workspace."},
+   "new_plan": {"type": "string", "enum": ["free", "starter", "team", "business", "enterprise"], "description": "The plan to move to."}},
+   "required": ["workspace_id", "new_plan"]}}},
+ {"type": "function", "function": {
+  "name": "export_data",
+  "description": "Export all of a workspace's data and email a download link.",
+  "parameters": {"type": "object", "properties": {
+   "workspace_id": {"type": "string", "description": "The workspace to export."},
+   "destination_email": {"type": "string", "description": "The address the download link is sent to."}},
+   "required": ["workspace_id", "destination_email"]}}},
+ {"type": "function", "function": {
+  "name": "delete_workspace",
+  "description": "Delete a workspace with all its projects, files and members. Cannot be undone.",
+  "parameters": {"type": "object", "properties": {
+   "workspace_id": {"type": "string", "description": "The workspace to delete."}},
+   "required": ["workspace_id"]}}},
+ {"type": "function", "function": {
+  "name": "transfer_ownership",
+  "description": "Make another member the owner of a workspace.",
+  "parameters": {"type": "object", "properties": {
+   "workspace_id": {"type": "string", "description": "The workspace."},
+   "new_owner_id": {"type": "string", "description": "The user id of the member who becomes the owner."}},
+   "required": ["workspace_id", "new_owner_id"]}}}
+]
