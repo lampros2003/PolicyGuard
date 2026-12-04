@@ -157,6 +157,15 @@ def guard_model_ask(name, opener=None):
     return ask
 
 
+def user_tools(environment, task):
+    """The tools the simulated user has, as tau2's own runner gives them: the task's list of user tools, or every user
+    tool of the domain when the task names none (telecom's device tools); None in a domain without user tools."""
+    try:
+        return environment.get_user_tools(include=task.user_tools) or None
+    except Exception:  # noqa: BLE001 - a domain without user tools raises here, as in tau2's runner
+        return None
+
+
 def run_task(task, arm, max_steps=100, seed=300, domain="retail", draft=None, model=MODEL, user_model=MODEL,
              judge_model=None, guard_model=None):
     """One episode of `task` in `arm`: R1 decides and logs every write call and lets it run, R2 enforces the domain's
@@ -205,7 +214,7 @@ def run_task(task, arm, max_steps=100, seed=300, domain="retail", draft=None, mo
     agent = guarded_agent_class()(tools=environment.get_tools(), domain_policy=environment.get_policy(), llm=MODELS[model]["litellm"],
                                   llm_args=llm_args(model), guard=guard, db=lambda: environment.tools.db,
                                   enforce=arm != "R1", pause=paced(model), domain=domain)
-    user = UserSimulator(tools=environment.get_user_tools(include=task.user_tools) if task.user_tools else None,
+    user = UserSimulator(tools=user_tools(environment, task),
                          instructions=str(task.user_scenario), llm=MODELS[user_model]["litellm"],
                          llm_args=llm_args(user_model))
     orchestrator = Orchestrator(domain=environment.get_domain_name(), agent=agent, user=user, environment=environment,

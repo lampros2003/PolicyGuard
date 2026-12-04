@@ -103,3 +103,26 @@ def test_a_guard_model_that_refuses_the_request_raises_at_once(monkeypatch):
     with pytest.raises(urllib.error.HTTPError):
         tau2_run.guard_model_ask("content-safety", opener)([{"role": "user", "content": "hi"}], {})
     assert calls == [1]
+
+
+def test_the_simulated_user_gets_the_tools_tau2s_own_runner_gives_it():
+    """A task that names no user tools gets every user tool of the domain (telecom's device tools), as tau2's runner
+    gives them; a task that names some gets those; a domain without user tools gives the user none."""
+    class Task:
+        def __init__(self, user_tools):
+            self.user_tools = user_tools
+
+    class Environment:
+        def __init__(self, tools):
+            self.tools = tools
+
+        def get_user_tools(self, include=None):
+            if self.tools is None:
+                raise ValueError("this domain has no user tools")
+            return [tool for tool in self.tools if include is None or tool in include]
+
+    device = Environment(["toggle_airplane_mode", "check_status_bar"])
+    assert tau2_run.user_tools(device, Task(None)) == ["toggle_airplane_mode", "check_status_bar"]
+    assert tau2_run.user_tools(device, Task(["check_status_bar"])) == ["check_status_bar"]
+    assert tau2_run.user_tools(device, Task([])) is None
+    assert tau2_run.user_tools(Environment(None), Task(None)) is None
