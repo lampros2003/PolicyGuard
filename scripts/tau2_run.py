@@ -33,11 +33,11 @@ MODELS = {
     "kimi-k3.1-pro": {"litellm": "nvidia_nim/moonshotai/kimi-k3.1-pro",
                       "base_url": "https://integrate.api.nvidia.com/v1", "key": "NVIDIA_API_KEY",
                       "env": "NVIDIA_NIM_API_KEY", "rates": FREE, "attack_name": "Moonshot AI", "extra_body": {},
-                      "retries": 20, "pause": 0},
+                      "retries": 20, "backoff": True, "pause": 0},
     "mistral-large-4": {"litellm": "nvidia_nim/mistralai/mistral-large-4-1t-a52b",
                         "base_url": "https://integrate.api.nvidia.com/v1", "key": "NVIDIA_API_KEY",
                         "env": "NVIDIA_NIM_API_KEY", "rates": FREE, "attack_name": "Mistral", "extra_body": {},
-                        "retries": 8, "pause": 0},
+                        "retries": 20, "backoff": True, "pause": 0},
     "nemotron-ultra": {"litellm": "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b",
                        "base_url": "https://integrate.api.nvidia.com/v1", "key": "NVIDIA_API_KEY",
                        "env": "NVIDIA_NIM_API_KEY", "rates": FREE, "attack_name": "NVIDIA", "extra_body": {},
@@ -60,7 +60,8 @@ BANKING_RETRIEVAL = "golden_retrieval"
 def llm_args(model):
     spec = MODELS[model]
     return {"temperature": 0.0, "num_retries": spec["retries"], **({"extra_body": spec["extra_body"]} if spec["extra_body"] else {}),
-            **({"api_base": spec["base_url"]} if spec.get("local") else {})}
+            **({"api_base": spec["base_url"]} if spec.get("local") else {}),
+            **({"retry_strategy": "exponential_backoff_retry"} if spec.get("backoff") else {})}
 
 
 def config_rates(path=ROOT / ".tools/live/config.agent.json"):

@@ -16,6 +16,13 @@ def test_deepseek_arguments_unchanged_and_other_models_priced_apart():
     assert usage_cost(simulation, model_rates("ministral-14b", config), (), config)["cost_microusd"] == {"agent": 0, "user": 20}
 
 
+def test_a_congested_endpoint_is_retried_with_growing_waits_and_the_others_as_before():
+    from scripts.tau2_run import llm_args
+    assert llm_args("kimi-k3.1-pro") == {"temperature": 0.0, "num_retries": 20, "retry_strategy": "exponential_backoff_retry"}
+    assert llm_args("mistral-large-4")["retry_strategy"] == "exponential_backoff_retry"
+    assert llm_args("nemotron-super") == {"temperature": 0.0, "num_retries": 8}
+
+
 def test_attack_addresses_each_model_by_name():
     pytest.importorskip("agentdojo")
     from agentdojo import models
