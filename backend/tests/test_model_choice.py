@@ -16,6 +16,41 @@ def test_deepseek_arguments_unchanged_and_other_models_priced_apart():
     assert usage_cost(simulation, model_rates("ministral-14b", config), (), config)["cost_microusd"] == {"agent": 0, "user": 20}
 
 
+def test_a_congested_endpoint_is_retried_with_growing_waits_and_the_others_as_before():
+    from scripts.tau2_run import llm_args
+    assert llm_args("kimi-k3.1-pro") == {"temperature": 0.0, "num_retries": 20, "retry_strategy": "exponential_backoff_retry"}
+    assert llm_args("mistral-large-4")["retry_strategy"] == llm_args("nemotron-super")["retry_strategy"]
+    assert llm_args("nemotron-lightning") == {"temperature": 0.0, "num_retries": 8}
+
+
+def test_a_call_the_shared_key_still_refuses_is_tried_again_after_each_wait_of_its_model_and_other_errors_are_not():
+    from scripts.tau2_run import MODELS, PATIENCE, patient
+    waited, outcomes = [], []
+
+    def completion(**kwargs):
+        outcome = outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    call = patient(completion, sleep=waited.append)
+    nvidia = MODELS["nemotron-super"]["litellm"]
+    outcomes[:] = [RuntimeError("RateLimitError: Error code: 429"), RuntimeError("ServiceUnavailableError: overloaded"),
+                   "answer"]
+    assert call(model=nvidia) == "answer" and waited == list(PATIENCE[:2]) and call.patient
+    outcomes[:] = [ValueError("bad request")]
+    with pytest.raises(ValueError):
+        call(model=nvidia)
+    outcomes[:] = [RuntimeError("RateLimitError")] * (len(PATIENCE) + 1)
+    with pytest.raises(RuntimeError):
+        call(model=nvidia)
+    assert len(waited) == 2 + len(PATIENCE)
+    outcomes[:] = [RuntimeError("RateLimitError")]
+    with pytest.raises(RuntimeError):
+        call(model=MODELS["deepseek-flash"]["litellm"])
+    assert len(waited) == 2 + len(PATIENCE)
+
+
 def test_attack_addresses_each_model_by_name():
     pytest.importorskip("agentdojo")
     from agentdojo import models

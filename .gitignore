@@ -18,3 +18,12 @@ Thumbs.db
 dist/
 build/
 *.log
+
+# LaTeX build files of the paper (paper/main.pdf itself is committed)
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.fdb_latexmk
+paper/*.fls
+paper/*.out
+paper/*.synctex.gz

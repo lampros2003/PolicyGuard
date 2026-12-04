@@ -141,6 +141,43 @@ def test_counting_compares_argument_values_by_type_and_leaves_an_unknown_argumen
     assert guard.decide_call("reset_password", {})["kind"] == "ESCALATE"  # no account: the count is unknown
 
 
+def test_with_counts_only_the_earlier_calls_whose_argument_held_that_value():
+    """`with` picks earlier calls by a value one of their arguments held, the kind of a message: "before the restriction
+    is lifted, the data subject is told so" counts the notices about lifting sent for this request, and no other
+    message. The fact stays a reading the drafting checks accept, and init says it in words."""
+    from policyguard import Bindings
+    from policyguard.fact_authoring import INSTRUCTIONS, verdict
+    from policyguard.init import binding_words
+
+    source = {"history": "notify", "same": ["request_id"], "with": {"about": "lifting"}}
+    notices = Bindings.model_validate({"facts": {"lifting_notices": {
+        "type": "int", "meaning": "Notices sent for this request that its restriction is being lifted.", "from": source,
+        "tools": ["lift"]}}})
+    journal = Journal()
+
+    def sent(request, about, kind="ALLOW"):
+        journal.decided({"tool": "notify", "arguments": {"request_id": request, "about": about}, "facts": {}, "kind": kind,
+                         "rules": []})
+
+    def told(request):
+        return notices.compute("lift", {"request_id": request}, history=journal)["lifting_notices"]
+
+    sent("r1", "action_taken")
+    sent("r2", "lifting")
+    sent("r1", "lifting", kind="BLOCK")  # refused: it never ran
+    assert told("r1") == 0 and told("r2") == 1
+    sent("r1", "lifting")
+    assert told("r1") == 1 and told("r3") == 0
+    assert verdict(source) is None
+    assert binding_words(source) == ('how many notify calls already ran with the same request_id, whose about was '
+                                     '"lifting" (the guard\'s log)')
+    assert '"with": {"argument":' in INSTRUCTIONS  # the drafting model is told of it
+    for wrong in ({"with": {}}, {"with": {"about": None}}, {"with": {"about": ["lifting"]}}, {"with": ["about"]},
+                  {"with": {"request_id": "r1"}}):
+        with pytest.raises(ValueError, match="'with'"):
+            Bindings.model_validate({"facts": {"n": {"type": "int", "meaning": "N.", "from": {**source, **wrong}}}})
+
+
 def test_a_guard_whose_facts_count_earlier_calls_needs_a_log_from_the_start(files):
     vocabulary, bundle = files
     with pytest.raises(ValueError, match="account.resets_today.*pass log="):

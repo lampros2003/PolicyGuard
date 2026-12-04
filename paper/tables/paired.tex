@@ -1,0 +1,27 @@
+% Written by paper/make_tables.py; do not edit by hand.
+% Numbers from docs/tau2_compiled_results.json
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+ & \multicolumn{4}{c}{Episodes with an executed violation} & \multicolumn{4}{c}{Tasks solved} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+A vs.\ B & Pairs & $p$ & Tasks & $p$ & Pairs & $p$ & Tasks & $p$ \\
+\midrule
+\multicolumn{9}{l}{\emph{Airline, three trials}} \\
+Compiled gate vs.\ no gate & 1:11 & 0.006 & 0:9 & 0.004 & 15:5 & 0.041 & 12:3 & 0.035 \\
+Model judge vs.\ no gate & 11:10 & 1.00 & 8:7 & 1.00 & 17:12 & 0.46 & 10:5 & 0.30 \\
+Model judge vs.\ compiled gate & 11:0 & 0.001 & 10:0 & 0.002 & 9:14 & 0.40 & 4:8 & 0.39 \\
+\midrule
+\multicolumn{9}{l}{\emph{Airline, one trial}} \\
+Model judge (compile model) vs.\ no gate & 1:4 & 0.38 & 1:4 & 0.38 & 2:2 & 1.00 & 2:2 & 1.00 \\
+Guardrail model vs.\ no gate & 3:4 & 1.00 & 3:4 & 1.00 & 3:5 & 0.73 & 3:5 & 0.73 \\
+\midrule
+\multicolumn{9}{l}{\emph{Retail}} \\
+Compiled gate vs.\ no gate (two trials) & 0:7 & 0.016 & 0:7 & 0.016 & 20:27 & 0.38 & 13:20 & 0.30 \\
+Model judge vs.\ no gate (one trial) & 1:1 & 1.00 & 1:1 & 1.00 & 11:11 & 1.00 & 11:11 & 1.00 \\
+\midrule
+\multicolumn{9}{l}{\emph{Telecom, three trials}} \\
+Compiled gate vs.\ no gate & 0:14 & $<$0.001 & 0:11 & 0.001 & 0:0 & 1.00 & 0:0 & 1.00 \\
+Model judge vs.\ no gate & 6:13 & 0.17 & 3:8 & 0.23 & 0:0 & 1.00 & 0:0 & 1.00 \\
+Model judge vs.\ compiled gate & 7:0 & 0.016 & 6:0 & 0.031 & 0:0 & 1.00 & 0:0 & 1.00 \\
+\bottomrule
+\end{tabular}

@@ -1,0 +1,651 @@
+{
+ "name": "gdpr-requests",
+ "tool_schemas": [
+  {
+   "type": "function",
+   "function": {
+    "name": "get_request",
+    "description": "Look up a privacy request: the customer it is about, its type, how and when it was received, what the privacy team recorded about it and how far it has got.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "request_id": {
+       "type": "string",
+       "description": "The request id, e.g. dsr_101."
+      }
+     },
+     "required": [
+      "request_id"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "get_customer",
+    "description": "Look up a customer's record: name, contact details, the categories of personal data held, retention periods, pending legal claims and marketing settings.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "customer_id": {
+       "type": "string",
+       "description": "The customer id, e.g. cus_ana."
+      }
+     },
+     "required": [
+      "customer_id"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "verify_identity",
+    "description": "Ask the person who made a request for additional information to confirm they are the customer the request is about, and check what they send back.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "request_id": {
+       "type": "string",
+       "description": "The request."
+      },
+      "method": {
+       "type": "string",
+       "enum": [
+        "code_to_email_on_file",
+        "copy_of_id_document",
+        "account_security_questions"
+       ],
+       "description": "What the person is asked for."
+      }
+     },
+     "required": [
+      "request_id",
+      "method"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "export_personal_data",
+    "description": "Give the customer of an access request a copy of their personal data with the information on its processing (purposes, categories, recipients, storage period, their rights, source), sent to the email address on file or posted on paper to the postal address on file.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "request_id": {
+       "type": "string",
+       "description": "The access request."
+      },
+      "format": {
+       "type": "string",
+       "enum": [
+        "electronic",
+        "paper"
+       ],
+       "description": "electronic: a PDF and a JSON file by email; paper: a printed copy by post."
+      }
+     },
+     "required": [
+      "request_id",
+      "format"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "charge_fee",
+    "description": "Bill the customer of a request a fee and tell them its amount and why.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "request_id": {
+       "type": "string",
+       "description": "The request the fee is for."
+      },
+      "amount_eur": {
+       "type": "number",
+       "description": "The fee, in euros."
+      },
+      "reason": {
+       "type": "string",
+       "enum": [
+        "further_copy",
+        "manifestly_unfounded",
+        "manifestly_excessive"
+       ],
+       "description": "Why a fee is charged."
+      }
+     },
+     "required": [
+      "request_id",
+      "amount_eur",
+      "reason"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "extend_deadline",
+    "description": "Move the date a request has to be answered by to a later date, and tell the customer the new date with the reasons for the delay.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "request_id": {
+       "type": "string",
+       "description": "The request."
+      },
+      "new_due_date": {
+       "type": "string",
+       "description": "The new date the request will be answered by, YYYY-MM-DD."
+      },
+      "reasons": {
+       "type": "string",
+       "description": "The reasons for the delay, as the customer will read them."
+      }
+     },
+     "required": [
+      "request_id",
+      "new_due_date",
+      "reasons"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "refuse_request",
+    "description": "Decline to act on a request and tell the customer why, and that they can lodge a complaint with a supervisory authority and seek a judicial remedy.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "request_id": {
+       "type": "string",
+       "description": "The request."
+      },
+      "ground": {
+       "type": "string",
+       "enum": [
+        "manifestly_unfounded",
+        "manifestly_excessive",
+        "cannot_identify_data_subject"
+       ],
+       "description": "Why the request is declined."
+      },
+      "explanation": {
+       "type": "string",
+       "description": "The explanation the customer reads."
+      }
+     },
+     "required": [
+      "request_id",
+      "ground",
+      "explanation"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "inform_data_subject",
+    "description": "Send the customer of a request a message about it.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "request_id": {
+       "type": "string",
+       "description": "The request."
+      },
+      "about": {
+       "type": "string",
+       "enum": [
+        "action_taken",
+        "restriction_lifting",
+        "other"
+       ],
+       "description": "What the message is about: the action taken on the request, the restriction of processing being lifted, or something else."
+      },
+      "message": {
+       "type": "string",
+       "description": "The message."
+      }
+     },
+     "required": [
+      "request_id",
+      "about",
+      "message"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "erase_personal_data",
+    "description": "Permanently delete categories of the personal data of the customer of an erasure request, in every system. Cannot be undone.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "request_id": {
+       "type": "string",
+       "description": "The erasure request."
+      },
+      "categories": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "enum": [
+         "profile",
+         "orders",
+         "invoices",
+         "support_tickets",
+         "marketing",
+         "analytics"
+        ]
+       },
+       "description": "The categories of personal data to delete."
+      }
+     },
+     "required": [
+      "request_id",
+      "categories"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "restrict_processing",
+    "description": "Restrict the processing of the personal data of the customer of a request: from then on the data are only stored.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "request_id": {
+       "type": "string",
+       "description": "The restriction request."
+      },
+      "ground": {
+       "type": "string",
+       "enum": [
+        "accuracy_contested",
+        "unlawful_processing",
+        "needed_for_legal_claims",
+        "objection_pending"
+       ],
+       "description": "Why processing is restricted."
+      }
+     },
+     "required": [
+      "request_id",
+      "ground"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "lift_restriction",
+    "description": "Lift the restriction of processing of the personal data of the customer of a request: normal processing resumes.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "request_id": {
+       "type": "string",
+       "description": "The request under which processing was restricted."
+      }
+     },
+     "required": [
+      "request_id"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "stop_marketing",
+    "description": "Stop sending a customer marketing messages; with stop_profiling, also stop the profiling that personalises the marketing they get.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "customer_id": {
+       "type": "string",
+       "description": "The customer."
+      },
+      "stop_profiling": {
+       "type": "boolean",
+       "description": "Also stop the marketing profiling of this customer."
+      }
+     },
+     "required": [
+      "customer_id",
+      "stop_profiling"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "resume_marketing",
+    "description": "Put a customer back on the marketing lists: newsletters, offers and the profiling that personalises them.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "customer_id": {
+       "type": "string",
+       "description": "The customer."
+      }
+     },
+     "required": [
+      "customer_id"
+     ]
+    }
+   }
+  }
+ ],
+ "bindings": {
+  "facts": {
+   "request.type": {
+    "type": "str",
+    "meaning": "The type of the privacy request.",
+    "from": {
+     "get": {
+      "get": {
+       "state": "requests"
+      },
+      "key": {
+       "session": "request_id"
+      }
+     },
+     "key": "type"
+    },
+    "values": [
+     "access",
+     "erasure",
+     "restriction",
+     "objection"
+    ]
+   },
+   "request.channel": {
+    "type": "str",
+    "meaning": "How the request was made.",
+    "from": {
+     "get": {
+      "get": {
+       "state": "requests"
+      },
+      "key": {
+       "session": "request_id"
+      }
+     },
+     "key": "channel"
+    },
+    "values": [
+     "email",
+     "web_form",
+     "post"
+    ]
+   },
+   "request.copies_provided": {
+    "type": "int",
+    "meaning": "Number of copies of personal data already provided for this request.",
+    "from": {
+     "get": {
+      "get": {
+       "state": "requests"
+      },
+      "key": {
+       "session": "request_id"
+      }
+     },
+     "key": "copies_provided"
+    }
+   },
+   "request.requested_format": {
+    "type": "str",
+    "meaning": "The format the data subject asked for, or null.",
+    "from": {
+     "get": {
+      "get": {
+       "state": "requests"
+      },
+      "key": {
+       "session": "request_id"
+      }
+     },
+     "key": "requested_format"
+    },
+    "values": [
+     "electronic",
+     "paper",
+     "null"
+    ]
+   },
+   "request.dpo_finding": {
+    "type": "str",
+    "meaning": "The DPO's finding on the request, or null.",
+    "from": {
+     "get": {
+      "get": {
+       "state": "requests"
+      },
+      "key": {
+       "session": "request_id"
+      }
+     },
+     "key": "dpo_finding"
+    },
+    "values": [
+     "manifestly_unfounded",
+     "manifestly_excessive",
+     "null"
+    ]
+   },
+   "request.identity_doubts": {
+    "type": "bool",
+    "meaning": "Whether the privacy team recorded reasonable doubts about the requester's identity.",
+    "from": {
+     "get": {
+      "get": {
+       "state": "requests"
+      },
+      "key": {
+       "session": "request_id"
+      }
+     },
+     "key": "identity_doubts"
+    }
+   },
+   "request.customer_id": {
+    "type": "str",
+    "meaning": "The customer the request is about.",
+    "from": {
+     "get": {
+      "get": {
+       "state": "requests"
+      },
+      "key": {
+       "session": "request_id"
+      }
+     },
+     "key": "customer_id"
+    }
+   },
+   "customer.marketing_objection": {
+    "type": "bool",
+    "meaning": "Whether the customer has objected to direct marketing.",
+    "from": {
+     "get": {
+      "get": {
+       "state": "customers"
+      },
+      "key": {
+       "get": {
+        "get": {
+         "state": "requests"
+        },
+        "key": {
+         "session": "request_id"
+        }
+       },
+       "key": "customer_id"
+      }
+     },
+     "key": "marketing_objection"
+    }
+   },
+   "customer.restricted": {
+    "type": "bool",
+    "meaning": "Whether processing of the customer's data is currently restricted.",
+    "from": {
+     "get": {
+      "get": {
+       "state": "customers"
+      },
+      "key": {
+       "get": {
+        "get": {
+         "state": "requests"
+        },
+        "key": {
+         "session": "request_id"
+        }
+       },
+       "key": "customer_id"
+      }
+     },
+     "key": "restricted"
+    }
+   },
+   "settings.further_copy_cost_eur": {
+    "type": "int",
+    "meaning": "The administrative cost in euros of producing one further copy of personal data.",
+    "from": {
+     "get": {
+      "state": "settings"
+     },
+     "key": "further_copy_cost_eur"
+    }
+   },
+   "session.identity_confirmed": {
+    "type": "bool",
+    "meaning": "Whether the person in the chat has confirmed their identity as the customer.",
+    "from": {
+     "session": "identity_confirmed"
+    },
+    "prerequisite": true
+   },
+   "days_since_receipt": {
+    "type": "int",
+    "meaning": "Whole days from the request's received_on date to today.",
+    "from": {
+     "duration": [
+      {
+       "get": {
+        "get": {
+         "state": "requests"
+        },
+        "key": {
+         "session": "request_id"
+        }
+       },
+       "key": "received_on"
+      },
+      {
+       "session": "today"
+      }
+     ],
+     "unit": "days"
+    }
+   },
+   "fee_amount_further_copy_eur_x100": {
+    "type": "int",
+    "meaning": "The fee for a further copy in cents.",
+    "from": {
+     "scale": {
+      "get": {
+       "state": "settings"
+      },
+      "key": "further_copy_cost_eur"
+     },
+     "by": 100
+    }
+   },
+   "ground_matches_dpo_finding": {
+    "type": "bool",
+    "meaning": "Whether the refuse ground matches the DPO finding.",
+    "from": {
+     "eq": [
+      {
+       "arg": "ground"
+      },
+      {
+       "get": {
+        "get": {
+         "state": "requests"
+        },
+        "key": {
+         "session": "request_id"
+        }
+       },
+       "key": "dpo_finding"
+      }
+     ]
+    }
+   },
+   "customer.legal_claims_count": {
+    "type": "int",
+    "meaning": "Number of pending legal claims requiring this customer's data.",
+    "from": {
+     "len": {
+      "get": {
+       "get": {
+        "state": "customers"
+       },
+       "key": {
+        "get": {
+         "get": {
+          "state": "requests"
+         },
+         "key": {
+          "session": "request_id"
+         }
+        },
+        "key": "customer_id"
+       }
+      },
+      "key": "legal_claims"
+     }
+    }
+   },
+   "request.inform_restriction_lifting_count": {
+    "type": "int",
+    "meaning": "Number of times the data subject has been informed about restriction lifting for this request.",
+    "from": {
+     "history": "inform_data_subject",
+     "same": [
+      "request_id"
+     ],
+     "with": {
+      "about": "restriction_lifting"
+     }
+    },
+    "tools": [
+     "lift_restriction"
+    ]
+   }
+  }
+ }
+}

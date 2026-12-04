@@ -106,43 +106,13 @@ def test_shown(value, text):
     assert ablations.shown(value) == text
 
 
-def test_a_rate_limited_model_call_is_tried_again_after_a_growing_wait_and_other_errors_are_raised():
-    from scripts import tau2_launch, tau2_pilot
+def test_launch_passes_the_bare_refusal_arm_and_the_stop_after_errors_option():
+    from scripts import tau2_launch
 
-    class RateLimitError(Exception):
-        pass
-
-    answers, waits = [RateLimitError("Error code: 429 - Too Many Requests"), RateLimitError("429"), "answer"], []
-
-    def call(*args, **kwargs):
-        answer = answers.pop(0)
-        if isinstance(answer, Exception):
-            raise answer
-        return answer, args, kwargs
-
-    assert tau2_pilot.patient(call, 30, sleep=waits.append)("m", stream=False) == ("answer", ("m",), {"stream": False})
-    assert waits == [30, 60]
-
-    def broken():
-        raise ValueError("bad request")
-
-    with pytest.raises(ValueError):
-        tau2_pilot.patient(broken, 30, sleep=waits.append)()
-    assert waits == [30, 60]
-
-    def limited():
-        raise RateLimitError("429")
-
-    waits.clear()
-    with pytest.raises(RateLimitError):
-        tau2_pilot.patient(limited, 100, sleep=waits.append)()
-    assert waits == [100, 200, 400, 600, 600, 600, 600, 600]
     args = SimpleNamespace(domain="airline", model="m", user_model="u", retry_connection_errors=5, draft=None,
-                           judge_model=None, guard_model=None, trial=2, rate_limit_wait=30.0)
+                           judge_model=None, guard_model=None, trial=2, stop_after_errors=6)
     command = tau2_launch.command(args, "train", ["R3", "R3b"], ["1"], ablations.Path("out"))
-    assert command[command.index("--rate-limit-wait") + 1] == "30.0" and command[command.index("--arms") + 1] == "R3,R3b"
-    quiet = SimpleNamespace(**{**vars(args), "rate_limit_wait": 0})
-    assert "--rate-limit-wait" not in tau2_launch.command(quiet, "train", ["R3"], ["1"], ablations.Path("out"))
+    assert command[command.index("--stop-after-errors") + 1] == "6" and command[command.index("--arms") + 1] == "R3,R3b"
 
 
 def test_compile_records_a_lost_compile(tmp_path):

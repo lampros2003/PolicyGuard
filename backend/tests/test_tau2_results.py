@@ -120,6 +120,54 @@ def test_check_names_every_value_of_an_earlier_file_the_new_one_gives_differentl
     assert tau2_results.same_values(old, built)[0][0] == "/results[0]/arms/no_gate/task_success"
 
 
+def test_a_block_of_one_agent_model_counts_only_that_models_episodes_and_makes_only_the_comparisons_it_names(tmp_path):
+    other = [{**item, "model": "other"} for item in (row("1", "R1", solved=False), row("1", "R3", solved=False))]
+    mine = [{**item, "model": "mine"} for item in (row("1", "R1"), row("1", "R3"), row("1", "R5"), row("1", "R6"))]
+    write(tmp_path / "run", "a", mine + other)
+    pairs = [["R3", "R1"], ["R3", "R5"], ["R3", "R6"]]
+    result = tau2_results.build(spec(["run"], arms=("R1", "R3", "R5", "R6"), model="mine", domain="airline",
+                                     pairs=pairs), tmp_path)["results"][0]
+    assert (result["model"], result["domain"], result["arms"]["no_gate"]["task_success"]) == ("mine", "airline", 1)
+    assert [key for key in result if "_vs_" in key] == [
+        "compiled_gate_vs_no_gate", "compiled_gate_vs_model_judge", "compiled_gate_vs_guard_model"]
+    with pytest.raises(ValueError, match="pair"):
+        tau2_results.build(spec(["run"], arms=("R1", "R3"), model="mine", pairs=[["R3", "R5"]]), tmp_path)
+    with pytest.raises(ValueError, match="every arm"):
+        tau2_results.build(spec(["run"], model="nobody"), tmp_path)
+
+
+def test_a_section_sums_its_blocks_up_per_agent_model_domain_and_arm_and_keeps_the_blocks_above_as_they_are(tmp_path):
+    rows = []
+    for model in ("a", "b"):
+        for task in ("1", "2"):
+            for trial in (1, 2):
+                rows += [{**row(task, "R1", trial, rules=["CONFIRM"] if task == "1" else []), "model": model},
+                         {**row(task, "R3", trial, solved=task == "1" or model == "b", refusals=1), "model": model}]
+    write(tmp_path / "same", "a", rows)
+    write(tmp_path / "old", "a", [row("1", "R1"), row("1", "R3")])
+    blocks = [{"what": f"{model} airline", "model": model, "domain": domain, "folders": ["same"], "arms": ["R1", "R3"]}
+              for model in ("a", "b") for domain in ("airline", "retail")]
+    built = tau2_results.build({**spec(["old"]), "sections": [{"what": "same time", "run": {"date": "d"},
+                                                               "blocks": blocks, "notes": ["n"]}]}, tmp_path)
+    assert built["results"] == tau2_results.build(spec(["old"]), tmp_path)["results"]
+    part = built["sections"][0]
+    assert (part["what"], part["run"], part["notes"], len(part["results"])) == ("same time", {"date": "d"}, ["n"], 4)
+    airline = part["by_model"]["a"]["airline"]
+    assert (airline["tasks"], airline["trials"]) == (2, [1, 2])
+    gate, none = airline["arms"]["compiled_gate"], airline["arms"]["no_gate"]
+    assert (none["solved"], none["episodes_with_violation"], none["violations"]) == (4, 2, 2)
+    assert (gate["solved"], gate["episodes_with_violation"], gate["refusals"], gate["episodes"]) == (2, 0, 4, 4)
+    assert none["violation_interval"] == part["results"][0]["arms"]["no_gate"]["violation_rate"]["interval"]
+    pair = airline["compiled_gate_vs_no_gate"]
+    assert pair["violation_episodes_only"] == {"no_gate": 2, "compiled_gate": 0}
+    assert pair["solved_only"] == {"no_gate": 2, "compiled_gate": 0}
+    assert pair["solved_by_no_gate_lost_by_compiled_gate_after_a_refusal"] == 2
+    assert part["by_model"]["b"]["airline"]["compiled_gate_vs_no_gate"]["solved_only"] == {"no_gate": 0, "compiled_gate": 0}
+    assert list(part["by_model"]["a"]) == ["airline", "retail", "all_domains"]
+    assert part["by_model"]["a"]["all_domains"]["compiled_gate"] == {
+        "episodes": 8, "solved": 4, "episodes_with_violation": 0, "violations": 0, "refusals": 8}
+
+
 def test_a_launch_runs_only_the_episodes_not_yet_recorded_and_groups_tasks_by_the_arms_they_miss(tmp_path):
     write(tmp_path, "train-t1-0", [row("1", "R1"), row("1", "R3"), row("2", "R1"), row("3", "R3", error="Timeout")])
     write(tmp_path, "train-t1-1", [row("4", "R1", trial=2), row("4", "R3", trial=2)])
@@ -141,6 +189,45 @@ def test_a_chunk_folder_is_never_reused(tmp_path):
     (tmp_path / "train-t1-0").mkdir()
     assert tau2_launch.folder_for(tmp_path, "train", 1, 0).name == "train-t1-0r2"
     assert tau2_launch.folder_for(tmp_path, "train", 1, 1).name == "train-t1-1"
+
+
+def test_a_launch_hands_each_process_the_number_of_lost_episodes_in_a_row_to_stop_at(tmp_path):
+    from types import SimpleNamespace
+    args = SimpleNamespace(domain="airline", trial=2, model="m", user_model="u", retry_connection_errors=5, draft=None,
+                           judge_model=None, guard_model="safety-guard", stop_after_errors=4)
+    command = tau2_launch.command(args, "train", ["R1", "R6"], ["1", "2"], tmp_path / "chunk")
+    assert command[command.index("--stop-after-errors") + 1] == "4" and "--guard-model" in command
+    assert "--stop-after-errors" not in tau2_launch.command(SimpleNamespace(**{**vars(args), "stop_after_errors": 0}),
+                                                            "train", ["R1"], ["1"], tmp_path / "chunk")
+
+
+def test_a_pilot_stops_when_episodes_in_a_row_are_lost_to_rate_limits_and_leaves_the_rest_to_the_next_launch(
+        tmp_path, monkeypatch):
+    pytest.importorskip("tau2")
+    from test_web import ROOT
+    if not (ROOT / ".tools" / "tau2-bench" / "data").is_dir():
+        pytest.skip("tau2-bench data checkout missing (.tools/tau2-bench)")
+    import sys
+
+    from scripts import tau2_pilot
+    rows = [{"error": "Timeout"}, {}, {"error": "RateLimitError: 429"}, {"error": "ServiceUnavailableError: 503"}]
+    assert tau2_pilot.lost_in_a_row(rows) == 2 and tau2_pilot.lost_in_a_row([{"error": "KeyError: x"}]) == 0
+    calls = []
+
+    def lost(task, arm, **options):
+        calls.append((task.id, arm))
+        raise RuntimeError("RateLimitError: Error code: 429 - Too Many Requests")
+
+    monkeypatch.setattr(tau2_pilot, "run_task", lost)
+    monkeypatch.setattr(tau2_pilot, "live_setup", lambda *models, **roles: None)
+    monkeypatch.setattr(sys, "argv", ["tau2_pilot", "--domain", "airline", "--split", "train", "--tasks", "0,1,3",
+                                      "--arms", "R1,R5", "--trials", "1", "--model", "nemotron-super",
+                                      "--user-model", "nemotron-super", "--retry-connection-errors", "5",
+                                      "--stop-after-errors", "3", "--out-dir", str(tmp_path / "run")])
+    tau2_pilot.main()
+    written = [json.loads(line) for line in (tmp_path / "run" / "rows.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert calls == [("0", "R1"), ("0", "R5"), ("1", "R1")] and len(written) == 3
+    assert not any(row.get("retry_of_connection_error") for row in written)
 
 
 def test_a_dry_run_launch_plans_every_task_of_the_named_split_and_an_unknown_split_is_refused(tmp_path, capsys):

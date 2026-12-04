@@ -1,0 +1,83 @@
+{
+ "samples": 3,
+ "completed": 1,
+ "failed": [
+  "sample 0: compiler FAILED: 1 validation error for PolicyDraft\nchange_rationale\n  Field required [type=missing, input_value={'clauses': [{'clause_id'...es one.'}], 'rules': []}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing",
+  "sample 2: compiler FAILED: 1 validation error for PolicyDraft\nchange_rationale\n  Field required [type=missing, input_value={'clauses': [{'clause_id'...es one.'}], 'rules': []}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing"
+ ],
+ "chosen": 0,
+ "agreements": [],
+ "unusable_tools": [],
+ "inputs": null,
+ "contested": {},
+ "settled": [],
+ "disputed": [],
+ "overread": [],
+ "follow_ups": [
+  {
+   "clause_id": "1005.6.a",
+   "outcome": "resolved",
+   "problem": null
+  },
+  {
+   "clause_id": "1005.6.b.1",
+   "outcome": "resolved",
+   "problem": null
+  },
+  {
+   "clause_id": "1005.6.b.2",
+   "outcome": "lost",
+   "problem": "PROVIDER_OUTPUT_TRUNCATED: the answer was cut off after 8000 tokens; raise max_output_tokens (reasoning tokens count against it)"
+  },
+  {
+   "clause_id": "1005.11.c.2",
+   "outcome": "lost",
+   "problem": "PROVIDER_EMPTY_OUTPUT (finish_reason='length', message fields=['content', 'reasoning_content'], completion_tokens=8000)"
+  },
+  {
+   "clause_id": "1005.11.b.1",
+   "outcome": "rewritten",
+   "problem": null
+  },
+  {
+   "clause_id": "1005.11.b.2",
+   "outcome": "kept",
+   "problem": null
+  },
+  {
+   "clause_id": "1005.11.b.3",
+   "outcome": "rewritten",
+   "problem": null
+  },
+  {
+   "clause_id": "1005.11.d.1",
+   "outcome": "rewritten",
+   "problem": null
+  },
+  {
+   "clause_id": "1005.11.d.2",
+   "outcome": "rewritten",
+   "problem": null
+  },
+  {
+   "clause_id": "1005.11.e",
+   "outcome": "lost",
+   "problem": "PROVIDER_EMPTY_OUTPUT (finish_reason='length', message fields=['content', 'reasoning_content'], completion_tokens=8000)"
+  },
+  {
+   "clause_id": "1005.6.b.2",
+   "outcome": "resolved",
+   "problem": null
+  },
+  {
+   "clause_id": "1005.11.c.2",
+   "outcome": "open",
+   "problem": null
+  },
+  {
+   "clause_id": "1005.11.e",
+   "outcome": "refused",
+   "problem": "for decline_dispute with dispute.error_resolution_complete=False, dispute.error_type='unauthorized_transfer', dispute.reasserts_dispute_id='unlisted-value', the old rules gave BLOCK and these allow the call. Corrected rules must still refuse every call the old ones refused."
+  }
+ ]
+}

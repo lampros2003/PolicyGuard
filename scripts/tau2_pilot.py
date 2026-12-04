@@ -17,30 +17,6 @@ COUNTERS = {"retail": tau2_retail_violations.count_violations, "airline": tau2_a
             "telecom": tau2_telecom_violations.count_violations,
             "banking_knowledge": tau2_banking_violations.count_violations}
 BY_TASK = {"telecom", "banking_knowledge", "fraudbench"}
-RATE_LIMITED = re.compile(r"RateLimit|\b429\b|Too Many Requests", re.IGNORECASE)
-PATIENCE = 8
-
-
-def patient(call, wait, sleep=None):
-    """`call` tried again after a rate-limit refusal that outlasts the model client's own retries: it waits `wait`
-    seconds, then twice as long each time up to ten minutes, at most `PATIENCE` times, so that an episode on a shared
-    key is not lost whole to one refused call. Any other error is raised at once."""
-    import time
-    sleep = sleep or time.sleep
-
-    def retried(*args, **kwargs):
-        pause = wait
-        for attempt in range(PATIENCE + 1):
-            try:
-                return call(*args, **kwargs)
-            except Exception as error:
-                if attempt == PATIENCE or not RATE_LIMITED.search(f"{type(error).__name__}: {error}"):
-                    raise
-            sleep(pause)
-            pause = min(2 * pause, 600)
-        raise AssertionError("unreachable")
-
-    return retried
 
 
 def _fraudbench_count(messages, task):
@@ -50,6 +26,16 @@ def _fraudbench_count(messages, task):
 
 
 COUNTERS["fraudbench"] = _fraudbench_count
+
+
+def lost_in_a_row(rows):
+    """How many of the last rows, one after another, were lost to a connection or rate-limit error."""
+    count = 0
+    for row in reversed(rows):
+        if not (row.get("error") and CONNECTION.search(row["error"])):
+            break
+        count += 1
+    return count
 
 
 def _median(values):
@@ -90,9 +76,9 @@ def main():
                         "(its own 20 tasks); test only for a declared sealed run (see STATUS)")
     parser.add_argument("--retry-connection-errors", type=int, default=0,
                         help="re-run up to N episodes lost to connection failures once, at the end")
-    parser.add_argument("--rate-limit-wait", type=float, default=0,
-                        help="on a rate-limit refusal that outlasts the client's retries, wait this many seconds and "
-                             "try the model call again, twice as long each time (0: the episode ends in the error)")
+    parser.add_argument("--stop-after-errors", type=int, default=0,
+                        help="stop when this many episodes in a row are lost to connection or rate-limit errors, so "
+                             "that an outage of the model's endpoint does not use up the tasks (0: never stop)")
     parser.add_argument("--tasks-file", type=Path, help="JSON list of tau2 tasks to use instead of the train split")
     parser.add_argument("--arms", default="R1,R2", help="R3 or R4 enforces --draft instead of C0, R3b the same with a "
                         "bare refusal that gives no rule or reason; R5 has a model judge each write call against the "
@@ -113,9 +99,6 @@ def main():
     if args.out_dir.exists():
         parser.exit(2, "Use a fresh --out-dir\n")
     live_setup(args.model, *([args.judge_model] if args.judge_model else []), user=args.user_model)
-    if args.rate_limit_wait > 0:
-        from tau2.utils import llm_utils
-        llm_utils.completion = patient(llm_utils.completion, args.rate_limit_wait)
     if args.guard_model and not os.environ.get(GUARD_MODELS[args.guard_model]["key"]):
         parser.exit(2, f"{GUARD_MODELS[args.guard_model]['key']} is not set (needed for {args.guard_model})\n")
     from tau2.registry import registry
@@ -156,7 +139,7 @@ def main():
         parser.exit(2, "R6 needs --guard-model\n")
     jobs = [(trial, task_id, arm) for trial in range(args.first_trial, args.first_trial + args.trials) for task_id in wanted
             for arm in (arms if trial % 2 else arms[::-1])]
-    rows, spent = [], 0
+    rows, spent, outage = [], 0, False
 
     def run_one(trial, task_id, arm, retry=False):
         name = f"{episode_name(task_id)}-{arm}-t{trial}" + ("-retry" if retry else "")
@@ -192,8 +175,13 @@ def main():
             break
         rows.append(run_one(trial, task_id, arm))
         spent += sum(rows[-1]["cost_microusd"].values())
+        if args.stop_after_errors and lost_in_a_row(rows) >= args.stop_after_errors:
+            print(json.dumps({"stopped": "connection errors", "in_a_row": lost_in_a_row(rows),
+                              "remaining": len(jobs) - len(rows)}), flush=True)
+            outage = True
+            break
     for row in [r for r in rows if r.get("error") and CONNECTION.search(r["error"])][:args.retry_connection_errors]:
-        if spent + args.per_episode_reserve > args.budget_microusd:
+        if outage or spent + args.per_episode_reserve > args.budget_microusd:
             break
         rows.append(run_one(row["trial"], row["task"], row["arm"], retry=True))
         spent += sum(rows[-1]["cost_microusd"].values())

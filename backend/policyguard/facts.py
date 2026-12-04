@@ -20,7 +20,8 @@ The operators:
   another, for instance to a "now" the session holds);
 - conditions: in, eq/ne/lt/le/gt/ge, all, any, not, if (one value or another by a condition), let (names for values an
   expression uses more than once);
-- the guard and the conversation: history (earlier calls in the guard's log), confirmed (the user's yes to exactly this
+- the guard and the conversation: history (earlier calls in the guard's log: `same` names the arguments they share with
+  this call, `with` the argument values they held, such as a message's kind), confirmed (the user's yes to exactly this
   call), mentioned (whether the user wrote a value; `as` says how it may be written: "word", the default, a whole word
   or number of one message; "text", anywhere in their words, such as an email address; "digits", its digits among the
   digits they wrote, such as a phone number however it is punctuated; "date", a date in one of its usual spellings),
@@ -65,7 +66,7 @@ UNARY = {"get", "len", "not", "scale", "count", "sum", "map", "filter", "distinc
 OPERANDS = {"in": (2, 2), "sub": (2, 2), "duration": (2, 2), "all": (1, 64), "any": (1, 64), "first": (1, 64),
             "list": (1, 64), "add": (2, 64), "max": (1, 64), "min": (1, 64), "zip": (2, 8),
             **{name: (2, 2) for name in COMPARISONS}}
-BESIDE = {"get": {"key"}, "scale": {"by"}, "count": {"where", "is"}, "sum": {"field"}, "history": {"same", "hours"},
+BESIDE = {"get": {"key"}, "scale": {"by"}, "count": {"where", "is"}, "sum": {"field"}, "history": {"same", "with", "hours"},
           "map": {"as", "to"}, "filter": {"as", "where"}, "let": {"in"}, "if": {"then", "else"}, "duration": {"unit"},
           "mentioned": {"as"}, "split": {"on"}, "join": {"with"}}
 UNITS: dict[str, int] = {"minutes": 60, "hours": 3600, "days": 86400, "weekdays": 0, "years": 0}
@@ -258,6 +259,13 @@ def _check_expression(node: Any, depth: int = 1, count: list[int] | None = None,
             raise ValueError("'same' lists the arguments an earlier call shares with this one")
         if hours is not None and (type(hours) not in (int, float) or hours <= 0):
             raise ValueError("'hours' is a positive number")
+        held = node.get("with", {})  # {"with": {"<argument>": value}}: only earlier calls whose argument held that value
+        if not isinstance(held, dict) or "with" in node and not held or not all(
+                isinstance(name, str) and name and type(item) in (bool, int, str) for name, item in held.items()):
+            raise ValueError("'with' maps arguments of the earlier calls to the value each held (a bool, an int or a "
+                             "text)")
+        if set(held) & set(same):
+            raise ValueError("an argument is either the 'same' as this call's or held a value given 'with', not both")
     elif operator == "confirmed":
         # {"confirmed": "call"}: whether the user confirmed exactly this call (this tool with these arguments).
         if value != "call":
@@ -479,7 +487,9 @@ def _evaluate(node: Mapping[str, Any], scope: Mapping[str, Any]) -> Any:
         if scope.get("history") is None:
             return MISSING
         same = {name: _plain(_field(scope["args"], name)) for name in node.get("same", [])}
-        return MISSING if MISSING in same.values() else scope["history"].count(value, same, node.get("hours"))
+        if MISSING in same.values():
+            return MISSING
+        return scope["history"].count(value, {**same, **node.get("with", {})}, node.get("hours"))
     if operator == "confirmed":
         confirmed = getattr(scope["session"], "confirmed", None)
         return confirmed(scope["tool"], scope["args"]) if callable(confirmed) else MISSING

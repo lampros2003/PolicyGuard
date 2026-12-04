@@ -1,0 +1,21 @@
+{"requests": {"<request_id>": {
+   "customer_id": "the customer the request is about (the data subject)",
+   "type": "access | erasure | restriction | objection",
+   "channel": "email | web_form | post: how the request was made (email and web_form are electronic means)",
+   "received_on": "YYYY-MM-DD, the date the request was received",
+   "extended_to": "YYYY-MM-DD, the date the response deadline was already extended to; null when it was not extended",
+   "requested_format": "electronic | paper: the form the data subject asked to get the information in; null when they did not ask",
+   "identity_doubts": "boolean, true when the privacy team recorded reasonable doubts that the person who made the request is the customer",
+   "copies_provided": "integer, copies of the personal data already provided for this request",
+   "dpo_finding": "manifestly_unfounded | manifestly_excessive: what the data protection officer documented the request to be; null when there is no such finding",
+   "status": "open | done | refused",
+   "note": "free text from the privacy team"}},
+ "customers": {"<customer_id>": {
+   "name": "full name",
+   "email": "the email address on file",
+   "data_categories": "list of the categories of personal data held: profile, orders, invoices, support_tickets, marketing, analytics",
+   "retention": "list of {category, until: YYYY-MM-DD, law}: a category of data that Union or Member State law requires the shop to keep until that date",
+   "legal_claims": "list of {categories, description}: a pending legal claim the shop needs those categories of this customer's data to establish, exercise or defend",
+   "marketing_objection": "boolean, true once the customer objected to the processing of their data for direct marketing",
+   "restricted": "boolean, true while the processing of the customer's data is restricted"}},
+ "settings": {"further_copy_cost_eur": "number, the administrative cost to the shop of producing one further copy of a customer's personal data, in euros"}}

@@ -328,8 +328,10 @@ def binding_words(node: Any) -> str:
         return f"not ({binding_words(value)})"
     if operator == "history":
         same = f" with the same {', '.join(node['same'])}" if node.get("same") else ""
+        held = "".join(f", whose {name} was {json.dumps(item, ensure_ascii=False)}"
+                       for name, item in (node.get("with") or {}).items())
         hours = f" in the last {node['hours']} hours" if node.get("hours") else ""
-        return f"how many {value} calls already ran{same}{hours} (the guard's log)"
+        return f"how many {value} calls already ran{same}{held}{hours} (the guard's log)"
     if operator == "confirmed":
         return "whether the user confirmed exactly this call"
     if operator in {"var", "tool"}:
@@ -383,7 +385,9 @@ def _fact_lines(name: str, binding: Binding, examples: Sequence[Mapping[str, Any
     return lines
 
 
-CONFIRMS = re.compile(r"\bconfirm|\bexplicit(?:ly)? (?:yes|consent|agreement|approval)\b|\bsays? yes\b", re.IGNORECASE)
+CONFIRMS = re.compile(r"\bconfirm|\bexplicit(?:ly)? (?:yes|consent|agreement|approval)\b|\bsays? yes\b"
+                      r"|\bagree(?:s|d)?\b|\bconsent(?:s|ed)?\b", re.IGNORECASE)
+"""A policy that speaks of the user's yes: a confirmation, or the user agreeing or consenting to what is done."""
 CONFIRMED = "user_confirmed_call"
 
 
