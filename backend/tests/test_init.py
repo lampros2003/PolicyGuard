@@ -326,6 +326,30 @@ def test_a_clause_left_open_for_a_missing_fact_is_settled_by_adding_the_fact_the
         "the cases are written over the vocabulary with the added fact"
 
 
+def test_a_policy_that_asks_for_a_confirmation_is_offered_the_conversations_own_reading_of_the_users_yes(
+        tmp_path, inputs, capsys):
+    """No draft may bind the user's yes, and the compile then reads "get the user's explicit yes" as restricting no
+    call. When the policy speaks of a confirmation and no draft bound one, the facts step offers the conversation's
+    own reading of it, and the compile step lists the sentences it read as restricting no call."""
+    asked = "Before closing an account the agent gets the user's explicit yes."
+    (tmp_path / "policy.md").write_text(POLICY + f"\n## Confirming\n{asked}\n", encoding="utf-8")
+    silent = {**clause("wiki", WIKI, TRUE, "read_wiki")[0], "disposition": "NON_NORMATIVE", "affected_tools": []}
+    draft = {**DRAFT, "clauses": [*DRAFT["clauses"], silent]}
+    record = run_init(tmp_path / "gate", **inputs, yes=True, by="ci", transport=Model(draft=draft))
+    printed = capsys.readouterr().out
+    assert "user_confirmed_call: yes/no, for every tool, a prerequisite the conversation can still meet" in printed
+    assert "offered by PolicyGuard, as no draft had it" in printed and record["facts"]["user_confirmed_call"] == "keep"
+    facts = json.loads((tmp_path / "gate" / "vocabulary.json").read_text())["bindings"]["facts"]
+    assert facts["user_confirmed_call"]["from"] == {"confirmed": "call"} and facts["user_confirmed_call"]["prerequisite"]
+    assert "Read as restricting no call the gate decides (1)" in printed and f'- wiki: "{WIKI}"' in printed
+
+    drafted = {**FACTS, "said_yes": {"type": "bool", "meaning": "The user said yes to this call.",
+                                     "from": {"confirmed": "call"}, "prerequisite": True}}
+    run_init(tmp_path / "again", **inputs, yes=True, by="ci", transport=Model(facts=drafted))
+    printed = capsys.readouterr().out
+    assert "said_yes" in printed and "user_confirmed_call" not in printed, "a draft that bound it is enough"
+
+
 def test_the_facts_step_says_what_its_model_call_is_doing_while_a_slow_model_answers(tmp_path, inputs, capsys):
     """Drafting the facts with a reasoning model takes minutes: the step says once a minute how much of the answer has
     arrived and when it came, as the compile does, instead of printing nothing until it is done."""

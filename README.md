@@ -158,8 +158,10 @@ where it stopped and does not redo a finished step:
 2. the facts the policy asks about beyond the arguments (who is the manager, how many members the team has), drafted
    by the model as readings of your state and session and checked on your example calls; with `--samples 3` the
    model drafts three times, since one draft can miss a record another one reads, and every fact a draft found is
-   shown in words, with how many drafts found it, for you to keep or drop;
-3. the compile, with `--samples 3` compiles that settle each other (several minutes; every model call is printed);
+   shown in words, with how many drafts found it, for you to keep or drop; when the policy speaks of a
+   confirmation and no draft bound one, the conversation's own reading of the user's yes is offered as well;
+3. the compile, with `--samples 3` compiles that settle each other (several minutes; every model call is printed),
+   and the sentences it read as restricting no call, which no rule enforces;
 4. every open item with its question: allow or refuse a tool the policy never names, dismiss a sentence, add the
    fact a sentence lacks (the model drafts it as in step 2, you keep it, and the sentence's rules are written with
    it), answer in plain words (a model writes the rules), or skip it, and its calls go to a person until

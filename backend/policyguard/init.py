@@ -323,6 +323,22 @@ def _fact_lines(name: str, binding: Binding, examples: Sequence[Mapping[str, Any
     return lines
 
 
+CONFIRMS = re.compile(r"\bconfirm|\bexplicit(?:ly)? (?:yes|consent|agreement|approval)\b|\bsays? yes\b", re.IGNORECASE)
+CONFIRMED = "user_confirmed_call"
+
+
+def _confirmation(policy: str, found: Mapping[str, Binding]) -> dict[str, Binding]:
+    """The conversation's own reading of the user's yes, offered when the policy speaks of a confirmation and no
+    draft bound one: without it the compile has nothing to write such a sentence's rule with, and reads the sentence
+    as restricting no call."""
+    if not CONFIRMS.search(policy) or CONFIRMED in found or any(
+            binding.source == {"confirmed": "call"} for binding in found.values()):
+        return {}
+    return {CONFIRMED: Binding.model_validate({
+        "type": "bool", "from": {"confirmed": "call"}, "prerequisite": True,
+        "meaning": "Whether the user said yes to exactly this call (this tool, these arguments) in the conversation"})}
+
+
 def _plain_reason(why: Any) -> str:
     """Why the checks dropped a drafted fact, for the person: without the validation library's codes and links."""
     text = re.sub(r"\s*For further information visit \S+", "", " ".join(str(why).split()))
@@ -416,6 +432,8 @@ class _Init:
                 indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
         drafted = _read_json(drafted_path, "the facts the model drafted")
         found = Bindings.model_validate(drafted["bindings"]).facts if drafted["bindings"] else {}
+        offered = _confirmation(policy, found)
+        found = {**found, **offered}
         if drafted["rejected"]:
             self.say(f"   The checks dropped {len(drafted['rejected'])} drafted fact(s):")
             for fact, why in drafted["rejected"].items():
@@ -426,8 +444,11 @@ class _Init:
         for number, (fact, binding) in enumerate(found.items(), 1):
             if fact in decided:
                 continue
-            lines = _fact_lines(fact, binding, examples)
-            if drafted.get("samples", 1) > 1:
+            lines = _fact_lines(fact, binding, [] if fact in offered else examples)
+            if fact in offered:
+                lines.insert(1, "    offered by PolicyGuard, as no draft had it: the policy speaks of a confirmation, and "
+                                "the conversation hears the user's yes to the call the agent showed")
+            elif drafted.get("samples", 1) > 1:
                 lines.insert(1, f"    proposed by {drafted['drafts'].get(fact, 1)} of {drafted['samples']} drafts")
             self.say(f"   [{number}/{len(found)}] {lines[0]}")
             for line in lines[1:]:
@@ -465,6 +486,13 @@ class _Init:
         held = _read_json(bundle / "open_clauses.json", "the bundle's open clauses")
         self.say(f"   {bundle}: {len(draft['rules'])} rules from {len(draft['clauses'])} clauses, "
                  f"{len(held)} open item(s)")
+        silent = [clause for clause in draft["clauses"] if clause["disposition"] == "NON_NORMATIVE"]
+        if silent:
+            self.say(f"   Read as restricting no call the gate decides ({len(silent)}): a sentence here that does limit "
+                     "calls is enforced by no rule; the vocabulary may lack the fact it needs")
+            for clause in silent:
+                quote = " ".join(clause["source"]["quote"].split())
+                self.say(f"   - {clause['clause_id']}: \"{quote if len(quote) <= 150 else quote[:147] + '...'}\"")
         unsettled = _unsettled(bundle)
         if unsettled:
             quotes = {clause["clause_id"]: " ".join(clause["source"]["quote"].split()) for clause in draft["clauses"]}
