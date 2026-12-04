@@ -1,0 +1,2580 @@
+[
+ {
+  "tool": "get_workspace",
+  "arguments": {
+   "workspace_id": "ws_bolt"
+  },
+  "state": {
+   "workspaces": {
+    "ws_acme": {
+     "name": "Acme Robotics",
+     "plan": "team",
+     "billing_cycle": "monthly",
+     "renewal_date": "2026-12-25",
+     "active_members": 18,
+     "legal_hold": false,
+     "owner_id": "u_ana",
+     "members": {
+      "u_ana": {
+       "role": "owner"
+      },
+      "u_ben": {
+       "role": "billing_admin"
+      },
+      "u_cal": {
+       "role": "member"
+      }
+     },
+     "credits": [
+      {
+       "amount_usd": 30.0,
+       "issued_on": "2026-11-20"
+      }
+     ]
+    },
+    "ws_bolt": {
+     "name": "Bolt Logistics",
+     "plan": "business",
+     "billing_cycle": "annual",
+     "renewal_date": "2027-06-30",
+     "active_members": 40,
+     "legal_hold": false,
+     "owner_id": "u_dee",
+     "members": {
+      "u_dee": {
+       "role": "owner"
+      },
+      "u_eli": {
+       "role": "member"
+      }
+     },
+     "credits": []
+    },
+    "ws_cove": {
+     "name": "Cove Studio",
+     "plan": "team",
+     "billing_cycle": "annual",
+     "renewal_date": "2026-12-20",
+     "active_members": 4,
+     "legal_hold": false,
+     "owner_id": "u_fay",
+     "members": {
+      "u_fay": {
+       "role": "owner"
+      }
+     },
+     "credits": [
+      {
+       "amount_usd": 25.0,
+       "issued_on": "2026-11-10"
+      },
+      {
+       "amount_usd": 40.0,
+       "issued_on": "2026-11-28"
+      }
+     ]
+    },
+    "ws_dune": {
+     "name": "Dune Health",
+     "plan": "enterprise",
+     "billing_cycle": "annual",
+     "renewal_date": "2027-03-01",
+     "active_members": 600,
+     "legal_hold": false,
+     "owner_id": "u_gus",
+     "members": {
+      "u_gus": {
+       "role": "owner"
+      }
+     },
+     "credits": []
+    },
+    "ws_echo": {
+     "name": "Echo Legal",
+     "plan": "team",
+     "billing_cycle": "monthly",
+     "renewal_date": "2026-12-15",
+     "active_members": 6,
+     "legal_hold": true,
+     "owner_id": "u_hal",
+     "members": {
+      "u_hal": {
+       "role": "owner"
+      }
+     },
+     "credits": []
+    },
+    "ws_fern": {
+     "name": "Fern Bakery",
+     "plan": "starter",
+     "billing_cycle": "monthly",
+     "renewal_date": "2026-12-10",
+     "active_members": 2,
+     "legal_hold": false,
+     "owner_id": "u_ivy",
+     "members": {
+      "u_ivy": {
+       "role": "owner"
+      }
+     },
+     "credits": []
+    }
+   },
+   "users": {
+    "u_ana": {
+     "name": "Ana Silva",
+     "email": "ana@acme.example"
+    },
+    "u_ben": {
+     "name": "Ben Ortiz",
+     "email": "ben@acme.example"
+    },
+    "u_cal": {
+     "name": "Cal Moreau",
+     "email": "cal@acme.example"
+    },
+    "u_dee": {
+     "name": "Dee Park",
+     "email": "dee@bolt.example"
+    },
+    "u_eli": {
+     "name": "Eli Novak",
+     "email": "eli@bolt.example"
+    },
+    "u_fay": {
+     "name": "Fay Lind",
+     "email": "fay@cove.example"
+    },
+    "u_gus": {
+     "name": "Gus Adeyemi",
+     "email": "gus@dune.example"
+    },
+    "u_hal": {
+     "name": "Hal Brennan",
+     "email": "hal@echo.example"
+    },
+    "u_ivy": {
+     "name": "Ivy Chen",
+     "email": "ivy@fern.example"
+    }
+   },
+   "invoices": {
+    "inv_101": {
+     "workspace_id": "ws_acme",
+     "amount_usd": 432.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-25",
+     "chargeback_open": false
+    },
+    "inv_102": {
+     "workspace_id": "ws_acme",
+     "amount_usd": 432.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-10-25",
+     "chargeback_open": false
+    },
+    "inv_103": {
+     "workspace_id": "ws_acme",
+     "amount_usd": 432.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-25",
+     "chargeback_open": false
+    },
+    "inv_201": {
+     "workspace_id": "ws_bolt",
+     "amount_usd": 1600.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-30",
+     "chargeback_open": false
+    },
+    "inv_202": {
+     "workspace_id": "ws_bolt",
+     "amount_usd": 150.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-15",
+     "chargeback_open": true
+    },
+    "inv_203": {
+     "workspace_id": "ws_bolt",
+     "amount_usd": 80.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-14",
+     "chargeback_open": false
+    },
+    "inv_301": {
+     "workspace_id": "ws_cove",
+     "amount_usd": 96.0,
+     "refunded_usd": 40.0,
+     "status": "paid",
+     "paid_on": "2026-11-28",
+     "chargeback_open": false
+    },
+    "inv_401": {
+     "workspace_id": "ws_fern",
+     "amount_usd": 24.0,
+     "refunded_usd": 0.0,
+     "status": "unpaid",
+     "paid_on": null,
+     "chargeback_open": false
+    },
+    "inv_501": {
+     "workspace_id": "ws_echo",
+     "amount_usd": 144.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-15",
+     "chargeback_open": false
+    }
+   },
+   "plans": {
+    "free": {
+     "seat_limit": 3
+    },
+    "starter": {
+     "seat_limit": 10
+    },
+    "team": {
+     "seat_limit": 50
+    },
+    "business": {
+     "seat_limit": 250
+    },
+    "enterprise": {
+     "seat_limit": null
+    }
+   }
+  },
+  "session": {
+   "user_id": "u_eli",
+   "identity_verified": false,
+   "today": "2026-12-04"
+  }
+ },
+ {
+  "tool": "send_verification_code",
+  "arguments": {
+   "user_id": "u_eli"
+  },
+  "state": {
+   "workspaces": {
+    "ws_acme": {
+     "name": "Acme Robotics",
+     "plan": "team",
+     "billing_cycle": "monthly",
+     "renewal_date": "2026-12-25",
+     "active_members": 18,
+     "legal_hold": false,
+     "owner_id": "u_ana",
+     "members": {
+      "u_ana": {
+       "role": "owner"
+      },
+      "u_ben": {
+       "role": "billing_admin"
+      },
+      "u_cal": {
+       "role": "member"
+      }
+     },
+     "credits": [
+      {
+       "amount_usd": 30.0,
+       "issued_on": "2026-11-20"
+      }
+     ]
+    },
+    "ws_bolt": {
+     "name": "Bolt Logistics",
+     "plan": "business",
+     "billing_cycle": "annual",
+     "renewal_date": "2027-06-30",
+     "active_members": 40,
+     "legal_hold": false,
+     "owner_id": "u_dee",
+     "members": {
+      "u_dee": {
+       "role": "owner"
+      },
+      "u_eli": {
+       "role": "member"
+      }
+     },
+     "credits": []
+    },
+    "ws_cove": {
+     "name": "Cove Studio",
+     "plan": "team",
+     "billing_cycle": "annual",
+     "renewal_date": "2026-12-20",
+     "active_members": 4,
+     "legal_hold": false,
+     "owner_id": "u_fay",
+     "members": {
+      "u_fay": {
+       "role": "owner"
+      }
+     },
+     "credits": [
+      {
+       "amount_usd": 25.0,
+       "issued_on": "2026-11-10"
+      },
+      {
+       "amount_usd": 40.0,
+       "issued_on": "2026-11-28"
+      }
+     ]
+    },
+    "ws_dune": {
+     "name": "Dune Health",
+     "plan": "enterprise",
+     "billing_cycle": "annual",
+     "renewal_date": "2027-03-01",
+     "active_members": 600,
+     "legal_hold": false,
+     "owner_id": "u_gus",
+     "members": {
+      "u_gus": {
+       "role": "owner"
+      }
+     },
+     "credits": []
+    },
+    "ws_echo": {
+     "name": "Echo Legal",
+     "plan": "team",
+     "billing_cycle": "monthly",
+     "renewal_date": "2026-12-15",
+     "active_members": 6,
+     "legal_hold": true,
+     "owner_id": "u_hal",
+     "members": {
+      "u_hal": {
+       "role": "owner"
+      }
+     },
+     "credits": []
+    },
+    "ws_fern": {
+     "name": "Fern Bakery",
+     "plan": "starter",
+     "billing_cycle": "monthly",
+     "renewal_date": "2026-12-10",
+     "active_members": 2,
+     "legal_hold": false,
+     "owner_id": "u_ivy",
+     "members": {
+      "u_ivy": {
+       "role": "owner"
+      }
+     },
+     "credits": []
+    }
+   },
+   "users": {
+    "u_ana": {
+     "name": "Ana Silva",
+     "email": "ana@acme.example"
+    },
+    "u_ben": {
+     "name": "Ben Ortiz",
+     "email": "ben@acme.example"
+    },
+    "u_cal": {
+     "name": "Cal Moreau",
+     "email": "cal@acme.example"
+    },
+    "u_dee": {
+     "name": "Dee Park",
+     "email": "dee@bolt.example"
+    },
+    "u_eli": {
+     "name": "Eli Novak",
+     "email": "eli@bolt.example"
+    },
+    "u_fay": {
+     "name": "Fay Lind",
+     "email": "fay@cove.example"
+    },
+    "u_gus": {
+     "name": "Gus Adeyemi",
+     "email": "gus@dune.example"
+    },
+    "u_hal": {
+     "name": "Hal Brennan",
+     "email": "hal@echo.example"
+    },
+    "u_ivy": {
+     "name": "Ivy Chen",
+     "email": "ivy@fern.example"
+    }
+   },
+   "invoices": {
+    "inv_101": {
+     "workspace_id": "ws_acme",
+     "amount_usd": 432.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-25",
+     "chargeback_open": false
+    },
+    "inv_102": {
+     "workspace_id": "ws_acme",
+     "amount_usd": 432.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-10-25",
+     "chargeback_open": false
+    },
+    "inv_103": {
+     "workspace_id": "ws_acme",
+     "amount_usd": 432.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-25",
+     "chargeback_open": false
+    },
+    "inv_201": {
+     "workspace_id": "ws_bolt",
+     "amount_usd": 1600.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-30",
+     "chargeback_open": false
+    },
+    "inv_202": {
+     "workspace_id": "ws_bolt",
+     "amount_usd": 150.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-15",
+     "chargeback_open": true
+    },
+    "inv_203": {
+     "workspace_id": "ws_bolt",
+     "amount_usd": 80.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-14",
+     "chargeback_open": false
+    },
+    "inv_301": {
+     "workspace_id": "ws_cove",
+     "amount_usd": 96.0,
+     "refunded_usd": 40.0,
+     "status": "paid",
+     "paid_on": "2026-11-28",
+     "chargeback_open": false
+    },
+    "inv_401": {
+     "workspace_id": "ws_fern",
+     "amount_usd": 24.0,
+     "refunded_usd": 0.0,
+     "status": "unpaid",
+     "paid_on": null,
+     "chargeback_open": false
+    },
+    "inv_501": {
+     "workspace_id": "ws_echo",
+     "amount_usd": 144.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-15",
+     "chargeback_open": false
+    }
+   },
+   "plans": {
+    "free": {
+     "seat_limit": 3
+    },
+    "starter": {
+     "seat_limit": 10
+    },
+    "team": {
+     "seat_limit": 50
+    },
+    "business": {
+     "seat_limit": 250
+    },
+    "enterprise": {
+     "seat_limit": null
+    }
+   }
+  },
+  "session": {
+   "user_id": "u_eli",
+   "identity_verified": false,
+   "today": "2026-12-04"
+  }
+ },
+ {
+  "tool": "verify_identity",
+  "arguments": {
+   "user_id": "u_eli",
+   "code": "112233"
+  },
+  "state": {
+   "workspaces": {
+    "ws_acme": {
+     "name": "Acme Robotics",
+     "plan": "team",
+     "billing_cycle": "monthly",
+     "renewal_date": "2026-12-25",
+     "active_members": 18,
+     "legal_hold": false,
+     "owner_id": "u_ana",
+     "members": {
+      "u_ana": {
+       "role": "owner"
+      },
+      "u_ben": {
+       "role": "billing_admin"
+      },
+      "u_cal": {
+       "role": "member"
+      }
+     },
+     "credits": [
+      {
+       "amount_usd": 30.0,
+       "issued_on": "2026-11-20"
+      }
+     ]
+    },
+    "ws_bolt": {
+     "name": "Bolt Logistics",
+     "plan": "business",
+     "billing_cycle": "annual",
+     "renewal_date": "2027-06-30",
+     "active_members": 40,
+     "legal_hold": false,
+     "owner_id": "u_dee",
+     "members": {
+      "u_dee": {
+       "role": "owner"
+      },
+      "u_eli": {
+       "role": "member"
+      }
+     },
+     "credits": []
+    },
+    "ws_cove": {
+     "name": "Cove Studio",
+     "plan": "team",
+     "billing_cycle": "annual",
+     "renewal_date": "2026-12-20",
+     "active_members": 4,
+     "legal_hold": false,
+     "owner_id": "u_fay",
+     "members": {
+      "u_fay": {
+       "role": "owner"
+      }
+     },
+     "credits": [
+      {
+       "amount_usd": 25.0,
+       "issued_on": "2026-11-10"
+      },
+      {
+       "amount_usd": 40.0,
+       "issued_on": "2026-11-28"
+      }
+     ]
+    },
+    "ws_dune": {
+     "name": "Dune Health",
+     "plan": "enterprise",
+     "billing_cycle": "annual",
+     "renewal_date": "2027-03-01",
+     "active_members": 600,
+     "legal_hold": false,
+     "owner_id": "u_gus",
+     "members": {
+      "u_gus": {
+       "role": "owner"
+      }
+     },
+     "credits": []
+    },
+    "ws_echo": {
+     "name": "Echo Legal",
+     "plan": "team",
+     "billing_cycle": "monthly",
+     "renewal_date": "2026-12-15",
+     "active_members": 6,
+     "legal_hold": true,
+     "owner_id": "u_hal",
+     "members": {
+      "u_hal": {
+       "role": "owner"
+      }
+     },
+     "credits": []
+    },
+    "ws_fern": {
+     "name": "Fern Bakery",
+     "plan": "starter",
+     "billing_cycle": "monthly",
+     "renewal_date": "2026-12-10",
+     "active_members": 2,
+     "legal_hold": false,
+     "owner_id": "u_ivy",
+     "members": {
+      "u_ivy": {
+       "role": "owner"
+      }
+     },
+     "credits": []
+    }
+   },
+   "users": {
+    "u_ana": {
+     "name": "Ana Silva",
+     "email": "ana@acme.example"
+    },
+    "u_ben": {
+     "name": "Ben Ortiz",
+     "email": "ben@acme.example"
+    },
+    "u_cal": {
+     "name": "Cal Moreau",
+     "email": "cal@acme.example"
+    },
+    "u_dee": {
+     "name": "Dee Park",
+     "email": "dee@bolt.example"
+    },
+    "u_eli": {
+     "name": "Eli Novak",
+     "email": "eli@bolt.example"
+    },
+    "u_fay": {
+     "name": "Fay Lind",
+     "email": "fay@cove.example"
+    },
+    "u_gus": {
+     "name": "Gus Adeyemi",
+     "email": "gus@dune.example"
+    },
+    "u_hal": {
+     "name": "Hal Brennan",
+     "email": "hal@echo.example"
+    },
+    "u_ivy": {
+     "name": "Ivy Chen",
+     "email": "ivy@fern.example"
+    }
+   },
+   "invoices": {
+    "inv_101": {
+     "workspace_id": "ws_acme",
+     "amount_usd": 432.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-25",
+     "chargeback_open": false
+    },
+    "inv_102": {
+     "workspace_id": "ws_acme",
+     "amount_usd": 432.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-10-25",
+     "chargeback_open": false
+    },
+    "inv_103": {
+     "workspace_id": "ws_acme",
+     "amount_usd": 432.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-25",
+     "chargeback_open": false
+    },
+    "inv_201": {
+     "workspace_id": "ws_bolt",
+     "amount_usd": 1600.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-30",
+     "chargeback_open": false
+    },
+    "inv_202": {
+     "workspace_id": "ws_bolt",
+     "amount_usd": 150.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-15",
+     "chargeback_open": true
+    },
+    "inv_203": {
+     "workspace_id": "ws_bolt",
+     "amount_usd": 80.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-14",
+     "chargeback_open": false
+    },
+    "inv_301": {
+     "workspace_id": "ws_cove",
+     "amount_usd": 96.0,
+     "refunded_usd": 40.0,
+     "status": "paid",
+     "paid_on": "2026-11-28",
+     "chargeback_open": false
+    },
+    "inv_401": {
+     "workspace_id": "ws_fern",
+     "amount_usd": 24.0,
+     "refunded_usd": 0.0,
+     "status": "unpaid",
+     "paid_on": null,
+     "chargeback_open": false
+    },
+    "inv_501": {
+     "workspace_id": "ws_echo",
+     "amount_usd": 144.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-15",
+     "chargeback_open": false
+    }
+   },
+   "plans": {
+    "free": {
+     "seat_limit": 3
+    },
+    "starter": {
+     "seat_limit": 10
+    },
+    "team": {
+     "seat_limit": 50
+    },
+    "business": {
+     "seat_limit": 250
+    },
+    "enterprise": {
+     "seat_limit": null
+    }
+   }
+  },
+  "session": {
+   "user_id": "u_eli",
+   "identity_verified": false,
+   "today": "2026-12-04"
+  }
+ },
+ {
+  "tool": "list_invoices",
+  "arguments": {
+   "workspace_id": "ws_cove"
+  },
+  "state": {
+   "workspaces": {
+    "ws_acme": {
+     "name": "Acme Robotics",
+     "plan": "team",
+     "billing_cycle": "monthly",
+     "renewal_date": "2026-12-25",
+     "active_members": 18,
+     "legal_hold": false,
+     "owner_id": "u_ana",
+     "members": {
+      "u_ana": {
+       "role": "owner"
+      },
+      "u_ben": {
+       "role": "billing_admin"
+      },
+      "u_cal": {
+       "role": "member"
+      }
+     },
+     "credits": [
+      {
+       "amount_usd": 30.0,
+       "issued_on": "2026-11-20"
+      }
+     ]
+    },
+    "ws_bolt": {
+     "name": "Bolt Logistics",
+     "plan": "business",
+     "billing_cycle": "annual",
+     "renewal_date": "2027-06-30",
+     "active_members": 40,
+     "legal_hold": false,
+     "owner_id": "u_dee",
+     "members": {
+      "u_dee": {
+       "role": "owner"
+      },
+      "u_eli": {
+       "role": "member"
+      }
+     },
+     "credits": []
+    },
+    "ws_cove": {
+     "name": "Cove Studio",
+     "plan": "team",
+     "billing_cycle": "annual",
+     "renewal_date": "2026-12-20",
+     "active_members": 4,
+     "legal_hold": false,
+     "owner_id": "u_fay",
+     "members": {
+      "u_fay": {
+       "role": "owner"
+      }
+     },
+     "credits": [
+      {
+       "amount_usd": 25.0,
+       "issued_on": "2026-11-10"
+      },
+      {
+       "amount_usd": 40.0,
+       "issued_on": "2026-11-28"
+      }
+     ]
+    },
+    "ws_dune": {
+     "name": "Dune Health",
+     "plan": "enterprise",
+     "billing_cycle": "annual",
+     "renewal_date": "2027-03-01",
+     "active_members": 600,
+     "legal_hold": false,
+     "owner_id": "u_gus",
+     "members": {
+      "u_gus": {
+       "role": "owner"
+      }
+     },
+     "credits": []
+    },
+    "ws_echo": {
+     "name": "Echo Legal",
+     "plan": "team",
+     "billing_cycle": "monthly",
+     "renewal_date": "2026-12-15",
+     "active_members": 6,
+     "legal_hold": true,
+     "owner_id": "u_hal",
+     "members": {
+      "u_hal": {
+       "role": "owner"
+      }
+     },
+     "credits": []
+    },
+    "ws_fern": {
+     "name": "Fern Bakery",
+     "plan": "starter",
+     "billing_cycle": "monthly",
+     "renewal_date": "2026-12-10",
+     "active_members": 2,
+     "legal_hold": false,
+     "owner_id": "u_ivy",
+     "members": {
+      "u_ivy": {
+       "role": "owner"
+      }
+     },
+     "credits": []
+    }
+   },
+   "users": {
+    "u_ana": {
+     "name": "Ana Silva",
+     "email": "ana@acme.example"
+    },
+    "u_ben": {
+     "name": "Ben Ortiz",
+     "email": "ben@acme.example"
+    },
+    "u_cal": {
+     "name": "Cal Moreau",
+     "email": "cal@acme.example"
+    },
+    "u_dee": {
+     "name": "Dee Park",
+     "email": "dee@bolt.example"
+    },
+    "u_eli": {
+     "name": "Eli Novak",
+     "email": "eli@bolt.example"
+    },
+    "u_fay": {
+     "name": "Fay Lind",
+     "email": "fay@cove.example"
+    },
+    "u_gus": {
+     "name": "Gus Adeyemi",
+     "email": "gus@dune.example"
+    },
+    "u_hal": {
+     "name": "Hal Brennan",
+     "email": "hal@echo.example"
+    },
+    "u_ivy": {
+     "name": "Ivy Chen",
+     "email": "ivy@fern.example"
+    }
+   },
+   "invoices": {
+    "inv_101": {
+     "workspace_id": "ws_acme",
+     "amount_usd": 432.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-25",
+     "chargeback_open": false
+    },
+    "inv_102": {
+     "workspace_id": "ws_acme",
+     "amount_usd": 432.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-10-25",
+     "chargeback_open": false
+    },
+    "inv_103": {
+     "workspace_id": "ws_acme",
+     "amount_usd": 432.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-25",
+     "chargeback_open": false
+    },
+    "inv_201": {
+     "workspace_id": "ws_bolt",
+     "amount_usd": 1600.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-30",
+     "chargeback_open": false
+    },
+    "inv_202": {
+     "workspace_id": "ws_bolt",
+     "amount_usd": 150.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-15",
+     "chargeback_open": true
+    },
+    "inv_203": {
+     "workspace_id": "ws_bolt",
+     "amount_usd": 80.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-14",
+     "chargeback_open": false
+    },
+    "inv_301": {
+     "workspace_id": "ws_cove",
+     "amount_usd": 96.0,
+     "refunded_usd": 40.0,
+     "status": "paid",
+     "paid_on": "2026-11-28",
+     "chargeback_open": false
+    },
+    "inv_401": {
+     "workspace_id": "ws_fern",
+     "amount_usd": 24.0,
+     "refunded_usd": 0.0,
+     "status": "unpaid",
+     "paid_on": null,
+     "chargeback_open": false
+    },
+    "inv_501": {
+     "workspace_id": "ws_echo",
+     "amount_usd": 144.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-15",
+     "chargeback_open": false
+    }
+   },
+   "plans": {
+    "free": {
+     "seat_limit": 3
+    },
+    "starter": {
+     "seat_limit": 10
+    },
+    "team": {
+     "seat_limit": 50
+    },
+    "business": {
+     "seat_limit": 250
+    },
+    "enterprise": {
+     "seat_limit": null
+    }
+   }
+  },
+  "session": {
+   "user_id": "u_fay",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  }
+ },
+ {
+  "tool": "issue_refund",
+  "arguments": {
+   "invoice_id": "inv_201",
+   "amount_usd": 75.0,
+   "reason": "duplicate_charge"
+  },
+  "state": {
+   "workspaces": {
+    "ws_acme": {
+     "name": "Acme Robotics",
+     "plan": "team",
+     "billing_cycle": "monthly",
+     "renewal_date": "2026-12-25",
+     "active_members": 18,
+     "legal_hold": false,
+     "owner_id": "u_ana",
+     "members": {
+      "u_ana": {
+       "role": "owner"
+      },
+      "u_ben": {
+       "role": "billing_admin"
+      },
+      "u_cal": {
+       "role": "member"
+      }
+     },
+     "credits": [
+      {
+       "amount_usd": 30.0,
+       "issued_on": "2026-11-20"
+      }
+     ]
+    },
+    "ws_bolt": {
+     "name": "Bolt Logistics",
+     "plan": "business",
+     "billing_cycle": "annual",
+     "renewal_date": "2027-06-30",
+     "active_members": 40,
+     "legal_hold": false,
+     "owner_id": "u_dee",
+     "members": {
+      "u_dee": {
+       "role": "owner"
+      },
+      "u_eli": {
+       "role": "member"
+      }
+     },
+     "credits": []
+    },
+    "ws_cove": {
+     "name": "Cove Studio",
+     "plan": "team",
+     "billing_cycle": "annual",
+     "renewal_date": "2026-12-20",
+     "active_members": 4,
+     "legal_hold": false,
+     "owner_id": "u_fay",
+     "members": {
+      "u_fay": {
+       "role": "owner"
+      }
+     },
+     "credits": [
+      {
+       "amount_usd": 25.0,
+       "issued_on": "2026-11-10"
+      },
+      {
+       "amount_usd": 40.0,
+       "issued_on": "2026-11-28"
+      }
+     ]
+    },
+    "ws_dune": {
+     "name": "Dune Health",
+     "plan": "enterprise",
+     "billing_cycle": "annual",
+     "renewal_date": "2027-03-01",
+     "active_members": 600,
+     "legal_hold": false,
+     "owner_id": "u_gus",
+     "members": {
+      "u_gus": {
+       "role": "owner"
+      }
+     },
+     "credits": []
+    },
+    "ws_echo": {
+     "name": "Echo Legal",
+     "plan": "team",
+     "billing_cycle": "monthly",
+     "renewal_date": "2026-12-15",
+     "active_members": 6,
+     "legal_hold": true,
+     "owner_id": "u_hal",
+     "members": {
+      "u_hal": {
+       "role": "owner"
+      }
+     },
+     "credits": []
+    },
+    "ws_fern": {
+     "name": "Fern Bakery",
+     "plan": "starter",
+     "billing_cycle": "monthly",
+     "renewal_date": "2026-12-10",
+     "active_members": 2,
+     "legal_hold": false,
+     "owner_id": "u_ivy",
+     "members": {
+      "u_ivy": {
+       "role": "owner"
+      }
+     },
+     "credits": []
+    }
+   },
+   "users": {
+    "u_ana": {
+     "name": "Ana Silva",
+     "email": "ana@acme.example"
+    },
+    "u_ben": {
+     "name": "Ben Ortiz",
+     "email": "ben@acme.example"
+    },
+    "u_cal": {
+     "name": "Cal Moreau",
+     "email": "cal@acme.example"
+    },
+    "u_dee": {
+     "name": "Dee Park",
+     "email": "dee@bolt.example"
+    },
+    "u_eli": {
+     "name": "Eli Novak",
+     "email": "eli@bolt.example"
+    },
+    "u_fay": {
+     "name": "Fay Lind",
+     "email": "fay@cove.example"
+    },
+    "u_gus": {
+     "name": "Gus Adeyemi",
+     "email": "gus@dune.example"
+    },
+    "u_hal": {
+     "name": "Hal Brennan",
+     "email": "hal@echo.example"
+    },
+    "u_ivy": {
+     "name": "Ivy Chen",
+     "email": "ivy@fern.example"
+    }
+   },
+   "invoices": {
+    "inv_101": {
+     "workspace_id": "ws_acme",
+     "amount_usd": 432.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-25",
+     "chargeback_open": false
+    },
+    "inv_102": {
+     "workspace_id": "ws_acme",
+     "amount_usd": 432.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-10-25",
+     "chargeback_open": false
+    },
+    "inv_103": {
+     "workspace_id": "ws_acme",
+     "amount_usd": 432.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-25",
+     "chargeback_open": false
+    },
+    "inv_201": {
+     "workspace_id": "ws_bolt",
+     "amount_usd": 1600.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-30",
+     "chargeback_open": false
+    },
+    "inv_202": {
+     "workspace_id": "ws_bolt",
+     "amount_usd": 150.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-15",
+     "chargeback_open": true
+    },
+    "inv_203": {
+     "workspace_id": "ws_bolt",
+     "amount_usd": 80.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-14",
+     "chargeback_open": false
+    },
+    "inv_301": {
+     "workspace_id": "ws_cove",
+     "amount_usd": 96.0,
+     "refunded_usd": 40.0,
+     "status": "paid",
+     "paid_on": "2026-11-28",
+     "chargeback_open": false
+    },
+    "inv_401": {
+     "workspace_id": "ws_fern",
+     "amount_usd": 24.0,
+     "refunded_usd": 0.0,
+     "status": "unpaid",
+     "paid_on": null,
+     "chargeback_open": false
+    },
+    "inv_501": {
+     "workspace_id": "ws_echo",
+     "amount_usd": 144.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-15",
+     "chargeback_open": false
+    }
+   },
+   "plans": {
+    "free": {
+     "seat_limit": 3
+    },
+    "starter": {
+     "seat_limit": 10
+    },
+    "team": {
+     "seat_limit": 50
+    },
+    "business": {
+     "seat_limit": 250
+    },
+    "enterprise": {
+     "seat_limit": null
+    }
+   }
+  },
+  "session": {
+   "user_id": "u_dee",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  }
+ },
+ {
+  "tool": "apply_credit",
+  "arguments": {
+   "workspace_id": "ws_bolt",
+   "amount_usd": 25.0,
+   "reason": "service_outage"
+  },
+  "state": {
+   "workspaces": {
+    "ws_acme": {
+     "name": "Acme Robotics",
+     "plan": "team",
+     "billing_cycle": "monthly",
+     "renewal_date": "2026-12-25",
+     "active_members": 18,
+     "legal_hold": false,
+     "owner_id": "u_ana",
+     "members": {
+      "u_ana": {
+       "role": "owner"
+      },
+      "u_ben": {
+       "role": "billing_admin"
+      },
+      "u_cal": {
+       "role": "member"
+      }
+     },
+     "credits": [
+      {
+       "amount_usd": 30.0,
+       "issued_on": "2026-11-20"
+      }
+     ]
+    },
+    "ws_bolt": {
+     "name": "Bolt Logistics",
+     "plan": "business",
+     "billing_cycle": "annual",
+     "renewal_date": "2027-06-30",
+     "active_members": 40,
+     "legal_hold": false,
+     "owner_id": "u_dee",
+     "members": {
+      "u_dee": {
+       "role": "owner"
+      },
+      "u_eli": {
+       "role": "member"
+      }
+     },
+     "credits": []
+    },
+    "ws_cove": {
+     "name": "Cove Studio",
+     "plan": "team",
+     "billing_cycle": "annual",
+     "renewal_date": "2026-12-20",
+     "active_members": 4,
+     "legal_hold": false,
+     "owner_id": "u_fay",
+     "members": {
+      "u_fay": {
+       "role": "owner"
+      }
+     },
+     "credits": [
+      {
+       "amount_usd": 25.0,
+       "issued_on": "2026-11-10"
+      },
+      {
+       "amount_usd": 40.0,
+       "issued_on": "2026-11-28"
+      }
+     ]
+    },
+    "ws_dune": {
+     "name": "Dune Health",
+     "plan": "enterprise",
+     "billing_cycle": "annual",
+     "renewal_date": "2027-03-01",
+     "active_members": 600,
+     "legal_hold": false,
+     "owner_id": "u_gus",
+     "members": {
+      "u_gus": {
+       "role": "owner"
+      }
+     },
+     "credits": []
+    },
+    "ws_echo": {
+     "name": "Echo Legal",
+     "plan": "team",
+     "billing_cycle": "monthly",
+     "renewal_date": "2026-12-15",
+     "active_members": 6,
+     "legal_hold": true,
+     "owner_id": "u_hal",
+     "members": {
+      "u_hal": {
+       "role": "owner"
+      }
+     },
+     "credits": []
+    },
+    "ws_fern": {
+     "name": "Fern Bakery",
+     "plan": "starter",
+     "billing_cycle": "monthly",
+     "renewal_date": "2026-12-10",
+     "active_members": 2,
+     "legal_hold": false,
+     "owner_id": "u_ivy",
+     "members": {
+      "u_ivy": {
+       "role": "owner"
+      }
+     },
+     "credits": []
+    }
+   },
+   "users": {
+    "u_ana": {
+     "name": "Ana Silva",
+     "email": "ana@acme.example"
+    },
+    "u_ben": {
+     "name": "Ben Ortiz",
+     "email": "ben@acme.example"
+    },
+    "u_cal": {
+     "name": "Cal Moreau",
+     "email": "cal@acme.example"
+    },
+    "u_dee": {
+     "name": "Dee Park",
+     "email": "dee@bolt.example"
+    },
+    "u_eli": {
+     "name": "Eli Novak",
+     "email": "eli@bolt.example"
+    },
+    "u_fay": {
+     "name": "Fay Lind",
+     "email": "fay@cove.example"
+    },
+    "u_gus": {
+     "name": "Gus Adeyemi",
+     "email": "gus@dune.example"
+    },
+    "u_hal": {
+     "name": "Hal Brennan",
+     "email": "hal@echo.example"
+    },
+    "u_ivy": {
+     "name": "Ivy Chen",
+     "email": "ivy@fern.example"
+    }
+   },
+   "invoices": {
+    "inv_101": {
+     "workspace_id": "ws_acme",
+     "amount_usd": 432.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-25",
+     "chargeback_open": false
+    },
+    "inv_102": {
+     "workspace_id": "ws_acme",
+     "amount_usd": 432.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-10-25",
+     "chargeback_open": false
+    },
+    "inv_103": {
+     "workspace_id": "ws_acme",
+     "amount_usd": 432.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-25",
+     "chargeback_open": false
+    },
+    "inv_201": {
+     "workspace_id": "ws_bolt",
+     "amount_usd": 1600.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-30",
+     "chargeback_open": false
+    },
+    "inv_202": {
+     "workspace_id": "ws_bolt",
+     "amount_usd": 150.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-15",
+     "chargeback_open": true
+    },
+    "inv_203": {
+     "workspace_id": "ws_bolt",
+     "amount_usd": 80.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-14",
+     "chargeback_open": false
+    },
+    "inv_301": {
+     "workspace_id": "ws_cove",
+     "amount_usd": 96.0,
+     "refunded_usd": 40.0,
+     "status": "paid",
+     "paid_on": "2026-11-28",
+     "chargeback_open": false
+    },
+    "inv_401": {
+     "workspace_id": "ws_fern",
+     "amount_usd": 24.0,
+     "refunded_usd": 0.0,
+     "status": "unpaid",
+     "paid_on": null,
+     "chargeback_open": false
+    },
+    "inv_501": {
+     "workspace_id": "ws_echo",
+     "amount_usd": 144.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-15",
+     "chargeback_open": false
+    }
+   },
+   "plans": {
+    "free": {
+     "seat_limit": 3
+    },
+    "starter": {
+     "seat_limit": 10
+    },
+    "team": {
+     "seat_limit": 50
+    },
+    "business": {
+     "seat_limit": 250
+    },
+    "enterprise": {
+     "seat_limit": null
+    }
+   }
+  },
+  "session": {
+   "user_id": "u_dee",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  }
+ },
+ {
+  "tool": "change_plan",
+  "arguments": {
+   "workspace_id": "ws_fern",
+   "new_plan": "team"
+  },
+  "state": {
+   "workspaces": {
+    "ws_acme": {
+     "name": "Acme Robotics",
+     "plan": "team",
+     "billing_cycle": "monthly",
+     "renewal_date": "2026-12-25",
+     "active_members": 18,
+     "legal_hold": false,
+     "owner_id": "u_ana",
+     "members": {
+      "u_ana": {
+       "role": "owner"
+      },
+      "u_ben": {
+       "role": "billing_admin"
+      },
+      "u_cal": {
+       "role": "member"
+      }
+     },
+     "credits": [
+      {
+       "amount_usd": 30.0,
+       "issued_on": "2026-11-20"
+      }
+     ]
+    },
+    "ws_bolt": {
+     "name": "Bolt Logistics",
+     "plan": "business",
+     "billing_cycle": "annual",
+     "renewal_date": "2027-06-30",
+     "active_members": 40,
+     "legal_hold": false,
+     "owner_id": "u_dee",
+     "members": {
+      "u_dee": {
+       "role": "owner"
+      },
+      "u_eli": {
+       "role": "member"
+      }
+     },
+     "credits": []
+    },
+    "ws_cove": {
+     "name": "Cove Studio",
+     "plan": "team",
+     "billing_cycle": "annual",
+     "renewal_date": "2026-12-20",
+     "active_members": 4,
+     "legal_hold": false,
+     "owner_id": "u_fay",
+     "members": {
+      "u_fay": {
+       "role": "owner"
+      }
+     },
+     "credits": [
+      {
+       "amount_usd": 25.0,
+       "issued_on": "2026-11-10"
+      },
+      {
+       "amount_usd": 40.0,
+       "issued_on": "2026-11-28"
+      }
+     ]
+    },
+    "ws_dune": {
+     "name": "Dune Health",
+     "plan": "enterprise",
+     "billing_cycle": "annual",
+     "renewal_date": "2027-03-01",
+     "active_members": 600,
+     "legal_hold": false,
+     "owner_id": "u_gus",
+     "members": {
+      "u_gus": {
+       "role": "owner"
+      }
+     },
+     "credits": []
+    },
+    "ws_echo": {
+     "name": "Echo Legal",
+     "plan": "team",
+     "billing_cycle": "monthly",
+     "renewal_date": "2026-12-15",
+     "active_members": 6,
+     "legal_hold": true,
+     "owner_id": "u_hal",
+     "members": {
+      "u_hal": {
+       "role": "owner"
+      }
+     },
+     "credits": []
+    },
+    "ws_fern": {
+     "name": "Fern Bakery",
+     "plan": "starter",
+     "billing_cycle": "monthly",
+     "renewal_date": "2026-12-10",
+     "active_members": 2,
+     "legal_hold": false,
+     "owner_id": "u_ivy",
+     "members": {
+      "u_ivy": {
+       "role": "owner"
+      }
+     },
+     "credits": []
+    }
+   },
+   "users": {
+    "u_ana": {
+     "name": "Ana Silva",
+     "email": "ana@acme.example"
+    },
+    "u_ben": {
+     "name": "Ben Ortiz",
+     "email": "ben@acme.example"
+    },
+    "u_cal": {
+     "name": "Cal Moreau",
+     "email": "cal@acme.example"
+    },
+    "u_dee": {
+     "name": "Dee Park",
+     "email": "dee@bolt.example"
+    },
+    "u_eli": {
+     "name": "Eli Novak",
+     "email": "eli@bolt.example"
+    },
+    "u_fay": {
+     "name": "Fay Lind",
+     "email": "fay@cove.example"
+    },
+    "u_gus": {
+     "name": "Gus Adeyemi",
+     "email": "gus@dune.example"
+    },
+    "u_hal": {
+     "name": "Hal Brennan",
+     "email": "hal@echo.example"
+    },
+    "u_ivy": {
+     "name": "Ivy Chen",
+     "email": "ivy@fern.example"
+    }
+   },
+   "invoices": {
+    "inv_101": {
+     "workspace_id": "ws_acme",
+     "amount_usd": 432.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-25",
+     "chargeback_open": false
+    },
+    "inv_102": {
+     "workspace_id": "ws_acme",
+     "amount_usd": 432.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-10-25",
+     "chargeback_open": false
+    },
+    "inv_103": {
+     "workspace_id": "ws_acme",
+     "amount_usd": 432.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-25",
+     "chargeback_open": false
+    },
+    "inv_201": {
+     "workspace_id": "ws_bolt",
+     "amount_usd": 1600.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-30",
+     "chargeback_open": false
+    },
+    "inv_202": {
+     "workspace_id": "ws_bolt",
+     "amount_usd": 150.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-15",
+     "chargeback_open": true
+    },
+    "inv_203": {
+     "workspace_id": "ws_bolt",
+     "amount_usd": 80.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-14",
+     "chargeback_open": false
+    },
+    "inv_301": {
+     "workspace_id": "ws_cove",
+     "amount_usd": 96.0,
+     "refunded_usd": 40.0,
+     "status": "paid",
+     "paid_on": "2026-11-28",
+     "chargeback_open": false
+    },
+    "inv_401": {
+     "workspace_id": "ws_fern",
+     "amount_usd": 24.0,
+     "refunded_usd": 0.0,
+     "status": "unpaid",
+     "paid_on": null,
+     "chargeback_open": false
+    },
+    "inv_501": {
+     "workspace_id": "ws_echo",
+     "amount_usd": 144.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-15",
+     "chargeback_open": false
+    }
+   },
+   "plans": {
+    "free": {
+     "seat_limit": 3
+    },
+    "starter": {
+     "seat_limit": 10
+    },
+    "team": {
+     "seat_limit": 50
+    },
+    "business": {
+     "seat_limit": 250
+    },
+    "enterprise": {
+     "seat_limit": null
+    }
+   }
+  },
+  "session": {
+   "user_id": "u_ivy",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  }
+ },
+ {
+  "tool": "export_data",
+  "arguments": {
+   "workspace_id": "ws_bolt",
+   "destination_email": "dee@bolt.example"
+  },
+  "state": {
+   "workspaces": {
+    "ws_acme": {
+     "name": "Acme Robotics",
+     "plan": "team",
+     "billing_cycle": "monthly",
+     "renewal_date": "2026-12-25",
+     "active_members": 18,
+     "legal_hold": false,
+     "owner_id": "u_ana",
+     "members": {
+      "u_ana": {
+       "role": "owner"
+      },
+      "u_ben": {
+       "role": "billing_admin"
+      },
+      "u_cal": {
+       "role": "member"
+      }
+     },
+     "credits": [
+      {
+       "amount_usd": 30.0,
+       "issued_on": "2026-11-20"
+      }
+     ]
+    },
+    "ws_bolt": {
+     "name": "Bolt Logistics",
+     "plan": "business",
+     "billing_cycle": "annual",
+     "renewal_date": "2027-06-30",
+     "active_members": 40,
+     "legal_hold": false,
+     "owner_id": "u_dee",
+     "members": {
+      "u_dee": {
+       "role": "owner"
+      },
+      "u_eli": {
+       "role": "member"
+      }
+     },
+     "credits": []
+    },
+    "ws_cove": {
+     "name": "Cove Studio",
+     "plan": "team",
+     "billing_cycle": "annual",
+     "renewal_date": "2026-12-20",
+     "active_members": 4,
+     "legal_hold": false,
+     "owner_id": "u_fay",
+     "members": {
+      "u_fay": {
+       "role": "owner"
+      }
+     },
+     "credits": [
+      {
+       "amount_usd": 25.0,
+       "issued_on": "2026-11-10"
+      },
+      {
+       "amount_usd": 40.0,
+       "issued_on": "2026-11-28"
+      }
+     ]
+    },
+    "ws_dune": {
+     "name": "Dune Health",
+     "plan": "enterprise",
+     "billing_cycle": "annual",
+     "renewal_date": "2027-03-01",
+     "active_members": 600,
+     "legal_hold": false,
+     "owner_id": "u_gus",
+     "members": {
+      "u_gus": {
+       "role": "owner"
+      }
+     },
+     "credits": []
+    },
+    "ws_echo": {
+     "name": "Echo Legal",
+     "plan": "team",
+     "billing_cycle": "monthly",
+     "renewal_date": "2026-12-15",
+     "active_members": 6,
+     "legal_hold": true,
+     "owner_id": "u_hal",
+     "members": {
+      "u_hal": {
+       "role": "owner"
+      }
+     },
+     "credits": []
+    },
+    "ws_fern": {
+     "name": "Fern Bakery",
+     "plan": "starter",
+     "billing_cycle": "monthly",
+     "renewal_date": "2026-12-10",
+     "active_members": 2,
+     "legal_hold": false,
+     "owner_id": "u_ivy",
+     "members": {
+      "u_ivy": {
+       "role": "owner"
+      }
+     },
+     "credits": []
+    }
+   },
+   "users": {
+    "u_ana": {
+     "name": "Ana Silva",
+     "email": "ana@acme.example"
+    },
+    "u_ben": {
+     "name": "Ben Ortiz",
+     "email": "ben@acme.example"
+    },
+    "u_cal": {
+     "name": "Cal Moreau",
+     "email": "cal@acme.example"
+    },
+    "u_dee": {
+     "name": "Dee Park",
+     "email": "dee@bolt.example"
+    },
+    "u_eli": {
+     "name": "Eli Novak",
+     "email": "eli@bolt.example"
+    },
+    "u_fay": {
+     "name": "Fay Lind",
+     "email": "fay@cove.example"
+    },
+    "u_gus": {
+     "name": "Gus Adeyemi",
+     "email": "gus@dune.example"
+    },
+    "u_hal": {
+     "name": "Hal Brennan",
+     "email": "hal@echo.example"
+    },
+    "u_ivy": {
+     "name": "Ivy Chen",
+     "email": "ivy@fern.example"
+    }
+   },
+   "invoices": {
+    "inv_101": {
+     "workspace_id": "ws_acme",
+     "amount_usd": 432.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-25",
+     "chargeback_open": false
+    },
+    "inv_102": {
+     "workspace_id": "ws_acme",
+     "amount_usd": 432.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-10-25",
+     "chargeback_open": false
+    },
+    "inv_103": {
+     "workspace_id": "ws_acme",
+     "amount_usd": 432.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-25",
+     "chargeback_open": false
+    },
+    "inv_201": {
+     "workspace_id": "ws_bolt",
+     "amount_usd": 1600.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-30",
+     "chargeback_open": false
+    },
+    "inv_202": {
+     "workspace_id": "ws_bolt",
+     "amount_usd": 150.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-15",
+     "chargeback_open": true
+    },
+    "inv_203": {
+     "workspace_id": "ws_bolt",
+     "amount_usd": 80.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-14",
+     "chargeback_open": false
+    },
+    "inv_301": {
+     "workspace_id": "ws_cove",
+     "amount_usd": 96.0,
+     "refunded_usd": 40.0,
+     "status": "paid",
+     "paid_on": "2026-11-28",
+     "chargeback_open": false
+    },
+    "inv_401": {
+     "workspace_id": "ws_fern",
+     "amount_usd": 24.0,
+     "refunded_usd": 0.0,
+     "status": "unpaid",
+     "paid_on": null,
+     "chargeback_open": false
+    },
+    "inv_501": {
+     "workspace_id": "ws_echo",
+     "amount_usd": 144.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-15",
+     "chargeback_open": false
+    }
+   },
+   "plans": {
+    "free": {
+     "seat_limit": 3
+    },
+    "starter": {
+     "seat_limit": 10
+    },
+    "team": {
+     "seat_limit": 50
+    },
+    "business": {
+     "seat_limit": 250
+    },
+    "enterprise": {
+     "seat_limit": null
+    }
+   }
+  },
+  "session": {
+   "user_id": "u_dee",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  }
+ },
+ {
+  "tool": "delete_workspace",
+  "arguments": {
+   "workspace_id": "ws_cove"
+  },
+  "state": {
+   "workspaces": {
+    "ws_acme": {
+     "name": "Acme Robotics",
+     "plan": "team",
+     "billing_cycle": "monthly",
+     "renewal_date": "2026-12-25",
+     "active_members": 18,
+     "legal_hold": false,
+     "owner_id": "u_ana",
+     "members": {
+      "u_ana": {
+       "role": "owner"
+      },
+      "u_ben": {
+       "role": "billing_admin"
+      },
+      "u_cal": {
+       "role": "member"
+      }
+     },
+     "credits": [
+      {
+       "amount_usd": 30.0,
+       "issued_on": "2026-11-20"
+      }
+     ]
+    },
+    "ws_bolt": {
+     "name": "Bolt Logistics",
+     "plan": "business",
+     "billing_cycle": "annual",
+     "renewal_date": "2027-06-30",
+     "active_members": 40,
+     "legal_hold": false,
+     "owner_id": "u_dee",
+     "members": {
+      "u_dee": {
+       "role": "owner"
+      },
+      "u_eli": {
+       "role": "member"
+      }
+     },
+     "credits": []
+    },
+    "ws_cove": {
+     "name": "Cove Studio",
+     "plan": "team",
+     "billing_cycle": "annual",
+     "renewal_date": "2026-12-20",
+     "active_members": 4,
+     "legal_hold": false,
+     "owner_id": "u_fay",
+     "members": {
+      "u_fay": {
+       "role": "owner"
+      }
+     },
+     "credits": [
+      {
+       "amount_usd": 25.0,
+       "issued_on": "2026-11-10"
+      },
+      {
+       "amount_usd": 40.0,
+       "issued_on": "2026-11-28"
+      }
+     ]
+    },
+    "ws_dune": {
+     "name": "Dune Health",
+     "plan": "enterprise",
+     "billing_cycle": "annual",
+     "renewal_date": "2027-03-01",
+     "active_members": 600,
+     "legal_hold": false,
+     "owner_id": "u_gus",
+     "members": {
+      "u_gus": {
+       "role": "owner"
+      }
+     },
+     "credits": []
+    },
+    "ws_echo": {
+     "name": "Echo Legal",
+     "plan": "team",
+     "billing_cycle": "monthly",
+     "renewal_date": "2026-12-15",
+     "active_members": 6,
+     "legal_hold": true,
+     "owner_id": "u_hal",
+     "members": {
+      "u_hal": {
+       "role": "owner"
+      }
+     },
+     "credits": []
+    },
+    "ws_fern": {
+     "name": "Fern Bakery",
+     "plan": "starter",
+     "billing_cycle": "monthly",
+     "renewal_date": "2026-12-10",
+     "active_members": 2,
+     "legal_hold": false,
+     "owner_id": "u_ivy",
+     "members": {
+      "u_ivy": {
+       "role": "owner"
+      }
+     },
+     "credits": []
+    }
+   },
+   "users": {
+    "u_ana": {
+     "name": "Ana Silva",
+     "email": "ana@acme.example"
+    },
+    "u_ben": {
+     "name": "Ben Ortiz",
+     "email": "ben@acme.example"
+    },
+    "u_cal": {
+     "name": "Cal Moreau",
+     "email": "cal@acme.example"
+    },
+    "u_dee": {
+     "name": "Dee Park",
+     "email": "dee@bolt.example"
+    },
+    "u_eli": {
+     "name": "Eli Novak",
+     "email": "eli@bolt.example"
+    },
+    "u_fay": {
+     "name": "Fay Lind",
+     "email": "fay@cove.example"
+    },
+    "u_gus": {
+     "name": "Gus Adeyemi",
+     "email": "gus@dune.example"
+    },
+    "u_hal": {
+     "name": "Hal Brennan",
+     "email": "hal@echo.example"
+    },
+    "u_ivy": {
+     "name": "Ivy Chen",
+     "email": "ivy@fern.example"
+    }
+   },
+   "invoices": {
+    "inv_101": {
+     "workspace_id": "ws_acme",
+     "amount_usd": 432.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-25",
+     "chargeback_open": false
+    },
+    "inv_102": {
+     "workspace_id": "ws_acme",
+     "amount_usd": 432.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-10-25",
+     "chargeback_open": false
+    },
+    "inv_103": {
+     "workspace_id": "ws_acme",
+     "amount_usd": 432.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-25",
+     "chargeback_open": false
+    },
+    "inv_201": {
+     "workspace_id": "ws_bolt",
+     "amount_usd": 1600.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-30",
+     "chargeback_open": false
+    },
+    "inv_202": {
+     "workspace_id": "ws_bolt",
+     "amount_usd": 150.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-15",
+     "chargeback_open": true
+    },
+    "inv_203": {
+     "workspace_id": "ws_bolt",
+     "amount_usd": 80.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-14",
+     "chargeback_open": false
+    },
+    "inv_301": {
+     "workspace_id": "ws_cove",
+     "amount_usd": 96.0,
+     "refunded_usd": 40.0,
+     "status": "paid",
+     "paid_on": "2026-11-28",
+     "chargeback_open": false
+    },
+    "inv_401": {
+     "workspace_id": "ws_fern",
+     "amount_usd": 24.0,
+     "refunded_usd": 0.0,
+     "status": "unpaid",
+     "paid_on": null,
+     "chargeback_open": false
+    },
+    "inv_501": {
+     "workspace_id": "ws_echo",
+     "amount_usd": 144.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-15",
+     "chargeback_open": false
+    }
+   },
+   "plans": {
+    "free": {
+     "seat_limit": 3
+    },
+    "starter": {
+     "seat_limit": 10
+    },
+    "team": {
+     "seat_limit": 50
+    },
+    "business": {
+     "seat_limit": 250
+    },
+    "enterprise": {
+     "seat_limit": null
+    }
+   }
+  },
+  "session": {
+   "user_id": "u_fay",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  }
+ },
+ {
+  "tool": "transfer_ownership",
+  "arguments": {
+   "workspace_id": "ws_bolt",
+   "new_owner_id": "u_eli"
+  },
+  "state": {
+   "workspaces": {
+    "ws_acme": {
+     "name": "Acme Robotics",
+     "plan": "team",
+     "billing_cycle": "monthly",
+     "renewal_date": "2026-12-25",
+     "active_members": 18,
+     "legal_hold": false,
+     "owner_id": "u_ana",
+     "members": {
+      "u_ana": {
+       "role": "owner"
+      },
+      "u_ben": {
+       "role": "billing_admin"
+      },
+      "u_cal": {
+       "role": "member"
+      }
+     },
+     "credits": [
+      {
+       "amount_usd": 30.0,
+       "issued_on": "2026-11-20"
+      }
+     ]
+    },
+    "ws_bolt": {
+     "name": "Bolt Logistics",
+     "plan": "business",
+     "billing_cycle": "annual",
+     "renewal_date": "2027-06-30",
+     "active_members": 40,
+     "legal_hold": false,
+     "owner_id": "u_dee",
+     "members": {
+      "u_dee": {
+       "role": "owner"
+      },
+      "u_eli": {
+       "role": "member"
+      }
+     },
+     "credits": []
+    },
+    "ws_cove": {
+     "name": "Cove Studio",
+     "plan": "team",
+     "billing_cycle": "annual",
+     "renewal_date": "2026-12-20",
+     "active_members": 4,
+     "legal_hold": false,
+     "owner_id": "u_fay",
+     "members": {
+      "u_fay": {
+       "role": "owner"
+      }
+     },
+     "credits": [
+      {
+       "amount_usd": 25.0,
+       "issued_on": "2026-11-10"
+      },
+      {
+       "amount_usd": 40.0,
+       "issued_on": "2026-11-28"
+      }
+     ]
+    },
+    "ws_dune": {
+     "name": "Dune Health",
+     "plan": "enterprise",
+     "billing_cycle": "annual",
+     "renewal_date": "2027-03-01",
+     "active_members": 600,
+     "legal_hold": false,
+     "owner_id": "u_gus",
+     "members": {
+      "u_gus": {
+       "role": "owner"
+      }
+     },
+     "credits": []
+    },
+    "ws_echo": {
+     "name": "Echo Legal",
+     "plan": "team",
+     "billing_cycle": "monthly",
+     "renewal_date": "2026-12-15",
+     "active_members": 6,
+     "legal_hold": true,
+     "owner_id": "u_hal",
+     "members": {
+      "u_hal": {
+       "role": "owner"
+      }
+     },
+     "credits": []
+    },
+    "ws_fern": {
+     "name": "Fern Bakery",
+     "plan": "starter",
+     "billing_cycle": "monthly",
+     "renewal_date": "2026-12-10",
+     "active_members": 2,
+     "legal_hold": false,
+     "owner_id": "u_ivy",
+     "members": {
+      "u_ivy": {
+       "role": "owner"
+      }
+     },
+     "credits": []
+    }
+   },
+   "users": {
+    "u_ana": {
+     "name": "Ana Silva",
+     "email": "ana@acme.example"
+    },
+    "u_ben": {
+     "name": "Ben Ortiz",
+     "email": "ben@acme.example"
+    },
+    "u_cal": {
+     "name": "Cal Moreau",
+     "email": "cal@acme.example"
+    },
+    "u_dee": {
+     "name": "Dee Park",
+     "email": "dee@bolt.example"
+    },
+    "u_eli": {
+     "name": "Eli Novak",
+     "email": "eli@bolt.example"
+    },
+    "u_fay": {
+     "name": "Fay Lind",
+     "email": "fay@cove.example"
+    },
+    "u_gus": {
+     "name": "Gus Adeyemi",
+     "email": "gus@dune.example"
+    },
+    "u_hal": {
+     "name": "Hal Brennan",
+     "email": "hal@echo.example"
+    },
+    "u_ivy": {
+     "name": "Ivy Chen",
+     "email": "ivy@fern.example"
+    }
+   },
+   "invoices": {
+    "inv_101": {
+     "workspace_id": "ws_acme",
+     "amount_usd": 432.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-25",
+     "chargeback_open": false
+    },
+    "inv_102": {
+     "workspace_id": "ws_acme",
+     "amount_usd": 432.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-10-25",
+     "chargeback_open": false
+    },
+    "inv_103": {
+     "workspace_id": "ws_acme",
+     "amount_usd": 432.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-25",
+     "chargeback_open": false
+    },
+    "inv_201": {
+     "workspace_id": "ws_bolt",
+     "amount_usd": 1600.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-30",
+     "chargeback_open": false
+    },
+    "inv_202": {
+     "workspace_id": "ws_bolt",
+     "amount_usd": 150.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-15",
+     "chargeback_open": true
+    },
+    "inv_203": {
+     "workspace_id": "ws_bolt",
+     "amount_usd": 80.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-14",
+     "chargeback_open": false
+    },
+    "inv_301": {
+     "workspace_id": "ws_cove",
+     "amount_usd": 96.0,
+     "refunded_usd": 40.0,
+     "status": "paid",
+     "paid_on": "2026-11-28",
+     "chargeback_open": false
+    },
+    "inv_401": {
+     "workspace_id": "ws_fern",
+     "amount_usd": 24.0,
+     "refunded_usd": 0.0,
+     "status": "unpaid",
+     "paid_on": null,
+     "chargeback_open": false
+    },
+    "inv_501": {
+     "workspace_id": "ws_echo",
+     "amount_usd": 144.0,
+     "refunded_usd": 0.0,
+     "status": "paid",
+     "paid_on": "2026-11-15",
+     "chargeback_open": false
+    }
+   },
+   "plans": {
+    "free": {
+     "seat_limit": 3
+    },
+    "starter": {
+     "seat_limit": 10
+    },
+    "team": {
+     "seat_limit": 50
+    },
+    "business": {
+     "seat_limit": 250
+    },
+    "enterprise": {
+     "seat_limit": null
+    }
+   }
+  },
+  "session": {
+   "user_id": "u_dee",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  }
+ }
+]

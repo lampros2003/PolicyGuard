@@ -675,7 +675,8 @@ def argument_bindings(tools: Iterable[Mapping[str, Any]]) -> tuple[dict[str, str
     return described, Bindings(facts=facts)
 
 
-def domain_from_tools(name: str, tools: Iterable[Mapping[str, Any]], more: Bindings | None = None) -> Bindings:
+def domain_from_tools(name: str, tools: Iterable[Mapping[str, Any]], more: Bindings | None = None,
+                      grows: bool = False) -> Bindings:
     """Register a vocabulary derived from tool schemas (plus any further bindings) and return its bindings.
 
     With this a policy over what a call asks for needs no host code at all: compile the policy for the domain, then
@@ -683,13 +684,14 @@ def domain_from_tools(name: str, tools: Iterable[Mapping[str, Any]], more: Bindi
 
     The bindings marked `"prerequisite": true` are the vocabulary's prerequisites, and its refusals always get the
     kind their cause calls for: REQUIRE for a call that only waits for a prerequisite, BLOCK for every other one
-    (every one, when none is marked).
+    (every one, when none is marked). With `grows`, the vocabulary registered under `name` before may gain facts
+    (`register_domain`).
     """
     described, bindings = argument_bindings(tools)
     if more is not None:
         bindings = bindings.merged(more)
     register_domain(name, bindings.vocabulary(), described, fact_tools=bindings.fact_tools(),
-                    prerequisites=bindings.prerequisites())
+                    prerequisites=bindings.prerequisites(), grows=grows)
     return bindings
 
 

@@ -7,6 +7,8 @@
     POST /executed   {"decision_id"}                      the allowed call ran
     POST /dropped    {"decision_id"}                      the allowed call did not run, or failed
     POST /session    {"conversation", "facts": {...}}     facts the host established about the conversation
+    POST /agent-said {"conversation", "text"}             what the agent said to the user: a yes that answers it
+                                                          confirms the call it showed ("Shall I refund $120?")
     POST /user-said  {"conversation", "text"}             the user's message -> {"confirmed"}
     POST /confirm    {"conversation", "tool", "arguments"} the host saw the user approve exactly this call
     GET  /health
@@ -151,6 +153,13 @@ class GateServer(ThreadingHTTPServer):
                 for name, value in facts.items():
                     conversation.set(name, value)
                 return {"facts": dict(conversation)}
+        if route == "/agent-said":
+            conversation, text = self.conversation(body), body.get("text")
+            if not isinstance(text, str):
+                raise ValueError("Give what the agent said to the user as \"text\"")
+            with gate.lock:
+                conversation.agent_said(text)
+            return {"ok": True}
         if route == "/user-said":
             conversation, text = self.conversation(body), body.get("text")
             if not isinstance(text, str):

@@ -148,6 +148,33 @@ def test_a_policy_over_call_arguments_needs_no_host_code(tmp_path):
         assert "order.status" in carried_facts("close_ticket")
 
 
+def test_a_registered_vocabulary_may_gain_facts_when_asked_but_never_change_one_it_has():
+    """A person adds a fact to settle a clause the compile left open: rules written over the vocabulary before still
+    read the facts they read, so it may only grow."""
+    one = lambda *names: Bindings.model_validate({"facts": {name: LOOKUPS["facts"][name] for name in names}})
+    domain_from_tools("shop-grows", TOOLS, one("order.status"))
+    with pytest.raises(ValueError, match="already registered with a different vocabulary"):
+        domain_from_tools("shop-grows", TOOLS, one("order.status", "order.mine"))
+    domain_from_tools("shop-grows", TOOLS, one("order.status", "order.mine"), grows=True)
+    with use_domain("shop-grows"):
+        assert "order.mine" in carried_facts("refund_order")
+    changed = Bindings.model_validate({"facts": {**one("order.status", "order.mine").model_dump(by_alias=True)["facts"],
+                                                 "order.status": {**LOOKUPS["facts"]["order.status"], "values": ["open"]}}})
+    for shrunk in (changed, one("order.status")):
+        with pytest.raises(ValueError, match="already registered with a different vocabulary"):
+            domain_from_tools("shop-grows", TOOLS, shrunk, grows=True)
+
+    # a fact may reach the calls of more tools (no rule could read it for them before), never fewer
+    damaged = LOOKUPS["facts"]["order.damaged_lines"]
+    scoped = lambda tools: Bindings.model_validate({"facts": {"order.damaged_lines": {**damaged, "tools": tools}}})  # noqa: E731
+    domain_from_tools("shop-reach", TOOLS, scoped(["refund_order"]))
+    domain_from_tools("shop-reach", TOOLS, scoped(["refund_order", "close_ticket"]), grows=True)
+    with use_domain("shop-reach"):
+        assert "order.damaged_lines" in carried_facts("close_ticket")
+    with pytest.raises(ValueError, match="already registered with a different vocabulary"):
+        domain_from_tools("shop-reach", TOOLS, scoped(["close_ticket"]), grows=True)
+
+
 def test_drafted_bindings_are_repaired_in_spelling_checked_on_examples_and_rejected_ones_go_back_once():
     from policyguard.fact_authoring import draft_bindings
 
@@ -215,8 +242,8 @@ def test_several_fact_drafts_keep_per_fact_the_binding_the_majority_computes_and
     assert status == {"from_draft": 0, "drafts": 2, "agreement": [1.0, 1.0], "examples_differing": 0}
     assert report["samples"] == 3 and report["rounds"] == 4 and report["usage"]["tokens"] == 40 and not report["rejected"]
     assert agree_bindings([], examples) == (None, {})
-    with pytest.raises(ValueError, match="Several samples"):
-        draft_bindings(Fake(), TOOLS, {}, {}, policy="Refund only your own orders.", samples=2)
+    with pytest.raises(ValueError, match="Several samples of a vocabulary need examples"):
+        draft_bindings(Fake(), TOOLS, {}, {}, vocabulary=vocabulary, samples=2)
 
 
 def test_a_binding_that_never_resolves_for_one_tool_goes_back_and_is_replaced_only_by_one_that_resolves_more():

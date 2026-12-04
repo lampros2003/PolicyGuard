@@ -65,8 +65,8 @@ policyguard = "backend/policyguard"
 [tool.setuptools.package-data]
 policyguard = ["agents.toml", "*.rego", "web/templates/*.html", "web/static/*"]
 "policyguard.policies" = ["**/*.md", "**/*.json", "**/LICENSE"]
-"policyguard.docs" = ["results.json", "tau2_results.json", "episodes/*.json"]
 "policyguard.providers" = ["*.json"]
+"policyguard.docs" = ["results.json", "tau2_results.json", "episodes/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["backend/tests"]

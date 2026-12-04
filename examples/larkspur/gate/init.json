@@ -1,0 +1,169 @@
+{
+ "format": "policyguard-init/1",
+ "done": {
+  "vocabulary": {
+   "tools": [
+    "apply_credit",
+    "change_plan",
+    "delete_workspace",
+    "export_data",
+    "get_workspace",
+    "issue_refund",
+    "list_invoices",
+    "send_verification_code",
+    "transfer_ownership",
+    "verify_identity"
+   ],
+   "argument_facts": [
+    "amount_usd_x100",
+    "apply_credit.reason",
+    "code",
+    "destination_email",
+    "invoice_id",
+    "issue_refund.reason",
+    "new_owner_id",
+    "new_plan",
+    "note",
+    "user_id",
+    "workspace_id"
+   ]
+  },
+  "facts": {
+   "kept": [
+    "active_members",
+    "billing_cycle",
+    "confirmation_for_this_call",
+    "credits_in_last_30_days",
+    "current_plan",
+    "current_plan_seat_limit",
+    "current_user_id",
+    "days_since_invoice_paid",
+    "days_until_renewal",
+    "destination_email_matches_owner",
+    "export_data_called_in_chat",
+    "identity_verified",
+    "invoice_amount_usd_x100",
+    "invoice_chargeback_open",
+    "invoice_refunded_usd_x100",
+    "invoice_status",
+    "invoice_workspace_id",
+    "is_owner",
+    "legal_hold",
+    "max_refundable_usd_x100",
+    "new_plan_seat_limit",
+    "owner_email",
+    "owner_id",
+    "user_is_member",
+    "user_role",
+    "user_role_in_invoice_workspace",
+    "verification_attempts_today"
+   ],
+   "dropped": [
+    "confirmed",
+    "export_done_in_this_chat",
+    "is_workspace_member",
+    "user_is_member_of_workspace",
+    "user_role_in_workspace",
+    "workspace_owner_id",
+    "workspace_plan"
+   ]
+  },
+  "compile": {
+   "rules": 33,
+   "open_items": [
+    "clause_10",
+    "clause_13b",
+    "clause_19"
+   ],
+   "unsettled": [],
+   "draft_hash": "33abc7632b5f776e5eef9fb90b8b34aa3332fa244489e5df9433bba00a3e106f"
+  },
+  "open items": {
+   "held": []
+  },
+  "cases": {
+   "cases": 106,
+   "decisions": {
+    "ALLOW": 17,
+    "BLOCK": 37,
+    "ESCALATE": 40,
+    "REQUIRE": 12
+   },
+   "signed_by": "tester"
+  },
+  "files": [
+   "README.md",
+   "run.sh"
+  ]
+ },
+ "facts": {
+  "identity_verified": "keep",
+  "current_user_id": "keep",
+  "user_is_member": "keep",
+  "user_role": "keep",
+  "invoice_status": "keep",
+  "invoice_amount_usd_x100": "keep",
+  "invoice_refunded_usd_x100": "keep",
+  "invoice_chargeback_open": "keep",
+  "invoice_workspace_id": "keep",
+  "days_since_invoice_paid": "keep",
+  "current_plan": "keep",
+  "current_plan_seat_limit": "keep",
+  "new_plan_seat_limit": "keep",
+  "active_members": "keep",
+  "billing_cycle": "keep",
+  "days_until_renewal": "keep",
+  "credits_in_last_30_days": "keep",
+  "owner_id": "keep",
+  "owner_email": "keep",
+  "destination_email_matches_owner": "keep",
+  "legal_hold": "keep",
+  "export_done_in_this_chat": "drop",
+  "verification_attempts_today": "keep",
+  "confirmed": "drop",
+  "workspace_plan": "drop",
+  "workspace_owner_id": "drop",
+  "is_workspace_member": "drop",
+  "is_owner": "keep",
+  "max_refundable_usd_x100": "keep",
+  "user_role_in_workspace": "drop",
+  "confirmation_for_this_call": "keep",
+  "export_data_called_in_chat": "keep",
+  "user_role_in_invoice_workspace": "keep",
+  "user_is_member_of_workspace": "drop",
+  "support_manager_approval": "keep",
+  "unpaid_invoice_count": "keep"
+ },
+ "skipped": [],
+ "inputs": {
+  "policy": {
+   "path": "../policy.md",
+   "sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a"
+  },
+  "tools": {
+   "path": "../tools.json",
+   "sha256": "75cc2c236a456762f209d43c34ea6ecff71c568f86e679248c68ff0f3ca39424"
+  },
+  "state_schema": {
+   "path": "../state.json",
+   "sha256": "4f8584dca97b979e8093d943117ec58d1ccca35bc1c15efc2d81f337413986ad"
+  },
+  "session": {
+   "path": "../session.json",
+   "sha256": "c1e6615b1258a1bb56a785b3d8a3ea39c672daad6b56415429a9aadf28eb6180"
+  },
+  "examples": {
+   "path": "../calls.json",
+   "sha256": "32554a683e9e6c537712208c9b9b289b25097115e95e809c687ee2e2c94626b7"
+  },
+  "config": {
+   "provider": "nvidia-nemotron"
+  }
+ },
+ "name": "larkspur",
+ "samples": 3,
+ "added_facts": {
+  "support_manager_approval": "clause_13b",
+  "unpaid_invoice_count": "clause_19"
+ }
+}

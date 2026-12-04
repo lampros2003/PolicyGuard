@@ -21,5 +21,5 @@ def test_an_unknown_provider_names_the_shipped_ones_on_the_command_line():
         paths.provider_file("no-such-provider")
     parser = argparse.ArgumentParser(exit_on_error=False)
     parser.add_argument("--config", type=paths.provider_file)
-    with pytest.raises(argparse.ArgumentError, match="shipped one"):
+    with pytest.raises(argparse.ArgumentError, match="ships with PolicyGuard"):
         parser.parse_args(["--config", "no-such-provider"])

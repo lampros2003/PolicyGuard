@@ -156,14 +156,22 @@ where it stopped and does not redo a finished step:
 1. the vocabulary from the tool schemas: every argument of every tool is a fact (`--mcp "python server.py"` reads
    the tools from the MCP server that command starts);
 2. the facts the policy asks about beyond the arguments (who is the manager, how many members the team has), drafted
-   by the model as readings of your state and session and checked on your example calls; each is shown in words,
-   and you keep or drop it;
-3. the compile, with `--samples 3` compiles that settle each other (several minutes; every model call is printed);
-4. every open item with its question: allow or refuse a tool the policy never names, dismiss a sentence, answer in
-   plain words (a model writes the rules), or skip it, and its calls go to a person until `policyguard resolve`
-   answers it;
+   by the model as readings of your state and session and checked on your example calls; with `--samples 3` the
+   model drafts three times, since one draft can miss a record another one reads, and every fact a draft found is
+   shown once in words, however many names the drafts gave it, with how many drafts found it, for you to keep or
+   drop; when the policy speaks of a
+   confirmation and no draft bound one, the conversation's own reading of the user's yes is offered as well; an
+   approval given outside the chat ("needs a manager's approval") is a yes/no your host records in the session once
+   it is given: no example carries it, and until the host records it the calls that need it go to a person;
+3. the compile, with `--samples 3` compiles that settle each other (several minutes; every model call is printed),
+   and the sentences it read as restricting no call, which no rule enforces;
+4. every open item with its question: allow or refuse a tool the policy never names, dismiss a sentence, add the
+   fact a sentence lacks (the model drafts it as in step 2, you keep it, and the sentence's rules are written with
+   it), answer in plain words (a model writes the rules), or skip it, and its calls go to a person until
+   `policyguard resolve` answers it;
 5. the cases a reviewer signs off, summed up per tool, signed with your name;
-6. `gate/README.md` and `gate/run.sh`, and the commands for the HTTP gate, the MCP proxy and Python.
+6. `gate/README.md` and `gate/run.sh`, and the commands for the HTTP gate, the MCP proxy and Python. `init.json`
+   names the inputs from the gate folder: moved with them, delete the two files and run init again to rewrite them.
 
 It stops at once when the key variable of the provider file is not set. `--yes --by NAME` asks nothing, for scripts
 and CI: it keeps every fact that passes the checks, leaves the open items held and signs the cases as NAME. In your
@@ -227,10 +235,12 @@ the guard's feedback as the result. Tools outside the vocabulary pass when the s
 only the user's confirmation of the call is missing and the client can ask the user, the proxy asks and runs the
 call on a yes. `policyguard mcp-tools -- python my_mcp_server.py` prints a server's tools as the schemas
 `draft-facts` takes. `gate` serves the same decisions over HTTP for an agent in any language: `POST /decide`
-`{"conversation", "tool", "arguments"}`, then `POST /executed` `{"decision_id"}`; `/session`, `/user-said` and
-`/confirm` feed the conversation. In Python, `policyguard.adapters` wraps plain tool functions (`gate_tools`), the
-OpenAI Agents SDK (`gate_function_tools`), LangGraph and LangChain (`tool_node_wrappers`, `policy_middleware`) and
-the Claude Agent SDK (`policy_hooks`). `python examples/helpdesk/mcp_demo.py` drives the example through the proxy.
+`{"conversation", "tool", "arguments"}`, then `POST /executed` `{"decision_id"}`; `/session`, `/agent-said`,
+`/user-said` and `/confirm` feed the conversation (given what the agent said, the user's yes confirms the call the
+agent showed, so an agent that asks before it calls is not asked twice). In Python, `policyguard.adapters` wraps
+plain tool functions (`gate_tools`), the OpenAI Agents SDK (`gate_function_tools`), LangGraph and LangChain
+(`tool_node_wrappers`, `policy_middleware`) and the Claude Agent SDK (`policy_hooks`).
+`python examples/helpdesk/mcp_demo.py` drives the example through the proxy.
 
 ### When a call goes to a person
 
@@ -348,9 +358,9 @@ model's reasoning, what the drafts settled among
 themselves and what was asked again. `--transcripts <folder>` keeps one file per model call with what was sent,
 the model's reasoning and its answer.
 [`providers/nvidia.json`](providers/nvidia.json) and [`providers/nvidia-nemotron.json`](providers/nvidia-nemotron.json)
-are ready for the NVIDIA API catalog (`export NVIDIA_API_KEY=...`), and ship with the package: `--config
-nvidia-nemotron` names the second without a checkout. Both read the answer as a stream, which a slow
-reasoning model needs. The first makes one call at a time; the second names a faster model and makes three calls at
+are ready for the NVIDIA API catalog (`export NVIDIA_API_KEY=...`). They ship with the package: `--config
+nvidia-nemotron` names one from any folder, and `--config` takes a file of your own as well. Both read the answer as
+a stream, which a slow reasoning model needs. The first makes one call at a time; the second names a faster model and makes three calls at
 once: with `--samples 3` it compiles a 1,300-word policy three times and settles the drafts in about 20 minutes.
 
 ## Install

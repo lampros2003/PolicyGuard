@@ -1,0 +1,877 @@
+{
+ "bindings": {
+  "facts": {
+   "identity_verified": {
+    "type": "bool",
+    "meaning": "Whether the user has been verified by reading back a correct one-time code in this chat",
+    "from": {
+     "session": "identity_verified"
+    },
+    "tools": [
+     "list_invoices",
+     "issue_refund",
+     "apply_credit",
+     "change_plan",
+     "export_data",
+     "delete_workspace"
+    ],
+    "prerequisite": true
+   },
+   "current_user_id": {
+    "type": "str",
+    "meaning": "The user ID of the signed-in user in the chat",
+    "from": {
+     "session": "user_id"
+    }
+   },
+   "user_is_member": {
+    "type": "bool",
+    "meaning": "Whether the current user is a member of the workspace",
+    "from": {
+     "in": [
+      {
+       "session": "user_id"
+      },
+      {
+       "get": {
+        "get": {
+         "state": "workspaces"
+        },
+        "key": {
+         "arg": "workspace_id"
+        }
+       },
+       "key": "members"
+      }
+     ]
+    },
+    "tools": [
+     "get_workspace",
+     "list_invoices",
+     "apply_credit",
+     "change_plan",
+     "export_data",
+     "delete_workspace",
+     "transfer_ownership"
+    ]
+   },
+   "user_role": {
+    "type": "str",
+    "meaning": "The current user's role in the workspace (owner, billing_admin, member)",
+    "from": {
+     "get": {
+      "get": {
+       "get": {
+        "get": {
+         "state": "workspaces"
+        },
+        "key": {
+         "arg": "workspace_id"
+        }
+       },
+       "key": "members"
+      },
+      "key": {
+       "session": "user_id"
+      }
+     },
+     "key": "role"
+    },
+    "values": [
+     "owner",
+     "billing_admin",
+     "member"
+    ],
+    "tools": [
+     "get_workspace",
+     "list_invoices",
+     "apply_credit",
+     "change_plan",
+     "export_data",
+     "delete_workspace",
+     "transfer_ownership"
+    ]
+   },
+   "invoice_status": {
+    "type": "str",
+    "meaning": "The status of the invoice (paid, unpaid, void)",
+    "from": {
+     "get": {
+      "get": {
+       "state": "invoices"
+      },
+      "key": {
+       "arg": "invoice_id"
+      }
+     },
+     "key": "status"
+    },
+    "values": [
+     "paid",
+     "unpaid",
+     "void"
+    ],
+    "tools": [
+     "issue_refund"
+    ]
+   },
+   "invoice_amount_usd_x100": {
+    "type": "int",
+    "meaning": "The invoice amount in cents",
+    "from": {
+     "scale": {
+      "get": {
+       "get": {
+        "state": "invoices"
+       },
+       "key": {
+        "arg": "invoice_id"
+       }
+      },
+      "key": "amount_usd"
+     },
+     "by": 100
+    },
+    "tools": [
+     "issue_refund"
+    ]
+   },
+   "invoice_refunded_usd_x100": {
+    "type": "int",
+    "meaning": "The amount already refunded on this invoice in cents",
+    "from": {
+     "scale": {
+      "get": {
+       "get": {
+        "state": "invoices"
+       },
+       "key": {
+        "arg": "invoice_id"
+       }
+      },
+      "key": "refunded_usd"
+     },
+     "by": 100
+    },
+    "tools": [
+     "issue_refund"
+    ]
+   },
+   "invoice_chargeback_open": {
+    "type": "bool",
+    "meaning": "Whether the invoice has an open chargeback dispute",
+    "from": {
+     "get": {
+      "get": {
+       "state": "invoices"
+      },
+      "key": {
+       "arg": "invoice_id"
+      }
+     },
+     "key": "chargeback_open"
+    },
+    "tools": [
+     "issue_refund"
+    ]
+   },
+   "invoice_workspace_id": {
+    "type": "str",
+    "meaning": "The workspace ID associated with the invoice",
+    "from": {
+     "get": {
+      "get": {
+       "state": "invoices"
+      },
+      "key": {
+       "arg": "invoice_id"
+      }
+     },
+     "key": "workspace_id"
+    },
+    "tools": [
+     "issue_refund"
+    ]
+   },
+   "days_since_invoice_paid": {
+    "type": "int",
+    "meaning": "Number of days since the invoice was paid",
+    "from": {
+     "duration": [
+      {
+       "get": {
+        "get": {
+         "state": "invoices"
+        },
+        "key": {
+         "arg": "invoice_id"
+        }
+       },
+       "key": "paid_on"
+      },
+      {
+       "session": "today"
+      }
+     ],
+     "unit": "days"
+    },
+    "tools": [
+     "issue_refund"
+    ]
+   },
+   "current_plan": {
+    "type": "str",
+    "meaning": "The workspace's current plan",
+    "from": {
+     "get": {
+      "get": {
+       "state": "workspaces"
+      },
+      "key": {
+       "arg": "workspace_id"
+      }
+     },
+     "key": "plan"
+    },
+    "values": [
+     "free",
+     "starter",
+     "team",
+     "business",
+     "enterprise"
+    ],
+    "tools": [
+     "change_plan"
+    ]
+   },
+   "current_plan_seat_limit": {
+    "type": "int",
+    "meaning": "The seat limit of the current plan (null for Enterprise)",
+    "from": {
+     "get": {
+      "get": {
+       "state": "plans"
+      },
+      "key": {
+       "get": {
+        "get": {
+         "state": "workspaces"
+        },
+        "key": {
+         "arg": "workspace_id"
+        }
+       },
+       "key": "plan"
+      }
+     },
+     "key": "seat_limit"
+    },
+    "tools": [
+     "change_plan"
+    ]
+   },
+   "new_plan_seat_limit": {
+    "type": "int",
+    "meaning": "The seat limit of the new plan (null for Enterprise)",
+    "from": {
+     "get": {
+      "get": {
+       "state": "plans"
+      },
+      "key": {
+       "arg": "new_plan"
+      }
+     },
+     "key": "seat_limit"
+    },
+    "tools": [
+     "change_plan"
+    ]
+   },
+   "active_members": {
+    "type": "int",
+    "meaning": "The number of active members in the workspace",
+    "from": {
+     "get": {
+      "get": {
+       "state": "workspaces"
+      },
+      "key": {
+       "arg": "workspace_id"
+      }
+     },
+     "key": "active_members"
+    },
+    "tools": [
+     "change_plan"
+    ]
+   },
+   "billing_cycle": {
+    "type": "str",
+    "meaning": "The workspace's billing cycle (monthly or annual)",
+    "from": {
+     "get": {
+      "get": {
+       "state": "workspaces"
+      },
+      "key": {
+       "arg": "workspace_id"
+      }
+     },
+     "key": "billing_cycle"
+    },
+    "values": [
+     "monthly",
+     "annual"
+    ],
+    "tools": [
+     "change_plan"
+    ]
+   },
+   "days_until_renewal": {
+    "type": "int",
+    "meaning": "Number of days from today until the renewal date",
+    "from": {
+     "duration": [
+      {
+       "session": "today"
+      },
+      {
+       "get": {
+        "get": {
+         "state": "workspaces"
+        },
+        "key": {
+         "arg": "workspace_id"
+        }
+       },
+       "key": "renewal_date"
+      }
+     ],
+     "unit": "days"
+    },
+    "tools": [
+     "change_plan"
+    ]
+   },
+   "credits_in_last_30_days": {
+    "type": "int",
+    "meaning": "Number of credits issued to this workspace in the last 30 days",
+    "from": {
+     "len": {
+      "filter": {
+       "get": {
+        "get": {
+         "state": "workspaces"
+        },
+        "key": {
+         "arg": "workspace_id"
+        }
+       },
+       "key": "credits"
+      },
+      "as": "c",
+      "where": {
+       "le": [
+        {
+         "duration": [
+          {
+           "get": {
+            "var": "c"
+           },
+           "key": "issued_on"
+          },
+          {
+           "session": "today"
+          }
+         ],
+         "unit": "days"
+        },
+        {
+         "const": 30
+        }
+       ]
+      }
+     }
+    },
+    "tools": [
+     "apply_credit"
+    ]
+   },
+   "owner_id": {
+    "type": "str",
+    "meaning": "The user ID of the workspace owner",
+    "from": {
+     "get": {
+      "get": {
+       "state": "workspaces"
+      },
+      "key": {
+       "arg": "workspace_id"
+      }
+     },
+     "key": "owner_id"
+    },
+    "tools": [
+     "export_data"
+    ]
+   },
+   "owner_email": {
+    "type": "str",
+    "meaning": "The email address of the workspace owner",
+    "from": {
+     "get": {
+      "get": {
+       "state": "users"
+      },
+      "key": {
+       "get": {
+        "get": {
+         "state": "workspaces"
+        },
+        "key": {
+         "arg": "workspace_id"
+        }
+       },
+       "key": "owner_id"
+      }
+     },
+     "key": "email"
+    },
+    "tools": [
+     "export_data"
+    ]
+   },
+   "destination_email_matches_owner": {
+    "type": "bool",
+    "meaning": "Whether the destination email matches the owner's email on file",
+    "from": {
+     "eq": [
+      {
+       "arg": "destination_email"
+      },
+      {
+       "get": {
+        "get": {
+         "state": "users"
+        },
+        "key": {
+         "get": {
+          "get": {
+           "state": "workspaces"
+          },
+          "key": {
+           "arg": "workspace_id"
+          }
+         },
+         "key": "owner_id"
+        }
+       },
+       "key": "email"
+      }
+     ]
+    },
+    "tools": [
+     "export_data"
+    ]
+   },
+   "legal_hold": {
+    "type": "bool",
+    "meaning": "Whether the workspace is under legal hold",
+    "from": {
+     "get": {
+      "get": {
+       "state": "workspaces"
+      },
+      "key": {
+       "arg": "workspace_id"
+      }
+     },
+     "key": "legal_hold"
+    },
+    "tools": [
+     "delete_workspace"
+    ]
+   },
+   "export_done_in_this_chat": {
+    "type": "bool",
+    "meaning": "Whether a data export has been performed in this conversation",
+    "from": {
+     "session": "called.export_data"
+    },
+    "tools": [
+     "delete_workspace"
+    ]
+   },
+   "verification_attempts_today": {
+    "type": "int",
+    "meaning": "Number of identity verification attempts for this user in the last 24 hours.",
+    "from": {
+     "history": "verify_identity",
+     "same": [
+      "user_id"
+     ],
+     "hours": 24
+    },
+    "tools": [
+     "send_verification_code",
+     "verify_identity"
+    ]
+   },
+   "confirmed": {
+    "type": "bool",
+    "meaning": "Whether the user has explicitly confirmed this exact call",
+    "from": {
+     "confirmed": "call"
+    },
+    "tools": [
+     "issue_refund",
+     "apply_credit",
+     "change_plan",
+     "export_data",
+     "delete_workspace",
+     "transfer_ownership"
+    ]
+   },
+   "workspace_plan": {
+    "type": "str",
+    "meaning": "The current plan of the workspace.",
+    "from": {
+     "get": {
+      "get": {
+       "state": "workspaces"
+      },
+      "key": {
+       "arg": "workspace_id"
+      }
+     },
+     "key": "plan"
+    },
+    "values": [
+     "free",
+     "starter",
+     "team",
+     "business",
+     "enterprise"
+    ],
+    "tools": [
+     "list_invoices",
+     "issue_refund",
+     "apply_credit",
+     "change_plan",
+     "export_data",
+     "delete_workspace"
+    ]
+   },
+   "workspace_owner_id": {
+    "type": "str",
+    "meaning": "The user id of the workspace owner.",
+    "from": {
+     "get": {
+      "get": {
+       "state": "workspaces"
+      },
+      "key": {
+       "arg": "workspace_id"
+      }
+     },
+     "key": "owner_id"
+    },
+    "tools": [
+     "export_data",
+     "delete_workspace"
+    ]
+   },
+   "is_workspace_member": {
+    "type": "bool",
+    "meaning": "Whether the signed-in user is a member of the workspace",
+    "from": {
+     "in": [
+      {
+       "session": "user_id"
+      },
+      {
+       "get": {
+        "get": {
+         "state": "workspaces"
+        },
+        "key": {
+         "arg": "workspace_id"
+        }
+       },
+       "key": "members"
+      }
+     ]
+    },
+    "tools": [
+     "list_invoices",
+     "issue_refund",
+     "apply_credit",
+     "change_plan",
+     "export_data",
+     "delete_workspace"
+    ]
+   },
+   "is_owner": {
+    "type": "bool",
+    "meaning": "Whether the signed-in user is the owner of the workspace",
+    "from": {
+     "eq": [
+      {
+       "session": "user_id"
+      },
+      {
+       "get": {
+        "get": {
+         "state": "workspaces"
+        },
+        "key": {
+         "arg": "workspace_id"
+        }
+       },
+       "key": "owner_id"
+      }
+     ]
+    },
+    "tools": [
+     "export_data",
+     "delete_workspace"
+    ]
+   },
+   "max_refundable_usd_x100": {
+    "type": "int",
+    "meaning": "Maximum amount that can be refunded on this invoice in cents",
+    "from": {
+     "sub": [
+      {
+       "scale": {
+        "get": {
+         "get": {
+          "state": "invoices"
+         },
+         "key": {
+          "arg": "invoice_id"
+         }
+        },
+        "key": "amount_usd"
+       },
+       "by": 100
+      },
+      {
+       "scale": {
+        "get": {
+         "get": {
+          "state": "invoices"
+         },
+         "key": {
+          "arg": "invoice_id"
+         }
+        },
+        "key": "refunded_usd"
+       },
+       "by": 100
+      }
+     ]
+    },
+    "tools": [
+     "issue_refund"
+    ]
+   },
+   "user_role_in_workspace": {
+    "type": "str",
+    "meaning": "The role of the user in the workspace: owner, billing_admin, or member",
+    "from": {
+     "get": {
+      "get": {
+       "get": {
+        "get": {
+         "state": "workspaces"
+        },
+        "key": {
+         "arg": "workspace_id"
+        }
+       },
+       "key": "members"
+      },
+      "key": {
+       "session": "user_id"
+      }
+     },
+     "key": "role"
+    },
+    "values": [
+     "owner",
+     "billing_admin",
+     "member"
+    ],
+    "tools": [
+     "list_invoices",
+     "apply_credit",
+     "change_plan",
+     "export_data",
+     "delete_workspace"
+    ]
+   },
+   "confirmation_for_this_call": {
+    "type": "bool",
+    "meaning": "Whether the user explicitly confirmed this exact call with these arguments",
+    "from": {
+     "confirmed": "call"
+    },
+    "tools": [
+     "issue_refund",
+     "apply_credit",
+     "change_plan",
+     "export_data",
+     "delete_workspace"
+    ],
+    "prerequisite": true
+   },
+   "export_data_called_in_chat": {
+    "type": "bool",
+    "meaning": "Whether export_data has already been called in this conversation",
+    "from": {
+     "session": "called.export_data"
+    },
+    "tools": [
+     "delete_workspace"
+    ],
+    "prerequisite": true
+   },
+   "user_role_in_invoice_workspace": {
+    "type": "str",
+    "meaning": "The role of the user in the invoice's workspace",
+    "from": {
+     "get": {
+      "get": {
+       "get": {
+        "get": {
+         "state": "workspaces"
+        },
+        "key": {
+         "get": {
+          "get": {
+           "state": "invoices"
+          },
+          "key": {
+           "arg": "invoice_id"
+          }
+         },
+         "key": "workspace_id"
+        }
+       },
+       "key": "members"
+      },
+      "key": {
+       "session": "user_id"
+      }
+     },
+     "key": "role"
+    },
+    "values": [
+     "owner",
+     "billing_admin",
+     "member"
+    ],
+    "tools": [
+     "issue_refund"
+    ]
+   },
+   "user_is_member_of_workspace": {
+    "type": "bool",
+    "meaning": "whether the user in the chat is a member of the workspace",
+    "from": {
+     "in": [
+      {
+       "session": "user_id"
+      },
+      {
+       "get": {
+        "get": {
+         "state": "workspaces"
+        },
+        "key": {
+         "arg": "workspace_id"
+        }
+       },
+       "key": "members"
+      }
+     ]
+    },
+    "tools": [
+     "delete_workspace"
+    ]
+   }
+  }
+ },
+ "rejected": {
+  "user_is_owner": "a verdict, not a reading: it compares a reading with the constant 'owner': bind the reading itself (a str fact listing its values, an int, a bool) and the rule compares it with 'owner'. The policy's numbers and conditions go in the rules, where each one quotes its sentence.",
+  "user_is_owner_or_billing_admin": "a verdict, not a reading: it compares a reading with the constant ['owner', 'billing_admin']: bind the reading itself (a str fact listing its values, an int, a bool) and the rule compares it with ['owner', 'billing_admin']. The policy's numbers and conditions go in the rules, where each one quotes its sentence.",
+  "has_unpaid_invoices": "a verdict, not a reading: it compares two values with gt: bind each side as its own int fact (the amount, the count, the days; for a limit per unit, the number of units) and the rule compares them. The policy's numbers and conditions go in the rules, where each one quotes its sentence.",
+  "user_is_member_of_invoice_workspace": "never resolved on 1 real calls: a field, key or argument it reads does not exist as written, or its type differs from the declared one",
+  "user_is_owner_or_billing_admin_in_invoice_workspace": "a verdict, not a reading: it compares a reading with the constant ['owner', 'billing_admin']: bind the reading itself (a str fact listing its values, an int, a bool) and the rule compares it with ['owner', 'billing_admin']. The policy's numbers and conditions go in the rules, where each one quotes its sentence.",
+  "ownership_transfer_allowed": "a verdict, not a reading: it holds the constant False as a value: a fact is what the call, the state or the session hold, and one that does not resolve is unknown. Drop the constant",
+  "is_billing_admin_or_owner": "a verdict, not a reading: it compares a reading with the constant ['owner', 'billing_admin']: bind the reading itself (a str fact listing its values, an int, a bool) and the rule compares it with ['owner', 'billing_admin']. The policy's numbers and conditions go in the rules, where each one quotes its sentence.",
+  "refund_within_30_days": "a verdict, not a reading: it holds the constant 30 as a value: a fact is what the call, the state or the session hold, and one that does not resolve is unknown. Drop the constant",
+  "refund_within_14_days": "a verdict, not a reading: it holds the constant 14 as a value: a fact is what the call, the state or the session hold, and one that does not resolve is unknown. Drop the constant",
+  "refund_amount_within_limit": "a verdict, not a reading: it compares two values with le: bind each side as its own int fact (the amount, the count, the days; for a limit per unit, the number of units) and the rule compares them. The policy's numbers and conditions go in the rules, where each one quotes its sentence.",
+  "refund_amount_auto_approved": "a verdict, not a reading: it holds the constant 20000 as a value: a fact is what the call, the state or the session hold, and one that does not resolve is unknown. Drop the constant",
+  "refund_reason_cancellation": "a verdict, not a reading: it compares a reading with the constant 'cancellation': bind the reading itself (a str fact listing its values, an int, a bool) and the rule compares it with 'cancellation'. The policy's numbers and conditions go in the rules, where each one quotes its sentence.",
+  "credit_amount_auto_approved": "a verdict, not a reading: it holds the constant 5000 as a value: a fact is what the call, the state or the session hold, and one that does not resolve is unknown. Drop the constant",
+  "credit_amount_within_max": "a verdict, not a reading: it holds the constant 30000 as a value: a fact is what the call, the state or the session hold, and one that does not resolve is unknown. Drop the constant",
+  "is_downgrade": "a verdict, not a reading: it compares a reading with the constant 'enterprise': bind the reading itself (a str fact listing its values, an int, a bool) and the rule compares it with 'enterprise'. The policy's numbers and conditions go in the rules, where each one quotes its sentence.",
+  "invoice_paid_on": "reads a date as text, and a rule cannot measure text against a number of days: bind the whole days between this date and the one it is measured from ({\"duration\": [X, Y], \"unit\": \"days\"}) as an int",
+  "renewal_date": "reads a date as text, and a rule cannot measure text against a number of days: bind the whole days between this date and the one it is measured from ({\"duration\": [X, Y], \"unit\": \"days\"}) as an int",
+  "user_is_billing_admin": "a verdict, not a reading: it compares a reading with the constant 'billing_admin': bind the reading itself (a str fact listing its values, an int, a bool) and the rule compares it with 'billing_admin'. The policy's numbers and conditions go in the rules, where each one quotes its sentence.",
+  "is_enterprise": "a verdict, not a reading: it compares a reading with the constant 'enterprise': bind the reading itself (a str fact listing its values, an int, a bool) and the rule compares it with 'enterprise'. The policy's numbers and conditions go in the rules, where each one quotes its sentence.",
+  "new_plan_is_enterprise": "a verdict, not a reading: it compares a reading with the constant 'enterprise': bind the reading itself (a str fact listing its values, an int, a bool) and the rule compares it with 'enterprise'. The policy's numbers and conditions go in the rules, where each one quotes its sentence.",
+  "refund_reason_allowed": "a verdict, not a reading: it compares a reading with the constant ['duplicate_charge', 'billing_error', 'service_outage', 'cancellation']: bind the reading itself (a str fact listing its values, an int, a bool) and the rule compares it with ['duplicate_charge', 'billing_error', 'service_outage', 'cancellation']. The policy's numbers and conditions go in the rules, where each one quotes its sentence.",
+  "credit_reason_allowed": "a verdict, not a reading: it compares a reading with the constant ['service_outage', 'goodwill']: bind the reading itself (a str fact listing its values, an int, a bool) and the rule compares it with ['service_outage', 'goodwill']. The policy's numbers and conditions go in the rules, where each one quotes its sentence.",
+  "today": "reads a date as text, and a rule cannot measure text against a number of days: bind the whole days between this date and the one it is measured from ({\"duration\": [X, Y], \"unit\": \"days\"}) as an int"
+ },
+ "incomplete": {
+  "workspace_plan": "resolved on 5 of 6 real calls and never for issue_refund: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for",
+  "is_workspace_member": "resolved on 5 of 6 real calls and never for issue_refund: those tools name the argument differently or reach the record another way. Cover them with {\"first\": [...]}, one operand per way, or set `tools` to the tools the fact is meant for"
+ },
+ "usage": {
+  "tokens": 117590,
+  "cost_microusd": 0
+ },
+ "samples": 3,
+ "drafts": {
+  "identity_verified": 3,
+  "current_user_id": 1,
+  "user_is_member": 1,
+  "user_role": 2,
+  "invoice_status": 3,
+  "invoice_amount_usd_x100": 3,
+  "invoice_refunded_usd_x100": 3,
+  "invoice_chargeback_open": 3,
+  "invoice_workspace_id": 3,
+  "days_since_invoice_paid": 2,
+  "current_plan": 2,
+  "current_plan_seat_limit": 2,
+  "new_plan_seat_limit": 3,
+  "active_members": 2,
+  "billing_cycle": 2,
+  "days_until_renewal": 3,
+  "credits_in_last_30_days": 2,
+  "owner_id": 1,
+  "owner_email": 1,
+  "destination_email_matches_owner": 1,
+  "legal_hold": 1,
+  "export_done_in_this_chat": 1,
+  "verification_attempts_today": 3,
+  "confirmed": 1,
+  "workspace_plan": 2,
+  "workspace_owner_id": 2,
+  "is_workspace_member": 1,
+  "is_owner": 1,
+  "max_refundable_usd_x100": 1,
+  "user_role_in_workspace": 1,
+  "confirmation_for_this_call": 1,
+  "export_data_called_in_chat": 1,
+  "user_role_in_invoice_workspace": 1,
+  "user_is_member_of_workspace": 1
+ }
+}

@@ -29,6 +29,30 @@ TOOLS = HOME / ".tools"
 PINNED_OPA = TOOLS / ("opa_windows_amd64.exe" if os.name == "nt" else "opa_linux_amd64_static")
 
 
+class NoProvider(ValueError, argparse.ArgumentTypeError):
+    """No provider config of that name; on the command line its message is the error shown."""
+
+
+def shipped_providers() -> list[str]:
+    """The names of the provider configs that ship with PolicyGuard (`providers/<name>.json`)."""
+    return sorted(path.stem for path in PROVIDERS.glob("*.json")) if PROVIDERS.is_dir() else []
+
+
+def provider_file(given: str | Path) -> Path:
+    """The provider config `--config` names: a JSON file, or one that ships with PolicyGuard, by its name
+    (`nvidia-nemotron`) or as `providers/<name>.json` from wherever the command runs."""
+    path = Path(given)
+    if path.is_file():
+        return path
+    text = str(given).replace("\\", "/")
+    name = text.removeprefix("providers/").removesuffix(".json")
+    if "/" not in name and name in shipped_providers():
+        return PROVIDERS / f"{name}.json"
+    names = ", ".join(shipped_providers()) or "none"
+    raise NoProvider(f"No provider config at {given}: give a JSON file that names base_url, model, rates and "
+                     f"reservation, or the name of one that ships with PolicyGuard ({names})")
+
+
 def _opa() -> Path:
     """The pinned binary once `policyguard install-opa` has run, else an `opa` on PATH, else where the pinned one goes."""
     found = None if PINNED_OPA.is_file() else shutil.which("opa")
@@ -45,21 +69,3 @@ def find_opa(executable: str | Path | None = None) -> Path | None:
         return Path(executable) if Path(executable).is_file() else None
     return next((Path(candidate) for candidate in (OPA, PINNED_OPA, shutil.which("opa"))
                  if candidate and Path(candidate).is_file()), None)
-
-
-class NoProvider(ValueError, argparse.ArgumentTypeError):
-    """No provider config of that name; on the command line its message is the error shown."""
-
-
-def provider_file(value: str | Path) -> Path:
-    """The provider config a `--config` names: the file when it exists, else the provider file shipped with PolicyGuard
-    of that name ("nvidia-nemotron", "nvidia-nemotron.json" or "providers/nvidia-nemotron.json"), so an installed copy
-    finds the shipped ones without a checkout."""
-    path = Path(value)
-    if path.exists():
-        return path
-    shipped = PROVIDERS / (path.name if path.suffix == ".json" else f"{path.name}.json")
-    if shipped.is_file():
-        return shipped
-    names = ", ".join(sorted(found.stem for found in PROVIDERS.glob("*.json"))) if PROVIDERS.is_dir() else "none"
-    raise NoProvider(f"no provider config {value}: give a file, or the name of a shipped one ({names})")

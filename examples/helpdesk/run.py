@@ -7,7 +7,8 @@ Made with two commands (model.json names the model, as in providers/):
     policyguard compile --source policy.md --document-id helpdesk --config model.json --database runs.sqlite3 \
         --samples 3 --domain-file helpdesk.json --output bundle
 
-Used with the two lines in `main`: open the guard, decide each call the agent proposes. Run: python run.py [-v]
+Used with the two lines in `main`: open the guard, decide each call the agent proposes. Run: python run.py [-v];
+it exits 1 when a call is decided otherwise than the policy says.
 """
 import json
 import sys
@@ -83,5 +84,5 @@ def main(verbose=False):
 
 
 if __name__ == "__main__":
-    decided = main("-v" in sys.argv)
-    sys.exit(0 if all((decision["kind"] == "ALLOW") == permitted for _, decision, permitted in decided) else 1)
+    wrong = [label for label, decision, permitted in main("-v" in sys.argv) if (decision["kind"] == "ALLOW") != permitted]
+    sys.exit(1 if wrong else 0)  # a regression check: any call decided otherwise than the policy says fails it

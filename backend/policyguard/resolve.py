@@ -48,6 +48,14 @@ NO_PERMISSION = ("This answer would leave {tools} with rules and no permission, 
                  "already has are its only limits), or a prohibition that always applies if no call should be allowed.")
 
 
+class StillOpen(ValueError):
+    """The answer was read and the clause stays open: `question` is what the model now says the sentence lacks."""
+
+    def __init__(self, message: str, question: str | None) -> None:
+        super().__init__(message)
+        self.question = question
+
+
 UNSPOKEN = "unspoken:"
 UNSPOKEN_QUESTION = ("The policy has no sentence that says when {tool} may be used. Until a person says so, no call "
                      "of it is allowed.")
@@ -230,9 +238,10 @@ def resolve_clause(domain: str, folder: str | Path, clause_id: str, why: str | N
         after = PolicyDraft.model_validate(taken)
         if outcome == "open":
             asked = next(clause.clarification for clause in after.clauses if clause.clause_id == clause_id)
-            raise ValueError("The clause stays open: " + (
+            raise StillOpen("The clause stays open: " + (
                 f"the model could not write its rules from this answer: {asked}" if answer is not None else
-                "its sentence restricts a tool it names; give its rules instead of dismissing it"))
+                "its sentence restricts a tool it names; give its rules instead of dismissing it"),
+                asked if answer is not None else None)
         held = {tool for clause in open_clauses(before) for tool in clause["tools"]}
         was = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))["draft_hash"]
         after_quote = next(clause.source.quote for clause in after.clauses if clause.clause_id == clause_id)

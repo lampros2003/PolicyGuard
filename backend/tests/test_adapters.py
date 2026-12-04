@@ -560,6 +560,25 @@ def test_the_http_endpoint_decides_calls_per_conversation_and_takes_reports_fact
     assert post(url, "/decide", {"tool": "freeze_card"})[0] == 400 and post(url, "/nowhere", {})[0] == 404
 
 
+def test_over_http_a_yes_to_the_call_the_agent_showed_confirms_it_as_in_python(endpoint):
+    """An agent that asks first ("Shall I transfer 10 from a1?") and calls after the user's yes: the gate hears what
+    the agent said through /agent-said, so the yes confirms exactly that call and no other, and the agent need not ask
+    twice. Without the agent's words the same yes confirms nothing."""
+    url, _ = endpoint
+    call = {"tool": "transfer", "arguments": {"account_id": "a1", "amount": 10}}
+    for name, words in (("asked", "I will transfer 10 from account a1. Shall I go ahead?"), ("unheard", None)):
+        post(url, "/session", {"conversation": name, "facts": {"requester_id": "ana"}})
+        post(url, "/user-said", {"conversation": name, "text": "Please move 10 out of a1."})
+        if words:
+            assert post(url, "/agent-said", {"conversation": name, "text": words}) == (200, {"ok": True})
+        assert post(url, "/user-said", {"conversation": name, "text": "Yes, go ahead."}) == (200, {"confirmed": False})
+        other = post(url, "/decide", {"conversation": name, **call, "arguments": {"account_id": "a1", "amount": 900}})[1]
+        assert other["kind"] == "REQUIRE", "a yes to 10 is no yes to 900"
+        decided = post(url, "/decide", {"conversation": name, **call})[1]
+        assert decided["kind"] == ("ALLOW" if words else "REQUIRE"), name
+    assert post(url, "/agent-said", {"conversation": "asked"})[0] == 400
+
+
 def test_concurrent_requests_to_the_endpoint_are_each_decided_for_their_own_conversation(endpoint):
     url, _ = endpoint
     for name, who in (("ana", "ana"), ("bo", "bo")):
