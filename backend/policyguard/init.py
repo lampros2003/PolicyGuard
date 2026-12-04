@@ -37,6 +37,7 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from . import paths
 from .facts import COMPARISONS, OPERATORS, Binding, Bindings, argument_bindings, check_bindings, load_vocabulary
 from .transport import CONFIG_KEYS, DEFAULT_KEY_ENV, ProviderRefusal
 
@@ -754,7 +755,8 @@ def add_commands(commands: Any, with_vocabulary: Any) -> dict[str, Any]:
                                                   "vocabulary file's tool_schemas do too)")
     tools.add_argument("--mcp", metavar="COMMAND", help="The command that starts the MCP server the agent uses, in "
                                                          "quotes: its tools are the agent's tools")
-    init.add_argument("--config", type=Path, help="Provider config naming the model, e.g. providers/nvidia-nemotron.json")
+    init.add_argument("--config", type=paths.provider_file,
+                      help="Provider config naming the model: a file, or a shipped one by name (nvidia-nemotron)")
     init.add_argument("--state-schema", type=Path, help="JSON description of the host's state the facts are read from")
     init.add_argument("--session", type=Path, help="JSON object: session field name to its meaning")
     init.add_argument("--examples", type=Path, help="JSON list of real calls {tool, arguments, state, session}: the "

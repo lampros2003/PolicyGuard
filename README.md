@@ -143,9 +143,9 @@ enforces those rules on every tool call the agent proposes.
 From a policy document and the tool schemas your agent already has, one command makes the gate:
 
 ```bash
-pip install .
+pip install policyguard-ai
 export NVIDIA_API_KEY=...    # the variable the provider file names
-policyguard init --policy policy.md --tools tools.json --config providers/nvidia-nemotron.json --out gate \
+policyguard init --policy policy.md --tools tools.json --config nvidia-nemotron --out gate \
     --state-schema state.json --session session.json --examples calls.json
 ./gate/run.sh --state-file db.json    # the gate over HTTP
 ```
@@ -346,14 +346,15 @@ model's reasoning, what the drafts settled among
 themselves and what was asked again. `--transcripts <folder>` keeps one file per model call with what was sent,
 the model's reasoning and its answer.
 [`providers/nvidia.json`](providers/nvidia.json) and [`providers/nvidia-nemotron.json`](providers/nvidia-nemotron.json)
-are ready for the NVIDIA API catalog (`export NVIDIA_API_KEY=...`). Both read the answer as a stream, which a slow
+are ready for the NVIDIA API catalog (`export NVIDIA_API_KEY=...`), and ship with the package: `--config
+nvidia-nemotron` names the second without a checkout. Both read the answer as a stream, which a slow
 reasoning model needs. The first makes one call at a time; the second names a faster model and makes three calls at
 once: with `--samples 3` it compiles a 1,300-word policy three times and settles the drafts in about 20 minutes.
 
 ## Install
 
 ```bash
-pip install ".[web]"               # from a checkout or a built wheel; without [web] it is the core alone
+pip install "policyguard-ai[web]"  # without [web] it is the core alone; `pip install ".[web]"` from a checkout
 policyguard lab serve --database demo.sqlite3 --scripted-agent
 policyguard install-opa            # optional: the pinned OPA binary, SHA-256 verified
 ```
@@ -367,10 +368,10 @@ uses `Guard` in the agent's process. `Guard` uses OPA when it is installed and i
 
 | Extra | Adds |
 |---|---|
-| `policyguard` | Rule language, compiler pipeline, both decision engines, `Guard`, the adapters, the refund gateway |
-| `policyguard[web]` | The web application and review screens |
-| `policyguard[bench]` | The τ²-bench and AgentDojo harnesses the benchmark adapters wrap |
-| `policyguard[dev]` | All of the above plus test, lint and type-check tools |
+| `policyguard-ai` | Rule language, compiler pipeline, both decision engines, `Guard`, the adapters, the refund gateway |
+| `policyguard-ai[web]` | The web application and review screens |
+| `policyguard-ai[bench]` | The AgentDojo harness; τ²-bench comes from its repository (`uv sync` in a checkout, or `pip install "tau2 @ git+https://github.com/sierra-research/tau2-bench"`) |
+| `policyguard-ai[dev]` | All of the above plus test, lint and type-check tools |
 
 ## Develop
 

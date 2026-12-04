@@ -8,6 +8,7 @@ import json
 import subprocess
 from pathlib import Path
 
+from . import paths
 from .facts import load_vocabulary
 from .models import use_domain
 from .transport import ProviderRefusal
@@ -47,8 +48,10 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True, metavar="<command>")
     commands.add_parser("install-opa", help="Download the pinned, checksum-verified OPA binary")
     compiling = commands.add_parser("compile", help="Compile a policy document into a reviewable rule bundle (live model)")
-    for name in ("source", "document-id", "config", "database", "output"):
+    for name in ("source", "document-id", "database", "output"):
         compiling.add_argument(f"--{name}", required=True)
+    compiling.add_argument("--config", type=paths.provider_file, required=True,
+                           help="Provider config naming the model: a file, or a shipped one by name (nvidia-nemotron)")
     compiling.add_argument("--samples", type=int, default=1,
                            help="Compile this many times and deliver the draft that agrees most with the others")
     compiling.add_argument("--previous", type=Path,
@@ -68,7 +71,7 @@ def main():
     wanted.add_argument("--vocabulary", type=Path, help="JSON object {fact: [type, meaning]} to bind")
     wanted.add_argument("--policy", type=Path, help="Policy text to propose facts for")
     drafting.add_argument("--examples", type=Path, help="JSON list of real calls {tool, arguments, state, session}")
-    drafting.add_argument("--config", type=Path, required=True, help="Provider config, as for compile")
+    drafting.add_argument("--config", type=paths.provider_file, required=True, help="Provider config, as for compile")
     drafting.add_argument("--samples", type=int, default=1,
                           help="Draft this many times and keep, per fact, the binding the drafts agree on "
                                "(needs --vocabulary and --examples)")
@@ -102,7 +105,7 @@ def main():
                           help="For a tool the policy never speaks about: keep it refused, so its calls are blocked")
     resolving.add_argument("--sentence", help="For a tool the policy never speaks about: the policy sentence, word for "
                                               "word, that its permission rests on")
-    resolving.add_argument("--config", type=Path, help="With --answer: provider config, as for compile")
+    resolving.add_argument("--config", type=paths.provider_file, help="With --answer: provider config, as for compile")
     resolving.add_argument("--why", help="The reason; it stays with the clause and in review_log.json")
     def with_vocabulary(command):
         vocabulary = command.add_mutually_exclusive_group()
