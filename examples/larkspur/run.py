@@ -62,6 +62,8 @@ def main(verbose=False, gate=HERE / "gate"):
                 print(f"      {guard.feedback(decision)}")
             if verbose and not right and call["id"] in KNOWN:
                 print(f"      known: {KNOWN[call['id']]}")
+            if guard.journal is not None:
+                guard.journal.close()  # its file can go with the folder, on Windows too
     right = sum(ok for _, _, ok in results)
     wrongly_allowed = [call["id"] for call, decision, ok in results if not ok and decision["kind"] == "ALLOW"]
     wrongly_refused = [call["id"] for call, decision, ok in results if not ok and decision["kind"] != "ALLOW"]

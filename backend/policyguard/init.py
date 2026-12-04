@@ -834,8 +834,9 @@ def _files(out: Path, record: Mapping[str, Any], schemas: Sequence[Mapping[str, 
            examples: Sequence[Mapping[str, Any]], write: Sequence[str] = FILES) -> None:
     """Write those of README.md and run.sh that `write` names."""
     inputs = record["inputs"]
-    policy = _relative(str(_located(inputs["policy"]["path"], out)), out)
-    config = ((inputs["config"].get("provider") or _relative(str(_config_path(inputs["config"], out)), out))
+    policy = Path(_relative(str(_located(inputs["policy"]["path"], out)), out)).as_posix()  # as a shell writes it
+    config = ((inputs["config"].get("provider")
+               or Path(_relative(str(_config_path(inputs["config"], out)), out)).as_posix())
               if inputs.get("config") else "MODEL.json")
     held = _read_json(out / "bundle" / "open_clauses.json", "the bundle's open clauses")
     signed = record["done"]["cases"]["signed_by"]

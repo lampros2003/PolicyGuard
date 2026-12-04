@@ -4,3 +4,5 @@ policies/examples/refund-ir/source.md text eol=lf
 policies/** text eol=lf
 evaluation/*.json text eol=lf
 *.sh text eol=lf
+# The examples' gates record each input's byte hash (LF on every OS).
+examples/** text eol=lf
