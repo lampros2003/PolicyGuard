@@ -201,7 +201,10 @@ policyguard compile --source policy.md --document-id helpdesk --config model.jso
 
 The first reads the policy and writes the vocabulary file (`gate/vocabulary.json` above), the second compiles the
 policy over it. [`examples/helpdesk`](examples/helpdesk) is that path run on an IT helpdesk policy, with the files as
-the commands wrote them and 21 calls to try: `python examples/helpdesk/run.py`.
+the commands wrote them and 21 calls to try: `python examples/helpdesk/run.py`. [`examples/larkspur`](examples/larkspur)
+is `policyguard init` run once on a SaaS support and billing policy (ten tools, 936 words): the gate it wrote decides
+all 35 calls labelled from the policy beforehand as the policy says (`python examples/larkspur/run.py`), and
+`live_agent.py` puts it in front of a live model that talks with scripted customers, in process or over HTTP.
 
 ### The conversation and earlier calls
 
