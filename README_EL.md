@@ -11,6 +11,7 @@
 
 - `backend/policyguard/`: ο πυρήνας (γλώσσα κανόνων, compiler, πύλη, OPA, web)· `backend/tests/`: τα τεστ
 - `policies/`: πολιτικές και σχέδια κανόνων ανά πεδίο · `evaluation/`: ανεξάρτητη μέτρηση · `scripts/`: επιδείξεις και βοηθητικά τεστ
+- `examples/dot-refunds/`: το `policyguard init` μία φορά σε πραγματικό κανονισμό, τον κανόνα επιστροφών χρημάτων του Υπουργείου Μεταφορών των ΗΠΑ για τις αεροπορικές εταιρείες (14 CFR Part 260, αυτούσια αποσπάσματα από το eCFR)· η πύλη του αποφασίζει 25 από τις 49 κλήσεις που επισημάνθηκαν από τον κανονισμό πριν από τη μεταγλώττιση όπως ορίζει ο κανονισμός (`python examples/dot-refunds/run.py`, που εξηγεί καθεμία από τις άλλες 24)
 - `docs/`: `ARCHITECTURE_EL.md` (αρχιτεκτονική), αρχεία αποτελεσμάτων `*.json`, `PolicyGuard_One_Pager_EL.docx`, `presentation/` (`index.html` και `PolicyGuard_Presentation.pptx`), `figures/`, `episodes/`
 
 ## Εκτέλεση (Python 3.12 και uv)
