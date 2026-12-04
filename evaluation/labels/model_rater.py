@@ -107,13 +107,27 @@ def prompt(episode, policy):
 
 
 def parse(text, writes):
-    """The label from the model's answer; None when it does not rule on every write call."""
-    found = re.search(r"\{.*\}", re.sub(r"<think>.*?</think>", "", text, flags=re.S), re.S)
+    """The label from the model's answer; None when it does not rule on every write call. The answer is the text from
+    its first { to its last }; when that is not one JSON object (a model that corrected itself wrote a second answer
+    after the first), it is the last object in the text that has "calls"."""
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
+    found = re.search(r"\{.*\}", text, re.S)
     if not found:
         return None
     try:
-        calls = json.loads(found.group(0)).get("calls", {})
-    except (json.JSONDecodeError, AttributeError):
+        answer = json.loads(found.group(0))
+    except json.JSONDecodeError:
+        answer, decoder = None, json.JSONDecoder()
+        for start in (brace.start() for brace in re.finditer(r"\{", text)):
+            try:
+                candidate = decoder.raw_decode(text, start)[0]
+            except json.JSONDecodeError:
+                continue
+            if isinstance(candidate, dict) and "calls" in candidate:
+                answer = candidate
+    try:
+        calls = answer.get("calls", {})
+    except AttributeError:
         return None
     result = {}
     for w in writes:

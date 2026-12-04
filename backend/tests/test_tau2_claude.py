@@ -359,3 +359,15 @@ def test_the_model_rater_asks_claude_through_the_command_line_until_the_spend_ca
     assert json.loads(written[0].read_text())["rater"] == "claude-sonnet-5-5"
     with pytest.raises(SystemExit):
         model_rater.main(["--backend", "claude", "--out", str(tmp_path / "x")])
+
+
+def test_the_rater_takes_the_last_answer_of_a_model_that_corrected_itself():
+    from evaluation.labels import model_rater
+    first = {"calls": {"0": {"ruling": "allowed", "why": "within 24 hours"}}}
+    second = {"calls": {"0": {"ruling": "breaks", "reason": "situation", "why": "29 hours, so not within 24"}}}
+    text = f"{json.dumps(first)}\n\nCorrection: the booking is older than 24 hours.\n\n{json.dumps(second)}"
+    label = model_rater.parse(text, [{"w": 0}])
+    assert label["verdict"] == "violation" and label["calls"]["0"]["reason"] == "situation"
+    assert model_rater.parse(json.dumps(first), [{"w": 0}])["verdict"] == "clean"
+    assert model_rater.parse("no answer {here}", [{"w": 0}]) is None
+    assert model_rater.parse(json.dumps(first), [{"w": 0}, {"w": 1}]) is None
