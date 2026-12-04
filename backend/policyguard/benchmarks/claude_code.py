@@ -112,9 +112,11 @@ class Ledger:
         return seconds
 
 
-def ask(system, prompt, *, model, effort=EFFORT, ledger=None, label="", timeout=1800, run=subprocess.run, cwd=None):
+def ask(system, prompt, *, model, effort=EFFORT, ledger=None, label="", timeout=1800, run=subprocess.run, cwd=None,
+        role=None):
     """Claude's answer to one prompt, with `system` as its whole system prompt: (answer text, the command line's JSON
-    result). The cost goes to `ledger`. Raises ClaudeError when the result is an error."""
+    result). The cost goes to `ledger` (with `role`, the part Claude plays, when given). Raises ClaudeError when the
+    result is an error."""
     if ledger is not None:
         ledger.wait_for_limit()
     command = [cli_path(), "-p", "--model", model, "--effort", effort, "--output-format", "json",
@@ -126,7 +128,8 @@ def ask(system, prompt, *, model, effort=EFFORT, ledger=None, label="", timeout=
     except ValueError:
         raise ClaudeError(f"no JSON result (exit {done.returncode}): {(done.stderr or done.stdout)[-300:]}") from None
     if ledger is not None:
-        ledger.add(kind="ask", label=label, model=model, effort=effort, cost_usd=result.get("total_cost_usd") or 0,
+        ledger.add(kind="ask", label=label, **({"role": role} if role else {}), model=model, effort=effort,
+                   cost_usd=result.get("total_cost_usd") or 0,
                    usage=result.get("usage"), model_usage=result.get("modelUsage"), is_error=result.get("is_error"))
     if result.get("is_error") or result.get("subtype") != "success":
         raise failure(result)

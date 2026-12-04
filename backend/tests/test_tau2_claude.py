@@ -21,7 +21,7 @@ tau2 = pytest.importorskip("tau2")
 from tau2.data_model.message import AssistantMessage, SystemMessage, ToolMessage, UserMessage  # noqa: E402
 
 from policyguard.benchmarks.claude_code import ClaudeError, Ledger, ask  # noqa: E402
-from policyguard.benchmarks.tau2_claude import ClaudeTurns  # noqa: E402
+from policyguard.benchmarks.tau2_claude import ClaudeTurns, claude_user_class  # noqa: E402
 from policyguard.benchmarks.tau2_guard import ModelJudge, guarded_agent_class  # noqa: E402
 
 
@@ -195,6 +195,76 @@ def test_calls_go_back_to_tau2_together_and_its_tool_messages_are_what_claude_re
     assert entry["kind"] == "tau2-turn" and entry["label"] == "airline/1-R1-t1" and entry["model"] == "the-model"
 
 
+def test_claude_plays_the_user_on_the_flipped_history_and_its_device_calls_go_to_the_orchestrator(tmp_path):
+    from tau2.user.user_simulator import UserSimulator
+    device = [SimpleNamespace(openai_schema={"type": "function", "function": {
+        "name": "check_status_bar", "description": "What the phone's status bar shows",
+        "parameters": {"type": "object", "properties": {}}}})]
+    line = FakeCommandLine([["Hi, my phone has no signal."], [("u1", "check_status_bar", {})],
+                            ["It says airplane mode is on. I turned it off and it works. ###STOP###"]])
+    ledger = Ledger(tmp_path / "spend.jsonl")
+    turns = ClaudeTurns(device, model="the-user-model", effort="low", ledger=ledger, label="telecom/1-R1-t1",
+                        connect=line.connect, timeout=20, role="user")
+    user = claude_user_class()(turns, tools=device, instructions="Your phone shows no signal.", llm="claude-code/x")
+    state = user.get_init_state()
+    message, state = user.generate_next_message(GREETING, state)
+    assert message.role == "user" and message.content == "Hi, my phone has no signal." and not message.tool_calls
+    assert line.prompts == ["Hi! How can I help you today?"] and line.spec["system"] == user.system_prompt
+    assert "Your phone shows no signal." in line.spec["system"] and line.spec["effort"] == "low"
+    assert [tool["name"] for tool in line.spec["tools"]] == ["check_status_bar"]
+    message, state = user.generate_next_message(
+        AssistantMessage(role="assistant", content="Please check your status bar."), state)
+    assert message.content is None and [(c.id, c.name, c.requestor) for c in message.tool_calls] == [
+        ("u1", "check_status_bar", "user")]
+    message, state = user.generate_next_message(
+        ToolMessage(id="u1", role="tool", content="Airplane mode: on", requestor="user"), state)
+    assert line.seen == [("check_status_bar", "Airplane mode: on", False)] and UserSimulator.is_stop(message)
+    assert line.prompts == ["Hi! How can I help you today?", "Please check your status bar."]
+    turns.close()
+    entries = [json.loads(entry) for entry in (tmp_path / "spend.jsonl").read_text().splitlines()]
+    assert [(e["role"], e["model"], e["label"]) for e in entries] == [("user", "the-user-model", "telecom/1-R1-t1")] * 2
+    assert turns.cost_usd == pytest.approx(0.02) and line.closed
+
+    plain = FakeCommandLine([["I want to cancel my trip."]])
+    turns = ClaudeTurns(None, model="m", ledger=None, connect=plain.connect, timeout=20, role="user")
+    user = claude_user_class()(turns, tools=None, instructions="Cancel the trip.", llm="claude-code/x")
+    message, _ = user.generate_next_message(GREETING, user.get_init_state())
+    assert message.content == "I want to cancel my trip." and plain.spec["tools"] == []
+    turns.close()
+
+
+def test_the_judge_through_the_command_line_answers_each_call_alone_and_logs_its_cost_as_the_judge(tmp_path, monkeypatch):
+    import functools
+
+    from scripts.tau2_pilot import claude_sides
+    from scripts.tau2_run import claude_judge
+    monkeypatch.setenv("CLAUDE_CLI", "/path/to/claude")
+    ran = []
+
+    def run(command, **kwargs):
+        ran.append(kwargs["input"])
+        return subprocess.CompletedProcess(command, 0, json.dumps({
+            "type": "result", "subtype": "success", "is_error": False, "result": '{"decision": "ALLOW", "reason": "ok"}',
+            "total_cost_usd": 0.03, "usage": {"input_tokens": 5, "cache_creation_input_tokens": 4000, "output_tokens": 30}}), "")
+
+    ledger = Ledger(tmp_path / "spend.jsonl")
+    ask_judge = claude_judge("claude-sonnet", ledger, "airline/2-R5-t1", answer=functools.partial(ask, run=run))
+    gate = ModelJudge("airline", "POLICY", ask_judge)
+    call = SimpleNamespace(name="cancel_reservation", arguments={"reservation_id": "A"})
+    for _ in range(2):
+        decision = gate.decide(call, [UserMessage(role="user", content="Cancel A, yes.")], None)
+    assert decision["kind"] == "ALLOW" and decision["judge"]["usage"] == {"prompt_tokens": 4005, "completion_tokens": 30,
+                                                                         "cost_usd": 0.03}
+    assert len(ran) == 2 and "<proposed_call>" in ran[0] and ask_judge.calls == 2
+    entries = [json.loads(entry) for entry in (tmp_path / "spend.jsonl").read_text().splitlines()]
+    assert [(e["kind"], e["role"], e["label"], e["model"]) for e in entries] == [
+        ("ask", "judge", "airline/2-R5-t1", "claude-sonnet-5-5")] * 2
+    assert ledger.total() == pytest.approx(0.06)
+    agent = SimpleNamespace(claude={"judge": ask_judge})
+    assert claude_sides(agent) == {"judge": {"backend": "claude-code", "model": "claude-sonnet-5-5", "effort": "medium",
+                                             "cost_usd": 0.06, "calls": 2}}
+
+
 def judge(answers):
     def ask(system, question):
         return answers.pop(0), {"prompt_tokens": 10, "completion_tokens": 2}
@@ -320,6 +390,15 @@ def test_the_claude_backed_agent_model_needs_the_command_line_not_a_key_and_a_sp
     with pytest.raises(SystemExit) as stopped:
         tau2_pilot.main()
     assert stopped.value.code == 2 and not (tmp_path / "o").exists()
+    assert claude_backed("claude-haiku") and MODELS["claude-haiku"]["claude_model"] == "claude-haiku-5-5"
+    assert MODELS["claude-haiku"]["effort"] == "low"
+    live_setup("claude-sonnet", "claude-sonnet", user="claude-haiku")
+    for sides in (["--user-model", "claude-haiku"], ["--user-model", "nemotron-super", "--judge-model", "claude-sonnet"]):
+        monkeypatch.setattr(sys, "argv", ["tau2_pilot", "--domain", "airline", "--tasks", "1", "--out-dir",
+                                          str(tmp_path / "o"), "--model", "nemotron-super", *sides])
+        with pytest.raises(SystemExit) as stopped:
+            tau2_pilot.main()
+        assert stopped.value.code == 2 and not (tmp_path / "o").exists()
     args = SimpleNamespace(domain="airline", trial=1, model="claude-sonnet", user_model="nemotron-super",
                            retry_connection_errors=5, draft=None, judge_model=None, guard_model=None, stop_after_errors=3,
                            spend_ledger=tmp_path / "spend.jsonl", spend_cap_usd=85.0)

@@ -38,15 +38,19 @@ def lost_in_a_row(rows):
     return count
 
 
-def agent_backend(agent):
-    """What an agent reached another way than litellm reports of the episode: its cost as the command line reports it,
-    its turns, the text it wrote beside tool calls (not sent to the user) and the rate-limit states it saw."""
-    complete = getattr(agent, "complete", None)
-    if complete is None or getattr(complete, "cost_usd", None) is None:
-        return None
-    return {"backend": "claude-code", "model": complete.model, "effort": complete.effort,
-            "cost_usd": round(complete.cost_usd, 6), "turns": complete.turns, "dropped_text": complete.dropped,
-            "rate_limits": complete.limits[-3:]}
+def claude_sides(agent):
+    """What the parts played through the Claude Code command line (agent, user, judge; see `run_task`) report of the
+    episode: each one's cost as the command line reports it, and for the agent and the user their turns, the text
+    written beside tool calls (not sent on) and the rate-limit states seen; the judge its number of calls."""
+    found = {}
+    for side, part in (getattr(agent, "claude", None) or {}).items():
+        found[side] = {"backend": "claude-code", "model": part.model, "effort": part.effort,
+                       "cost_usd": round(part.cost_usd, 6)}
+        if side == "judge":
+            found[side]["calls"] = part.calls
+        else:
+            found[side].update(turns=part.turns, dropped_text=part.dropped, rate_limits=part.limits[-3:])
+    return found
 
 
 def _median(values):
@@ -101,9 +105,9 @@ def main():
     parser.add_argument("--first-trial", type=int, default=1, help="Run trials first..first+trials-1 (parallel processes)")
     parser.add_argument("--out-dir", type=Path, required=True)
     parser.add_argument("--budget-microusd", type=int, help="stop when this process has spent this much (default: $2.50, "
-                        "or the spend cap for an agent model reached through the Claude Code command line)")
-    parser.add_argument("--spend-ledger", type=Path, help="the spend ledger of an agent model reached through the Claude "
-                        "Code command line: each of its turns' cost is appended there")
+                        "or the spend cap when a model is reached through the Claude Code command line)")
+    parser.add_argument("--spend-ledger", type=Path, help="the spend ledger of the agent, user or judge models reached "
+                        "through the Claude Code command line: each of their turns' cost is appended there")
     parser.add_argument("--spend-cap-usd", type=float, help="start no episode once the spend ledger's total reaches this")
     parser.add_argument("--per-episode-reserve", type=int, default=60_000, help="Stop if the next episode could exceed the budget")
     parser.add_argument("--max-steps", type=int, default=100, help="declaration F: 50, FraudBench's own setting")
@@ -112,12 +116,11 @@ def main():
     args = parser.parse_args()
     if args.out_dir.exists():
         parser.exit(2, "Use a fresh --out-dir\n")
-    if any(m and claude_backed(m) for m in (args.user_model, args.judge_model)):
-        parser.exit(2, "Only the agent can be a model reached through the Claude Code command line\n")
     ledger = None
-    if claude_backed(args.model):
+    claude = [m for m in (args.model, args.user_model, args.judge_model) if m and claude_backed(m)]
+    if claude:
         if not args.spend_ledger or args.spend_cap_usd is None:
-            parser.exit(2, f"{args.model} needs --spend-ledger and --spend-cap-usd\n")
+            parser.exit(2, f"{claude[0]} needs --spend-ledger and --spend-cap-usd\n")
         from policyguard.benchmarks.claude_code import Ledger
         ledger = Ledger(args.spend_ledger, args.spend_cap_usd)
     if args.budget_microusd is None:
@@ -185,10 +188,11 @@ def main():
                    **usage_cost(simulation, rates, agent.hidden_usage, user_rates), **counted,
                    "refusals": sum(e["kind"] != "ALLOW" and e["enforced"] for e in agent.log),
                    "guard_log": agent.log}
-            backend = agent_backend(agent)
-            if backend:
-                row["cost_microusd"]["agent"] = round(backend["cost_usd"] * 1_000_000)
-                row["agent_backend"] = backend
+            sides = claude_sides(agent)
+            for side, found in sides.items():
+                row["cost_microusd"][side] = round(found["cost_usd"] * 1_000_000)
+            if sides:
+                row["claude"] = sides
         if retry:
             row["retry_of_connection_error"] = True
         with (args.out_dir / "rows.jsonl").open("a", encoding="utf-8") as handle:
@@ -224,7 +228,8 @@ def main():
     summary = {"source": f"tau2-bench {args.domain} @b7ea9074, " + (str(args.tasks_file) if args.tasks_file else f"{args.split} split"),
                "reward": ("none here: FraudBench NL assertions, judged by scripts.fraudbench" if args.domain == "fraudbench"
                           else "tau2 ENV (database state) only"), "max_steps": args.max_steps,
-               "mode": {"agent": f"LIVE {args.model}", "user": f"LIVE {args.user_model} simulator"},
+               "mode": {"agent": f"LIVE {args.model}", "user": f"LIVE {args.user_model} simulator",
+                        **({"judge": f"LIVE {args.judge_model}"} if args.judge_model else {})},
                "model": args.model, "rates": {"agent": rates["label"], "user": user_rates["label"]},
                "spent_microusd": spent, "arms": arms, "draft": str(args.draft) if args.draft else None, "summary": summarize(final)}
     (args.out_dir / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")

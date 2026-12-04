@@ -21,6 +21,13 @@ message is either text for the user or tool calls), and recorded in `dropped`.
 
 The cost of each of Claude's turns, as the command line reports it, goes to the spend ledger; `cost_usd` is the
 episode's.
+
+The same turns play τ²-bench's user (`role="user"`): `claude_user_class()` is tau2's `UserSimulator` with the next
+user message written by `ClaudeTurns` instead of litellm, on the history tau2 itself would send (the user simulator's
+system prompt, then the conversation with the roles flipped, so the agent's messages are what Claude reads as the
+other side). A user with tools (telecom's device) has them served the same way: the orchestrator runs the user's
+calls on the user's environment and its ToolMessages are the results Claude reads. A user without tools gets no tool
+server at all.
 """
 import asyncio
 import json
@@ -56,11 +63,11 @@ async def sdk_client(spec, run_tool):
         text, error = await run_tool(name, arguments or {})
         return CallToolResult.model_validate({"content": [{"type": "text", "text": text}], "isError": bool(error)})
 
-    server = build_tool_server(SERVER, "1.0.0", wire, run)
+    servers = {SERVER: {"type": "sdk", "name": SERVER, "instance": build_tool_server(SERVER, "1.0.0", wire, run)}} if wire else {}
     options = ClaudeAgentOptions(
         cli_path=spec.get("cli") or cli_path(), model=spec["model"], effort=spec["effort"], system_prompt=spec["system"],
         tools=[], allowed_tools=[f"mcp__{SERVER}__{tool['name']}" for tool in spec["tools"]],
-        mcp_servers={SERVER: {"type": "sdk", "name": SERVER, "instance": server}}, strict_mcp_config=True,
+        mcp_servers=servers, strict_mcp_config=True,
         setting_sources=[], extra_args={"disable-slash-commands": None, "no-session-persistence": None},
         include_partial_messages=True, cwd=spec.get("cwd"), env=environment(spec["effort"]),
         max_budget_usd=spec.get("max_budget_usd"))
@@ -70,14 +77,15 @@ async def sdk_client(spec, run_tool):
 
 
 class ClaudeTurns:
-    """The agent's turns by Claude, for one episode. `generate(messages)` -> tau2 AssistantMessage; `close()` ends the
-    session (a turn still open is finished first, so its cost is reported). `connect(spec, run_tool)` makes the
-    client (by default `sdk_client`); `ledger` is a `claude_code.Ledger`."""
+    """The agent's (or, with `role="user"`, the user's) turns by Claude, for one episode. `generate(messages)` -> tau2
+    AssistantMessage; `close()` ends the session (a turn still open is finished first, so its cost is reported).
+    `connect(spec, run_tool)` makes the client (by default `sdk_client`); `ledger` is a `claude_code.Ledger`, whose
+    entries carry `label` and `role`."""
 
     def __init__(self, tools, *, model, effort=EFFORT, ledger=None, label="", cwd=None, max_budget_usd=None,
-                 connect=None, timeout=3600, cli=None):
-        self.tools = [tool.openai_schema["function"] for tool in tools]
-        self.model, self.effort, self.ledger, self.label = model, effort, ledger, label
+                 connect=None, timeout=3600, cli=None, role="agent"):
+        self.tools = [tool.openai_schema["function"] for tool in tools or []]
+        self.model, self.effort, self.ledger, self.label, self.role = model, effort, ledger, label, role
         self.cwd, self.max_budget_usd, self.timeout, self.cli = cwd, max_budget_usd, timeout, cli
         self.connect = connect or sdk_client
         self.client = self.stream = None
@@ -85,7 +93,7 @@ class ClaudeTurns:
         self.seen, self.returned, self.in_turn, self.closed, self.turn_texts = 0, [], False, False, []
         self.batch, self.results, self.waiters, self.auto = {}, [], [], None
         self.loop = asyncio.new_event_loop()
-        self.thread = threading.Thread(target=self.loop.run_forever, name="claude-turns", daemon=True)
+        self.thread = threading.Thread(target=self.loop.run_forever, name=f"claude-{role}", daemon=True)
         self.thread.start()
 
     # --- the tau2 side (called from the orchestrator's thread) ---
@@ -238,7 +246,8 @@ class ClaudeTurns:
         cost = total - self.session_cost if total >= self.session_cost else total
         self.session_cost, self.cost_usd, self.turns, self.in_turn = total, self.cost_usd + cost, self.turns + 1, False
         if self.ledger is not None:
-            self.ledger.add(kind="tau2-turn", label=self.label, model=self.model, effort=self.effort, turn=self.turns,
+            self.ledger.add(kind="tau2-turn", label=self.label, role=self.role, model=self.model, effort=self.effort,
+                            turn=self.turns,
                             cost_usd=round(cost, 7), session_cost_usd=total, usage=result.usage,
                             model_usage=result.model_usage, is_error=result.is_error, subtype=result.subtype)
         return cost
@@ -293,3 +302,32 @@ class ClaudeTurns:
         finally:
             if self.client is not None:
                 await asyncio.wait_for(self.client.disconnect(), 60)
+
+
+def claude_user_class():
+    """tau2's `UserSimulator`, its next message written by `turns` (a `ClaudeTurns` with `role="user"`) in place of
+    litellm: `claude_user_class()(turns, tools=..., instructions=..., llm=...)`."""
+    from tau2.data_model.message import MultiToolMessage, ToolCall, ToolMessage, UserMessage
+    from tau2.user.user_simulator import UserSimulator
+
+    class ClaudeUser(UserSimulator):
+        def __init__(self, turns, **kwargs):
+            super().__init__(**kwargs)
+            self.turns = turns
+
+        def _generate_next_message(self, message, state):
+            if isinstance(message, MultiToolMessage):
+                state.messages.extend(message.tool_messages)
+            elif isinstance(message, ToolMessage):
+                state.messages.append(message)
+            elif message.has_content() or message.is_tool_call():
+                state.messages.append(message)
+            reply = self.turns(state.system_messages + state.flip_roles())
+            user_message = UserMessage(role="user", content=reply.content, cost=reply.cost, usage=reply.usage,
+                                       raw_data=reply.raw_data)
+            if reply.tool_calls:
+                user_message.tool_calls = [ToolCall(id=call.id, name=call.name, arguments=call.arguments, requestor="user")
+                                           for call in reply.tool_calls]
+            return user_message
+
+    return ClaudeUser

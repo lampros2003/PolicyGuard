@@ -90,8 +90,8 @@ def main(argv=None):
     parser.add_argument("--stop-after-errors", type=int, default=0,
                         help="each process stops when this many episodes in a row are lost to connection or rate-limit "
                              "errors; launching again runs what is left")
-    parser.add_argument("--spend-ledger", type=Path, help="an agent model reached through the Claude Code command line: "
-                        "the ledger its cost goes to")
+    parser.add_argument("--spend-ledger", type=Path, help="models reached through the Claude Code command line "
+                        "(agent, user or judge): the ledger their cost goes to")
     parser.add_argument("--spend-cap-usd", type=float, help="start no chunk, and no episode, once the ledger's total "
                         "reaches this")
     parser.add_argument("--dry-run", action="store_true")
