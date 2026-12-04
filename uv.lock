@@ -2320,7 +2320,7 @@ wheels = [
 ]
 
 [[package]]
-name = "policyguard"
+name = "policyguard-ai"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
@@ -2330,7 +2330,6 @@ dependencies = [
 [package.optional-dependencies]
 bench = [
     { name = "agentdojo" },
-    { name = "tau2" },
 ]
 dev = [
     { name = "agentdojo" },
@@ -2344,7 +2343,6 @@ dev = [
     { name = "pytest" },
     { name = "python-multipart" },
     { name = "ruff" },
-    { name = "tau2" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 web = [
@@ -2353,6 +2351,11 @@ web = [
     { name = "jinja2" },
     { name = "python-multipart" },
     { name = "uvicorn", extra = ["standard"] },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "tau2" },
 ]
 
 [package.metadata]
@@ -2365,15 +2368,17 @@ requires-dist = [
     { name = "jinja2", marker = "extra == 'web'", specifier = ">=3.1" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.13" },
     { name = "playwright", marker = "extra == 'dev'", specifier = ">=1.45" },
-    { name = "policyguard", extras = ["web", "bench"], marker = "extra == 'dev'" },
+    { name = "policyguard-ai", extras = ["web", "bench"], marker = "extra == 'dev'" },
     { name = "pydantic", specifier = ">=2.10,<3" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8,<10" },
     { name = "python-multipart", marker = "extra == 'web'", specifier = ">=0.0.9" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.8" },
-    { name = "tau2", marker = "extra == 'bench'", git = "https://github.com/sierra-research/tau2-bench?rev=b7ea9074c1cba482b30687fecdb5c8425fd6f619" },
     { name = "uvicorn", extras = ["standard"], marker = "extra == 'web'", specifier = ">=0.30" },
 ]
 provides-extras = ["web", "bench", "dev"]
+
+[package.metadata.requires-dev]
+dev = [{ name = "tau2", git = "https://github.com/sierra-research/tau2-bench?rev=b7ea9074c1cba482b30687fecdb5c8425fd6f619" }]
 
 [[package]]
 name = "propcache"

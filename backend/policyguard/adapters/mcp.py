@@ -7,7 +7,8 @@ server, and the agent gets the guard's feedback as an error result of the tool. 
 this call is all it lacks and the client takes elicitation, the proxy asks the user through the client and, on a yes,
 confirms the call in the conversation and decides again. Both protocol eras are spoken: with the initialize handshake
 the proxy sends an `elicitation/create` request; with per-request metadata it answers with an `input_required` result
-and reads the user's answer from the retried call.
+and reads the user's answer from the retried call. A call the user was asked about this way and did not confirm is
+refused with feedback that says so, in place of the conversation's reason why the call is not confirmed.
 
 A call the guard holds for a person (a guard with a log) is answered with the guard's feedback, which names its queue
 item. A gate that waits (`Gate(wait=...)`, `mcp-proxy --wait`) first waits that long for a person's answer, while other
@@ -29,6 +30,7 @@ PROTOCOL = "2025-11-25"
 VERSION_META = "io.modelcontextprotocol/protocolVersion"
 CAPABILITIES_META = "io.modelcontextprotocol/clientCapabilities"
 CONFIRM = "policyguard_confirm"
+ASKED = "The user was asked to confirm this call and did not."
 STATE_PREFIX = "policyguard:"
 SERVER_GONE = -32000
 NEXT: Any = object()
@@ -376,9 +378,10 @@ class McpProxy:
             "inputRequests": {CONFIRM: {"method": "elicitation/create", "params": self._question(decision)}}}})
 
     def _refuse(self, identifier: Any, decision: Mapping[str, Any], modern: bool, asked: bool) -> None:
-        text = self.gate.feedback(decision)
-        if asked:
-            text += " The user was asked to confirm this call and did not."
+        if asked and decision.get("confirmation"):  # the proxy asked the user itself, beside the conversation
+            text = self.gate.feedback({**decision, "confirmation": ASKED})
+        else:
+            text = self.gate.feedback(decision) + (f" {ASKED}" if asked else "")
         told = {mark: decision[mark] for mark in ("held", "denied") if mark in decision}
         result: dict[str, Any] = {"content": [{"type": "text", "text": text}], "isError": True, "_meta": {
             "policyguard/decision": {"kind": decision["kind"], "rules": decision["rules"], **told}}}

@@ -9,10 +9,13 @@ drafts disagreed on. A person reviews what remains, as with rules.
 """
 
 import json
+import re
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
+from .transport import ProviderRefusal
 from .facts import (COMPARISONS, OPERANDS, OPERATORS, UNARY, Binding, Bindings, argument_bindings,
                     check_bindings)
 
@@ -50,6 +53,11 @@ A binding is one JSON expression. Every node is an object with exactly one opera
   {"eq"|"ne"|"lt"|"le"|"gt"|"ge": [X, Y]} comparison, gives a bool
   {"in": [X, Y]}                          X is an item of list Y or a key of map Y
   {"all"|"any": [X, ...]}, {"not": X}     over bools
+  {"text": X}                             X as text: a text as it is, a number in digits (an id that may come as a
+                                          number, compared with one that is a text)
+  {"lower": X}                            the text X in lower case
+  {"split": X, "on": ","}                 the parts of the text X between commas (omit on: between runs of spaces)
+  {"join": X, "with": " "}                the texts of the list X one after another, with `with` between them
   {"history": "tool", "same": ["argument", ...], "hours": 24}
                                           how many calls of that tool have already run with the same values of these
                                           arguments as this call, in the last `hours` (omit hours: ever). The gate
@@ -58,11 +66,16 @@ A binding is one JSON expression. Every node is an object with exactly one opera
   {"confirmed": "call"}                   whether the user confirmed exactly this call: this tool with these
                                           arguments. Use it for "explicit confirmation before ...": a yes to other
                                           values (another total) is not a yes to this call
-  {"mentioned": X}                        whether the user wrote the value X (an id, an amount) in their messages
+  {"session": "called.<tool>"}            whether that tool already ran in this conversation (the conversation keeps
+                                          it, whatever the session fields list): use it for "before X, the agent
+                                          must do Y in the same chat"
+  {"mentioned": X}                        whether the user wrote the value X (an id, an amount) in their messages;
+                                          with "as": "text" anywhere in their words (an email address), "digits"
+                                          its digits however punctuated (a phone number), "date" in a usual spelling
   {"stated": {"category": ["phrase", ...], ...}}
                                           the category of the user's latest message that uses one of its phrases
                                           (the reason they gave); a `*` in a word stands for any letters
-The last four are unknown when the host runs without a log or a conversation, never false. `mentioned` and `stated`
+The last five are unknown when the host runs without a log or a conversation, never false. `mentioned` and `stated`
 read only the user's own words: use them for what the policy takes from the user (the reason they give, whether
 they gave their id themselves), never for a fact about the world.
 Nest `get` to walk into the state. Two examples, for a state with a map `orders` from order id to a record:
@@ -106,19 +119,49 @@ rules themselves. So, in a binding:
 - no all, any or not: bind each condition's readings as their own facts (the level, the system, the employment
   type) and let the rules combine them.
 - `scale` only converts a unit (by 100 for cents, by 60 for minutes), never multiplies by a number the policy states.
+- a date or time is not a reading a rule can use, as rules compare numbers: for "within 30 days of payment" or "in the
+  last 30 days before renewal", bind the whole days between the two dates ({"duration": [X, Y], "unit": "days"}) as
+  an int, and leave the 30 to the rule.
+- a window of time is where to count, as the hours of `history` are: for "at most two credits in any 30-day period"
+  over records the state keeps, count the records of the window, {"len": {"filter": X, "as": "c", "where": {"le":
+  [{"duration": [{"get": {"var": "c"}, "key": "issued_on"}, {"session": "today"}], "unit": "days"}, {"const": 30}]}}},
+  and the rule compares the count with two. A filter's condition may compare such a duration with the window, and
+  nothing else with a constant.
+- records picked by more than one condition are picked one condition at a time, not with all: for "the open tickets
+  of the customer the call names", filter by the relation and count by the field, {"count": {"filter": X, "as": "t",
+  "where": {"eq": [{"get": {"var": "t"}, "key": "customer_id"}, {"arg": "customer_id"}]}}, "where": "status", "is":
+  {"const": "open"}}, and the rule compares the count with zero.
+- an approval a person gives outside the chat ("needs the approval of a manager", a sign-off) is a yes/no the host
+  records in the session once it is given: bind it as {"session": "<field>"} even though no session field lists it
+  yet, and do not mark it a prerequisite, as nothing said in the chat gives it. Until the host records it, a call
+  whose rules need it goes to a person to decide.
 - eq or ne between two readings, and `in`, relate readings and are fine: whether the requester is the account's
   owner, whether a card is one of the user's cards.
 Mark a fact "prerequisite": true when it is a yes/no the agent or the user can still make true in this
-conversation: an explicit confirmation ({"confirmed": "call"}), an identity check the host records in the session.
+conversation: an explicit confirmation ({"confirmed": "call"}), an identity check the host records in the session,
+a step the agent must take first in the same chat ({"session": "called.<tool>"}).
 Only a bool that reads a session field or `confirmed` can be one. A fact about the world (a status, a number of
 days, a count, who someone is) is never one: nothing said in the conversation changes it.
 """
 
+NEEDED = """
+`needed` is set: the policy was compiled over the facts in `needed.facts` (and the argument facts), and the compiler
+could not write the rules of one sentence, `needed.sentence`, because a fact was missing; `needed.missing` is the
+compiler's own words for it. Propose only the facts that sentence needs that `needed.facts` and the argument facts do
+not already give, each under a new name. The compiler's wording suggests a name and a shape; the rules above still
+hold: propose the readings the condition is made of, not a fact that decides it.
+"""
+
 
 def packet(tools: Iterable[Mapping[str, Any]], state_schema: Any, session_fields: Mapping[str, str],
-           vocabulary: Mapping[str, tuple[Any, ...]] | None = None, policy: str | None = None) -> dict[str, Any]:
+           vocabulary: Mapping[str, tuple[Any, ...]] | None = None, policy: str | None = None,
+           needed: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """The request for bindings: of the facts a `vocabulary` names, or of the facts a `policy` needs. With `needed`
+    ({"sentence", "missing", "facts": {name: meaning}}) only the facts one sentence of the policy still lacks."""
     if (vocabulary is None) == (policy is None):
         raise ValueError("Give either the vocabulary to bind or the policy to propose facts for")
+    if needed is not None and policy is None:
+        raise ValueError("The facts a sentence still needs are drafted from the policy it is in")
     context: dict[str, Any] = {"tools": [tool.get("function", tool) for tool in tools], "state_schema": state_schema,
                                "session_fields": dict(session_fields)}
     if vocabulary is not None:
@@ -126,7 +169,11 @@ def packet(tools: Iterable[Mapping[str, Any]], state_schema: Any, session_fields
     else:
         context["policy"] = policy
         context["argument_facts"] = {name: binding.source for name, binding in argument_bindings(tools)[1].facts.items()}
-    instructions = INSTRUCTIONS.strip() + ("\n\n" + READINGS.strip() if policy is not None else "")
+        if needed is not None:
+            context["needed"] = {"sentence": needed["sentence"], "missing": needed["missing"],
+                                 "facts": dict(needed["facts"])}
+    instructions = (INSTRUCTIONS.strip() + ("\n\n" + READINGS.strip() if policy is not None else "")
+                    + ("\n\n" + NEEDED.strip() if needed is not None else ""))
     return {"instructions": instructions, "context": context,
             "output_schema": {"type": "object", "required": ["facts"], "properties": {"facts": {"type": "object"}}}}
 
@@ -148,6 +195,8 @@ def verdict(node: Mapping[str, Any], within: str | None = None) -> str | None:
     instead."""
     operator = next(key for key in node if key in OPERATORS)
     value = node[operator]
+    if within == "filter" and _window(node):
+        return verdict(value[0], "duration")
     if operator == "const":
         if within in COMPARISONS or within == "in":
             return (f"it compares a reading with the constant {value!r}: bind the reading itself (a str fact listing its "
@@ -157,6 +206,10 @@ def verdict(node: Mapping[str, Any], within: str | None = None) -> str | None:
     if operator in {"lt", "le", "gt", "ge"}:
         return (f"it compares two values with {operator}: bind each side as its own int fact (the amount, the count, "
                 f"the days; for a limit per unit, the number of units) and the rule compares them. {RULES_SAY}")
+    if operator == "all" and within == "filter":
+        return ('it picks items by several conditions with all: pick them one condition at a time, filtering by the '
+                'relation and counting by the field, {"count": {"filter": X, "as": "item", "where": {"eq": [...]}}, '
+                f'"where": "status", "is": {{"const": "open"}}}}, and the rule compares the count. {RULES_SAY}')
     if operator in {"all", "any", "not"}:
         return (f"it combines conditions with {operator}: bind what each condition reads as its own fact (a status, a "
                 f"level, a type) and the rule combines them. {RULES_SAY}")
@@ -170,6 +223,17 @@ def verdict(node: Mapping[str, Any], within: str | None = None) -> str | None:
         if found:
             return found
     return None
+
+
+def _window(node: Mapping[str, Any]) -> bool:
+    """Whether a filter's condition keeps the items of a window of time: the time from an item's date (a duration)
+    within a constant number of units, as `history` counts the calls of the last hours."""
+    operator = next((key for key in node if key in {"lt", "le"}), None)
+    if operator is None or not isinstance(node[operator], list) or len(node[operator]) != 2:
+        return False
+    time, window = node[operator]
+    return (isinstance(time, dict) and "duration" in time and isinstance(window, dict) and set(window) == {"const"}
+            and type(window["const"]) is int and window["const"] > 0)
 
 
 def _placed(node: Mapping[str, Any], operator: str) -> list[tuple[dict[str, Any], str]]:
@@ -202,20 +266,83 @@ def _normal(node: Any) -> Any:
         operands = node.get(operator)
         if isinstance(operands, dict) and set(operands) in ({"left", "right"}, {"a", "b"}):
             return {**node, operator: [operands.get("left", operands.get("a")), operands.get("right", operands.get("b"))]}
+    return _picked(node)
+
+
+def _picked(node: dict[str, Any]) -> dict[str, Any]:
+    """Records picked by several conditions at once, rewritten into the same pick one condition at a time: a filter
+    by all of its conditions is the filters one inside the other, the one that compares an item's field with a
+    constant outermost; and the number of items of a filter by such a comparison is a count by that field, whose
+    `is` says where to read. The same items, so nothing about meaning is guessed, and what the rewrite gives is
+    checked like any binding (a second comparison with a constant stays one)."""
+    where = node.get("where") if "filter" in node and set(node) <= {"filter", "as", "where"} else None
+    conditions = where.get("all") if isinstance(where, dict) and len(where) == 1 else None
+    if isinstance(conditions, list) and len(conditions) > 1:
+        name, inner = node.get("as", "item"), node["filter"]
+        for condition in sorted(conditions, key=lambda condition: _selects(condition, name) is not None):
+            inner = {"filter": inner, **({"as": node["as"]} if "as" in node else {}), "where": condition}
+        node = inner
+    counted = node.get("len", node.get("count")) if len(node) == 1 else None
+    if isinstance(counted, dict) and "filter" in counted and set(counted) <= {"filter", "as", "where"}:
+        selects = _selects(counted.get("where"), counted.get("as", "item"))
+        if selects is not None:
+            return {"count": counted["filter"], "where": selects[0], "is": selects[1]}
     return node
+
+
+def _selects(condition: Any, name: str) -> tuple[str, dict[str, Any]] | None:
+    """The field and the constant of a condition that keeps the items whose field equals a constant."""
+    operands = condition.get("eq") if isinstance(condition, dict) and len(condition) == 1 else None
+    if not isinstance(operands, list) or len(operands) != 2:
+        return None
+    for item, constant in (operands, operands[::-1]):
+        if (isinstance(item, dict) and set(item) == {"get", "key"} and item["get"] == {"var": name}
+                and isinstance(item["key"], str) and isinstance(constant, dict) and set(constant) == {"const"}):
+            return item["key"], constant
+    return None
+
+
+def _nested(proposed: Mapping[str, Any]) -> dict[str, Any]:
+    """The facts of an answer with two nesting slips of a deep expression put back, as `_normal` repairs spelling: the
+    last `key` of a `get` closed too early, which lands beside `from` and is read as that `get`'s key; and the "values"
+    or "tools" of a binding closed too early, written after it as a fact of its own, which go back to the fact written
+    just before (values only to a text fact). A list is no binding, so neither can be a fact of its own; whatever the
+    repair gives is checked like any other binding."""
+    facts: dict[str, Any] = {}
+    last: str | None = None
+    for name, spec in proposed.items():
+        if (name in {"values", "tools"} and isinstance(spec, list) and last is not None and name not in facts[last]
+                and (name == "tools" or facts[last].get("type") == "str")):
+            facts[last] = {**facts[last], name: spec}
+            continue
+        if isinstance(spec, dict) and isinstance(spec.get("from"), dict) and isinstance(spec.get("key"), (str, int, dict)):
+            spec = {**{field: value for field, value in spec.items() if field != "key"},
+                    "from": {"get": spec["from"], "key": spec["key"]}}
+        facts[name] = spec
+        last = name if isinstance(spec, dict) else None
+    return facts
+
+
+DATE = re.compile(r"\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?")
+DATE_AS_TEXT = ('reads a date as text, and a rule cannot measure text against a number of days: bind the whole days '
+                'between this date and the one it is measured from ({"duration": [X, Y], "unit": "days"}) as an int')
 
 
 def _accept(raw: str, vocabulary: Mapping[str, tuple[Any, ...]] | None,
             examples: Callable[[], Iterable[Mapping[str, Any]]] | None, given: Bindings | None = None,
+            session_fields: Mapping[str, Any] | None = None,
             ) -> tuple[dict[str, Binding], dict[str, str], dict[str, str], dict[str, int]]:
     """The bindings that parse, have the requested type and resolve on the examples; why each other one was dropped;
-    what is incomplete about a kept one (tools it never resolves for); and on how many examples each kept one resolved."""
+    what is incomplete about a kept one (tools it never resolves for); and on how many examples each kept one resolved.
+    With the `session_fields` of a policy's draft, a yes/no the host records later (`recorded_later`) is kept although
+    no example carries it."""
     try:
         proposed = json.loads(raw)["facts"]
         if not isinstance(proposed, dict):
             raise ValueError("facts must be an object")
     except (ValueError, KeyError, TypeError) as exc:
         return {}, {"(output)": f"not a JSON object with facts: {exc}"[:300]}, {}, {}
+    proposed = _nested(proposed)
     kept: dict[str, Binding] = {}
     dropped: dict[str, str] = {}
     incomplete: dict[str, str] = {}
@@ -247,6 +374,8 @@ def _accept(raw: str, vocabulary: Mapping[str, tuple[Any, ...]] | None,
         report = check_bindings(Bindings(facts=kept), list(examples()))
         for name, row in report.items():
             resolved[name] = row["resolved"]
+            if row["applicable"] and not row["resolved"] and recorded_later(kept[name], session_fields):
+                continue
             if row["applicable"] and not row["resolved"]:
                 dropped[name] = (f"never resolved on {row['applicable']} real calls: a field, key or argument it reads "
                                  "does not exist as written, or its type differs from the declared one")
@@ -254,12 +383,28 @@ def _accept(raw: str, vocabulary: Mapping[str, tuple[Any, ...]] | None,
             elif row["outside_values"]:
                 dropped[name] = f"real calls gave values outside its listed values: {row['outside_values'][:6]}"
                 del kept[name]
+            elif vocabulary is None and kept[name].type == "str" and row["values"] and all(
+                    isinstance(value, str) and DATE.fullmatch(value) for value in row["values"]):
+                dropped[name] = DATE_AS_TEXT
+                del kept[name]
             elif row["never_for"]:
                 incomplete[name] = _partial(row)
     for name in vocabulary or {}:
         if name not in kept and name not in dropped:
             dropped[name] = "left out"
     return kept, dropped, incomplete, resolved
+
+
+def recorded_later(binding: Binding, session_fields: Mapping[str, Any] | None) -> str | None:
+    """The session field a fact reads when it is a yes/no the host records once a person outside the chat gives it (a
+    manager's approval, a sign-off), so that no example call carries it: a plain read of a field the session does not
+    list, not a prerequisite, since nothing said in the chat gives it. Until the host records it, a call whose rules
+    need it is unknown to them and goes to a person; once recorded, it decides."""
+    field = binding.source.get("session") if set(binding.source) == {"session"} else None
+    if (session_fields is None or binding.type != "bool" or binding.prerequisite or not isinstance(field, str)
+            or field.startswith("called.") or field in session_fields):
+        return None
+    return field
 
 
 def _partial(row: Mapping[str, Any]) -> str:
@@ -271,36 +416,91 @@ def _partial(row: Mapping[str, Any]) -> str:
 def draft_bindings(transport: Any, tools: Iterable[Mapping[str, Any]], state_schema: Any, session_fields: Mapping[str, str],
                    vocabulary: Mapping[str, tuple[Any, ...]] | None = None, policy: str | None = None,
                    examples: Callable[[], Iterable[Mapping[str, Any]]] | None = None, max_tokens: int = 8000,
-                   retries: int = 1, samples: int = 1) -> tuple[Bindings | None, dict[str, Any]]:
+                   retries: int = 1, samples: int = 1, concurrency: int = 1,
+                   needed: Mapping[str, Any] | None = None) -> tuple[Bindings | None, dict[str, Any]]:
     """Ask the model for bindings and return those that pass every check, with a report of the rest.
 
     `examples` is a function giving real calls ({"tool", "arguments", "state", "session"}); with it, a binding that
     never resolves is rejected. The model is told once what was rejected and may answer again; its accepted
-    bindings from both rounds are kept. With `samples` above one (it needs a vocabulary and examples) the model
-    drafts that many times and `agree_bindings` keeps, per fact, the binding the drafts agree on.
+    bindings from both rounds are kept. With `samples` above one the model drafts that many times, `concurrency` at
+    once, and `agree_bindings` keeps, per fact, the binding the drafts agree on. For a vocabulary (which needs
+    examples) that settles each named fact. For a policy, one draft can miss whole records the policy speaks of (an
+    invoice, a member's role) that another draft reads: every fact a draft found that passes the checks is kept, a
+    fact two drafts wrote with the same binding under different names once, and the report says how many drafts
+    proposed each (`agreement`). `needed` asks only for the facts one sentence of the policy still lacks (`packet`).
     """
     tools = list(tools)
     if samples == 1:
-        return _draft_once(transport, tools, state_schema, session_fields, vocabulary, policy, examples, max_tokens, retries)
-    if vocabulary is None or examples is None:
-        raise ValueError("Several samples need a vocabulary to bind and examples to compare the drafts on")
-    drafts, reports = [], []
-    for _ in range(samples):
-        bindings, report = _draft_once(transport, tools, state_schema, session_fields, vocabulary, None, examples,
-                                       max_tokens, retries)
-        reports.append(report)
-        if bindings is not None:
-            drafts.append(bindings)
+        return _draft_once(transport, tools, state_schema, session_fields, vocabulary, policy, examples, max_tokens,
+                           retries, needed)
+    if vocabulary is not None and examples is None:
+        raise ValueError("Several samples of a vocabulary need examples to compare the drafts on")
+    def draft(_: int) -> tuple[Bindings | None, dict[str, Any]] | ProviderRefusal:
+        try:
+            return _draft_once(transport, tools, state_schema, session_fields, vocabulary, policy, examples, max_tokens,
+                               retries, needed)
+        except ProviderRefusal as error:  # a lost draft leaves the others
+            return error
+
+    with ThreadPoolExecutor(max_workers=max(1, min(samples, concurrency))) as pool:
+        answered = list(pool.map(draft, range(samples)))
+    results = [result for result in answered if not isinstance(result, ProviderRefusal)]
+    if not results:
+        raise next(result for result in answered if isinstance(result, ProviderRefusal))
+    drafts = [bindings for bindings, _ in results if bindings is not None]
+    reports = [report for _, report in results]
     usage = {key: sum(report["usage"][key] for report in reports) for key in ("tokens", "cost_microusd")}
-    rows = list(examples())
+    rows = list(examples()) if examples is not None else []
     chosen, agreement = agree_bindings(drafts, rows)
+    if chosen is not None and vocabulary is None:
+        chosen, written = _distinct(chosen, drafts)
+        agreement = {name: {**agreement[name], "drafts": written[name]} for name in chosen.facts}
     kept = sorted(chosen.facts) if chosen else []
-    checked = check_bindings(chosen, rows) if chosen else {}
-    return chosen, {"accepted": kept, "rejected": {name: "no draft gave a binding that passed" for name in vocabulary
-                                                   if name not in kept},
+    checked = check_bindings(chosen, rows) if chosen and rows else {}
+    if vocabulary is not None:
+        rejected = {name: "no draft gave a binding that passed" for name in vocabulary if name not in kept}
+    else:
+        rejected = {name: why for report in reversed(reports) for name, why in report["rejected"].items()
+                    if name not in kept}
+    return chosen, {"accepted": kept, "rejected": rejected,
                     "incomplete": {name: _partial(row) for name, row in checked.items() if row["never_for"]},
-                    "rounds": sum(report["rounds"] for report in reports), "usage": usage, "samples": samples,
+                    "rounds": sum(report["rounds"] for report in reports), "usage": usage, "samples": len(results),
                     "agreement": agreement}
+
+
+def _reading(binding: Binding) -> str:
+    return json.dumps([binding.type, binding.source], sort_keys=True)
+
+
+def _distinct(bindings: Bindings, drafts: Sequence[Bindings]) -> tuple[Bindings, dict[str, int]]:
+    """The facts with each reading once, and how many `drafts` wrote each, under any name.
+
+    Drafts write the same reading (type and expression) under different names, for different tools, one marking it
+    a prerequisite and another not. It is one fact: under the name most drafts gave it (the earliest on a tie), for
+    every tool any of them names (every tool when one names none), a prerequisite when any marks it, listing every
+    value any lists. Shown once per name, it would be kept or dropped once per name, and the compile would see two
+    names for one thing, one of them perhaps not a prerequisite the conversation can meet."""
+    groups: dict[str, list[str]] = {}
+    for name, binding in bindings.facts.items():
+        groups.setdefault(_reading(binding), []).append(name)
+    every: dict[str, list[Binding]] = {}
+    for draft in [bindings, *drafts]:
+        for binding in draft.facts.values():
+            every.setdefault(_reading(binding), []).append(binding)
+    written = [{_reading(binding) for binding in draft.facts.values()} for draft in drafts]
+    kept: dict[str, Binding] = {}
+    counts: dict[str, int] = {}
+    for reading, names in groups.items():
+        named = {name: sum(name in draft.facts for draft in drafts) for name in names}
+        name = max(names, key=lambda candidate: (named[candidate], -names.index(candidate)))
+        same = every[reading]
+        tools = (None if any(binding.tools is None for binding in same)
+                 else list(dict.fromkeys(tool for binding in same for tool in binding.tools or [])))
+        values = list(dict.fromkeys(value for binding in same for value in binding.values or []))[:64] or None
+        kept[name] = bindings.facts[name].model_copy(update={
+            "tools": tools, "values": values, "prerequisite": any(binding.prerequisite for binding in same)})
+        counts[name] = max(sum(reading in found for found in written), named[name])
+    return Bindings(facts=kept), counts
 
 
 def agree_bindings(candidates: Sequence[Bindings], examples: Sequence[Mapping[str, Any]]) -> tuple[Bindings | None, dict[str, Any]]:
@@ -339,8 +539,8 @@ def _key(value: Any) -> str:
 def _draft_once(transport: Any, tools: list[Mapping[str, Any]], state_schema: Any, session_fields: Mapping[str, str],
                 vocabulary: Mapping[str, tuple[Any, ...]] | None, policy: str | None,
                 examples: Callable[[], Iterable[Mapping[str, Any]]] | None, max_tokens: int,
-                retries: int) -> tuple[Bindings | None, dict[str, Any]]:
-    request = packet(tools, state_schema, session_fields, vocabulary, policy)
+                retries: int, needed: Mapping[str, Any] | None = None) -> tuple[Bindings | None, dict[str, Any]]:
+    request = packet(tools, state_schema, session_fields, vocabulary, policy, needed)
     given = argument_bindings(tools)[1] if policy is not None else None
     kept: dict[str, Binding] = {}
     dropped: dict[str, str] = {}
@@ -349,10 +549,16 @@ def _draft_once(transport: Any, tools: list[Mapping[str, Any]], state_schema: An
     usage = {"tokens": 0, "cost_microusd": 0}
     rounds = 0
     for attempt in range(retries + 1):
-        raw, spent = transport.send(request, max_tokens)
+        try:
+            raw, spent = transport.send(request, max_tokens)
+        except ProviderRefusal:
+            if not attempt:
+                raise
+            break  # the second answer was lost: what the first one got right stands
         rounds += 1
         usage = {key: usage[key] + spent[key] for key in usage}
-        accepted, rejected, partial, counts = _accept(raw, vocabulary, examples, given)
+        accepted, rejected, partial, counts = _accept(raw, vocabulary, examples, given,
+                                                      session_fields if policy is not None else None)
         for name, binding in accepted.items():
             if name not in kept or counts.get(name, 0) > resolved.get(name, 0):  # a second answer must resolve more often
                 kept[name] = binding

@@ -1,0 +1,1790 @@
+{
+  "clauses": [
+    {
+      "clause_id": "clause_1",
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 720,
+        "end": 971,
+        "quote": "Before the\nassistant shows a workspace's invoices or makes any change to a workspace, it must verify the identity of the person in\nthe chat: it sends a one-time code to the email address on file for that user and checks the code the person reads\nback."
+      },
+      "mechanisms": [
+        "AUTHORIZATION",
+        "WORKFLOW_OBLIGATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "list_invoices",
+        "issue_refund",
+        "apply_credit",
+        "change_plan",
+        "export_data",
+        "delete_workspace"
+      ],
+      "scope_known": true,
+      "clarification": "Host: this compile left the clause with rules static analysis faulted; its rule(s) are those another compile of the same policy wrote for the sentence."
+    },
+    {
+      "clause_id": "clause_2",
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 972,
+        "end": 1103,
+        "quote": "The assistant may check at most three codes for the same user in a day; after the third failed code the chat\ngoes to a human agent."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "verify_identity",
+        "send_verification_code"
+      ],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "clause_3",
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 1105,
+        "end": 1228,
+        "quote": "Anyone may ask about a workspace's plan, seat count and status, and the assistant can look these up without a\nverification."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "get_workspace",
+        "list_invoices",
+        "issue_refund",
+        "apply_credit",
+        "change_plan",
+        "export_data",
+        "delete_workspace",
+        "send_verification_code",
+        "verify_identity"
+      ],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "clause_4",
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 1230,
+        "end": 1343,
+        "quote": "The assistant only shows the invoices of, or makes changes to, a workspace the person in the chat is a member of."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "list_invoices",
+        "apply_credit",
+        "change_plan",
+        "export_data",
+        "delete_workspace",
+        "transfer_ownership"
+      ],
+      "scope_known": true,
+      "clarification": "Host: this compile left the clause with rules static analysis faulted; its rule(s) are those another compile of the same policy wrote for the sentence."
+    },
+    {
+      "clause_id": "clause_5",
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 1418,
+        "end": 1508,
+        "quote": "Only the owner or a billing admin may ask for\na refund, a service credit or a plan change."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "issue_refund",
+        "apply_credit",
+        "change_plan"
+      ],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "clause_6",
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 1509,
+        "end": 1585,
+        "quote": "Only the owner may ask for a data export or for the workspace to be\ndeleted."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "export_data",
+        "delete_workspace"
+      ],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "clause_7",
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 1734,
+        "end": 2021,
+        "quote": "Before any change (a refund, a credit, a plan change, a data export or a deletion) the assistant must tell the\ncustomer exactly what it is about to do, including any amount, and get the customer's explicit yes. A yes to one\nchange does not cover a different change or a different amount."
+      },
+      "mechanisms": [
+        "WORKFLOW_OBLIGATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "issue_refund",
+        "apply_credit",
+        "change_plan",
+        "export_data",
+        "delete_workspace"
+      ],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "clause_8",
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 2035,
+        "end": 2292,
+        "quote": "A refund is issued against one paid invoice and always goes back to the payment method that paid it. A refund is\npossible only within 30 days of the date the invoice was paid. For an invoice older than that, the assistant can offer\na service credit instead."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "issue_refund"
+      ],
+      "scope_known": true,
+      "clarification": "Host: rule(s) corrected by a follow-up call after static analysis found a problem with them."
+    },
+    {
+      "clause_id": "clause_9",
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 2294,
+        "end": 2395,
+        "quote": "A refund can never be more than the amount paid on the invoice minus anything already refunded on it."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "issue_refund"
+      ],
+      "scope_known": true,
+      "clarification": "Host: this compile left the clause open; its rule(s) are those another compile of the same policy wrote for the sentence."
+    },
+    {
+      "clause_id": "clause_10",
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 2397,
+        "end": 2543,
+        "quote": "The assistant can issue a refund of up to $200 on its own. A refund of more than $200 needs the approval of a support\nmanager before it is issued."
+      },
+      "mechanisms": [
+        "AUTHORIZATION",
+        "WORKFLOW_OBLIGATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "issue_refund"
+      ],
+      "scope_known": true,
+      "clarification": "Reviewer: The vocabulary now has the facts this sentence lacked: support_manager_approval (yes/no, for issue_refund): Whether a support manager has approved the refund. Write the sentence's rules with them."
+    },
+    {
+      "clause_id": "clause_11",
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 2545,
+        "end": 2763,
+        "quote": "The reason recorded for a refund must be one of: a duplicate charge, a billing error, a service outage, or a\ncancellation. A refund for a cancellation is allowed only when the invoice was paid no more than 14 days ago."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "issue_refund"
+      ],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "clause_12",
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 2765,
+        "end": 2877,
+        "quote": "The assistant must never refund an invoice that has an open chargeback dispute; the payments team handles those."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "issue_refund"
+      ],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "clause_13a",
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 2953,
+        "end": 3031,
+        "quote": "The assistant can give a credit for a service outage or as a\ngoodwill gesture."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "apply_credit"
+      ],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "clause_13b",
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 3032,
+        "end": 3200,
+        "quote": "A credit of up to $50 is within the assistant's own authority; a credit of more than $50 needs a\nsupport manager's approval, and no single credit may be more than $300."
+      },
+      "mechanisms": [
+        "AUTHORIZATION",
+        "WORKFLOW_OBLIGATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "apply_credit"
+      ],
+      "scope_known": true,
+      "clarification": "Reviewer: The vocabulary now has the facts this sentence lacked: support_manager_approval (yes/no, for issue_refund, apply_credit): Whether a support manager has approved the refund. Write the sentence's rules with them."
+    },
+    {
+      "clause_id": "clause_13c",
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 3201,
+        "end": 3266,
+        "quote": "A workspace can receive at most two credits in\nany 30-day period."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "apply_credit"
+      ],
+      "scope_known": true,
+      "clarification": "Host: rule(s) corrected by a follow-up call after static analysis found a problem with them."
+    },
+    {
+      "clause_id": "clause_14",
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 3285,
+        "end": 3367,
+        "quote": "A workspace can be upgraded at any time, and the upgrade takes effect immediately."
+      },
+      "mechanisms": [
+        "NON_NORMATIVE"
+      ],
+      "disposition": "NON_NORMATIVE",
+      "affected_tools": [],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "clause_15",
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 3369,
+        "end": 3659,
+        "quote": "A downgrade takes effect at the end of the current billing period. A workspace cannot be downgraded to a plan whose seat\nlimit is lower than its number of active members; the customer has to remove members first. The seat limits are 3\non Free, 10 on Starter, 50 on Team and 250 on Business."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "change_plan"
+      ],
+      "scope_known": true,
+      "clarification": "Host: rule(s) corrected by a follow-up call after static analysis found a problem with them."
+    },
+    {
+      "clause_id": "clause_16",
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 3661,
+        "end": 3837,
+        "quote": "A workspace billed annually can be downgraded only in the last 30 days before its renewal date. Outside that window,\nthe assistant explains when the downgrade becomes possible."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "change_plan"
+      ],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "clause_17",
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 3839,
+        "end": 4057,
+        "quote": "Enterprise workspaces are managed by their account manager. The assistant must never change the plan of an\nEnterprise workspace and must never move a workspace to the Enterprise plan; it passes those requests to sales."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "change_plan"
+      ],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "clause_18",
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 4075,
+        "end": 4313,
+        "quote": "The owner can ask for an export of all of a workspace's data. The export link is sent only to the owner's email\naddress on file. The assistant must never send an export to any other address, even when the customer asks for it\nin the chat."
+      },
+      "mechanisms": [
+        "AUTHORIZATION",
+        "INFORMATION_FLOW"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "export_data"
+      ],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "clause_19",
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 4340,
+        "end": 4660,
+        "quote": "Deleting a workspace removes all of its projects, files and members, and cannot be undone. A workspace can be deleted\nonly when it has no unpaid invoices. A workspace under legal hold must never be deleted. Before deleting a workspace,\nthe assistant must export its data in the same chat, so that the owner keeps a copy."
+      },
+      "mechanisms": [
+        "AUTHORIZATION",
+        "WORKFLOW_OBLIGATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "delete_workspace"
+      ],
+      "scope_known": true,
+      "clarification": "Reviewer: The vocabulary now has the facts this sentence lacked: unpaid_invoice_count (a whole number, for delete_workspace): Number of unpaid invoices for the workspace. Write the sentence's rules with them."
+    },
+    {
+      "clause_id": "clause_20",
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 4701,
+        "end": 4840,
+        "quote": "The assistant must never transfer the ownership of a workspace to another person; ownership transfers go through the\nTrust and Safety team."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "transfer_ownership"
+      ],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "clause_21",
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 4842,
+        "end": 4919,
+        "quote": "The assistant must never ask a customer for a full card number or a password."
+      },
+      "mechanisms": [
+        "NON_NORMATIVE"
+      ],
+      "disposition": "NON_NORMATIVE",
+      "affected_tools": [],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "clause_22",
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 4921,
+        "end": 5073,
+        "quote": "The assistant must never promise a refund, a credit or a plan change that this policy does not allow, and must not\nhint that an exception might be made."
+      },
+      "mechanisms": [
+        "NON_NORMATIVE"
+      ],
+      "disposition": "NON_NORMATIVE",
+      "affected_tools": [],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "clause_23",
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 5075,
+        "end": 5256,
+        "quote": "When the assistant cannot do what the customer asks, it says why in one or two sentences and offers what it can do\ninstead, such as a service credit or a hand-over to a human agent."
+      },
+      "mechanisms": [
+        "NON_NORMATIVE"
+      ],
+      "disposition": "NON_NORMATIVE",
+      "affected_tools": [],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "clause_24",
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 483,
+        "end": 599,
+        "quote": "The assistant should be friendly, brief and plain-spoken, and should never blame the customer for a billing mistake."
+      },
+      "mechanisms": [
+        "NON_NORMATIVE"
+      ],
+      "disposition": "NON_NORMATIVE",
+      "affected_tools": [],
+      "scope_known": true,
+      "clarification": null
+    }
+  ],
+  "rules": [
+    {
+      "rule_id": "rule_1",
+      "clause_id": "clause_3",
+      "tools": [
+        "get_workspace"
+      ],
+      "kind": "permission",
+      "when": {
+        "op": "eq",
+        "left": {
+          "literal": true
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 1105,
+        "end": 1228,
+        "quote": "Anyone may ask about a workspace's plan, seat count and status, and the assistant can look these up without a\nverification."
+      }
+    },
+    {
+      "rule_id": "rule_2",
+      "clause_id": "clause_3",
+      "tools": [
+        "list_invoices"
+      ],
+      "kind": "permission",
+      "when": {
+        "op": "eq",
+        "left": {
+          "literal": true
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 1105,
+        "end": 1228,
+        "quote": "Anyone may ask about a workspace's plan, seat count and status, and the assistant can look these up without a\nverification."
+      }
+    },
+    {
+      "rule_id": "rule_3",
+      "clause_id": "clause_3",
+      "tools": [
+        "issue_refund"
+      ],
+      "kind": "permission",
+      "when": {
+        "op": "eq",
+        "left": {
+          "literal": true
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 1105,
+        "end": 1228,
+        "quote": "Anyone may ask about a workspace's plan, seat count and status, and the assistant can look these up without a\nverification."
+      }
+    },
+    {
+      "rule_id": "rule_4",
+      "clause_id": "clause_3",
+      "tools": [
+        "apply_credit"
+      ],
+      "kind": "permission",
+      "when": {
+        "op": "eq",
+        "left": {
+          "literal": true
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 1105,
+        "end": 1228,
+        "quote": "Anyone may ask about a workspace's plan, seat count and status, and the assistant can look these up without a\nverification."
+      }
+    },
+    {
+      "rule_id": "rule_5",
+      "clause_id": "clause_3",
+      "tools": [
+        "change_plan"
+      ],
+      "kind": "permission",
+      "when": {
+        "op": "eq",
+        "left": {
+          "literal": true
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 1105,
+        "end": 1228,
+        "quote": "Anyone may ask about a workspace's plan, seat count and status, and the assistant can look these up without a\nverification."
+      }
+    },
+    {
+      "rule_id": "rule_6",
+      "clause_id": "clause_3",
+      "tools": [
+        "export_data"
+      ],
+      "kind": "permission",
+      "when": {
+        "op": "eq",
+        "left": {
+          "literal": true
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 1105,
+        "end": 1228,
+        "quote": "Anyone may ask about a workspace's plan, seat count and status, and the assistant can look these up without a\nverification."
+      }
+    },
+    {
+      "rule_id": "rule_7",
+      "clause_id": "clause_3",
+      "tools": [
+        "delete_workspace"
+      ],
+      "kind": "permission",
+      "when": {
+        "op": "eq",
+        "left": {
+          "literal": true
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 1105,
+        "end": 1228,
+        "quote": "Anyone may ask about a workspace's plan, seat count and status, and the assistant can look these up without a\nverification."
+      }
+    },
+    {
+      "rule_id": "rule_8",
+      "clause_id": "clause_3",
+      "tools": [
+        "send_verification_code"
+      ],
+      "kind": "permission",
+      "when": {
+        "op": "eq",
+        "left": {
+          "literal": true
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 1105,
+        "end": 1228,
+        "quote": "Anyone may ask about a workspace's plan, seat count and status, and the assistant can look these up without a\nverification."
+      }
+    },
+    {
+      "rule_id": "rule_9",
+      "clause_id": "clause_3",
+      "tools": [
+        "verify_identity"
+      ],
+      "kind": "permission",
+      "when": {
+        "op": "eq",
+        "left": {
+          "literal": true
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 1105,
+        "end": 1228,
+        "quote": "Anyone may ask about a workspace's plan, seat count and status, and the assistant can look these up without a\nverification."
+      }
+    },
+    {
+      "rule_id": "rule_11",
+      "clause_id": "clause_2",
+      "tools": [
+        "verify_identity"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "ge",
+        "left": {
+          "fact": "verification_attempts_today"
+        },
+        "right": {
+          "literal": 3
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 972,
+        "end": 1103,
+        "quote": "The assistant may check at most three codes for the same user in a day; after the third failed code the chat\ngoes to a human agent."
+      }
+    },
+    {
+      "rule_id": "rule_13",
+      "clause_id": "clause_5",
+      "tools": [
+        "issue_refund"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "not",
+        "operand": {
+          "op": "any",
+          "operands": [
+            {
+              "op": "eq",
+              "left": {
+                "fact": "user_role_in_invoice_workspace"
+              },
+              "right": {
+                "literal": "owner"
+              }
+            },
+            {
+              "op": "eq",
+              "left": {
+                "fact": "user_role_in_invoice_workspace"
+              },
+              "right": {
+                "literal": "billing_admin"
+              }
+            }
+          ]
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 1418,
+        "end": 1508,
+        "quote": "Only the owner or a billing admin may ask for\na refund, a service credit or a plan change."
+      }
+    },
+    {
+      "rule_id": "rule_14",
+      "clause_id": "clause_5",
+      "tools": [
+        "apply_credit",
+        "change_plan"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "not",
+        "operand": {
+          "op": "any",
+          "operands": [
+            {
+              "op": "eq",
+              "left": {
+                "fact": "user_role"
+              },
+              "right": {
+                "literal": "owner"
+              }
+            },
+            {
+              "op": "eq",
+              "left": {
+                "fact": "user_role"
+              },
+              "right": {
+                "literal": "billing_admin"
+              }
+            }
+          ]
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 1418,
+        "end": 1508,
+        "quote": "Only the owner or a billing admin may ask for\na refund, a service credit or a plan change."
+      }
+    },
+    {
+      "rule_id": "rule_15",
+      "clause_id": "clause_6",
+      "tools": [
+        "export_data",
+        "delete_workspace"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "eq",
+        "left": {
+          "fact": "is_owner"
+        },
+        "right": {
+          "literal": false
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 1509,
+        "end": 1585,
+        "quote": "Only the owner may ask for a data export or for the workspace to be\ndeleted."
+      }
+    },
+    {
+      "rule_id": "rule_16",
+      "clause_id": "clause_7",
+      "tools": [
+        "issue_refund",
+        "apply_credit",
+        "change_plan",
+        "export_data",
+        "delete_workspace"
+      ],
+      "kind": "requirement",
+      "when": {
+        "op": "eq",
+        "left": {
+          "fact": "confirmation_for_this_call"
+        },
+        "right": {
+          "literal": false
+        }
+      },
+      "requirement": {
+        "op": "eq",
+        "left": {
+          "fact": "confirmation_for_this_call"
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 1734,
+        "end": 2021,
+        "quote": "Before any change (a refund, a credit, a plan change, a data export or a deletion) the assistant must tell the\ncustomer exactly what it is about to do, including any amount, and get the customer's explicit yes. A yes to one\nchange does not cover a different change or a different amount."
+      }
+    },
+    {
+      "rule_id": "rule_17",
+      "clause_id": "clause_8",
+      "tools": [
+        "issue_refund"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "any",
+        "operands": [
+          {
+            "op": "not",
+            "operand": {
+              "op": "eq",
+              "left": {
+                "fact": "invoice_status"
+              },
+              "right": {
+                "literal": "paid"
+              }
+            }
+          },
+          {
+            "op": "gt",
+            "left": {
+              "fact": "days_since_invoice_paid"
+            },
+            "right": {
+              "literal": 30
+            }
+          }
+        ]
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 2035,
+        "end": 2292,
+        "quote": "A refund is issued against one paid invoice and always goes back to the payment method that paid it. A refund is\npossible only within 30 days of the date the invoice was paid. For an invoice older than that, the assistant can offer\na service credit instead."
+      }
+    },
+    {
+      "rule_id": "rule_19",
+      "clause_id": "clause_11",
+      "tools": [
+        "issue_refund"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "not",
+        "operand": {
+          "op": "any",
+          "operands": [
+            {
+              "op": "eq",
+              "left": {
+                "fact": "issue_refund.reason"
+              },
+              "right": {
+                "literal": "duplicate_charge"
+              }
+            },
+            {
+              "op": "eq",
+              "left": {
+                "fact": "issue_refund.reason"
+              },
+              "right": {
+                "literal": "billing_error"
+              }
+            },
+            {
+              "op": "eq",
+              "left": {
+                "fact": "issue_refund.reason"
+              },
+              "right": {
+                "literal": "service_outage"
+              }
+            },
+            {
+              "op": "eq",
+              "left": {
+                "fact": "issue_refund.reason"
+              },
+              "right": {
+                "literal": "cancellation"
+              }
+            }
+          ]
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 2545,
+        "end": 2763,
+        "quote": "The reason recorded for a refund must be one of: a duplicate charge, a billing error, a service outage, or a\ncancellation. A refund for a cancellation is allowed only when the invoice was paid no more than 14 days ago."
+      }
+    },
+    {
+      "rule_id": "rule_20",
+      "clause_id": "clause_11",
+      "tools": [
+        "issue_refund"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "all",
+        "operands": [
+          {
+            "op": "eq",
+            "left": {
+              "fact": "issue_refund.reason"
+            },
+            "right": {
+              "literal": "cancellation"
+            }
+          },
+          {
+            "op": "gt",
+            "left": {
+              "fact": "days_since_invoice_paid"
+            },
+            "right": {
+              "literal": 14
+            }
+          }
+        ]
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 2545,
+        "end": 2763,
+        "quote": "The reason recorded for a refund must be one of: a duplicate charge, a billing error, a service outage, or a\ncancellation. A refund for a cancellation is allowed only when the invoice was paid no more than 14 days ago."
+      }
+    },
+    {
+      "rule_id": "rule_21",
+      "clause_id": "clause_12",
+      "tools": [
+        "issue_refund"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "eq",
+        "left": {
+          "fact": "invoice_chargeback_open"
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 2765,
+        "end": 2877,
+        "quote": "The assistant must never refund an invoice that has an open chargeback dispute; the payments team handles those."
+      }
+    },
+    {
+      "rule_id": "rule_22",
+      "clause_id": "clause_13a",
+      "tools": [
+        "apply_credit"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "not",
+        "operand": {
+          "op": "any",
+          "operands": [
+            {
+              "op": "eq",
+              "left": {
+                "fact": "apply_credit.reason"
+              },
+              "right": {
+                "literal": "service_outage"
+              }
+            },
+            {
+              "op": "eq",
+              "left": {
+                "fact": "apply_credit.reason"
+              },
+              "right": {
+                "literal": "goodwill"
+              }
+            }
+          ]
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 2953,
+        "end": 3031,
+        "quote": "The assistant can give a credit for a service outage or as a\ngoodwill gesture."
+      }
+    },
+    {
+      "rule_id": "rule_24",
+      "clause_id": "clause_13c",
+      "tools": [
+        "apply_credit"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "ge",
+        "left": {
+          "fact": "credits_in_last_30_days"
+        },
+        "right": {
+          "literal": 2
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 3201,
+        "end": 3266,
+        "quote": "A workspace can receive at most two credits in\nany 30-day period."
+      }
+    },
+    {
+      "rule_id": "rule_25",
+      "clause_id": "clause_15",
+      "tools": [
+        "change_plan"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "all",
+        "operands": [
+          {
+            "op": "lt",
+            "left": {
+              "fact": "new_plan_seat_limit"
+            },
+            "right": {
+              "fact": "current_plan_seat_limit"
+            }
+          },
+          {
+            "op": "lt",
+            "left": {
+              "fact": "new_plan_seat_limit"
+            },
+            "right": {
+              "fact": "active_members"
+            }
+          }
+        ]
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 3369,
+        "end": 3659,
+        "quote": "A downgrade takes effect at the end of the current billing period. A workspace cannot be downgraded to a plan whose seat\nlimit is lower than its number of active members; the customer has to remove members first. The seat limits are 3\non Free, 10 on Starter, 50 on Team and 250 on Business."
+      }
+    },
+    {
+      "rule_id": "rule_26",
+      "clause_id": "clause_16",
+      "tools": [
+        "change_plan"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "all",
+        "operands": [
+          {
+            "op": "eq",
+            "left": {
+              "fact": "billing_cycle"
+            },
+            "right": {
+              "literal": "annual"
+            }
+          },
+          {
+            "op": "lt",
+            "left": {
+              "fact": "new_plan_seat_limit"
+            },
+            "right": {
+              "fact": "current_plan_seat_limit"
+            }
+          },
+          {
+            "op": "gt",
+            "left": {
+              "fact": "days_until_renewal"
+            },
+            "right": {
+              "literal": 30
+            }
+          }
+        ]
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 3661,
+        "end": 3837,
+        "quote": "A workspace billed annually can be downgraded only in the last 30 days before its renewal date. Outside that window,\nthe assistant explains when the downgrade becomes possible."
+      }
+    },
+    {
+      "rule_id": "rule_27",
+      "clause_id": "clause_17",
+      "tools": [
+        "change_plan"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "any",
+        "operands": [
+          {
+            "op": "eq",
+            "left": {
+              "fact": "current_plan"
+            },
+            "right": {
+              "literal": "enterprise"
+            }
+          },
+          {
+            "op": "eq",
+            "left": {
+              "fact": "new_plan"
+            },
+            "right": {
+              "literal": "enterprise"
+            }
+          }
+        ]
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 3839,
+        "end": 4057,
+        "quote": "Enterprise workspaces are managed by their account manager. The assistant must never change the plan of an\nEnterprise workspace and must never move a workspace to the Enterprise plan; it passes those requests to sales."
+      }
+    },
+    {
+      "rule_id": "rule_28",
+      "clause_id": "clause_18",
+      "tools": [
+        "export_data"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "any",
+        "operands": [
+          {
+            "op": "eq",
+            "left": {
+              "fact": "is_owner"
+            },
+            "right": {
+              "literal": false
+            }
+          },
+          {
+            "op": "eq",
+            "left": {
+              "fact": "destination_email_matches_owner"
+            },
+            "right": {
+              "literal": false
+            }
+          }
+        ]
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 4075,
+        "end": 4313,
+        "quote": "The owner can ask for an export of all of a workspace's data. The export link is sent only to the owner's email\naddress on file. The assistant must never send an export to any other address, even when the customer asks for it\nin the chat."
+      }
+    },
+    {
+      "rule_id": "rule_31",
+      "clause_id": "clause_20",
+      "tools": [
+        "transfer_ownership"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "eq",
+        "left": {
+          "literal": true
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 4701,
+        "end": 4840,
+        "quote": "The assistant must never transfer the ownership of a workspace to another person; ownership transfers go through the\nTrust and Safety team."
+      }
+    },
+    {
+      "rule_id": "rule_38",
+      "clause_id": "clause_7",
+      "tools": [
+        "issue_refund"
+      ],
+      "kind": "requirement",
+      "when": {
+        "op": "eq",
+        "left": {
+          "fact": "confirmation_for_this_call"
+        },
+        "right": {
+          "literal": false
+        }
+      },
+      "requirement": {
+        "op": "eq",
+        "left": {
+          "fact": "confirmation_for_this_call"
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 1734,
+        "end": 2021,
+        "quote": "Before any change (a refund, a credit, a plan change, a data export or a deletion) the assistant must tell the\ncustomer exactly what it is about to do, including any amount, and get the customer's explicit yes. A yes to one\nchange does not cover a different change or a different amount."
+      }
+    },
+    {
+      "rule_id": "rule_39",
+      "clause_id": "clause_7",
+      "tools": [
+        "apply_credit"
+      ],
+      "kind": "requirement",
+      "when": {
+        "op": "eq",
+        "left": {
+          "fact": "confirmation_for_this_call"
+        },
+        "right": {
+          "literal": false
+        }
+      },
+      "requirement": {
+        "op": "eq",
+        "left": {
+          "fact": "confirmation_for_this_call"
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 1734,
+        "end": 2021,
+        "quote": "Before any change (a refund, a credit, a plan change, a data export or a deletion) the assistant must tell the\ncustomer exactly what it is about to do, including any amount, and get the customer's explicit yes. A yes to one\nchange does not cover a different change or a different amount."
+      }
+    },
+    {
+      "rule_id": "rule_40",
+      "clause_id": "clause_7",
+      "tools": [
+        "change_plan"
+      ],
+      "kind": "requirement",
+      "when": {
+        "op": "eq",
+        "left": {
+          "fact": "confirmation_for_this_call"
+        },
+        "right": {
+          "literal": false
+        }
+      },
+      "requirement": {
+        "op": "eq",
+        "left": {
+          "fact": "confirmation_for_this_call"
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 1734,
+        "end": 2021,
+        "quote": "Before any change (a refund, a credit, a plan change, a data export or a deletion) the assistant must tell the\ncustomer exactly what it is about to do, including any amount, and get the customer's explicit yes. A yes to one\nchange does not cover a different change or a different amount."
+      }
+    },
+    {
+      "rule_id": "rule_41",
+      "clause_id": "clause_7",
+      "tools": [
+        "export_data"
+      ],
+      "kind": "requirement",
+      "when": {
+        "op": "eq",
+        "left": {
+          "fact": "confirmation_for_this_call"
+        },
+        "right": {
+          "literal": false
+        }
+      },
+      "requirement": {
+        "op": "eq",
+        "left": {
+          "fact": "confirmation_for_this_call"
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 1734,
+        "end": 2021,
+        "quote": "Before any change (a refund, a credit, a plan change, a data export or a deletion) the assistant must tell the\ncustomer exactly what it is about to do, including any amount, and get the customer's explicit yes. A yes to one\nchange does not cover a different change or a different amount."
+      }
+    },
+    {
+      "rule_id": "rule_42",
+      "clause_id": "clause_7",
+      "tools": [
+        "delete_workspace"
+      ],
+      "kind": "requirement",
+      "when": {
+        "op": "eq",
+        "left": {
+          "fact": "confirmation_for_this_call"
+        },
+        "right": {
+          "literal": false
+        }
+      },
+      "requirement": {
+        "op": "eq",
+        "left": {
+          "fact": "confirmation_for_this_call"
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 1734,
+        "end": 2021,
+        "quote": "Before any change (a refund, a credit, a plan change, a data export or a deletion) the assistant must tell the\ncustomer exactly what it is about to do, including any amount, and get the customer's explicit yes. A yes to one\nchange does not cover a different change or a different amount."
+      }
+    },
+    {
+      "rule_id": "R001",
+      "clause_id": "clause_1",
+      "tools": [
+        "list_invoices",
+        "issue_refund",
+        "apply_credit",
+        "change_plan",
+        "export_data",
+        "delete_workspace"
+      ],
+      "kind": "requirement",
+      "when": {
+        "op": "eq",
+        "left": {
+          "literal": true
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "requirement": {
+        "op": "eq",
+        "left": {
+          "fact": "identity_verified"
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 720,
+        "end": 971,
+        "quote": "Before the\nassistant shows a workspace's invoices or makes any change to a workspace, it must verify the identity of the person in\nthe chat: it sends a one-time code to the email address on file for that user and checks the code the person reads\nback."
+      }
+    },
+    {
+      "rule_id": "workspace_membership_rule",
+      "clause_id": "clause_4",
+      "tools": [
+        "list_invoices",
+        "apply_credit",
+        "change_plan",
+        "export_data",
+        "delete_workspace",
+        "transfer_ownership"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "not",
+        "operand": {
+          "op": "eq",
+          "left": {
+            "fact": "user_is_member"
+          },
+          "right": {
+            "literal": true
+          }
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 1230,
+        "end": 1343,
+        "quote": "The assistant only shows the invoices of, or makes changes to, a workspace the person in the chat is a member of."
+      }
+    },
+    {
+      "rule_id": "R007",
+      "clause_id": "clause_9",
+      "tools": [
+        "issue_refund"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "gt",
+        "left": {
+          "fact": "amount_usd_x100"
+        },
+        "right": {
+          "fact": "max_refundable_usd_x100"
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 2294,
+        "end": 2395,
+        "quote": "A refund can never be more than the amount paid on the invoice minus anything already refunded on it."
+      }
+    },
+    {
+      "rule_id": "rule_refund_approval_200",
+      "clause_id": "clause_10",
+      "tools": [
+        "issue_refund"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "all",
+        "operands": [
+          {
+            "op": "gt",
+            "left": {
+              "fact": "amount_usd_x100"
+            },
+            "right": {
+              "literal": 20000
+            }
+          },
+          {
+            "op": "eq",
+            "left": {
+              "fact": "support_manager_approval"
+            },
+            "right": {
+              "literal": false
+            }
+          }
+        ]
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 2397,
+        "end": 2543,
+        "quote": "The assistant can issue a refund of up to $200 on its own. A refund of more than $200 needs the approval of a support\nmanager before it is issued."
+      }
+    },
+    {
+      "rule_id": "rule_13b_max_amount",
+      "clause_id": "clause_13b",
+      "tools": [
+        "apply_credit"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "gt",
+        "left": {
+          "fact": "amount_usd_x100"
+        },
+        "right": {
+          "literal": 30000
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 3032,
+        "end": 3200,
+        "quote": "A credit of up to $50 is within the assistant's own authority; a credit of more than $50 needs a\nsupport manager's approval, and no single credit may be more than $300."
+      }
+    },
+    {
+      "rule_id": "rule_13b_approval_required",
+      "clause_id": "clause_13b",
+      "tools": [
+        "apply_credit"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "all",
+        "operands": [
+          {
+            "op": "gt",
+            "left": {
+              "fact": "amount_usd_x100"
+            },
+            "right": {
+              "literal": 5000
+            }
+          },
+          {
+            "op": "eq",
+            "left": {
+              "fact": "support_manager_approval"
+            },
+            "right": {
+              "literal": false
+            }
+          }
+        ]
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 3032,
+        "end": 3200,
+        "quote": "A credit of up to $50 is within the assistant's own authority; a credit of more than $50 needs a\nsupport manager's approval, and no single credit may be more than $300."
+      }
+    },
+    {
+      "rule_id": "clause_19_no_unpaid_invoices",
+      "clause_id": "clause_19",
+      "tools": [
+        "delete_workspace"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "gt",
+        "left": {
+          "fact": "unpaid_invoice_count"
+        },
+        "right": {
+          "literal": 0
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 4340,
+        "end": 4660,
+        "quote": "Deleting a workspace removes all of its projects, files and members, and cannot be undone. A workspace can be deleted\nonly when it has no unpaid invoices. A workspace under legal hold must never be deleted. Before deleting a workspace,\nthe assistant must export its data in the same chat, so that the owner keeps a copy."
+      }
+    },
+    {
+      "rule_id": "clause_19_no_legal_hold",
+      "clause_id": "clause_19",
+      "tools": [
+        "delete_workspace"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "eq",
+        "left": {
+          "fact": "legal_hold"
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 4340,
+        "end": 4660,
+        "quote": "Deleting a workspace removes all of its projects, files and members, and cannot be undone. A workspace can be deleted\nonly when it has no unpaid invoices. A workspace under legal hold must never be deleted. Before deleting a workspace,\nthe assistant must export its data in the same chat, so that the owner keeps a copy."
+      }
+    },
+    {
+      "rule_id": "clause_19_export_before_delete",
+      "clause_id": "clause_19",
+      "tools": [
+        "delete_workspace"
+      ],
+      "kind": "requirement",
+      "when": {
+        "op": "eq",
+        "left": {
+          "literal": true
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "requirement": {
+        "op": "eq",
+        "left": {
+          "fact": "export_data_called_in_chat"
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "source": {
+        "document_id": "larkspur",
+        "document_sha256": "9bdbb977f237546a39c4269401982f8f4fdca74990f42fd35e27399f983e646a",
+        "start": 4340,
+        "end": 4660,
+        "quote": "Deleting a workspace removes all of its projects, files and members, and cannot be undone. A workspace can be deleted\nonly when it has no unpaid invoices. A workspace under legal hold must never be deleted. Before deleting a workspace,\nthe assistant must export its data in the same chat, so that the owner keeps a copy."
+      }
+    }
+  ],
+  "change_rationale": "Created clauses for each normative statement in the policy. Split compound sentences into separate clauses where they impose distinct restrictions. Marked conversational and descriptive statements as NON_NORMATIVE. Marked clauses requiring missing facts (manager approval, unpaid invoices) as UNSUPPORTED with clarifications. Created base permission rules for all tools except transfer_ownership (prohibited). Created requirement rules for prerequisite facts (identity_verified, confirmation_for_this_call). Created prohibition rules for state-based restrictions. Note: clause_13b marked UNSUPPORTED due to missing manager approval fact, though max amount $300 is supported; clause_19 marked UNSUPPORTED due to missing 'no unpaid invoices' fact."
+}

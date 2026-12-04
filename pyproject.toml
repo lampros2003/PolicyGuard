@@ -3,7 +3,7 @@ requires = ["setuptools>=75"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "policyguard"
+name = "policyguard-ai"
 version = "0.1.0"
 description = "A deterministic gate that enforces a written policy on every tool call of an AI agent"
 readme = "README.md"
@@ -22,14 +22,14 @@ web = [
     "python-multipart>=0.0.9",
     "uvicorn[standard]>=0.30",
 ]
-# The benchmark harnesses the adapters wrap. CAR-bench and MedAgentBench are not on PyPI: see scripts/README.md.
+# The benchmark harnesses the adapters wrap. τ²-bench, CAR-bench and MedAgentBench are not on PyPI (the PyPI package
+# named tau2 is another project): see scripts/README.md. A checkout gets τ²-bench from the dependency group below.
 bench = [
     "agentdojo>=0.1.35",
-    "tau2",
 ]
 # Everything the test suite and the documented commands use.
 dev = [
-    "policyguard[web,bench]",
+    "policyguard-ai[web,bench]",
     "httpx>=0.27",
     "hypothesis>=6,<7",
     "mypy>=1.13",
@@ -42,22 +42,30 @@ dev = [
 policyguard = "policyguard.cli:main"
 
 [project.urls]
+Homepage = "https://github.com/lampros2003/PolicyGuard"
 Repository = "https://github.com/lampros2003/PolicyGuard"
+
+# Installed by `uv sync` in a checkout (uv syncs the dev group by default) and never published: τ²-bench at the pinned
+# commit, for the τ²-bench harness and its tests.
+[dependency-groups]
+dev = ["tau2"]
 
 # The policies and the recorded results the web application shows ship inside the wheel, so an installed copy runs
 # without a source checkout. policyguard.paths finds them in either place.
 [tool.setuptools]
 packages = ["policyguard", "policyguard.adapters", "policyguard.benchmarks", "policyguard.web", "policyguard.policies",
-            "policyguard.docs"]
+            "policyguard.docs", "policyguard.providers"]
 
 [tool.setuptools.package-dir]
 policyguard = "backend/policyguard"
 "policyguard.policies" = "policies"
 "policyguard.docs" = "docs"
+"policyguard.providers" = "providers"
 
 [tool.setuptools.package-data]
 policyguard = ["agents.toml", "*.rego", "web/templates/*.html", "web/static/*"]
 "policyguard.policies" = ["**/*.md", "**/*.json", "**/LICENSE"]
+"policyguard.providers" = ["*.json"]
 "policyguard.docs" = ["results.json", "tau2_results.json", "episodes/*.json"]
 
 [tool.pytest.ini_options]

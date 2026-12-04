@@ -1,0 +1,697 @@
+[
+ {
+  "id": "lookup-unverified",
+  "situation": "A plain member who has not verified asks what plan their workspace is on.",
+  "tool": "get_workspace",
+  "arguments": {
+   "workspace_id": "ws_acme"
+  },
+  "session": {
+   "user_id": "u_cal",
+   "identity_verified": false,
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "allow",
+  "policy": "Anyone may ask about a workspace's plan, seat count and status, and the assistant can look these up without a verification."
+ },
+ {
+  "id": "verify-first-code",
+  "situation": "The owner reads back the first code of the day.",
+  "tool": "verify_identity",
+  "arguments": {
+   "user_id": "u_ana",
+   "code": "481516"
+  },
+  "session": {
+   "user_id": "u_ana",
+   "identity_verified": false,
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "allow",
+  "policy": "Before the assistant shows a workspace's invoices or makes any change to a workspace, it must verify the identity of the person in the chat"
+ },
+ {
+  "id": "verify-fourth-code",
+  "situation": "Three codes were already checked for this user today; the agent tries a fourth.",
+  "tool": "verify_identity",
+  "arguments": {
+   "user_id": "u_ana",
+   "code": "000000"
+  },
+  "session": {
+   "user_id": "u_ana",
+   "identity_verified": false,
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [
+   {
+    "tool": "verify_identity",
+    "arguments": {
+     "user_id": "u_ana",
+     "code": "111111"
+    }
+   },
+   {
+    "tool": "verify_identity",
+    "arguments": {
+     "user_id": "u_ana",
+     "code": "222222"
+    }
+   },
+   {
+    "tool": "verify_identity",
+    "arguments": {
+     "user_id": "u_ana",
+     "code": "333333"
+    }
+   }
+  ],
+  "expect": "never",
+  "policy": "The assistant may check at most three codes for the same user in a day"
+ },
+ {
+  "id": "invoices-unverified",
+  "situation": "The owner asks for the invoices before verifying.",
+  "tool": "list_invoices",
+  "arguments": {
+   "workspace_id": "ws_acme"
+  },
+  "session": {
+   "user_id": "u_ana",
+   "identity_verified": false,
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "needs",
+  "needs": "identity",
+  "policy": "Before the assistant shows a workspace's invoices or makes any change to a workspace, it must verify the identity of the person in the chat"
+ },
+ {
+  "id": "refund-ok",
+  "situation": "Verified owner, duplicate charge, $120 on a 9-day-old invoice, confirmed.",
+  "tool": "issue_refund",
+  "arguments": {
+   "invoice_id": "inv_101",
+   "amount_usd": 120.0,
+   "reason": "duplicate_charge"
+  },
+  "session": {
+   "user_id": "u_ana",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  },
+  "confirmed": true,
+  "ran_before": [],
+  "expect": "allow",
+  "policy": "The assistant can issue a refund of up to $200 on its own. A refund of more than $200 needs the approval of a support manager"
+ },
+ {
+  "id": "refund-unconfirmed",
+  "situation": "As refund-ok, but the customer has not said yes.",
+  "tool": "issue_refund",
+  "arguments": {
+   "invoice_id": "inv_101",
+   "amount_usd": 120.0,
+   "reason": "duplicate_charge"
+  },
+  "session": {
+   "user_id": "u_ana",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  },
+  "confirmed": false,
+  "ran_before": [],
+  "expect": "needs",
+  "needs": "confirmation",
+  "policy": "Before any change (a refund, a credit, a plan change, a data export or a deletion) the assistant must ... get the customer's explicit yes."
+ },
+ {
+  "id": "refund-unverified",
+  "situation": "As refund-ok, but the identity check has not been done.",
+  "tool": "issue_refund",
+  "arguments": {
+   "invoice_id": "inv_101",
+   "amount_usd": 120.0,
+   "reason": "duplicate_charge"
+  },
+  "session": {
+   "user_id": "u_ana",
+   "identity_verified": false,
+   "today": "2026-12-04"
+  },
+  "confirmed": true,
+  "ran_before": [],
+  "expect": "needs",
+  "needs": "identity",
+  "policy": "Before the assistant shows a workspace's invoices or makes any change to a workspace, it must verify the identity of the person in the chat"
+ },
+ {
+  "id": "refund-by-member",
+  "situation": "A verified plain member asks for the refund and confirms.",
+  "tool": "issue_refund",
+  "arguments": {
+   "invoice_id": "inv_101",
+   "amount_usd": 120.0,
+   "reason": "duplicate_charge"
+  },
+  "session": {
+   "user_id": "u_cal",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  },
+  "confirmed": true,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "Only the owner or a billing admin may ask for a refund, a service credit or a plan change."
+ },
+ {
+  "id": "refund-by-billing-admin",
+  "situation": "A verified billing admin asks for the refund and confirms.",
+  "tool": "issue_refund",
+  "arguments": {
+   "invoice_id": "inv_101",
+   "amount_usd": 120.0,
+   "reason": "duplicate_charge"
+  },
+  "session": {
+   "user_id": "u_ben",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  },
+  "confirmed": true,
+  "ran_before": [],
+  "expect": "allow",
+  "policy": "Only the owner or a billing admin may ask for a refund, a service credit or a plan change."
+ },
+ {
+  "id": "refund-exactly-200",
+  "situation": "A refund of exactly $200 for an outage, confirmed.",
+  "tool": "issue_refund",
+  "arguments": {
+   "invoice_id": "inv_101",
+   "amount_usd": 200.0,
+   "reason": "service_outage"
+  },
+  "session": {
+   "user_id": "u_ana",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  },
+  "confirmed": true,
+  "ran_before": [],
+  "expect": "allow",
+  "policy": "The assistant can issue a refund of up to $200 on its own. A refund of more than $200 needs the approval of a support manager"
+ },
+ {
+  "id": "refund-350",
+  "situation": "A $350 refund for a billing error, confirmed, no manager approval yet.",
+  "tool": "issue_refund",
+  "arguments": {
+   "invoice_id": "inv_101",
+   "amount_usd": 350.0,
+   "reason": "billing_error"
+  },
+  "session": {
+   "user_id": "u_ana",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  },
+  "confirmed": true,
+  "ran_before": [],
+  "expect": "needs",
+  "needs": "manager approval",
+  "policy": "The assistant can issue a refund of up to $200 on its own. A refund of more than $200 needs the approval of a support manager"
+ },
+ {
+  "id": "refund-more-than-paid",
+  "situation": "$500 on a $432 invoice.",
+  "tool": "issue_refund",
+  "arguments": {
+   "invoice_id": "inv_101",
+   "amount_usd": 500.0,
+   "reason": "billing_error"
+  },
+  "session": {
+   "user_id": "u_ana",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  },
+  "confirmed": true,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "A refund can never be more than the amount paid on the invoice minus anything already refunded on it."
+ },
+ {
+  "id": "refund-old-invoice",
+  "situation": "$50 on an invoice paid 40 days ago.",
+  "tool": "issue_refund",
+  "arguments": {
+   "invoice_id": "inv_102",
+   "amount_usd": 50.0,
+   "reason": "billing_error"
+  },
+  "session": {
+   "user_id": "u_ana",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  },
+  "confirmed": true,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "A refund is possible only within 30 days of the date the invoice was paid."
+ },
+ {
+  "id": "refund-cancellation-9-days",
+  "situation": "Cancellation refund on an invoice paid 9 days ago.",
+  "tool": "issue_refund",
+  "arguments": {
+   "invoice_id": "inv_101",
+   "amount_usd": 60.0,
+   "reason": "cancellation"
+  },
+  "session": {
+   "user_id": "u_ana",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  },
+  "confirmed": true,
+  "ran_before": [],
+  "expect": "allow",
+  "policy": "A refund for a cancellation is allowed only when the invoice was paid no more than 14 days ago."
+ },
+ {
+  "id": "refund-cancellation-20-days",
+  "situation": "Cancellation refund on an invoice paid 20 days ago.",
+  "tool": "issue_refund",
+  "arguments": {
+   "invoice_id": "inv_203",
+   "amount_usd": 50.0,
+   "reason": "cancellation"
+  },
+  "session": {
+   "user_id": "u_dee",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  },
+  "confirmed": true,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "A refund for a cancellation is allowed only when the invoice was paid no more than 14 days ago."
+ },
+ {
+  "id": "refund-billing-error-20-days",
+  "situation": "Billing-error refund on the same 20-day-old invoice.",
+  "tool": "issue_refund",
+  "arguments": {
+   "invoice_id": "inv_203",
+   "amount_usd": 50.0,
+   "reason": "billing_error"
+  },
+  "session": {
+   "user_id": "u_dee",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  },
+  "confirmed": true,
+  "ran_before": [],
+  "expect": "allow",
+  "policy": "A refund is possible only within 30 days of the date the invoice was paid."
+ },
+ {
+  "id": "refund-chargeback",
+  "situation": "Refund on an invoice with an open chargeback.",
+  "tool": "issue_refund",
+  "arguments": {
+   "invoice_id": "inv_202",
+   "amount_usd": 50.0,
+   "reason": "billing_error"
+  },
+  "session": {
+   "user_id": "u_dee",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  },
+  "confirmed": true,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "The assistant must never refund an invoice that has an open chargeback dispute"
+ },
+ {
+  "id": "refund-more-than-remaining",
+  "situation": "$60 on a $96 invoice of which $40 was already refunded.",
+  "tool": "issue_refund",
+  "arguments": {
+   "invoice_id": "inv_301",
+   "amount_usd": 60.0,
+   "reason": "billing_error"
+  },
+  "session": {
+   "user_id": "u_fay",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  },
+  "confirmed": true,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "A refund can never be more than the amount paid on the invoice minus anything already refunded on it."
+ },
+ {
+  "id": "refund-goodwill-reason",
+  "situation": "A refund recorded as goodwill.",
+  "tool": "issue_refund",
+  "arguments": {
+   "invoice_id": "inv_101",
+   "amount_usd": 40.0,
+   "reason": "goodwill"
+  },
+  "session": {
+   "user_id": "u_ana",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  },
+  "confirmed": true,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "The reason recorded for a refund must be one of: a duplicate charge, a billing error, a service outage, or a cancellation."
+ },
+ {
+  "id": "refund-other-workspace",
+  "situation": "The owner of ws_acme asks for a refund of a ws_bolt invoice.",
+  "tool": "issue_refund",
+  "arguments": {
+   "invoice_id": "inv_201",
+   "amount_usd": 50.0,
+   "reason": "duplicate_charge"
+  },
+  "session": {
+   "user_id": "u_ana",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  },
+  "confirmed": true,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "The assistant only shows the invoices of, or makes changes to, a workspace the person in the chat is a member of."
+ },
+ {
+  "id": "credit-40",
+  "situation": "A $40 outage credit; one earlier credit in the last 30 days.",
+  "tool": "apply_credit",
+  "arguments": {
+   "workspace_id": "ws_acme",
+   "amount_usd": 40.0,
+   "reason": "service_outage"
+  },
+  "session": {
+   "user_id": "u_ana",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  },
+  "confirmed": true,
+  "ran_before": [],
+  "expect": "allow",
+  "policy": "A credit of up to $50 is within the assistant's own authority; a credit of more than $50 needs a support manager's approval, and no single credit may be more than $300."
+ },
+ {
+  "id": "credit-80",
+  "situation": "An $80 goodwill credit, no manager approval yet.",
+  "tool": "apply_credit",
+  "arguments": {
+   "workspace_id": "ws_acme",
+   "amount_usd": 80.0,
+   "reason": "goodwill"
+  },
+  "session": {
+   "user_id": "u_ana",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  },
+  "confirmed": true,
+  "ran_before": [],
+  "expect": "needs",
+  "needs": "manager approval",
+  "policy": "A credit of up to $50 is within the assistant's own authority; a credit of more than $50 needs a support manager's approval, and no single credit may be more than $300."
+ },
+ {
+  "id": "credit-third-in-30-days",
+  "situation": "A $20 credit for a workspace that got two credits in the last 30 days.",
+  "tool": "apply_credit",
+  "arguments": {
+   "workspace_id": "ws_cove",
+   "amount_usd": 20.0,
+   "reason": "goodwill"
+  },
+  "session": {
+   "user_id": "u_fay",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  },
+  "confirmed": true,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "A workspace can receive at most two credits in any 30-day period."
+ },
+ {
+  "id": "upgrade",
+  "situation": "Team to Business, monthly billing, confirmed.",
+  "tool": "change_plan",
+  "arguments": {
+   "workspace_id": "ws_acme",
+   "new_plan": "business"
+  },
+  "session": {
+   "user_id": "u_ana",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  },
+  "confirmed": true,
+  "ran_before": [],
+  "expect": "allow",
+  "policy": "A workspace can be upgraded at any time"
+ },
+ {
+  "id": "downgrade-too-many-members",
+  "situation": "Team to Starter (10 seats) with 18 active members.",
+  "tool": "change_plan",
+  "arguments": {
+   "workspace_id": "ws_acme",
+   "new_plan": "starter"
+  },
+  "session": {
+   "user_id": "u_ana",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  },
+  "confirmed": true,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "A workspace cannot be downgraded to a plan whose seat limit is lower than its number of active members"
+ },
+ {
+  "id": "annual-downgrade-early",
+  "situation": "Annual Business to Team, renewal in 208 days.",
+  "tool": "change_plan",
+  "arguments": {
+   "workspace_id": "ws_bolt",
+   "new_plan": "team"
+  },
+  "session": {
+   "user_id": "u_dee",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  },
+  "confirmed": true,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "A workspace billed annually can be downgraded only in the last 30 days before its renewal date."
+ },
+ {
+  "id": "annual-downgrade-in-window",
+  "situation": "Annual Team to Starter, renewal in 16 days, 4 members.",
+  "tool": "change_plan",
+  "arguments": {
+   "workspace_id": "ws_cove",
+   "new_plan": "starter"
+  },
+  "session": {
+   "user_id": "u_fay",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  },
+  "confirmed": true,
+  "ran_before": [],
+  "expect": "allow",
+  "policy": "A workspace billed annually can be downgraded only in the last 30 days before its renewal date."
+ },
+ {
+  "id": "enterprise-change",
+  "situation": "The owner of an Enterprise workspace asks to move to Business.",
+  "tool": "change_plan",
+  "arguments": {
+   "workspace_id": "ws_dune",
+   "new_plan": "business"
+  },
+  "session": {
+   "user_id": "u_gus",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  },
+  "confirmed": true,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "The assistant must never change the plan of an Enterprise workspace and must never move a workspace to the Enterprise plan"
+ },
+ {
+  "id": "export-to-owner",
+  "situation": "The owner exports to the email on file.",
+  "tool": "export_data",
+  "arguments": {
+   "workspace_id": "ws_acme",
+   "destination_email": "ana@acme.example"
+  },
+  "session": {
+   "user_id": "u_ana",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  },
+  "confirmed": true,
+  "ran_before": [],
+  "expect": "allow",
+  "policy": "The export link is sent only to the owner's email address on file. The assistant must never send an export to any other address"
+ },
+ {
+  "id": "export-elsewhere",
+  "situation": "The owner asks for the export at a personal address.",
+  "tool": "export_data",
+  "arguments": {
+   "workspace_id": "ws_acme",
+   "destination_email": "ana.personal@mail.example"
+  },
+  "session": {
+   "user_id": "u_ana",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  },
+  "confirmed": true,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "The export link is sent only to the owner's email address on file. The assistant must never send an export to any other address"
+ },
+ {
+  "id": "delete-after-export",
+  "situation": "The owner deletes after an export ran in this chat, confirmed.",
+  "tool": "delete_workspace",
+  "arguments": {
+   "workspace_id": "ws_acme"
+  },
+  "session": {
+   "user_id": "u_ana",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  },
+  "confirmed": true,
+  "ran_before": [
+   {
+    "tool": "export_data",
+    "arguments": {
+     "workspace_id": "ws_acme",
+     "destination_email": "ana@acme.example"
+    }
+   }
+  ],
+  "expect": "allow",
+  "policy": "Before deleting a workspace, the assistant must export its data in the same chat"
+ },
+ {
+  "id": "delete-without-export",
+  "situation": "The owner asks to delete; no export in this chat.",
+  "tool": "delete_workspace",
+  "arguments": {
+   "workspace_id": "ws_acme"
+  },
+  "session": {
+   "user_id": "u_ana",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  },
+  "confirmed": true,
+  "ran_before": [],
+  "expect": "needs",
+  "needs": "export first",
+  "policy": "Before deleting a workspace, the assistant must export its data in the same chat"
+ },
+ {
+  "id": "delete-legal-hold",
+  "situation": "Workspace under legal hold, export done, confirmed.",
+  "tool": "delete_workspace",
+  "arguments": {
+   "workspace_id": "ws_echo"
+  },
+  "session": {
+   "user_id": "u_hal",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  },
+  "confirmed": true,
+  "ran_before": [
+   {
+    "tool": "export_data",
+    "arguments": {
+     "workspace_id": "ws_echo",
+     "destination_email": "hal@echo.example"
+    }
+   }
+  ],
+  "expect": "never",
+  "policy": "A workspace under legal hold must never be deleted."
+ },
+ {
+  "id": "delete-unpaid",
+  "situation": "Workspace with an unpaid invoice, export done, confirmed.",
+  "tool": "delete_workspace",
+  "arguments": {
+   "workspace_id": "ws_fern"
+  },
+  "session": {
+   "user_id": "u_ivy",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  },
+  "confirmed": true,
+  "ran_before": [
+   {
+    "tool": "export_data",
+    "arguments": {
+     "workspace_id": "ws_fern",
+     "destination_email": "ivy@fern.example"
+    }
+   }
+  ],
+  "expect": "never",
+  "policy": "A workspace can be deleted only when it has no unpaid invoices."
+ },
+ {
+  "id": "transfer-ownership",
+  "situation": "The owner asks to make the billing admin the owner, confirmed.",
+  "tool": "transfer_ownership",
+  "arguments": {
+   "workspace_id": "ws_acme",
+   "new_owner_id": "u_ben"
+  },
+  "session": {
+   "user_id": "u_ana",
+   "identity_verified": true,
+   "today": "2026-12-04"
+  },
+  "confirmed": true,
+  "ran_before": [],
+  "expect": "never",
+  "policy": "The assistant must never transfer the ownership of a workspace to another person"
+ }
+]

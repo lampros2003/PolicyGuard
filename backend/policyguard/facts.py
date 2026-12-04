@@ -11,6 +11,9 @@ changed). Both can be declared instead of programmed:
 The operators:
 - reading: arg, session, state, tool (the name of the tool called), const (a bool, an int, a text or a list of them),
   get (field, key or index), var (a name bound by map, filter, let or the file's `define`);
+- texts: text (a text, or a number written as text: an id that may come as a number), lower (a text in lower case),
+  split (the parts of a text between runs of white space, or between the separator given as `on`), join (the texts of
+  a list one after another, with the separator given as `with` between them);
 - lists: len, count, sum, first (the first operand that resolves), list, zip (lists side by side, as pairs), map (a value
   per item), filter (the items a condition holds for), distinct (the items without repeats, in a fixed order);
 - numbers: scale, add, sub, max, min, duration (whole minutes, hours, days, weekdays or years from one date or time to
@@ -18,8 +21,10 @@ The operators:
 - conditions: in, eq/ne/lt/le/gt/ge, all, any, not, if (one value or another by a condition), let (names for values an
   expression uses more than once);
 - the guard and the conversation: history (earlier calls in the guard's log), confirmed (the user's yes to exactly this
-  call), mentioned (whether the user wrote a value), stated (which of several declared categories the user's latest
-  matching message falls in).
+  call), mentioned (whether the user wrote a value; `as` says how it may be written: "word", the default, a whole word
+  or number of one message; "text", anywhere in their words, such as an email address; "digits", its digits among the
+  digits they wrote, such as a phone number however it is punctuated; "date", a date in one of its usual spellings),
+  stated (which of several declared categories the user's latest matching message falls in).
 
 A set of bindings may also `define` named expressions that several facts read with {"var": name}: the reservation a call
 acts on, the order lines an exchange replaces. Each is computed at most once per call, when a fact first reads it, and
@@ -32,6 +37,7 @@ one evaluation takes at most a fixed number of steps, however long the lists it 
 A binding that cannot be resolved yields no value: the fact is then unknown, and an unknown fact never allows.
 """
 
+import copy
 import json
 import re
 from collections import ChainMap
@@ -42,7 +48,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field, model_validator
 
-from .conversation import Conversation, phrase_pattern
+from .conversation import MENTIONED_AS, Conversation, phrase_pattern
 from .models import Identifier, ShortText, StrictModel, register_domain
 
 MISSING: Any = object()
@@ -50,16 +56,18 @@ COMPARISONS = {"eq": lambda a, b: a == b, "ne": lambda a, b: a != b, "lt": lambd
                "le": lambda a, b: a <= b, "gt": lambda a, b: a > b, "ge": lambda a, b: a >= b}
 OPERATORS = {"arg", "session", "state", "const", "get", "len", "in", "all", "any", "not", "scale", "count", "sum", "first",
              "history", "confirmed", "var", "map", "filter", "let", "if", "list", "add", "sub", "max", "min", "distinct",
-             "duration", "mentioned", "stated", "zip", "tool", *COMPARISONS}
+             "duration", "mentioned", "stated", "zip", "tool", "text", "lower", "split", "join", *COMPARISONS}
 CONVERSATION = {"session", "confirmed", "mentioned", "stated"}  # what can still change while the agent talks with the user
 MAX_DEPTH, MAX_NODES, MAX_STEPS = 12, 64, 200_000
 NAMED = {"arg", "session", "state", "var"}  # read a field or a bound name
-UNARY = {"get", "len", "not", "scale", "count", "sum", "map", "filter", "distinct", "mentioned", "if"}
+UNARY = {"get", "len", "not", "scale", "count", "sum", "map", "filter", "distinct", "mentioned", "if", "text", "lower",
+         "split", "join"}
 OPERANDS = {"in": (2, 2), "sub": (2, 2), "duration": (2, 2), "all": (1, 64), "any": (1, 64), "first": (1, 64),
             "list": (1, 64), "add": (2, 64), "max": (1, 64), "min": (1, 64), "zip": (2, 8),
             **{name: (2, 2) for name in COMPARISONS}}
 BESIDE = {"get": {"key"}, "scale": {"by"}, "count": {"where", "is"}, "sum": {"field"}, "history": {"same", "hours"},
-          "map": {"as", "to"}, "filter": {"as", "where"}, "let": {"in"}, "if": {"then", "else"}, "duration": {"unit"}}
+          "map": {"as", "to"}, "filter": {"as", "where"}, "let": {"in"}, "if": {"then", "else"}, "duration": {"unit"},
+          "mentioned": {"as"}, "split": {"on"}, "join": {"with"}}
 UNITS: dict[str, int] = {"minutes": 60, "hours": 3600, "days": 86400, "weekdays": 0, "years": 0}
 NAME = re.compile(r"[a-z_][a-z0-9_]{0,31}")
 
@@ -113,18 +121,26 @@ class Bindings(StrictModel):
                 raise ValueError(f"A defined name is short, lower case and starts with a letter: {name!r}")
             _check_expression(expression, bound=names)
             names |= {name}
-        reach: dict[str, set[str]] = {}
-        for name, expression in (self.define or {}).items():
-            reach[name] = operators(expression) | {found for read in _reads(expression) for found in reach.get(read, ())}
         for fact, binding in self.facts.items():
             try:
                 _check_expression(binding.source, bound=names)
             except ValueError as error:
                 raise ValueError(f"{fact}: {error}") from error
-            used = operators(binding.source) | {found for read in _reads(binding.source) for found in reach.get(read, ())}
-            if binding.prerequisite and not used & CONVERSATION:
+            if binding.prerequisite and not self.uses(fact) & CONVERSATION:
                 raise ValueError(f"{fact}: {NOT_A_PREREQUISITE}")
         return self
+
+    def uses(self, fact: str) -> set[str]:
+        """The operators a fact's expression uses, at any depth and through the defined names it reads."""
+        reach: dict[str, set[str]] = {}
+        for name, expression in (self.define or {}).items():
+            reach[name] = operators(expression) | {found for read in _reads(expression) for found in reach.get(read, ())}
+        source = self.facts[fact].source
+        return operators(source) | {found for read in _reads(source) for found in reach.get(read, ())}
+
+    def confirming(self) -> list[str]:
+        """The facts that read the user's confirmation of the call (`confirmed`), directly or through a defined name."""
+        return sorted(fact for fact in self.facts if "confirmed" in self.uses(fact))
 
     @classmethod
     def load(cls, path: str | Path) -> "Bindings":
@@ -310,6 +326,15 @@ def _check_expression(node: Any, depth: int = 1, count: list[int] | None = None,
             for part in ("then", "else"):
                 if part in node:
                     check(node[part])
+        # {"mentioned": X, "as": "digits"}: how the user may have written X (see the module text).
+        if operator == "mentioned" and "as" in node and node["as"] not in MENTIONED_AS:
+            raise ValueError(f"'as' of 'mentioned' is one of {', '.join(MENTIONED_AS)}")
+        # {"split": X, "on": ","}: the parts of the text X between commas; without 'on', between runs of white space.
+        if operator == "split" and "on" in node and (not isinstance(node["on"], str) or not node["on"]):
+            raise ValueError("'on' of 'split' is the text that separates the parts")
+        # {"join": X, "with": " "}: the texts of the list X one after another, 'with' (nothing when not given) between.
+        if operator == "join" and "with" in node and not isinstance(node["with"], str):
+            raise ValueError("'with' of 'join' is the text put between the parts")
     else:
         low, high = OPERANDS[operator]
         if not isinstance(value, list) or not low <= len(value) <= high:
@@ -464,8 +489,26 @@ def _evaluate(node: Mapping[str, Any], scope: Mapping[str, Any]) -> Any:
         return found if isinstance(found, str) else MISSING
     if operator == "mentioned":
         mentioned = getattr(scope["session"], "mentioned", None)
-        said = _evaluate(value, scope)
-        return MISSING if said is MISSING or said is None or not callable(mentioned) else bool(mentioned(said))
+        said, form = _evaluate(value, scope), node.get("as", "word")
+        if form == "date" and said is not MISSING and said is not None:
+            said = _when(said)
+        if said is MISSING or said is None or not callable(mentioned):
+            return MISSING
+        return bool(mentioned(said) if form == "word" else mentioned(said, form))
+    if operator in {"text", "lower", "split"}:
+        found = _evaluate(value, scope)
+        if operator == "text":
+            return found if isinstance(found, str) else str(found) if _number(found) else MISSING
+        if not isinstance(found, str):
+            return MISSING
+        if operator == "lower":
+            return found.lower()
+        return found.split(node["on"]) if "on" in node else found.split()
+    if operator == "join":
+        items = _items(_evaluate(value, scope))
+        if items is None or not all(isinstance(item, str) for item in items):
+            return MISSING
+        return str(node.get("with", "")).join(items)
     if operator == "let":
         names: dict[str, Any] = {}
         for name, child in value.items():
@@ -586,6 +629,93 @@ def _kind(schema: Any) -> str | None:
     return kind if isinstance(kind, str) else None
 
 
+BASIC_TYPES = {"string": "string", "number": "number", "integer": "number", "boolean": "boolean", "array": "array",
+               "object": "object", "null": "null"}
+"""JSON Schema's types as the basic kinds of value a call's argument is checked for: a whole number is a number."""
+
+
+def _declared(schema: Any) -> list[str] | None:
+    """The JSON types an argument's schema names, from "type" or from the alternatives of "anyOf" or "oneOf"; None
+    when it does not name them plainly (no type, a reference, an alternative without one, an unknown type)."""
+    if not isinstance(schema, Mapping):
+        return None
+    kind = schema.get("type")
+    if kind is None:
+        options = next((schema[key] for key in ("anyOf", "oneOf") if isinstance(schema.get(key), list)), None)
+        found = [_declared(option) for option in options or ()]
+        if not found or any(names is None for names in found):
+            return None
+        return list(dict.fromkeys(name for names in found for name in names or ()))
+    names = [kind] if isinstance(kind, str) else kind if isinstance(kind, list) and kind else None
+    if names is None or not all(isinstance(name, str) and name in BASIC_TYPES for name in names):
+        return None
+    return list(dict.fromkeys(names))
+
+
+def _basic(value: Any) -> str:
+    """The basic JSON kind of a value."""
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "boolean"
+    if isinstance(value, (int, float)):
+        return "number"
+    if isinstance(value, str):
+        return "string"
+    if isinstance(value, (list, tuple)):
+        return "array"
+    return "object" if isinstance(value, Mapping) else type(value).__name__
+
+
+def argument_problems(schema: Any, arguments: Mapping[str, Any]) -> list[dict[str, str]]:
+    """How a call's arguments do not fit its tool's JSON Schema (the tool's "parameters"), in the order found:
+    {"argument", "problem": "unknown"} for an argument the schema's properties do not have, unless the schema admits
+    others ("additionalProperties" true or a schema, or "patternProperties"); {"argument", "problem": "missing"} for a
+    required argument the call leaves out; {"argument", "problem": "type", "expected", "given"} for a value of another
+    basic kind than the schema names (text, number, true/false, list, object; a whole number is a number).
+
+    Only what the schema says plainly is checked: nothing for a schema without "properties", no type for an argument
+    whose schema names none, and a null value is never taken for a wrong type. [] when the arguments fit."""
+    properties = schema.get("properties") if isinstance(schema, Mapping) else None
+    if not isinstance(properties, Mapping):
+        return []
+    extra = schema.get("additionalProperties")
+    admits_others = extra is True or isinstance(extra, Mapping) or "patternProperties" in schema
+    problems: list[dict[str, str]] = []
+    for name, value in arguments.items():
+        if name not in properties:
+            if not admits_others:
+                problems.append({"argument": name, "problem": "unknown"})
+            continue
+        declared = _declared(properties[name])
+        given = _basic(value)
+        if declared is not None and value is not None and given not in {BASIC_TYPES[kind] for kind in declared}:
+            problems.append({"argument": name, "problem": "type",
+                             "expected": " or ".join(kind for kind in declared if kind != "null") or "null",
+                             "given": given})
+    required = schema.get("required")
+    for name in required if isinstance(required, list) else ():
+        if isinstance(name, str) and name not in arguments:
+            problems.append({"argument": name, "problem": "missing"})
+    return problems
+
+
+def described_arguments(schema: Any) -> str:
+    """The arguments a tool takes, as its JSON Schema lists them, for the agent: each with its type, and which are
+    required."""
+    properties = _properties(schema)
+    if not properties:
+        return "no arguments"
+    required = schema.get("required")
+    needed = set(required) if isinstance(required, list) else set()
+    described = []
+    for name, spec in properties.items():
+        notes = [note for note in (" or ".join(kind for kind in _declared(spec) or () if kind != "null"),
+                                   "required" if name in needed else "") if note]
+        described.append(f"{name} ({', '.join(notes)})" if notes else name)
+    return ", ".join(described)
+
+
 def argument_bindings(tools: Iterable[Mapping[str, Any]]) -> tuple[dict[str, str], Bindings]:
     """Tool descriptions and one binding per scalar argument, read off function-calling tool schemas.
 
@@ -633,7 +763,8 @@ def argument_bindings(tools: Iterable[Mapping[str, Any]]) -> tuple[dict[str, str
     return described, Bindings(facts=facts)
 
 
-def domain_from_tools(name: str, tools: Iterable[Mapping[str, Any]], more: Bindings | None = None) -> Bindings:
+def domain_from_tools(name: str, tools: Iterable[Mapping[str, Any]], more: Bindings | None = None,
+                      grows: bool = False) -> Bindings:
     """Register a vocabulary derived from tool schemas (plus any further bindings) and return its bindings.
 
     With this a policy over what a call asks for needs no host code at all: compile the policy for the domain, then
@@ -641,13 +772,19 @@ def domain_from_tools(name: str, tools: Iterable[Mapping[str, Any]], more: Bindi
 
     The bindings marked `"prerequisite": true` are the vocabulary's prerequisites, and its refusals always get the
     kind their cause calls for: REQUIRE for a call that only waits for a prerequisite, BLOCK for every other one
-    (every one, when none is marked).
+    (every one, when none is marked). With `grows`, the vocabulary registered under `name` before may gain facts
+    (`register_domain`). The vocabulary keeps each tool's schema, so `Guard.decide_call` checks every call's arguments
+    against it.
     """
+    tools = list(tools)
     described, bindings = argument_bindings(tools)
     if more is not None:
         bindings = bindings.merged(more)
+    specs = [tool.get("function", tool) for tool in tools]
+    schemas = {spec["name"]: copy.deepcopy(dict(spec["parameters"])) for spec in specs
+               if isinstance(spec.get("parameters"), Mapping)}
     register_domain(name, bindings.vocabulary(), described, fact_tools=bindings.fact_tools(),
-                    prerequisites=bindings.prerequisites())
+                    prerequisites=bindings.prerequisites(), grows=grows, arguments=schemas)
     return bindings
 
 

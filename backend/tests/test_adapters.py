@@ -12,8 +12,9 @@ import pytest
 
 from policyguard import Guard
 from policyguard.adapters.gate import Gate, StateFile, load_callable
-from policyguard.adapters.mcp import McpClient, function_schemas
-from policyguard.conversation import Conversation
+from policyguard.adapters.mcp import ASKED, McpClient, function_schemas
+from policyguard.conversation import NOT_ASKED, Conversation
+from policyguard.guard import CONFIRMING
 from policyguard.models import SourceDocument
 from policyguard.paths import OPA
 
@@ -28,8 +29,10 @@ TOOLS = [
     {"type": "function", "function": {"name": "transfer", "description": "Move money out of an account.", "parameters": {
         "type": "object", "properties": {"account_id": {"type": "string"}, "amount": {"type": "integer"}},
         "required": ["account_id", "amount"]}}},
+    # the fake server's freeze_card also takes the tests' own controls (sleep, fail, crash, ask)
     {"type": "function", "function": {"name": "freeze_card", "description": "Freeze an account's card.", "parameters": {
-        "type": "object", "properties": {"account_id": {"type": "string"}}, "required": ["account_id"]}}},
+        "type": "object", "properties": {"account_id": {"type": "string"}}, "required": ["account_id"],
+        "additionalProperties": True}}},
 ]
 BINDINGS = {"facts": {
     "requester.owns_account": {"type": "bool", "meaning": "The person asking owns the account.", "tools": ["transfer", "freeze_card"],
@@ -292,6 +295,7 @@ def test_a_missing_confirmation_is_asked_of_the_user_through_the_client_and_a_ye
     assert len(asked) == 3, "the confirmation is used up by the call that ran; a call that cannot be allowed is not asked"
     assert asked[0]["mode"] == "form" and asked[0]["requestedSchema"]["properties"]["confirm"]["type"] == "boolean"
     assert not again["isError"] and declined["isError"] and "did not" in text(declined)
+    assert text(declined).endswith(f"{ASKED} {CONFIRMING}") and NOT_ASKED not in text(declined)
     assert never["isError"] and "did not" not in text(never)
     assert [call[1]["amount"] for call in server_calls(tmp_path) if call[0] == "transfer"] == [10, 10]
     assert told == [("ran", "transfer"), ("ran", "transfer")]
@@ -556,6 +560,25 @@ def test_the_http_endpoint_decides_calls_per_conversation_and_takes_reports_fact
         health = json.loads(answer.read())
     assert health["status"] == "ok" and health["tools"] == ["freeze_card", "transfer"] and health["conversations"] == 2
     assert post(url, "/decide", {"tool": "freeze_card"})[0] == 400 and post(url, "/nowhere", {})[0] == 404
+
+
+def test_over_http_a_yes_to_the_call_the_agent_showed_confirms_it_as_in_python(endpoint):
+    """An agent that asks first ("Shall I transfer 10 from a1?") and calls after the user's yes: the gate hears what
+    the agent said through /agent-said, so the yes confirms exactly that call and no other, and the agent need not ask
+    twice. Without the agent's words the same yes confirms nothing."""
+    url, _ = endpoint
+    call = {"tool": "transfer", "arguments": {"account_id": "a1", "amount": 10}}
+    for name, words in (("asked", "I will transfer 10 from account a1. Shall I go ahead?"), ("unheard", None)):
+        post(url, "/session", {"conversation": name, "facts": {"requester_id": "ana"}})
+        post(url, "/user-said", {"conversation": name, "text": "Please move 10 out of a1."})
+        if words:
+            assert post(url, "/agent-said", {"conversation": name, "text": words}) == (200, {"ok": True})
+        assert post(url, "/user-said", {"conversation": name, "text": "Yes, go ahead."}) == (200, {"confirmed": False})
+        other = post(url, "/decide", {"conversation": name, **call, "arguments": {"account_id": "a1", "amount": 900}})[1]
+        assert other["kind"] == "REQUIRE", "a yes to 10 is no yes to 900"
+        decided = post(url, "/decide", {"conversation": name, **call})[1]
+        assert decided["kind"] == ("ALLOW" if words else "REQUIRE"), name
+    assert post(url, "/agent-said", {"conversation": "asked"})[0] == 400
 
 
 def test_concurrent_requests_to_the_endpoint_are_each_decided_for_their_own_conversation(endpoint):

@@ -10,7 +10,8 @@ from pathlib import Path
 
 from .facts import load_vocabulary
 from .models import use_domain
-from .transport import ProviderRefusal
+from .paths import provider_file, shipped_providers
+from .transport import ProviderRefusal, call_limits
 
 
 def load_domain(path):
@@ -27,10 +28,21 @@ BINDINGS: dict = {}
 # `with_vocabulary(parser)` on one that takes --domain / --domain-file) and returns {command name: handler}. A handler
 # gets (args, domain) and returns what the command prints as JSON, or None when it printed for itself.
 COMMAND_MODULES = ("journal", "queue", "cases", "adapters.commands")
+CONFIG_HELP = ("The provider config naming the model: a JSON file, or the name of one that ships with PolicyGuard "
+               f"({', '.join(shipped_providers())})")
 # The order of the commands in `policyguard --help`; a command not named here comes after them. `policyguard lab`
 # (the research and demonstration commands) is not listed.
 SHOWN = ("init", "compile", "draft-facts", "lint", "resolve", "cases", "cases-sign", "check", "diff", "decide", "gate",
          "mcp-proxy", "mcp-tools", "queue", "report", "install-opa")
+
+
+def _read_config(given):
+    """The provider config `--config` names: a JSON file, or the name of one that ships with PolicyGuard."""
+    path = provider_file(given)
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as error:
+        raise ValueError(f"{path} is not JSON ({error}): a provider config such as nvidia-nemotron") from None
 
 
 def _provider(config):
@@ -47,8 +59,9 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True, metavar="<command>")
     commands.add_parser("install-opa", help="Download the pinned, checksum-verified OPA binary")
     compiling = commands.add_parser("compile", help="Compile a policy document into a reviewable rule bundle (live model)")
-    for name in ("source", "document-id", "config", "database", "output"):
+    for name in ("source", "document-id", "database", "output"):
         compiling.add_argument(f"--{name}", required=True)
+    compiling.add_argument("--config", required=True, help=CONFIG_HELP)
     compiling.add_argument("--samples", type=int, default=1,
                            help="Compile this many times and deliver the draft that agrees most with the others")
     compiling.add_argument("--previous", type=Path,
@@ -68,10 +81,11 @@ def main():
     wanted.add_argument("--vocabulary", type=Path, help="JSON object {fact: [type, meaning]} to bind")
     wanted.add_argument("--policy", type=Path, help="Policy text to propose facts for")
     drafting.add_argument("--examples", type=Path, help="JSON list of real calls {tool, arguments, state, session}")
-    drafting.add_argument("--config", type=Path, required=True, help="Provider config, as for compile")
+    drafting.add_argument("--config", required=True, help=CONFIG_HELP)
     drafting.add_argument("--samples", type=int, default=1,
-                          help="Draft this many times and keep, per fact, the binding the drafts agree on "
-                               "(needs --vocabulary and --examples)")
+                          help="Draft this many times, as many at once as the config's concurrency: with --vocabulary "
+                               "(and --examples) keep, per fact, the binding the drafts agree on; with --policy keep "
+                               "every fact a draft found that passes the checks")
     drafting.add_argument("--name", help="Write the whole vocabulary file under this name (the tool schemas and the "
                                          "bindings), ready for --domain-file and Guard.from_files")
     drafting.add_argument("--output", type=Path, required=True)
@@ -102,7 +116,7 @@ def main():
                           help="For a tool the policy never speaks about: keep it refused, so its calls are blocked")
     resolving.add_argument("--sentence", help="For a tool the policy never speaks about: the policy sentence, word for "
                                               "word, that its permission rests on")
-    resolving.add_argument("--config", type=Path, help="With --answer: provider config, as for compile")
+    resolving.add_argument("--config", help="With --answer: " + CONFIG_HELP)
     resolving.add_argument("--why", help="The reason; it stays with the clause and in review_log.json")
     def with_vocabulary(command):
         vocabulary = command.add_mutually_exclusive_group()
@@ -128,7 +142,7 @@ def main():
         elif args.command == "compile":
             from .compile import compile_policy, stderr_progress
             output = compile_policy(Path(args.source).read_bytes(), args.document_id,
-                                    json.loads(Path(args.config).read_text(encoding="utf-8")),
+                                    _read_config(args.config),
                                     Path(args.database), Path(args.output), domain=domain, samples=args.samples,
                                     transcripts=args.transcripts, previous=args.previous, progress=stderr_progress())
             if args.cases:
@@ -156,7 +170,7 @@ def main():
                 raise ValueError("--draft is the bundle folder `policyguard compile` wrote")
             if (args.answer is None) != (args.config is None):
                 raise ValueError("--answer and --config go together: the model in --config writes the rules for the answer")
-            config = json.loads(args.config.read_text(encoding="utf-8")) if args.config else {}
+            config = _read_config(args.config) if args.config else {}
             output = resolve_clause(domain, args.draft, args.clause, args.why, dismiss=args.dismiss,
                                     rules=json.loads(args.rules.read_text(encoding="utf-8")) if args.rules else None,
                                     answer=args.answer, transport=_provider(config) if args.config else None,
@@ -165,7 +179,7 @@ def main():
         elif args.command == "draft-facts":
             from .fact_authoring import draft_bindings
             read = lambda path: json.loads(Path(path).read_text(encoding="utf-8"))
-            config = read(args.config)
+            config = _read_config(args.config)
             transport = _provider(config)
             examples = read(args.examples) if args.examples else None
             bindings, report = draft_bindings(
@@ -173,7 +187,7 @@ def main():
                 vocabulary={fact: tuple(described) for fact, described in read(args.vocabulary).items()} if args.vocabulary else None,
                 policy=args.policy.read_text(encoding="utf-8") if args.policy else None,
                 examples=(lambda: examples) if examples else None, max_tokens=config.get("max_output_tokens", 8000),
-                samples=args.samples)
+                samples=args.samples, concurrency=call_limits(config)[1])
             if bindings is not None:
                 written = bindings.model_dump(mode="json", by_alias=True, exclude_defaults=True)
                 if args.name:

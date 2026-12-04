@@ -1,0 +1,9 @@
+[
+ "WARNING restriction-dismissed [clause_22]: is marked NON_NORMATIVE, yet its sentence has restriction wording and names what apply_credit, change_plan, issue_refund do: \"The assistant must never promise a refund, a credit or a plan change that this policy does not allow, and must not hint that an exception might be made.\" If it limits when such a call may be made, it needs its rule, or UNSUPPORTED when no registered fact expresses it.",
+ "WARNING restriction-dismissed [clause_23]: is marked NON_NORMATIVE, yet its sentence has restriction wording and names what apply_credit do: \"When the assistant cannot do what the customer asks, it says why in one or two sentences and offers what it can do instead, such as a service credit or a hand-over to a human agent.\" If it limits when such a call may be made, it needs its rule, or UNSUPPORTED when no registered fact expresses it.",
+ "WARNING rule-has-no-effect [rule_39]: removing it changes no decision for apply_credit.",
+ "WARNING rule-has-no-effect [rule_42]: removing it changes no decision for delete_workspace.",
+ "WARNING rule-has-no-effect [rule_41]: removing it changes no decision for export_data.",
+ "WARNING sentence-not-covered [chars 1585-1695]: no clause quotes this sentence: \"Ordinary members can get answers to their questions, but the assistant must not make changes on their behalf.\"",
+ "WARNING sentence-not-covered [chars 4662-4699]: no clause quotes this sentence: \"Things the assistant must never do\""
+]

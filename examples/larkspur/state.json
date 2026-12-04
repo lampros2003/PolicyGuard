@@ -1,0 +1,19 @@
+{"workspaces": {"<workspace_id>": {
+   "name": "display name",
+   "plan": "free | starter | team | business | enterprise",
+   "billing_cycle": "monthly | annual",
+   "renewal_date": "YYYY-MM-DD, the next renewal (end of the current billing period)",
+   "active_members": "integer, members who currently hold a seat",
+   "legal_hold": "boolean, true while the workspace is under legal hold",
+   "owner_id": "user id of the owner",
+   "members": {"<user_id>": {"role": "owner | billing_admin | member"}},
+   "credits": [{"amount_usd": "number, US dollars", "issued_on": "YYYY-MM-DD"}]}},
+ "users": {"<user_id>": {"name": "full name", "email": "the email address on file"}},
+ "invoices": {"<invoice_id>": {
+   "workspace_id": "the workspace billed",
+   "amount_usd": "number, what the invoice charged, US dollars",
+   "refunded_usd": "number, US dollars already refunded on it",
+   "status": "paid | unpaid | void",
+   "paid_on": "YYYY-MM-DD, null while unpaid",
+   "chargeback_open": "boolean, true while the card holder disputes the charge with their bank"}},
+ "plans": {"<plan>": {"seat_limit": "integer, null for enterprise (no fixed limit)"}}}

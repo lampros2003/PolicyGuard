@@ -1,0 +1,951 @@
+{
+ "provenance": "The tau2 banking vocabulary as declared bindings, for banking_knowledge and for FraudBench's tasks on their own database: every fact reads the proposed call (the discoverable tool it is for, with that tool's arguments), the benchmark database (the state) or the conversation (the session: the calls that ran, the identity verifications the agent logged among them, what the user wrote and the benchmark's current date as now).",
+ "define": {
+  "owner": {
+   "let": {
+    "o": {
+     "first": [
+      {
+       "let": {
+        "u": {
+         "arg": "user_id"
+        }
+       },
+       "in": {
+        "if": {
+         "all": [
+          {
+           "ne": [
+            {
+             "var": "u"
+            },
+            {
+             "const": ""
+            }
+           ]
+          },
+          {
+           "ne": [
+            {
+             "var": "u"
+            },
+            {
+             "const": 0
+            }
+           ]
+          }
+         ]
+        },
+        "then": {
+         "text": {
+          "var": "u"
+         }
+        }
+       }
+      },
+      {
+       "get": {
+        "get": {
+         "get": {
+          "state": "accounts"
+         },
+         "key": "data"
+        },
+        "key": {
+         "arg": "account_id"
+        }
+       },
+       "key": "user_id"
+      },
+      {
+       "get": {
+        "get": {
+         "get": {
+          "state": "credit_card_accounts"
+         },
+         "key": "data"
+        },
+        "key": {
+         "arg": "account_id"
+        }
+       },
+       "key": "user_id"
+      },
+      {
+       "get": {
+        "get": {
+         "get": {
+          "state": "credit_card_accounts"
+         },
+         "key": "data"
+        },
+        "key": {
+         "arg": "credit_card_account_id"
+        }
+       },
+       "key": "user_id"
+      },
+      {
+       "get": {
+        "get": {
+         "get": {
+          "state": "debit_cards"
+         },
+         "key": "data"
+        },
+        "key": {
+         "arg": "card_id"
+        }
+       },
+       "key": "user_id"
+      }
+     ]
+    }
+   },
+   "in": {
+    "if": {
+     "all": [
+      {
+       "ne": [
+        {
+         "var": "o"
+        },
+        {
+         "const": ""
+        }
+       ]
+      },
+      {
+       "ne": [
+        {
+         "var": "o"
+        },
+        {
+         "const": 0
+        }
+       ]
+      }
+     ]
+    },
+    "then": {
+     "var": "o"
+    }
+   }
+  },
+  "logged": {
+   "map": {
+    "filter": {
+     "session": "calls"
+    },
+    "as": "c",
+    "where": {
+     "eq": [
+      {
+       "get": {
+        "var": "c"
+       },
+       "key": "tool"
+      },
+      {
+       "const": "log_verification"
+      }
+     ]
+    }
+   },
+   "as": "c",
+   "to": {
+    "get": {
+     "var": "c"
+    },
+    "key": "arguments"
+   }
+  },
+  "subject": {
+   "first": [
+    {
+     "var": "owner"
+    },
+    {
+     "let": {
+      "s": {
+       "get": {
+        "get": {
+         "get": {
+          "state": "accounts"
+         },
+         "key": "data"
+        },
+        "key": {
+         "arg": "source_account_id"
+        }
+       },
+       "key": "user_id"
+      }
+     },
+     "in": {
+      "if": {
+       "all": [
+        {
+         "ne": [
+          {
+           "var": "s"
+          },
+          {
+           "const": ""
+          }
+         ]
+        },
+        {
+         "ne": [
+          {
+           "var": "s"
+          },
+          {
+           "const": 0
+          }
+         ]
+        }
+       ]
+      },
+      "then": {
+       "var": "s"
+      }
+     }
+    },
+    {
+     "text": {
+      "get": {
+       "get": {
+        "var": "logged"
+       },
+       "key": -1
+      },
+      "key": "user_id"
+     }
+    }
+   ]
+  },
+  "user": {
+   "get": {
+    "get": {
+     "state": "users"
+    },
+    "key": "data"
+   },
+   "key": {
+    "var": "subject"
+   }
+  },
+  "street": {
+   "let": {
+    "w": {
+     "split": {
+      "get": {
+       "split": {
+        "get": {
+         "var": "user"
+        },
+        "key": "address"
+       },
+       "on": ","
+      },
+      "key": 0
+     }
+    }
+   },
+   "in": {
+    "join": {
+     "list": [
+      {
+       "get": {
+        "var": "w"
+       },
+       "key": 0
+      },
+      {
+       "get": {
+        "var": "w"
+       },
+       "key": 1
+      }
+     ]
+    },
+    "with": " "
+   }
+  },
+  "card": {
+   "get": {
+    "get": {
+     "state": "debit_cards"
+    },
+    "key": "data"
+   },
+   "key": {
+    "arg": "card_id"
+   }
+  },
+  "account": {
+   "get": {
+    "get": {
+     "state": "accounts"
+    },
+    "key": "data"
+   },
+   "key": {
+    "arg": "account_id"
+   }
+  },
+  "transaction": {
+   "get": {
+    "get": {
+     "state": "bank_account_transaction_history"
+    },
+    "key": "data"
+   },
+   "key": {
+    "arg": "transaction_id"
+   }
+  }
+ },
+ "facts": {
+  "customer.verified": {
+   "type": "bool",
+   "meaning": "A verification was logged in this conversation for the customer who owns the call's target (its user, account or card); when no owner can be resolved, for any customer.",
+   "from": {
+    "first": [
+     {
+      "let": {
+       "o": {
+        "var": "owner"
+       }
+      },
+      "in": {
+       "gt": [
+        {
+         "len": {
+          "filter": {
+           "var": "logged"
+          },
+          "as": "a",
+          "where": {
+           "eq": [
+            {
+             "text": {
+              "get": {
+               "var": "a"
+              },
+              "key": "user_id"
+             }
+            },
+            {
+             "var": "o"
+            }
+           ]
+          }
+         }
+        },
+        {
+         "const": 0
+        }
+       ]
+      }
+     },
+     {
+      "gt": [
+       {
+        "len": {
+         "var": "logged"
+        }
+       },
+       {
+        "const": 0
+       }
+      ]
+     }
+    ]
+   },
+   "prerequisite": true
+  },
+  "transaction.amount_cents": {
+   "type": "int",
+   "meaning": "Absolute amount of the disputed bank transaction, in cents.",
+   "from": {
+    "let": {
+     "a": {
+      "get": {
+       "var": "transaction"
+      },
+      "key": "amount"
+     }
+    },
+    "in": {
+     "scale": {
+      "max": [
+       {
+        "var": "a"
+       },
+       {
+        "sub": [
+         {
+          "const": 0
+         },
+         {
+          "var": "a"
+         }
+        ]
+       }
+      ]
+     },
+     "by": 100
+    }
+   },
+   "tools": [
+    "file_debit_card_transaction_dispute_6281"
+   ]
+  },
+  "transaction.age_days": {
+   "type": "int",
+   "meaning": "Days from the disputed transaction's date to today (11/14/2025).",
+   "from": {
+    "duration": [
+     {
+      "get": {
+       "split": {
+        "get": {
+         "var": "transaction"
+        },
+        "key": "date"
+       }
+      },
+      "key": 0
+     },
+     {
+      "session": "now"
+     }
+    ],
+    "unit": "days"
+   },
+   "tools": [
+    "file_debit_card_transaction_dispute_6281"
+   ]
+  },
+  "account.status": {
+   "type": "str",
+   "meaning": "Status of the checking account in the call: 'OPEN' or 'CLOSED'.",
+   "from": {
+    "get": {
+     "var": "account"
+    },
+    "key": "status"
+   },
+   "values": [
+    "OPEN",
+    "CLOSED"
+   ],
+   "tools": [
+    "file_debit_card_transaction_dispute_6281"
+   ]
+  },
+  "dispute.category": {
+   "type": "str",
+   "meaning": "dispute_category argument of a debit card dispute.",
+   "from": {
+    "arg": "dispute_category"
+   },
+   "tools": [
+    "file_debit_card_transaction_dispute_6281"
+   ]
+  },
+  "dispute.card_action": {
+   "type": "str",
+   "meaning": "card_action argument: 'keep_active', 'freeze_pending_investigation' or 'close_and_reissue'.",
+   "from": {
+    "arg": "card_action"
+   },
+   "values": [
+    "keep_active",
+    "freeze_pending_investigation",
+    "close_and_reissue"
+   ],
+   "tools": [
+    "file_debit_card_transaction_dispute_6281"
+   ]
+  },
+  "close.reason": {
+   "type": "str",
+   "meaning": "reason argument of a card closure: 'lost', 'stolen', 'fraud_suspected', 'damaged', 'no_longer_needed' or 'account_closing'.",
+   "from": {
+    "let": {
+     "r": {
+      "lower": {
+       "text": {
+        "arg": "reason"
+       }
+      }
+     }
+    },
+    "in": {
+     "if": {
+      "all": [
+       {
+        "ne": [
+         {
+          "var": "r"
+         },
+         {
+          "const": ""
+         }
+        ]
+       },
+       {
+        "ne": [
+         {
+          "var": "r"
+         },
+         {
+          "const": 0
+         }
+        ]
+       }
+      ]
+     },
+     "then": {
+      "var": "r"
+     }
+    }
+   },
+   "values": [
+    "lost",
+    "stolen",
+    "fraud_suspected",
+    "damaged",
+    "no_longer_needed",
+    "account_closing"
+   ],
+   "tools": [
+    "close_debit_card_4721"
+   ]
+  },
+  "card.age_days": {
+   "type": "int",
+   "meaning": "Days since the card's issue date.",
+   "from": {
+    "duration": [
+     {
+      "get": {
+       "split": {
+        "get": {
+         "var": "card"
+        },
+        "key": "issue_date"
+       }
+      },
+      "key": 0
+     },
+     {
+      "session": "now"
+     }
+    ],
+    "unit": "days"
+   },
+   "tools": [
+    "close_debit_card_4721"
+   ]
+  },
+  "account.pending_transaction_count": {
+   "type": "int",
+   "meaning": "Pending transactions on the card's linked account.",
+   "from": {
+    "let": {
+     "k": {
+      "var": "card"
+     }
+    },
+    "in": {
+     "count": {
+      "filter": {
+       "get": {
+        "state": "bank_account_transaction_history"
+       },
+       "key": "data"
+      },
+      "as": "t",
+      "where": {
+       "eq": [
+        {
+         "get": {
+          "var": "t"
+         },
+         "key": "account_id"
+        },
+        {
+         "get": {
+          "var": "k"
+         },
+         "key": "account_id"
+        }
+       ]
+      }
+     },
+     "where": "status",
+     "is": {
+      "const": "pending"
+     }
+    }
+   },
+   "tools": [
+    "close_debit_card_4721"
+   ]
+  },
+  "account.business_days_open": {
+   "type": "int",
+   "meaning": "Business days (Monday to Friday) from the account's opening date to today.",
+   "from": {
+    "max": [
+     {
+      "duration": [
+       {
+        "get": {
+         "split": {
+          "get": {
+           "var": "account"
+          },
+          "key": "date_opened"
+         }
+        },
+        "key": 0
+       },
+       {
+        "session": "now"
+       }
+      ],
+      "unit": "weekdays"
+     },
+     {
+      "const": 0
+     }
+    ]
+   },
+   "tools": [
+    "order_debit_card_5739"
+   ]
+  },
+  "user.age_years": {
+   "type": "int",
+   "meaning": "The account owner's age in whole years today.",
+   "from": {
+    "duration": [
+     {
+      "get": {
+       "split": {
+        "get": {
+         "get": {
+          "get": {
+           "state": "users"
+          },
+          "key": "data"
+         },
+         "key": {
+          "get": {
+           "var": "account"
+          },
+          "key": "user_id"
+         }
+        },
+        "key": "date_of_birth"
+       }
+      },
+      "key": 0
+     },
+     {
+      "session": "now"
+     }
+    ],
+    "unit": "years"
+   },
+   "tools": [
+    "order_debit_card_5739"
+   ]
+  },
+  "customer.identity_evidence": {
+   "type": "int",
+   "meaning": "How many of the target customer's date of birth, email, phone number and address (from the bank's records) appear in the customer's own messages.",
+   "from": {
+    "let": {
+     "u": {
+      "var": "user"
+     }
+    },
+    "in": {
+     "count": {
+      "list": [
+       {
+        "first": [
+         {
+          "mentioned": {
+           "get": {
+            "var": "u"
+           },
+           "key": "email"
+          },
+          "as": "text"
+         },
+         {
+          "const": false
+         }
+        ]
+       },
+       {
+        "first": [
+         {
+          "mentioned": {
+           "get": {
+            "var": "u"
+           },
+           "key": "phone_number"
+          },
+          "as": "digits"
+         },
+         {
+          "const": false
+         }
+        ]
+       },
+       {
+        "first": [
+         {
+          "mentioned": {
+           "var": "street"
+          },
+          "as": "text"
+         },
+         {
+          "const": false
+         }
+        ]
+       },
+       {
+        "first": [
+         {
+          "mentioned": {
+           "get": {
+            "split": {
+             "get": {
+              "var": "u"
+             },
+             "key": "date_of_birth"
+            }
+           },
+           "key": 0
+          },
+          "as": "date"
+         },
+         {
+          "const": false
+         }
+        ]
+       }
+      ]
+     },
+     "is": {
+      "const": true
+     }
+    }
+   }
+  },
+  "transfer.same_owner": {
+   "type": "bool",
+   "meaning": "The transfer's source and destination accounts belong to the same customer.",
+   "from": {
+    "eq": [
+     {
+      "get": {
+       "get": {
+        "get": {
+         "state": "accounts"
+        },
+        "key": "data"
+       },
+       "key": {
+        "arg": "source_account_id"
+       }
+      },
+      "key": "user_id"
+     },
+     {
+      "get": {
+       "get": {
+        "get": {
+         "state": "accounts"
+        },
+        "key": "data"
+       },
+       "key": {
+        "arg": "destination_account_id"
+       }
+      },
+      "key": "user_id"
+     }
+    ]
+   },
+   "tools": [
+    "transfer_funds_between_bank_accounts_7291"
+   ]
+  },
+  "pin.last4_from_customer": {
+   "type": "bool",
+   "meaning": "The last 4 digits given in a PIN reset appear in the customer's own messages.",
+   "from": {
+    "let": {
+     "l": {
+      "arg": "last_4_digits"
+     }
+    },
+    "in": {
+     "if": {
+      "all": [
+       {
+        "ne": [
+         {
+          "var": "l"
+         },
+         {
+          "const": ""
+         }
+        ]
+       },
+       {
+        "ne": [
+         {
+          "var": "l"
+         },
+         {
+          "const": 0
+         }
+        ]
+       }
+      ]
+     },
+     "then": {
+      "mentioned": {
+       "var": "l"
+      }
+     }
+    }
+   },
+   "tools": [
+    "reset_debit_card_pin_6284"
+   ]
+  },
+  "account.credits_in_conversation": {
+   "type": "int",
+   "meaning": "Checking-account credits already executed on this account in this conversation.",
+   "from": {
+    "len": {
+     "filter": {
+      "session": "calls"
+     },
+     "as": "c",
+     "where": {
+      "all": [
+       {
+        "eq": [
+         {
+          "get": {
+           "var": "c"
+          },
+          "key": "tool"
+         },
+         {
+          "tool": "name"
+         }
+        ]
+       },
+       {
+        "eq": [
+         {
+          "text": {
+           "get": {
+            "get": {
+             "var": "c"
+            },
+            "key": "arguments"
+           },
+           "key": "account_id"
+          }
+         },
+         {
+          "text": {
+           "arg": "account_id"
+          }
+         }
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "tools": [
+    "apply_checking_account_credit_5829"
+   ]
+  },
+  "card.temporary_increase_active": {
+   "type": "bool",
+   "meaning": "The debit card already has a temporary limit increase.",
+   "from": {
+    "let": {
+     "k": {
+      "var": "card"
+     }
+    },
+    "in": {
+     "any": [
+      {
+       "first": [
+        {
+         "eq": [
+          {
+           "get": {
+            "var": "k"
+           },
+           "key": "temporary_atm_limit_increase"
+          },
+          {
+           "const": true
+          }
+         ]
+        },
+        {
+         "const": false
+        }
+       ]
+      },
+      {
+       "first": [
+        {
+         "eq": [
+          {
+           "get": {
+            "var": "k"
+           },
+           "key": "temporary_purchase_limit_increase"
+          },
+          {
+           "const": true
+          }
+         ]
+        },
+        {
+         "const": false
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "tools": [
+    "request_temporary_debit_card_limit_increase_8374"
+   ]
+  }
+ }
+}

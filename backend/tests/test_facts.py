@@ -5,8 +5,8 @@ from types import SimpleNamespace
 import pytest
 
 from policyguard import Bindings, Guard, check_bindings, domain_from_tools
-from policyguard.facts import MISSING, argument_bindings, evaluate
-from policyguard.models import SourceDocument, carried_facts, use_domain
+from policyguard.facts import MISSING, argument_bindings, argument_problems, evaluate
+from policyguard.models import DOMAINS, SourceDocument, carried_facts, use_domain
 
 from test_web import OPA
 
@@ -148,6 +148,33 @@ def test_a_policy_over_call_arguments_needs_no_host_code(tmp_path):
         assert "order.status" in carried_facts("close_ticket")
 
 
+def test_a_registered_vocabulary_may_gain_facts_when_asked_but_never_change_one_it_has():
+    """A person adds a fact to settle a clause the compile left open: rules written over the vocabulary before still
+    read the facts they read, so it may only grow."""
+    one = lambda *names: Bindings.model_validate({"facts": {name: LOOKUPS["facts"][name] for name in names}})
+    domain_from_tools("shop-grows", TOOLS, one("order.status"))
+    with pytest.raises(ValueError, match="already registered with a different vocabulary"):
+        domain_from_tools("shop-grows", TOOLS, one("order.status", "order.mine"))
+    domain_from_tools("shop-grows", TOOLS, one("order.status", "order.mine"), grows=True)
+    with use_domain("shop-grows"):
+        assert "order.mine" in carried_facts("refund_order")
+    changed = Bindings.model_validate({"facts": {**one("order.status", "order.mine").model_dump(by_alias=True)["facts"],
+                                                 "order.status": {**LOOKUPS["facts"]["order.status"], "values": ["open"]}}})
+    for shrunk in (changed, one("order.status")):
+        with pytest.raises(ValueError, match="already registered with a different vocabulary"):
+            domain_from_tools("shop-grows", TOOLS, shrunk, grows=True)
+
+    # a fact may reach the calls of more tools (no rule could read it for them before), never fewer
+    damaged = LOOKUPS["facts"]["order.damaged_lines"]
+    scoped = lambda tools: Bindings.model_validate({"facts": {"order.damaged_lines": {**damaged, "tools": tools}}})  # noqa: E731
+    domain_from_tools("shop-reach", TOOLS, scoped(["refund_order"]))
+    domain_from_tools("shop-reach", TOOLS, scoped(["refund_order", "close_ticket"]), grows=True)
+    with use_domain("shop-reach"):
+        assert "order.damaged_lines" in carried_facts("close_ticket")
+    with pytest.raises(ValueError, match="already registered with a different vocabulary"):
+        domain_from_tools("shop-reach", TOOLS, scoped(["close_ticket"]), grows=True)
+
+
 def test_drafted_bindings_are_repaired_in_spelling_checked_on_examples_and_rejected_ones_go_back_once():
     from policyguard.fact_authoring import draft_bindings
 
@@ -215,8 +242,8 @@ def test_several_fact_drafts_keep_per_fact_the_binding_the_majority_computes_and
     assert status == {"from_draft": 0, "drafts": 2, "agreement": [1.0, 1.0], "examples_differing": 0}
     assert report["samples"] == 3 and report["rounds"] == 4 and report["usage"]["tokens"] == 40 and not report["rejected"]
     assert agree_bindings([], examples) == (None, {})
-    with pytest.raises(ValueError, match="Several samples"):
-        draft_bindings(Fake(), TOOLS, {}, {}, policy="Refund only your own orders.", samples=2)
+    with pytest.raises(ValueError, match="Several samples of a vocabulary need examples"):
+        draft_bindings(Fake(), TOOLS, {}, {}, vocabulary=vocabulary, samples=2)
 
 
 def test_a_binding_that_never_resolves_for_one_tool_goes_back_and_is_replaced_only_by_one_that_resolves_more():
@@ -397,3 +424,139 @@ def test_what_the_user_said_becomes_a_fact_through_the_conversation():
     assert bindings.compute("cancel", {"account": "AB-100"}, None, conversation) == {"user.gave_id": False,
                                                                                    "cancel.reason": "weather"}
     assert bindings.compute("cancel", {"account": "AB-1001"}, None, {})["cancel.reason"] == "other"
+
+
+def test_texts_are_read_from_numbers_lowered_split_and_joined():
+    def run(expression, **arguments):
+        return evaluate(expression, {"args": arguments, "state": None, "session": {}})
+
+    assert run({"text": {"arg": "id"}}, id=1042) == "1042" and run({"text": {"arg": "id"}}, id="u-7") == "u-7"
+    assert run({"text": {"arg": "id"}}, id=True) is MISSING and run({"text": {"arg": "id"}}) is MISSING
+    assert run({"lower": {"arg": "r"}}, r="Stolen") == "stolen" and run({"lower": {"arg": "r"}}, r=3) is MISSING
+    assert run({"split": {"arg": "s"}}, s="  a  b ") == ["a", "b"]
+    assert run({"split": {"arg": "s"}, "on": ","}, s="a, b") == ["a", " b"]
+    assert run({"join": {"arg": "parts"}}, parts=["a", "b"]) == "ab"
+    assert run({"join": {"arg": "parts"}, "with": "-"}, parts=["a", "b"]) == "a-b"
+    assert run({"join": {"arg": "parts"}}, parts=["a", 1]) is MISSING, "only texts are joined"
+    street = {"let": {"w": {"split": {"get": {"split": {"arg": "address"}, "on": ","}, "key": 0}}},
+              "in": {"join": {"list": [{"get": {"var": "w"}, "key": 0}, {"get": {"var": "w"}, "key": 1}]}, "with": " "}}
+    assert run(street, address="742 Maple Avenue, Apt 3, Austin") == "742 Maple"
+    assert run(street, address="Maple") is MISSING, "a street of one word has no second word"
+    for bad in ({"mentioned": {"arg": "a"}, "as": "fuzzy"}, {"split": {"arg": "a"}, "on": ""},
+                {"split": {"arg": "a"}, "on": 1}, {"join": {"arg": "a"}, "with": 1}, {"lower": {"arg": "a"}, "on": ","}):
+        with pytest.raises(ValueError):
+            Bindings.model_validate({"facts": {"f": {"type": "str", "meaning": "x", "from": bad}}})
+
+
+def test_a_value_the_user_wrote_as_text_digits_or_a_date_becomes_a_fact():
+    from policyguard.conversation import Conversation
+
+    def said(name, form):
+        return {"type": "bool", "meaning": f"The user wrote the {name}.", "from": {"mentioned": {"arg": name}, "as": form}}
+
+    bindings = Bindings.model_validate({"facts": {"user.gave_email": said("email", "text"),
+                                                  "user.gave_phone": said("phone", "digits"),
+                                                  "user.gave_birthday": said("born", "date")}})
+    conversation = Conversation()
+    conversation.user_said("I'm Ada@Example.org, call (555) 010-0123, born 1990-07-04.")
+    given = {"email": "ada@example.org", "phone": "555-010-0123", "born": "07/04/1990"}
+    assert bindings.compute("verify", given, None, conversation) == {
+        "user.gave_email": True, "user.gave_phone": True, "user.gave_birthday": True}
+    other = {"email": "ada@example.or", "phone": "555-010-0124", "born": "07/04/1991"}
+    assert bindings.compute("verify", other, None, conversation) == {
+        "user.gave_email": False, "user.gave_phone": False, "user.gave_birthday": False}
+    assert "user.gave_birthday" not in bindings.compute("verify", {"born": "not a date"}, None, conversation)
+
+
+BILLING = [{"type": "function", "function": {"name": "issue_refund", "description": "Refund part of a paid invoice.",
+                                             "parameters": {"type": "object", "properties": {
+                                                 "invoice_id": {"type": "string"},
+                                                 "amount_usd": {"type": "number"},
+                                                 "reason": {"type": "string", "enum": ["billing_error", "outage"]},
+                                                 "note": {"type": ["string", "null"]}},
+                                                 "required": ["invoice_id", "amount_usd", "reason"]}}},
+           {"name": "ping", "description": "Check that the service answers."},
+           {"name": "lookup", "description": "Look anything up.", "parameters": {"type": "object"}}]
+REFUND_TAKES = ("issue_refund takes invoice_id (string, required), amount_usd (number, required), reason (string, "
+                "required), note (string).")
+
+
+def billing_guard(tmp_path):
+    """A guard over a vocabulary made from tool schemas: refunds up to USD 200, and two tools without argument lists."""
+    policy = "Refunds, pings and lookups are allowed. No refund is above USD 200."
+    bindings = domain_from_tools("billing-arguments", BILLING)
+    source = SourceDocument.from_bytes("billing-arguments", policy.encode())
+    span = lambda quote: {"document_id": "billing-arguments", "document_sha256": source.sha256,
+                          "start": policy.index(quote), "end": policy.index(quote) + len(quote), "quote": quote}
+    allowed, cap = span("Refunds, pings and lookups are allowed."), span("No refund is above USD 200.")
+    tools = ["issue_refund", "ping", "lookup"]
+    clause = lambda clause_id, where: {"clause_id": clause_id, "source": where, "mechanisms": ["AUTHORIZATION"],
+                                       "disposition": "SUPPORTED", "affected_tools": tools, "scope_known": True,
+                                       "clarification": None}
+    rule = lambda rule_id, where, kind, when, tools=tools: {"rule_id": rule_id, "clause_id": rule_id, "source": where,
+                                                             "tools": tools, "kind": kind, "when": when, "requirement": None}
+    (tmp_path / "policy.md").write_bytes(policy.encode())
+    (tmp_path / "rules.json").write_text(json.dumps({"document_id": "billing-arguments", "draft": {
+        "change_rationale": None, "clauses": [clause("allowed", allowed), clause("cap", cap)], "rules": [
+            rule("allowed", allowed, "permission", {"op": "eq", "left": {"literal": True}, "right": {"literal": True}}),
+            rule("cap", cap, "prohibition", {"op": "gt", "left": {"fact": "amount_usd_x100"}, "right": {"literal": 20000}},
+                 ["issue_refund"])]}}), encoding="utf-8")
+    return Guard.load("billing-arguments", tmp_path / "rules.json", tmp_path / "policy.md", OPA, bindings=bindings,
+                      log=tmp_path / "log.sqlite3")
+
+
+def test_a_call_with_an_argument_its_tool_does_not_take_is_blocked_before_any_rule_and_told_the_tools_arguments(tmp_path):
+    guard = billing_guard(tmp_path)
+    call = {"invoice_id": "i1", "amount_usd": 50, "reason": "billing_error", "refund": "seats we had removed"}
+    refused = guard.decide_call("issue_refund", call)
+    assert (refused["kind"], refused["rules"], refused["facts"]) == ("BLOCK", ["arguments"], {})
+    assert refused["bad_arguments"] == [{"argument": "refund", "problem": "unknown"}] and refused["arguments"] == call
+    assert guard.feedback(refused) == (
+        "POLICY_GUARD BLOCK: this call was NOT executed. Its arguments do not fit issue_refund: refund is not an argument "
+        f"of issue_refund. {REFUND_TAKES} Correct the arguments, asking the user for any value you do not have, and "
+        "propose the call again.")
+    logged = guard.journal.entries()[-1]
+    assert (logged["tool"], logged["arguments"], logged["kind"], logged["rules"]) == ("issue_refund", call, "BLOCK", ["arguments"])
+    fixed = {**{key: value for key, value in call.items() if key != "refund"}, "note": "seats we had removed"}
+    assert guard.decide_call("issue_refund", fixed)["kind"] == "ALLOW"
+    # a call that fits is decided by the rules as before, and they still block what they block
+    assert guard.decide_call("issue_refund", {**fixed, "amount_usd": 250})["rules"] == ["cap"]
+
+
+def test_a_call_without_a_required_argument_is_blocked_and_told_which_one(tmp_path):
+    guard = billing_guard(tmp_path)
+    refused = guard.decide_call("issue_refund", {"invoice_id": "i1", "amount_usd": 50, "bonus": 1})
+    assert (refused["kind"], refused["rules"]) == ("BLOCK", ["arguments"])
+    assert refused["bad_arguments"] == [{"argument": "bonus", "problem": "unknown"},
+                                        {"argument": "reason", "problem": "missing"}]
+    told = guard.feedback(refused)
+    assert "bonus is not an argument of issue_refund; reason is required and missing." in told and REFUND_TAKES in told
+
+
+def test_a_call_with_an_argument_of_the_wrong_basic_type_is_blocked_and_a_whole_number_is_a_number(tmp_path):
+    guard = billing_guard(tmp_path)
+    refused = guard.decide_call("issue_refund", {"invoice_id": "i1", "amount_usd": "50", "reason": "billing_error"})
+    assert refused["bad_arguments"] == [{"argument": "amount_usd", "problem": "type", "expected": "number", "given": "string"}]
+    assert "amount_usd must be a number, not a string." in guard.feedback(refused)
+    for wrong, given in ((True, "boolean"), ([50], "array"), ({"usd": 50}, "object")):
+        assert guard.decide_call("issue_refund", {"invoice_id": "i1", "amount_usd": wrong, "reason": "outage"})[
+            "bad_arguments"] == [{"argument": "amount_usd", "problem": "type", "expected": "number", "given": given}]
+    assert guard.decide_call("issue_refund", {"invoice_id": 7, "amount_usd": 5, "reason": "outage"})["bad_arguments"] == [
+        {"argument": "invoice_id", "problem": "type", "expected": "string", "given": "number"}]
+    for fits in ({"amount_usd": 50}, {"amount_usd": 49.5}, {"amount_usd": 50, "note": None}, {"amount_usd": 5, "note": "x"}):
+        assert guard.decide_call("issue_refund", {"invoice_id": "i1", "reason": "outage", **fits})["kind"] == "ALLOW"
+
+
+def test_a_tool_without_a_known_schema_passes_unchecked(tmp_path):
+    guard = billing_guard(tmp_path)
+    assert guard.decide_call("ping", {"anything": 1})["kind"] == "ALLOW"  # no schema at all
+    assert guard.decide_call("lookup", {"q": "inv_1", "deep": True})["kind"] == "ALLOW"  # a schema without argument list
+    assert sorted(DOMAINS["billing-arguments"]["arguments"]) == ["issue_refund", "lookup"]
+    # what a schema leaves open is not checked either: other arguments it admits, a type it does not name plainly
+    open_schema = {"type": "object", "properties": {"q": {"type": "string"}}, "required": ["q"], "additionalProperties": True}
+    assert argument_problems(open_schema, {"q": "x", "page": 2}) == []
+    assert argument_problems({**open_schema, "additionalProperties": {"type": "integer"}}, {"q": "x", "page": 2}) == []
+    loose = {"type": "object", "properties": {"q": {}, "n": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
+                                              "ref": {"$ref": "#/defs/thing"}}}
+    assert argument_problems(loose, {"q": [1], "n": 3, "ref": "anything"}) == []
+    assert argument_problems(loose, {"n": "3"}) == [{"argument": "n", "problem": "type", "expected": "integer", "given": "string"}]
