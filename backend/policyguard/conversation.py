@@ -49,7 +49,8 @@ _YES = re.compile(r"^(yes|yeah|yep|yup|confirm(ed)?|i confirm|correct|that'?s (c
                   r"(i'?d like to|i would like to|i want to|let'?s) (proceed|go ahead))\b")
 _CHANGE = re.compile(r"\b(wait|hold on|hold off|not yet|instead|rather than|never ?mind|make it(?! (happen|so|official|binding|quick|quickly|snappy|fast|count|work)\b)|changed? my mind|"
                      r"on second thought|unless|as long as|provided that|only if)\b|"
-                     r"(?<!sorry )(?<!even )(?<!know )(?<!see )(?<!sure )(?<!wonder )(?<!wondering )(?<!ask )(?<!asking )\bif\b|"
+                     r"(?<!sorry )(?<!even )(?<!know )(?<!see )(?<!sure )(?<!wonder )(?<!wondering )(?<!ask )(?<!asking )\bif\b"
+                     r"(?! so\b| that helps\b| that'?s (okay|ok|alright|all right|fine)\b| that is (okay|ok|alright|fine)\b)|"
                      r"(^|[.!;:\n]\s*)(actually|stop)\b|"
                      r"\b(don'?t|do not|didn'?t|not)\s+(want to\s+)?(proceed|go|do|book|cancel|change|charge|use|make|"
                      r"send|process|confirm|agree|exchange|return|modify|update|order|buy|purchase|pay)\b")
@@ -268,7 +269,8 @@ def _aside(sentence: str) -> bool:
 def is_yes(said: str) -> bool:
     """An explicit, unconditional yes: a sentence of the message opens with an affirmative ("yes", "I confirm",
     "please proceed"); nothing in the message changes, delays, refuses or sets a condition on the action ("even if"
-    sets none, nor does an "if" that asks whether: "let me know if", "see if", "not sure if"); and no sentence up to that one asks or hedges, nor does a later one that also names a change (another
+    sets none, nor does an "if" that asks whether: "let me know if", "see if", "not sure if", nor "if so", "if that
+    helps" or "if that's okay"); and no sentence up to that one asks or hedges, nor does a later one that also names a change (another
     item, a payment, a quantity), unless that one opens another topic ("Also, ...") and names nothing that would change
     or point back to the action. "Yes, please proceed. I'm sorry if I was unclear." and "Yes. Also, do I have other
     flights?" are a yes; "Yes. But use my other card." and "Yes. Also, can you ship it today?" are not."""

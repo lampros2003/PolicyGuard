@@ -491,3 +491,17 @@ def test_an_item_the_agent_priced_beside_its_id_shows_by_that_price():
     shared = [("agent", "Item 7902309762 and item 1646531091 are both $243.62.")]
     assert not explicit_yes("modify_pending_order_items", other, "Yes, please.",
                             "The kit at $243.62 becomes the dark Brand A kit. Please confirm.", shared)
+
+
+@pytest.mark.parametrize("reply", ["Yes, proceed with all three. Also, do I have other flights? If so, what's the total?",
+                                   "Yes, go ahead if that's okay.", "Yes. My zip is 85049, if that helps."])
+def test_an_if_that_sets_no_condition_on_the_action_keeps_the_yes(reply):
+    from policyguard.conversation import is_yes
+    assert is_yes(reply)
+
+
+@pytest.mark.parametrize("reply", ["Yes, but only if the total is under $1,000.", "Yes, proceed if possible.",
+                                   "Yes. If 8 bar isn't available, I'd accept 9 bar."])
+def test_an_if_that_sets_a_condition_still_is_no_yes(reply):
+    from policyguard.conversation import is_yes
+    assert not is_yes(reply)
