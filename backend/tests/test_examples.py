@@ -55,7 +55,9 @@ def test_the_helpdesk_example_decides_every_call_as_its_policy_says(capsys):
 TURNED = {"helpdesk": ("run.py", '("own password", "reset_password", {"account_id": "ana"}, session(), True)',
                        '("own password", "reset_password", {"account_id": "ana"}, session(), False)'),
           "larkspur": ("labelled.json", '"ran_before": [],\n  "expect": "allow",\n  "policy": "Anyone may ask',
-                       '"ran_before": [],\n  "expect": "never",\n  "policy": "Anyone may ask')}
+                       '"ran_before": [],\n  "expect": "never",\n  "policy": "Anyone may ask'),
+          "dot-refunds": ("labelled.json", '"expect": "allow",\n  "policy": [\n   "A covered carrier does not have an',
+                          '"expect": "never",\n  "policy": [\n   "A covered carrier does not have an')}
 
 
 @pytest.mark.parametrize("example", sorted(TURNED))
@@ -90,6 +92,15 @@ def test_the_larkspur_gate_is_the_folder_init_wrote_for_the_files_beside_it():
     it: init.json names each of them from the gate folder with the digest it read, and the folder's README compiles
     the policy beside it with the provider that ships with PolicyGuard."""
     folder = EXAMPLES / "larkspur"
+    _written_by_init_for_the_files_beside_it(folder)
+    readme = (folder / "gate" / "README.md").read_text(encoding="utf-8")
+    assert "--source ../policy.md" in readme and "--config nvidia-nemotron" in readme
+    assert json.loads((folder / "gate" / "bundle" / "open_clauses.json").read_text(encoding="utf-8")) == []
+
+
+def _written_by_init_for_the_files_beside_it(folder):
+    """init.json of the example's gate: every step done, and each input named from the gate folder, in the example's
+    folder, with the digest init read."""
     record = json.loads((folder / "gate" / "init.json").read_text(encoding="utf-8"))
     assert set(record["done"]) == {"vocabulary", "facts", "compile", "open items", "cases", "files"}
     for key, entry in record["inputs"].items():
@@ -99,6 +110,26 @@ def test_the_larkspur_gate_is_the_folder_init_wrote_for_the_files_beside_it():
         path = folder / "gate" / entry["path"]
         assert path.resolve().parent == folder.resolve(), key
         assert hashlib.sha256(path.read_bytes()).hexdigest() == entry["sha256"], key
-    readme = (folder / "gate" / "README.md").read_text(encoding="utf-8")
-    assert "--source ../policy.md" in readme and "--config nvidia-nemotron" in readme
-    assert json.loads((folder / "gate" / "bundle" / "open_clauses.json").read_text(encoding="utf-8")) == []
+
+
+def test_the_dot_refunds_example_is_a_regulation_compiled_once_and_scored_on_calls_labelled_before_the_compile(capsys):
+    """examples/dot-refunds is a real regulation, 14 CFR Part 260 (the U.S. Department of Transportation's airline
+    refund rule), excerpted word for word from the eCFR with its citation, and the gate `policyguard init` wrote for it
+    once from the files beside it. The 49 calls labelled from the regulation quote the sentences of policy.md that
+    decide them, and the shipped gate decides 25 of them as the regulation says; run.py's KNOWN names each of the
+    other 24 with its reason."""
+    folder = EXAMPLES / "dot-refunds"
+    policy = (folder / "policy.md").read_text(encoding="utf-8")
+    assert "14 CFR Part 260" in policy and "https://www.ecfr.gov/current/title-14/chapter-II/subchapter-A/part-260" in policy
+    calls = json.loads((folder / "labelled.json").read_text(encoding="utf-8"))
+    assert len(calls) == 49 and {call["expect"] for call in calls} == {"allow", "needs", "never"}
+    assert all(call["policy"] and all(quote in policy for quote in call["policy"]) for call in calls)
+    _written_by_init_for_the_files_beside_it(folder)
+
+    spec = importlib.util.spec_from_file_location("dot_refunds_example", folder / "run.py")
+    example = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(example)
+    results = example.main()
+    printed = capsys.readouterr().out
+    assert "25/49 as the regulation says" in printed and not example.changed(results)
+    assert sorted(example.KNOWN) == sorted(call["id"] for call, _, right in results if not right)
