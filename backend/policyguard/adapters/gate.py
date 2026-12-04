@@ -151,11 +151,24 @@ class Gate:
                                                 _ConfirmedCall(session, tool, arguments), history=self.guard.journal)
             return self.guard.decide(tool, facts, record=False)["kind"] == "ALLOW"
 
-    def ran(self, decision: Mapping[str, Any], session: Any = None) -> None:
-        """The allowed call has run."""
+    def ran(self, decision: Mapping[str, Any], session: Any = None, result: Any = None) -> None:
+        """The allowed call has run; `result`, what it returned, goes to the conversation (`returned`)."""
         if not decision.get("passed"):
             with self.lock:
                 self.guard.executed(dict(decision), session)
+        self.returned(str(decision.get("tool", "")), result, session)
+
+    def returned(self, tool: str, result: Any, session: Any = None) -> None:
+        """What a call returned, decided or not (a lookup the gate lets pass), for the conversation `session`: it keeps
+        what the result says each id stands for (`Conversation.returned`), so that the judge of the user's yes reads
+        which card, item or account the agent's words describe. Nothing happens without a result or a conversation."""
+        keep = getattr(session, "returned", None)
+        if result is not None and callable(keep):
+            try:
+                with self.lock:  # decisions read the records under the same lock
+                    keep(tool, result)
+            except Exception:  # noqa: BLE001 - a result the conversation cannot read is left out; the call ran
+                pass
 
     def dropped(self, decision: Mapping[str, Any]) -> None:
         """The allowed call did not run, or failed."""

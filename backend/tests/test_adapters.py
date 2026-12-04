@@ -139,6 +139,8 @@ for line in sys.stdin:
         send({"jsonrpc": "2.0", "method": "notifications/message", "params": {"level": "info", "data": name}})
         result = {"content": [{"type": "text", "text": f"ran {name} {json.dumps(arguments, sort_keys=True)}"}],
                   "isError": bool(arguments.get("fail"))}
+        if "echo" in arguments:
+            result["structuredContent"] = arguments["echo"]
     else:
         send({"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32601, "message": "Method not found"}})
         continue
@@ -643,3 +645,38 @@ def test_a_call_the_gate_cannot_decide_is_answered_with_an_error_and_never_sent(
         answer = client.request("tools/call", {"name": "freeze_card", "arguments": {"account_id": "a1"}})
     assert answer["error"]["code"] == -32603 and "the database is gone" in answer["error"]["message"]
     assert not [call for call in server_calls(tmp_path) if call[0] == "freeze_card"]
+
+
+CARDS = {"cards": {"card_4419201": {"brand": "visa", "last_four": "6791"}}}
+FROZEN = {"card_7730125": {"brand": "mastercard", "last_four": "2350"}}
+KEPT = {"card_4419201": {"brand": "visa", "last_four": "6791"}, "card_7730125": {"brand": "mastercard", "last_four": "2350"}}
+
+
+def test_what_the_calls_returned_goes_to_the_conversation_from_wrapped_functions_the_proxy_and_http(guard, fake, endpoint):
+    """A passing lookup's result and an allowed call's result tell the conversation what each id is, so the judge of
+    the user's yes can read which card the agent's words describe; a refused call or a failed one says nothing."""
+    from policyguard.adapters.functions import gate_tools
+    conversation = Conversation({"requester_id": "ana"})
+    tools = gate_tools(guard, {"get_cards": lambda: CARDS, "freeze_card": lambda account_id: json.dumps(FROZEN)},
+                       state=STATE, session=conversation, passing=["get_cards"])
+    tools["get_cards"]()
+    tools["freeze_card"](account_id="a1")
+    tools["freeze_card"](account_id="b1")
+    assert conversation.records == KEPT
+
+    proxied = Proxied(Gate(guard, STATE, {"requester_id": "ana"}), fake)
+    with proxied as client:
+        client.initialize()
+        client.list_tools()
+        assert not client.call_tool("get_balance", {"echo": CARDS})["isError"]
+        assert not client.call_tool("freeze_card", {"account_id": "a1", "echo": FROZEN})["isError"]
+        assert client.call_tool("freeze_card", {"account_id": "a1", "fail": True, "echo": {"card_9990001": {"brand": "amex"}}})["isError"]
+        assert client.call_tool("freeze_card", {"account_id": "b1", "echo": {"card_9990002": {"brand": "amex"}}})["isError"]
+    assert proxied.proxy.conversation.records == KEPT and not proxied.proxy.passed
+
+    url, server = endpoint
+    assert post(url, "/returned", {"conversation": "c9", "tool": "get_cards", "result": CARDS}) == (200, {"ok": True})
+    _, allowed = post(url, "/decide", {"conversation": "c9", "tool": "freeze_card", "arguments": {"account_id": "a1"}})
+    assert post(url, "/executed", {"decision_id": allowed["decision_id"], "result": json.dumps(FROZEN)}) == (200, {"ok": True})
+    assert post(url, "/returned", {"conversation": "c9", "tool": "get_cards"})[0] == 400
+    assert server.conversations["c9"].records == KEPT

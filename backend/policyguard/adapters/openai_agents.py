@@ -4,7 +4,9 @@
                                                              session=conversation, passing=["lookup"]))
 
 A call that is not allowed does not run; the model gets the guard's feedback as the tool's output. An allowed call
-runs as the SDK runs it, and the guard is told it ran, or that it was dropped when it failed.
+runs as the SDK runs it, and the guard is told it ran, or that it was dropped when it failed. The tool's output goes to
+the conversation (`Conversation.returned`), a passing lookup's too, so the judge of the user's yes knows which card or
+item each id is.
 """
 import copy
 import json
@@ -58,7 +60,7 @@ def gate_function_tool(guard: Guard | Gate, tool: Any, state: Any = None, sessio
         if seen:
             gate.dropped(decision)
         else:
-            gate.ran(decision, session)
+            gate.ran(decision, session, output)
         return output
 
     gated.on_invoke_tool = decided

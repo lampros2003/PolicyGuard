@@ -4,8 +4,9 @@
                      "feedback", "needs_confirmation"}; a shadow guard adds "shadow", what it would have answered; a
                      call held for a person adds "held" {"id"}, a call a person approved "approved" {"id", "by",
                      "note"} and one they denied "denied" {"id", "by", "reason"}
-    POST /executed   {"decision_id"}                      the allowed call ran
+    POST /executed   {"decision_id", "result"?}           the allowed call ran, and what it returned
     POST /dropped    {"decision_id"}                      the allowed call did not run, or failed
+    POST /returned   {"conversation", "tool", "result"}   what a call the gate did not decide returned (a lookup)
     POST /session    {"conversation", "facts": {...}}     facts the host established about the conversation
     POST /agent-said {"conversation", "text"}             what the agent said to the user: a yes that answers it
                                                           confirms the call it showed ("Shall I refund $120?")
@@ -22,6 +23,11 @@ and, for reviewers only, with the header `Authorization: Bearer <reviewer token>
 
 Each conversation id has its own `Conversation`, which starts with the gate's session facts and carries that id, so a
 person's approval holds in the conversation the call came from.
+
+The gate sees no tool results on its own: a host that sends them (`"result"` with /executed, /returned for the calls it
+runs without asking, such as lookups) lets the conversation keep what each id stands for (`Conversation.returned`), so
+the judge of the user's yes reads which card, item or account the agent's words describe. A host that sends none gets
+the judge of the words alone.
 
 The queue routes are the reviewers' side, and whatever can reach the gate (the agent's own HTTP tool, code it runs)
 must not answer its own held calls, nor read the arguments and facts of other conversations' calls. So they answer
@@ -141,9 +147,15 @@ class GateServer(ThreadingHTTPServer):
             if decision["kind"] != "ALLOW":
                 raise ValueError("This decision did not allow the call, so the call cannot have run")
             if route == "/executed":
-                gate.ran(decision, conversation)
+                gate.ran(decision, conversation, body.get("result"))
             else:
                 gate.dropped(decision)
+            return {"ok": True}
+        if route == "/returned":
+            conversation, tool = self.conversation(body), body.get("tool")
+            if not isinstance(tool, str) or "result" not in body:
+                raise ValueError("Give \"tool\" as a string and what the call returned as \"result\"")
+            gate.returned(tool, body["result"], conversation)
             return {"ok": True}
         if route == "/session":
             conversation, facts = self.conversation(body), body.get("facts")

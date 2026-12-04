@@ -5,8 +5,10 @@
 Before a call (PreToolUse) the guard decides it. A call that is not allowed is denied with the guard's feedback as the
 reason the agent reads; when the user's confirmation of exactly this call is all it lacks, the SDK is told to ask the
 user, and a call the user lets run counts as confirmed. After the call (PostToolUse, PostToolUseFailure) the guard is
-told it ran or failed. Tools outside the vocabulary are left to the SDK's own permission settings, unless `passing`
-names the ones to leave so and the rest are denied. An MCP tool, `mcp__<server>__<tool>`, is decided as `<tool>`.
+told it ran or failed, and what a call returned (`tool_response`, a passing lookup's too) goes to the conversation
+(`Conversation.returned`), so the judge of the user's yes knows which card or item each id is. Tools outside the
+vocabulary are left to the SDK's own permission settings, unless `passing` names the ones to leave so and the rest are
+denied. An MCP tool, `mcp__<server>__<tool>`, is decided as `<tool>`.
 """
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
@@ -47,9 +49,12 @@ def policy_hooks(guard: Guard | Gate, state: Any = None, session: Mapping[str, A
 
     async def after(data: Any, tool_use_id: str | None, context: Any) -> dict[str, Any]:
         decision, asked = waiting.pop(tool_use_id or data.get("tool_use_id") or "", (None, False))
+        failed = data.get("hook_event_name") == "PostToolUseFailure"
         if decision is None:
+            if not failed:  # a call the gate let pass undecided: what it returned still says what its ids are
+                gate.returned(name(str(data.get("tool_name") or "")), data.get("tool_response"), session)
             return {}
-        if data.get("hook_event_name") == "PostToolUseFailure":
+        if failed:
             if not asked:
                 gate.dropped(decision)
             return {}
@@ -58,7 +63,7 @@ def policy_hooks(guard: Guard | Gate, state: Any = None, session: Mapping[str, A
             if callable(confirm):
                 confirm(decision["tool"], decision["arguments"])
             decision = gate.decide(decision["tool"], decision["arguments"], session, wait=False)
-        gate.ran(decision, session)
+        gate.ran(decision, session, data.get("tool_response"))
         return {}
 
     return {"PreToolUse": [HookMatcher(hooks=[before], on_failure="block")],

@@ -140,7 +140,8 @@ class Session:
     """The episode's `Conversation`, fed with the tau2 messages. `feed(messages)` takes the whole message list each
     time and hands on the messages it has not seen: the agent's words to the user (`agent_said`), the user's messages
     (`user_said`), and each call of the agent that ran, i.e. whose result is neither an error nor the gate's refusal
-    (`executed`, with the tool name resolved). The first successful user lookup sets "authenticated" and
+    (`executed`, with the tool name resolved), with what it returned (`returned`: the judge of the user's yes reads
+    which card, item or line each id is). The first successful user lookup sets "authenticated" and
     "authenticated_user"; the domain's current time is "now"."""
 
     def __init__(self, domain, affirms: Affirms | None = None):
@@ -171,6 +172,7 @@ class Session:
                     conversation.set("authenticated", True)
                     conversation.set("authenticated_user", _content(message).strip())
                 conversation.executed(name, ran.arguments)
+                conversation.returned(name, message.content or "")
         self.seen = len(messages)
         return conversation
 

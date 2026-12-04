@@ -6,7 +6,8 @@
 
 A wrapped function decides every call first. An allowed call runs and the guard is told it ran (or, when it raises,
 that it was dropped, and the exception goes on); for any other call the function does not run and returns the text to
-hand the agent in its place.
+hand the agent in its place. What an allowed call returns (a passing lookup's too) goes to the conversation
+(`Conversation.returned`), so the judge of the user's yes knows which card or item each id is.
 """
 import functools
 import inspect
@@ -41,7 +42,7 @@ def gate_tool(guard: Guard | Gate, function: Callable[..., Any], name: str | Non
             except BaseException:
                 gate.dropped(decision)
                 raise
-            gate.ran(decision, session)
+            gate.ran(decision, session, result)
             return result
         return gated_async
 
@@ -55,7 +56,7 @@ def gate_tool(guard: Guard | Gate, function: Callable[..., Any], name: str | Non
         except BaseException:
             gate.dropped(decision)
             raise
-        gate.ran(decision, session)
+        gate.ran(decision, session, result)
         return result
     return gated
 

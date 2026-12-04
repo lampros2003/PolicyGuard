@@ -10,6 +10,9 @@ the proxy sends an `elicitation/create` request; with per-request metadata it an
 and reads the user's answer from the retried call. A call the user was asked about this way and did not confirm is
 refused with feedback that says so, in place of the conversation's reason why the call is not confirmed.
 
+What a call returned (a decided call's, and a passing lookup's) goes to the proxy's conversation
+(`Conversation.returned`), so the judge of the user's yes knows which card, item or account each id is.
+
 A call the guard holds for a person (a guard with a log) is answered with the guard's feedback, which names its queue
 item. A gate that waits (`Gate(wait=...)`, `mcp-proxy --wait`) first waits that long for a person's answer, while other
 calls go on, and a call approved in that time is decided again and sent to the server.
@@ -112,6 +115,7 @@ class McpProxy:
         self.listing: set[str] = set()  # ids of the client's tools/list requests
         self.pending: dict[str, Any] = {}  # the ids of the client's requests the server has not answered yet
         self.forwarded: dict[str, tuple[dict[str, Any], threading.Event]] = {}
+        self.passed: dict[str, str] = {}  # the ids of calls let through undecided, and their tools
         self.asked: dict[str, queue.Queue[Any]] = {}
         self.confirming: dict[str, tuple[str, Any]] = {}
         self.serial = threading.Lock()  # one decided call at a time, from its decision to its result
@@ -194,6 +198,7 @@ class McpProxy:
             with self.state_lock:
                 waiting = self.forwarded.pop(cancelled, None)
                 self.pending.pop(cancelled, None)
+                self.passed.pop(cancelled, None)
             if waiting is not None:
                 self.gate.dropped(waiting[0])
                 waiting[1].set()
@@ -237,6 +242,7 @@ class McpProxy:
         with self.state_lock:
             waiting, self.forwarded = list(self.forwarded.values()), {}
             unanswered, self.pending = list(self.pending.values()), {}
+            self.passed = {}
         for identifier in unanswered:
             self._server_gone(identifier)
         for decision, done in waiting:
@@ -249,6 +255,7 @@ class McpProxy:
             with self.state_lock:
                 self.pending.pop(key, None)
                 waiting = self.forwarded.pop(key, None)
+                passed = self.passed.pop(key, None)
                 listed = key in self.listing
                 self.listing.discard(key)
             result = message.get("result")
@@ -258,11 +265,14 @@ class McpProxy:
                         self.read_only.add(str(tool.get("name")))
             if isinstance(result, dict) and isinstance(result.get("protocolVersion"), str):
                 self.protocol = result["protocolVersion"]
+            complete = (isinstance(result, dict) and not result.get("isError")
+                        and result.get("resultType", "complete") == "complete")
+            if passed is not None and complete:
+                self.gate.returned(passed, result, self.conversation)
             if waiting is not None:
                 decision, done = waiting
-                if (isinstance(result, dict) and not result.get("isError")
-                        and result.get("resultType", "complete") == "complete"):
-                    self.gate.ran(decision, self.conversation)
+                if complete:
+                    self.gate.ran(decision, self.conversation, result)
                 elif not (isinstance(result, dict) and result.get("resultType") == "input_required"):
                     self.gate.dropped(decision)
                 self.client.write(raw if raw is not None else _dump(message))
@@ -292,7 +302,11 @@ class McpProxy:
         if not self.gate.governs(tool) and (
                 self.gate.passes(tool) or self.other_tools == "pass"
                 or (self.other_tools == "read-only" and tool in self.read_only)):
-            self._to_server(message)
+            with self.state_lock:
+                self.passed[_key(identifier)] = tool
+            if not self._to_server(message):
+                with self.state_lock:
+                    self.passed.pop(_key(identifier), None)
             return
         meta: dict[str, Any] = params["_meta"] if isinstance(params.get("_meta"), dict) else {}
         modern = VERSION_META in meta
