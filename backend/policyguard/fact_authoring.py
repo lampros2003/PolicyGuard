@@ -111,6 +111,11 @@ rules themselves. So, in a binding:
 - a date or time is not a reading a rule can use, as rules compare numbers: for "within 30 days of payment" or "in the
   last 30 days before renewal", bind the whole days between the two dates ({"duration": [X, Y], "unit": "days"}) as
   an int, and leave the 30 to the rule.
+- a window of time is where to count, as the hours of `history` are: for "at most two credits in any 30-day period"
+  over records the state keeps, count the records of the window, {"len": {"filter": X, "as": "c", "where": {"le":
+  [{"duration": [{"get": {"var": "c"}, "key": "issued_on"}, {"session": "today"}], "unit": "days"}, {"const": 30}]}}},
+  and the rule compares the count with two. A filter's condition may compare such a duration with the window, and
+  nothing else with a constant.
 - eq or ne between two readings, and `in`, relate readings and are fine: whether the requester is the account's
   owner, whether a card is one of the user's cards.
 Mark a fact "prerequisite": true when it is a yes/no the agent or the user can still make true in this
@@ -170,6 +175,8 @@ def verdict(node: Mapping[str, Any], within: str | None = None) -> str | None:
     instead."""
     operator = next(key for key in node if key in OPERATORS)
     value = node[operator]
+    if within == "filter" and _window(node):
+        return verdict(value[0], "duration")
     if operator == "const":
         if within in COMPARISONS or within == "in":
             return (f"it compares a reading with the constant {value!r}: bind the reading itself (a str fact listing its "
@@ -192,6 +199,17 @@ def verdict(node: Mapping[str, Any], within: str | None = None) -> str | None:
         if found:
             return found
     return None
+
+
+def _window(node: Mapping[str, Any]) -> bool:
+    """Whether a filter's condition keeps the items of a window of time: the time from an item's date (a duration)
+    within a constant number of units, as `history` counts the calls of the last hours."""
+    operator = next((key for key in node if key in {"lt", "le"}), None)
+    if operator is None or not isinstance(node[operator], list) or len(node[operator]) != 2:
+        return False
+    time, window = node[operator]
+    return (isinstance(time, dict) and "duration" in time and isinstance(window, dict) and set(window) == {"const"}
+            and type(window["const"]) is int and window["const"] > 0)
 
 
 def _placed(node: Mapping[str, Any], operator: str) -> list[tuple[dict[str, Any], str]]:

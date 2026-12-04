@@ -253,6 +253,36 @@ def test_a_date_drafted_as_text_goes_back_and_the_days_between_two_dates_are_kep
     assert kept["accepted"] == ["invoice.status"], "text that is not a date stays a reading"
 
 
+def test_a_count_of_the_records_of_a_window_of_time_is_a_reading_as_the_hours_of_history_are():
+    """"At most two credits in any 30-day period" over credits the state keeps: the window says which records to
+    count, as `history`'s hours say which calls; the count is the reading and the rule compares it with two. Any other
+    comparison with a constant, inside a filter or not, is still a verdict."""
+    credits = {"get": {"get": {"state": "workspaces"}, "key": {"arg": "workspace_id"}}, "key": "credits"}
+    age = {"duration": [{"get": {"var": "c"}, "key": "issued_on"}, {"session": "today"}], "unit": "days"}
+    window = {"len": {"filter": credits, "as": "c", "where": {"lt": [age, {"const": 30}]}}}
+    assert verdict(window) is None
+    for wrong in ({"lt": [age, {"const": 30}]},                                                  # a verdict on its own
+                  {"len": {"filter": credits, "as": "c", "where": {"gt": [age, {"const": 30}]}}},  # not a window
+                  {"len": {"filter": credits, "as": "c", "where": {"lt": [{"get": {"var": "c"}, "key": "amount_usd"},
+                                                                          {"const": 50}]}}},     # not a time
+                  {"lt": [{"len": {"filter": credits, "as": "c", "where": {"lt": [age, {"const": 30}]}}}, {"const": 2}]}):
+        assert verdict(wrong), wrong
+    tools = [{"type": "function", "function": {"name": "apply_credit", "description": "Credit a workspace.", "parameters": {
+        "type": "object", "properties": {"workspace_id": {"type": "string"}}, "required": ["workspace_id"]}}}]
+    state = {"workspaces": {"w1": {"credits": [{"issued_on": "2026-11-10"}, {"issued_on": "2026-11-28"},
+                                               {"issued_on": "2026-10-01"}]}}}
+    drafted = {"workspace.credits_last_30_days": {"type": "int", "meaning": "Credits the workspace got in the last 30 days.",
+                                                  "from": window, "tools": ["apply_credit"]}}
+    bindings, report = draft_bindings(fake({"facts": drafted})[0], tools, state, {"today": "today's date"},
+                                      policy="A workspace can receive at most two credits in any 30-day period.",
+                                      examples=lambda: [{"tool": "apply_credit", "arguments": {"workspace_id": "w1"},
+                                                         "state": state, "session": {"today": "2026-12-04"}}])
+    assert report["accepted"] == ["workspace.credits_last_30_days"]
+    assert bindings.compute("apply_credit", {"workspace_id": "w1"}, state, {"today": "2026-12-04"}) == {
+        "workspace.credits_last_30_days": 2}
+    assert '"where": {"le":' in packet(TOOLS, {}, {}, policy="Policy.")["instructions"]
+
+
 def test_the_policy_prompt_explains_readings_and_both_prompts_teach_the_log_and_the_confirmation():
     for_policy = packet(TOOLS, {}, {}, policy="Policy.")["instructions"]
     for_vocabulary = packet(TOOLS, {}, {}, vocabulary={"a": ("int", "A.")})["instructions"]
