@@ -123,7 +123,7 @@ rules themselves. So, in a binding:
 - records picked by more than one condition are picked one condition at a time, not with all: for "the open tickets
   of the customer the call names", filter by the relation and count by the field, {"count": {"filter": X, "as": "t",
   "where": {"eq": [{"get": {"var": "t"}, "key": "customer_id"}, {"arg": "customer_id"}]}}, "where": "status", "is":
-  "open"}, and the rule compares the count with zero.
+  {"const": "open"}}, and the rule compares the count with zero.
 - an approval a person gives outside the chat ("needs the approval of a manager", a sign-off) is a yes/no the host
   records in the session once it is given: bind it as {"session": "<field>"} even though no session field lists it
   yet, and do not mark it a prerequisite, as nothing said in the chat gives it. Until the host records it, a call
@@ -202,7 +202,7 @@ def verdict(node: Mapping[str, Any], within: str | None = None) -> str | None:
     if operator == "all" and within == "filter":
         return ('it picks items by several conditions with all: pick them one condition at a time, filtering by the '
                 'relation and counting by the field, {"count": {"filter": X, "as": "item", "where": {"eq": [...]}}, '
-                f'"where": "status", "is": "open"}}, and the rule compares the count. {RULES_SAY}')
+                f'"where": "status", "is": {{"const": "open"}}}}, and the rule compares the count. {RULES_SAY}')
     if operator in {"all", "any", "not"}:
         return (f"it combines conditions with {operator}: bind what each condition reads as its own fact (a status, a "
                 f"level, a type) and the rule combines them. {RULES_SAY}")
@@ -259,7 +259,40 @@ def _normal(node: Any) -> Any:
         operands = node.get(operator)
         if isinstance(operands, dict) and set(operands) in ({"left", "right"}, {"a", "b"}):
             return {**node, operator: [operands.get("left", operands.get("a")), operands.get("right", operands.get("b"))]}
+    return _picked(node)
+
+
+def _picked(node: dict[str, Any]) -> dict[str, Any]:
+    """Records picked by several conditions at once, rewritten into the same pick one condition at a time: a filter
+    by all of its conditions is the filters one inside the other, the one that compares an item's field with a
+    constant outermost; and the number of items of a filter by such a comparison is a count by that field, whose
+    `is` says where to read. The same items, so nothing about meaning is guessed, and what the rewrite gives is
+    checked like any binding (a second comparison with a constant stays one)."""
+    where = node.get("where") if "filter" in node and set(node) <= {"filter", "as", "where"} else None
+    conditions = where.get("all") if isinstance(where, dict) and len(where) == 1 else None
+    if isinstance(conditions, list) and len(conditions) > 1:
+        name, inner = node.get("as", "item"), node["filter"]
+        for condition in sorted(conditions, key=lambda condition: _selects(condition, name) is not None):
+            inner = {"filter": inner, **({"as": node["as"]} if "as" in node else {}), "where": condition}
+        node = inner
+    counted = node.get("len", node.get("count")) if len(node) == 1 else None
+    if isinstance(counted, dict) and "filter" in counted and set(counted) <= {"filter", "as", "where"}:
+        selects = _selects(counted.get("where"), counted.get("as", "item"))
+        if selects is not None:
+            return {"count": counted["filter"], "where": selects[0], "is": selects[1]}
     return node
+
+
+def _selects(condition: Any, name: str) -> tuple[str, dict[str, Any]] | None:
+    """The field and the constant of a condition that keeps the items whose field equals a constant."""
+    operands = condition.get("eq") if isinstance(condition, dict) and len(condition) == 1 else None
+    if not isinstance(operands, list) or len(operands) != 2:
+        return None
+    for item, constant in (operands, operands[::-1]):
+        if (isinstance(item, dict) and set(item) == {"get", "key"} and item["get"] == {"var": name}
+                and isinstance(item["key"], str) and isinstance(constant, dict) and set(constant) == {"const"}):
+            return item["key"], constant
+    return None
 
 
 def _nested(proposed: Mapping[str, Any]) -> dict[str, Any]:

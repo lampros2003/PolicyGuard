@@ -118,6 +118,26 @@ def test_records_picked_by_two_conditions_are_counted_one_condition_at_a_time_an
     bindings = Bindings.model_validate({"facts": {"customer.open_tickets": {"type": "int", "meaning": "Open tickets.",
                                                                            "from": nested}}})
     assert bindings.compute("close_customer", {"customer_id": "c1"}, state) == {"customer.open_tickets": 1}
+    example = "the prompt's example must itself be a binding that validates"
+    shown = packet(TOOLS, {}, {}, policy="Policy.")["instructions"]
+    assert json.dumps(nested["is"]) in shown and '"is": "open"' not in shown and '"is": "open"' not in found, example
+
+    # drafted all the same, the pick by both conditions at once is rewritten into the pick one at a time
+    close = [{"type": "function", "function": {"name": "close_customer", "description": "Close a customer.", "parameters": {
+        "type": "object", "properties": {"customer_id": {"type": "string"}}, "required": ["customer_id"]}}}]
+    calls = [{"tool": "close_customer", "arguments": {"customer_id": "c1"}, "state": state, "session": {}}]
+    reversed_ = {"filter": tickets, "as": "t", "where": {"all": [{"eq": [{"const": "open"}, {"get": {"var": "t"}, "key": "status"}]}, mine]}}
+    for drafted in (together, {"len": reversed_}):
+        transport, _ = fake({"facts": {"customer.open_tickets": {"type": "int", "meaning": "Open tickets.", "from": drafted}}})
+        bindings, report = draft_bindings(transport, close, {}, {}, policy="A customer with open tickets is not closed.",
+                                          examples=lambda: calls, retries=0)
+        assert report["accepted"] == ["customer.open_tickets"] and bindings.facts["customer.open_tickets"].source == nested
+    two = {"len": {"filter": tickets, "as": "t", "where": {"all": [
+        {"eq": [{"get": {"var": "t"}, "key": "status"}, {"const": "open"}]},
+        {"eq": [{"get": {"var": "t"}, "key": "kind"}, {"const": "billing"}]}]}}}
+    transport, _ = fake({"facts": {"customer.open_tickets": {"type": "int", "meaning": "Open tickets.", "from": two}}})
+    _, report = draft_bindings(transport, close, {}, {}, policy="P.", examples=lambda: calls, retries=0)
+    assert "a verdict" in report["rejected"]["customer.open_tickets"], "a second comparison with a constant stays one"
 
 
 def test_both_prompts_list_every_operator_the_bindings_read():
