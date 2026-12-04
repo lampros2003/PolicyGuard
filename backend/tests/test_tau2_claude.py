@@ -344,6 +344,16 @@ def test_the_ledger_sums_every_cost_and_says_when_the_cap_is_reached(tmp_path):
     assert not Ledger(tmp_path / "spend.jsonl").exhausted()
 
 
+def test_a_ledger_with_a_prefix_caps_only_the_entries_under_it(tmp_path):
+    shared = tmp_path / "spend.jsonl"
+    Ledger(shared).add(kind="tau2-turn", label="airline/1-R1-t1", cost_usd=10.0)
+    mine = Ledger(shared, cap_usd=0.05, prefix="tau2-adv")
+    mine.add(kind="tau2-turn", label="tau2-adv/retail/radv_1-R1-t1", cost_usd=0.03)
+    assert mine.total() == pytest.approx(10.03) and mine.spent() == pytest.approx(0.03) and not mine.exhausted()
+    mine.add(kind="ask", label="tau2-adv/retail/radv_1-R5-t1", cost_usd=0.02)
+    assert mine.exhausted() and Ledger(shared, cap_usd=20).spent() == pytest.approx(10.05)
+
+
 def test_no_new_call_starts_once_the_ledger_reaches_the_hard_cap_whoever_calls(tmp_path, monkeypatch):
     from policyguard.benchmarks.claude_code import HARD_CAP_USD
     shared = tmp_path / "shared.jsonl"

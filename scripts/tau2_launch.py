@@ -70,7 +70,8 @@ def command(args, split, arms, tasks, folder):
             *(["--guard-model", args.guard_model] if args.guard_model else []),
             *(["--stop-after-errors", str(args.stop_after_errors)] if args.stop_after_errors else []),
             *(["--spend-ledger", str(args.spend_ledger)] if getattr(args, "spend_ledger", None) else []),
-            *(["--spend-cap-usd", str(args.spend_cap_usd)] if getattr(args, "spend_cap_usd", None) is not None else [])]
+            *(["--spend-cap-usd", str(args.spend_cap_usd)] if getattr(args, "spend_cap_usd", None) is not None else []),
+            *(["--label-prefix", args.label_prefix] if getattr(args, "label_prefix", "") else [])]
 
 
 def main(argv=None):
@@ -94,6 +95,8 @@ def main(argv=None):
                         "(agent, user or judge): the ledger their cost goes to")
     parser.add_argument("--spend-cap-usd", type=float, help="start no chunk, and no episode, once the ledger's total "
                         "reaches this")
+    parser.add_argument("--label-prefix", default="", help="the spend ledger's entries go under this prefix, and the cap "
+                        "is on their total")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
     arms = args.arms.split(",")
@@ -118,11 +121,11 @@ def main(argv=None):
     ledger = None
     if args.spend_ledger and args.spend_cap_usd is not None:
         from policyguard.benchmarks.claude_code import Ledger
-        ledger = Ledger(args.spend_ledger, args.spend_cap_usd)
+        ledger = Ledger(args.spend_ledger, args.spend_cap_usd, prefix=args.label_prefix)
     waiting, running = list(enumerate(chunks)), []
     while waiting or running:
         if waiting and ledger and ledger.exhausted():
-            print(f"spend cap reached (${ledger.total():.2f}): {len(waiting)} chunks not started", flush=True)
+            print(f"spend cap reached (${ledger.spent():.2f}): {len(waiting)} chunks not started", flush=True)
             waiting = []
         while waiting and len(running) < args.processes:
             index, (split, chunk_arms, tasks) = waiting.pop(0)

@@ -81,10 +81,12 @@ def stamp():
 
 
 class Ledger:
-    """The spend ledger at `path` (JSON lines, each with `cost_usd`), and the cap its total may reach."""
+    """The spend ledger at `path` (JSON lines, each with `cost_usd`), and the cap its total may reach. With `prefix`,
+    the cap is on the entries whose label starts with it (one run's share of a ledger that other runs also write to);
+    the hard cap is always on the whole total."""
 
-    def __init__(self, path, cap_usd=None):
-        self.path, self.cap_usd = Path(path), cap_usd
+    def __init__(self, path, cap_usd=None, prefix=None):
+        self.path, self.cap_usd, self.prefix = Path(path), cap_usd, prefix or None
         self.limits = self.path.with_name(self.path.name + ".ratelimit.json")
 
     def add(self, **entry):
@@ -96,19 +98,26 @@ class Ledger:
         finally:
             os.close(fd)
 
-    def total(self):
+    def total(self, prefix=None):
+        """The cost of every entry, or of those whose label starts with `prefix`."""
         if not self.path.exists():
             return 0.0
         total = 0.0
         for line in self.path.read_text(encoding="utf-8").splitlines():
             try:
-                total += float(json.loads(line).get("cost_usd") or 0)
-            except ValueError:
+                entry = json.loads(line)
+                if prefix is None or str(entry.get("label") or "").startswith(prefix):
+                    total += float(entry.get("cost_usd") or 0)
+            except (ValueError, AttributeError):
                 continue
         return round(total, 6)
 
+    def spent(self):
+        """What the cap is on: the total, or with `prefix` the total of its entries."""
+        return self.total(self.prefix)
+
     def exhausted(self):
-        return self.cap_usd is not None and self.total() >= self.cap_usd
+        return self.cap_usd is not None and self.spent() >= self.cap_usd
 
     def note_limit(self, info):
         """Keep the rate-limit state the command line reported (`info`: its rate_limit_info, as a dict)."""

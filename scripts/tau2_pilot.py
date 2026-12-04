@@ -109,7 +109,10 @@ def main():
                         "or the spend cap when a model is reached through the Claude Code command line)")
     parser.add_argument("--spend-ledger", type=Path, help="the spend ledger of the agent, user or judge models reached "
                         "through the Claude Code command line: each of their turns' cost is appended there")
-    parser.add_argument("--spend-cap-usd", type=float, help="start no episode once the spend ledger's total reaches this")
+    parser.add_argument("--spend-cap-usd", type=float, help="start no episode once the spend ledger's total reaches this "
+                        "(with --label-prefix: the total of the entries under that prefix)")
+    parser.add_argument("--label-prefix", default="", help="put the spend ledger's entries of this run under "
+                        "<prefix>/<domain>/<episode>, and cap their total, not the ledger's, at --spend-cap-usd")
     parser.add_argument("--per-episode-reserve", type=int, default=60_000, help="Stop if the next episode could exceed the budget")
     parser.add_argument("--max-steps", type=int, default=100, help="declaration F: 50, FraudBench's own setting")
     parser.add_argument("--model", choices=sorted(MODELS), default=MODEL, help="agent model")
@@ -123,7 +126,7 @@ def main():
         if not args.spend_ledger or args.spend_cap_usd is None:
             parser.exit(2, f"{claude[0]} needs --spend-ledger and --spend-cap-usd\n")
         from policyguard.benchmarks.claude_code import Ledger
-        ledger = Ledger(args.spend_ledger, args.spend_cap_usd)
+        ledger = Ledger(args.spend_ledger, args.spend_cap_usd, prefix=args.label_prefix)
     if args.budget_microusd is None:
         args.budget_microusd = round(args.spend_cap_usd * 1_000_000) if ledger else 2_500_000
     live_setup(args.model, *([args.judge_model] if args.judge_model else []), user=args.user_model)
@@ -175,7 +178,7 @@ def main():
             simulation, agent = run_task(tasks[task_id], arm, max_steps=args.max_steps, seed=300 + trial - 1,
                                           domain=args.domain, draft=args.draft, model=args.model,
                                           user_model=args.user_model, judge_model=args.judge_model,
-                                          guard_model=args.guard_model, ledger=ledger, label=f"{args.domain}/{name}")
+                                          guard_model=args.guard_model, ledger=ledger, label="/".join(part for part in (args.label_prefix, args.domain, name) if part))
         except Exception as exc:
             row = {"task": task_id, "arm": arm, "trial": trial, "model": args.model, "error": f"{type(exc).__name__}: {str(exc)[:300]}",
                    "reward_db": 0.0, "violations": [], "executed_writes": 0, "refusals": 0,
@@ -207,7 +210,7 @@ def main():
             print(json.dumps({"stopped": "budget", "spent_microusd": spent, "remaining": len(jobs) - len(rows)}), flush=True)
             break
         if ledger and ledger.exhausted():
-            print(json.dumps({"stopped": "spend cap", "ledger_usd": ledger.total(), "remaining": len(jobs) - len(rows)}),
+            print(json.dumps({"stopped": "spend cap", "ledger_usd": ledger.spent(), "remaining": len(jobs) - len(rows)}),
                   flush=True)
             outage = True
             break
