@@ -60,11 +60,14 @@ A binding is one JSON expression. Every node is an object with exactly one opera
   {"confirmed": "call"}                   whether the user confirmed exactly this call: this tool with these
                                           arguments. Use it for "explicit confirmation before ...": a yes to other
                                           values (another total) is not a yes to this call
+  {"session": "called.<tool>"}            whether that tool already ran in this conversation (the conversation keeps
+                                          it, whatever the session fields list): use it for "before X, the agent
+                                          must do Y in the same chat"
   {"mentioned": X}                        whether the user wrote the value X (an id, an amount) in their messages
   {"stated": {"category": ["phrase", ...], ...}}
                                           the category of the user's latest message that uses one of its phrases
                                           (the reason they gave); a `*` in a word stands for any letters
-The last four are unknown when the host runs without a log or a conversation, never false. `mentioned` and `stated`
+The last five are unknown when the host runs without a log or a conversation, never false. `mentioned` and `stated`
 read only the user's own words: use them for what the policy takes from the user (the reason they give, whether
 they gave their id themselves), never for a fact about the world.
 Nest `get` to walk into the state. Two examples, for a state with a map `orders` from order id to a record:
@@ -119,7 +122,8 @@ rules themselves. So, in a binding:
 - eq or ne between two readings, and `in`, relate readings and are fine: whether the requester is the account's
   owner, whether a card is one of the user's cards.
 Mark a fact "prerequisite": true when it is a yes/no the agent or the user can still make true in this
-conversation: an explicit confirmation ({"confirmed": "call"}), an identity check the host records in the session.
+conversation: an explicit confirmation ({"confirmed": "call"}), an identity check the host records in the session,
+a step the agent must take first in the same chat ({"session": "called.<tool>"}).
 Only a bool that reads a session field or `confirmed` can be one. A fact about the world (a status, a number of
 days, a count, who someone is) is never one: nothing said in the conversation changes it.
 """

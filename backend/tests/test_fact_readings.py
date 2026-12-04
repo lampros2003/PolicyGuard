@@ -283,6 +283,25 @@ def test_a_count_of_the_records_of_a_window_of_time_is_a_reading_as_the_hours_of
     assert '"where": {"le":' in packet(TOOLS, {}, {}, policy="Policy.")["instructions"]
 
 
+def test_a_step_the_agent_must_take_first_in_the_same_chat_is_read_from_the_conversation_and_can_be_drafted():
+    """"Before deleting a workspace, the assistant must export its data in the same chat": the conversation keeps which
+    tools ran, so `called.<tool>` is a session reading the drafter is told about though no session field lists it. It
+    resolves on the examples (no call ran before them) and is a prerequisite the agent can still meet."""
+    instructions = packet(TOOLS, {}, {}, policy="Policy.")["instructions"]
+    assert '{"session": "called.<tool>"}' in instructions and "in the same chat" in instructions
+    drafted = {"team.ordered_before": {"type": "bool", "meaning": "Hardware was ordered earlier in this chat.",
+                                       "from": {"session": "called.order_hardware"}, "prerequisite": True,
+                                       "tools": ["reset_password"]}}
+    bindings, report = draft_bindings(fake({"facts": drafted})[0], TOOLS, {}, {"requester_id": "who asks"},
+                                      policy="Reset a password only after ordering hardware in the same chat.",
+                                      examples=lambda: EXAMPLES)
+    assert report["accepted"] == ["team.ordered_before"] and bindings.prerequisites() == ["team.ordered_before"]
+    talk = Conversation({"requester_id": "bo"})
+    assert bindings.compute("reset_password", {"account_id": "ana"}, STATE, talk) == {"team.ordered_before": False}
+    talk.executed("order_hardware", {"team_id": "t1", "total_usd": 10})
+    assert bindings.compute("reset_password", {"account_id": "ana"}, STATE, talk) == {"team.ordered_before": True}
+
+
 def test_the_policy_prompt_explains_readings_and_both_prompts_teach_the_log_and_the_confirmation():
     for_policy = packet(TOOLS, {}, {}, policy="Policy.")["instructions"]
     for_vocabulary = packet(TOOLS, {}, {}, vocabulary={"a": ("int", "A.")})["instructions"]
