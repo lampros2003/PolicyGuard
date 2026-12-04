@@ -205,8 +205,10 @@ conversation.set("identity_verified", True)   # a fact the host established
 
 A fact bound as `{"confirmed": "call"}` is true when the user confirmed exactly the proposed call: the host can
 record it (`conversation.confirm(tool, arguments)`), or pass the messages and let the conversation match a yes to
-the call the agent showed. A built-in judge reads a plain yes; `Conversation(affirms=model_affirms(ask))` asks a
-model of yours instead. `called.<tool>` reads whether a tool ran in this conversation. A fact bound as
+the call the agent showed. A built-in judge reads a plain yes, in English, French, Spanish, Portuguese, Italian,
+German, Greek or Russian; `Conversation(affirms=model_affirms(ask))` asks a model of yours instead. A call refused
+for a missing yes tells the agent why: it did not ask the user, it did not show the values it lists, or the reply was
+not a plain yes, quoting the "but …", the "if …" or the question to answer first. `called.<tool>` reads whether a tool ran in this conversation. A fact bound as
 `{"history": "reset_password", "same": ["account_id"], "hours": 24}` counts the earlier calls the guard logged with
 the same account in the last day. A fact marked `"prerequisite": true` is one the conversation can still make true:
 a call refused only for it gets REQUIRE with what to do, every other refusal gets BLOCK.
