@@ -471,6 +471,19 @@ def test_a_policy_that_asks_for_a_confirmation_is_offered_the_conversations_own_
     assert "said_yes" in printed and "user_confirmed_call" not in printed, "a draft that bound it is enough"
 
 
+@pytest.mark.parametrize("asked", ["The agent may not deem the customer to have accepted a voucher unless the customer "
+                                   "affirmatively agrees to it.",
+                                   "A refund goes to another card only when the customer consents."])
+def test_a_policy_that_asks_for_the_users_agreement_is_offered_the_conversations_reading_of_the_users_yes(asked):
+    """A regulation seldom says "confirm": it says the consumer agrees, or consents, to what is done. That is the
+    user's yes as well, and the facts step offers the conversation's reading of it; a policy that asks for no yes of the
+    user is offered none."""
+    from policyguard.init import CONFIRMED, _confirmation
+    offered = _confirmation(POLICY + f"\n## Agreeing\n{asked}\n", {})
+    assert offered[CONFIRMED].source == {"confirmed": "call"} and offered[CONFIRMED].prerequisite
+    assert _confirmation(POLICY, {}) == {}
+
+
 def test_lines_said_by_drafts_running_at_once_come_out_whole(monkeypatch):
     """The drafts of the facts run at once and each says how it is going: every line reaches the terminal in one
     piece, never two of them run together on one line."""
