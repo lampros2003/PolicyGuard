@@ -35,7 +35,7 @@ import threading
 import time
 
 from ..adapters.claude_agent import tool_name
-from .claude_code import EFFORT, ClaudeError, cli_path, environment
+from .claude_code import EFFORT, ClaudeError, cli_path, environment, ledger_for, refuse_over_hard_cap
 
 SERVER = "tau2"
 RESULT_CHARS = 500_000
@@ -85,7 +85,7 @@ class ClaudeTurns:
     def __init__(self, tools, *, model, effort=EFFORT, ledger=None, label="", cwd=None, max_budget_usd=None,
                  connect=None, timeout=3600, cli=None, role="agent"):
         self.tools = [tool.openai_schema["function"] for tool in tools or []]
-        self.model, self.effort, self.ledger, self.label, self.role = model, effort, ledger, label, role
+        self.model, self.effort, self.ledger, self.label, self.role = model, effort, ledger_for(ledger), label, role
         self.cwd, self.max_budget_usd, self.timeout, self.cli = cwd, max_budget_usd, timeout, cli
         self.connect = connect or sdk_client
         self.client = self.stream = None
@@ -127,6 +127,7 @@ class ClaudeTurns:
         system = "\n\n".join(m.content for m in messages if m.role == "system" and m.content)
         history = [m for m in messages if m.role != "system"]
         if self.client is None:
+            refuse_over_hard_cap(self.ledger)
             if self.ledger is not None:
                 await asyncio.to_thread(self.ledger.wait_for_limit)
             self.client = await self.connect({"model": self.model, "effort": self.effort, "system": system,
@@ -144,6 +145,7 @@ class ClaudeTurns:
                 said = spoken[-1].content if spoken else None
                 await self._finish(f"This call was NOT executed: the turn ended. Your reply to the user was: {json.dumps(said)}"
                                    if said else "This call was NOT executed: the turn ended.")
+            refuse_over_hard_cap(self.ledger)
             await self.client.query("\n\n".join(m.content for m in users))
             self.in_turn, self.turn_texts = True, []
         elif not self.in_turn:

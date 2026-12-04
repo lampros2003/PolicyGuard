@@ -344,6 +344,40 @@ def test_the_ledger_sums_every_cost_and_says_when_the_cap_is_reached(tmp_path):
     assert not Ledger(tmp_path / "spend.jsonl").exhausted()
 
 
+def test_no_new_call_starts_once_the_ledger_reaches_the_hard_cap_whoever_calls(tmp_path, monkeypatch):
+    from policyguard.benchmarks.claude_code import HARD_CAP_USD
+    shared = tmp_path / "shared.jsonl"
+    monkeypatch.setenv("CLAUDE_SPEND_LEDGER", str(shared))
+    monkeypatch.setenv("CLAUDE_CLI", "/path/to/claude")
+    ran = []
+
+    def run(command, **kwargs):
+        ran.append(command)
+        return subprocess.CompletedProcess(command, 0, json.dumps({
+            "type": "result", "subtype": "success", "is_error": False, "result": "ok", "total_cost_usd": 0.5}), "")
+
+    assert ask("SYSTEM", "PROMPT", model="m", label="agentdojo/x", run=run)[0] == "ok"
+    assert Ledger(shared).total() == pytest.approx(0.5) and json.loads(shared.read_text())["label"] == "agentdojo/x"
+    line, ledger, turns = session(tmp_path, [["One."], ["Two."]])
+    assert turns.generate([SYSTEM, UserMessage(role="user", content="First?")]).content == "One."
+    ledger.add(kind="other-harness", cost_usd=HARD_CAP_USD)
+    with pytest.raises(ClaudeError, match="^SpendCap"):
+        turns.generate([SYSTEM, UserMessage(role="user", content="First?"), AssistantMessage(role="assistant", content="One."),
+                        UserMessage(role="user", content="Second?")])
+    assert line.prompts == ["First?"]
+    turns.close()
+    Ledger(shared).add(kind="other-harness", cost_usd=HARD_CAP_USD)
+    with pytest.raises(ClaudeError, match="^SpendCap"):
+        ask("SYSTEM", "PROMPT", model="m", run=run)
+    assert len(ran) == 1
+    fresh = FakeCommandLine([["Hi."]])
+    late = ClaudeTurns(TOOLS, model="m", connect=fresh.connect, timeout=20)
+    with pytest.raises(ClaudeError, match="^SpendCap"):
+        late.generate([SYSTEM, UserMessage(role="user", content="Hello")])
+    assert fresh.spec is None
+    late.close()
+
+
 def test_one_answer_runs_the_command_line_with_nothing_of_its_own_and_logs_the_cost(tmp_path, monkeypatch):
     monkeypatch.setenv("CLAUDE_CLI", "/path/to/claude")
     monkeypatch.setenv("CLAUDE_EFFORT", "high")

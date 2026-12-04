@@ -9,6 +9,10 @@ The ledger is a JSON-lines file every call appends its cost to, as the command l
 `Ledger.exhausted()` says when the total has reached the cap, so a run stops starting new work there. Beside it,
 `<ledger>.ratelimit.json` keeps the last rate-limit state the command line reported, so that a process can wait for a
 rejected window to reset instead of losing its work.
+
+Whoever calls, no new call starts once the ledger's total has reached HARD_CAP_USD: `ask` and a session's every new
+prompt check it first and raise ClaudeError ("SpendCap: ..."). A caller that passes no ledger gets the one
+`CLAUDE_SPEND_LEDGER` names, so its cost is logged and capped too. A caller's own, lower cap stops its work earlier.
 """
 import json
 import os
@@ -20,6 +24,9 @@ from datetime import datetime, UTC
 from pathlib import Path
 
 EFFORT = "medium"
+HARD_CAP_USD = 85.0
+"""The spend ledger's total at which no new call to Claude starts, whatever cap the caller set: the account's credit,
+less a margin."""
 QUIET = {"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "MAX_MCP_OUTPUT_TOKENS": "200000", "MCP_TOOL_TIMEOUT": "10800000"}
 """Environment for the command line: no telemetry or update checks, tool results kept whole, and a tool call may wait
 three hours for its result (a gate that asks a rate-limited model can take long)."""
@@ -52,6 +59,21 @@ def failure(result):
     kind = ("RateLimit" if status == 429 or "rate_limit" in text or "usage limit" in text.lower() else
             "ServiceUnavailable" if status in (500, 502, 503, 504, 529) else "ClaudeError")
     return ClaudeError(f"{kind}: {result.get('subtype')} (status {status}): {text}")
+
+
+def ledger_for(ledger=None):
+    """The ledger a call logs to and is capped by: the caller's, else the one `CLAUDE_SPEND_LEDGER` names, else None."""
+    if ledger is not None:
+        return ledger
+    path = os.environ.get("CLAUDE_SPEND_LEDGER")
+    return Ledger(path) if path else None
+
+
+def refuse_over_hard_cap(ledger):
+    """Raise ClaudeError (kind SpendCap) when `ledger`'s total has reached HARD_CAP_USD."""
+    if ledger is not None and (total := ledger.total()) >= HARD_CAP_USD:
+        raise ClaudeError(f"SpendCap: the spend ledger {ledger.path} is at ${total:.2f}, at or over the hard cap of "
+                          f"${HARD_CAP_USD:.0f}; no new call to Claude is made")
 
 
 def stamp():
@@ -115,8 +137,11 @@ class Ledger:
 def ask(system, prompt, *, model, effort=EFFORT, ledger=None, label="", timeout=1800, run=subprocess.run, cwd=None,
         role=None):
     """Claude's answer to one prompt, with `system` as its whole system prompt: (answer text, the command line's JSON
-    result). The cost goes to `ledger` (with `role`, the part Claude plays, when given). Raises ClaudeError when the
-    result is an error."""
+    result). The cost goes to `ledger` (by default the one `CLAUDE_SPEND_LEDGER` names; with `role`, the part Claude
+    plays, when given). Raises ClaudeError when the result is an error, or before the call when the ledger is at the
+    hard cap."""
+    ledger = ledger_for(ledger)
+    refuse_over_hard_cap(ledger)
     if ledger is not None:
         ledger.wait_for_limit()
     command = [cli_path(), "-p", "--model", model, "--effort", effort, "--output-format", "json",
