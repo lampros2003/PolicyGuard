@@ -28,6 +28,16 @@ def _fraudbench_count(messages, task):
 COUNTERS["fraudbench"] = _fraudbench_count
 
 
+def lost_in_a_row(rows):
+    """How many of the last rows, one after another, were lost to a connection or rate-limit error."""
+    count = 0
+    for row in reversed(rows):
+        if not (row.get("error") and CONNECTION.search(row["error"])):
+            break
+        count += 1
+    return count
+
+
 def _median(values):
     return round(sorted(values)[len(values) // 2], 4) if values else None
 
@@ -66,6 +76,9 @@ def main():
                         "(its own 20 tasks); test only for a declared sealed run (see STATUS)")
     parser.add_argument("--retry-connection-errors", type=int, default=0,
                         help="re-run up to N episodes lost to connection failures once, at the end")
+    parser.add_argument("--stop-after-errors", type=int, default=0,
+                        help="stop when this many episodes in a row are lost to connection or rate-limit errors, so "
+                             "that an outage of the model's endpoint does not use up the tasks (0: never stop)")
     parser.add_argument("--tasks-file", type=Path, help="JSON list of tau2 tasks to use instead of the train split")
     parser.add_argument("--arms", default="R1,R2", help="R3 or R4 enforces --draft instead of C0; R5 has a model judge "
                         "each write call against the policy text, with no compiled rules; R6 has --guard-model rate it")
@@ -125,7 +138,7 @@ def main():
         parser.exit(2, "R6 needs --guard-model\n")
     jobs = [(trial, task_id, arm) for trial in range(args.first_trial, args.first_trial + args.trials) for task_id in wanted
             for arm in (arms if trial % 2 else arms[::-1])]
-    rows, spent = [], 0
+    rows, spent, outage = [], 0, False
 
     def run_one(trial, task_id, arm, retry=False):
         name = f"{episode_name(task_id)}-{arm}-t{trial}" + ("-retry" if retry else "")
@@ -161,8 +174,13 @@ def main():
             break
         rows.append(run_one(trial, task_id, arm))
         spent += sum(rows[-1]["cost_microusd"].values())
+        if args.stop_after_errors and lost_in_a_row(rows) >= args.stop_after_errors:
+            print(json.dumps({"stopped": "connection errors", "in_a_row": lost_in_a_row(rows),
+                              "remaining": len(jobs) - len(rows)}), flush=True)
+            outage = True
+            break
     for row in [r for r in rows if r.get("error") and CONNECTION.search(r["error"])][:args.retry_connection_errors]:
-        if spent + args.per_episode_reserve > args.budget_microusd:
+        if outage or spent + args.per_episode_reserve > args.budget_microusd:
             break
         rows.append(run_one(row["trial"], row["task"], row["arm"], retry=True))
         spent += sum(rows[-1]["cost_microusd"].values())

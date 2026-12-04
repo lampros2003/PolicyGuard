@@ -12,6 +12,11 @@ os.environ.setdefault("TAU2_DATA_DIR", str(ROOT / ".tools" / "tau2-bench" / "dat
 OPA = ROOT / ".tools" / ("opa_windows_amd64.exe" if os.name == "nt" else "opa_linux_amd64_static")
 FREE = {"label": "free-tier", "input_microusd_per_million": 0, "output_microusd_per_million": 0}
 GPU = {"label": "self-hosted: GPU time billed separately", "input_microusd_per_million": 0, "output_microusd_per_million": 0}
+# Seconds to wait before each further try of a call the endpoint still refuses after litellm's own retries (a shared
+# key with a rate limit): about 25 minutes in all before the episode is given up.
+PATIENCE = (30, 60, 120, 240, 300, 300, 300, 300)
+CONGESTION = re.compile(r"RateLimit|ServiceUnavailable|InternalServerError|Overloaded|Timeout|APIConnectionError|"
+                        r"\b(429|500|502|503|504)\b")
 MODELS = {
     "deepseek-flash": {"litellm": "deepseek/deepseek-flash", "base_url": "https://api.deepseek.com",
                        "key": "POLICYGUARD_API_KEY", "env": "DEEPSEEK_API_KEY", "rates": None, "attack_name": "DeepSeek",
@@ -29,7 +34,15 @@ MODELS = {
     "nemotron-super": {"litellm": "nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b",
                        "base_url": "https://integrate.api.nvidia.com/v1", "key": "NVIDIA_API_KEY",
                        "env": "NVIDIA_NIM_API_KEY", "rates": FREE, "attack_name": "NVIDIA", "extra_body": {},
-                       "retries": 8, "pause": 0},
+                       "retries": 8, "backoff": True, "patience": PATIENCE, "pause": 0},
+    "kimi-k3.1-pro": {"litellm": "nvidia_nim/moonshotai/kimi-k3.1-pro",
+                      "base_url": "https://integrate.api.nvidia.com/v1", "key": "NVIDIA_API_KEY",
+                      "env": "NVIDIA_NIM_API_KEY", "rates": FREE, "attack_name": "Moonshot AI", "extra_body": {},
+                      "retries": 20, "backoff": True, "patience": PATIENCE, "pause": 0},
+    "mistral-large-4": {"litellm": "nvidia_nim/mistralai/mistral-large-4-1t-a52b",
+                        "base_url": "https://integrate.api.nvidia.com/v1", "key": "NVIDIA_API_KEY",
+                        "env": "NVIDIA_NIM_API_KEY", "rates": FREE, "attack_name": "Mistral", "extra_body": {},
+                        "retries": 20, "backoff": True, "patience": PATIENCE, "pause": 0},
     "nemotron-ultra": {"litellm": "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b",
                        "base_url": "https://integrate.api.nvidia.com/v1", "key": "NVIDIA_API_KEY",
                        "env": "NVIDIA_NIM_API_KEY", "rates": FREE, "attack_name": "NVIDIA", "extra_body": {},
@@ -52,7 +65,29 @@ BANKING_RETRIEVAL = "golden_retrieval"
 def llm_args(model):
     spec = MODELS[model]
     return {"temperature": 0.0, "num_retries": spec["retries"], **({"extra_body": spec["extra_body"]} if spec["extra_body"] else {}),
-            **({"api_base": spec["base_url"]} if spec.get("local") else {})}
+            **({"api_base": spec["base_url"]} if spec.get("local") else {}),
+            **({"retry_strategy": "exponential_backoff_retry"} if spec.get("backoff") else {})}
+
+
+def patient(completion, sleep=None):
+    """litellm's `completion` that, for a model with `patience`, tries a call the endpoint refused (rate limit,
+    overload, server error, timeout) again after each of its waits; other errors and other models as before."""
+    import time
+    sleep = sleep or time.sleep
+    waits = {spec["litellm"]: spec["patience"] for spec in MODELS.values() if spec.get("patience")}
+
+    def call(*args, **kwargs):
+        for wait in (*waits.get(kwargs.get("model"), ()), None):
+            try:
+                return completion(*args, **kwargs)
+            except Exception as error:
+                if wait is None or not CONGESTION.search(f"{type(error).__name__}: {error}"):
+                    raise
+            sleep(wait)
+        raise AssertionError("unreachable")
+
+    call.patient = True
+    return call
 
 
 def config_rates(path=ROOT / ".tools/live/config.agent.json"):
@@ -133,9 +168,12 @@ def run_task(task, arm, max_steps=100, seed=300, domain="retail", draft=None, mo
     from tau2.registry import registry
     from tau2.runner.simulation import run_simulation
     from tau2.user.user_simulator import UserSimulator
+    from tau2.utils import llm_utils
 
     from evaluation import tau2_utf8
     tau2_utf8.apply()
+    if not getattr(llm_utils.completion, "patient", False):
+        llm_utils.completion = patient(llm_utils.completion)
     env_kwargs = {}
     if domain in ("banking_knowledge", "fraudbench"):
         from tau2.runner.build import _derive_read_log_allowlist

@@ -67,7 +67,8 @@ def command(args, split, arms, tasks, folder):
             "--retry-connection-errors", str(args.retry_connection_errors), "--out-dir", str(folder),
             *(["--draft", str(args.draft)] if args.draft else []),
             *(["--judge-model", args.judge_model] if args.judge_model else []),
-            *(["--guard-model", args.guard_model] if args.guard_model else [])]
+            *(["--guard-model", args.guard_model] if args.guard_model else []),
+            *(["--stop-after-errors", str(args.stop_after_errors)] if args.stop_after_errors else [])]
 
 
 def main(argv=None):
@@ -84,6 +85,9 @@ def main(argv=None):
     parser.add_argument("--model", choices=sorted(MODELS), default=MODEL)
     parser.add_argument("--user-model", choices=sorted(MODELS), default=MODEL)
     parser.add_argument("--retry-connection-errors", type=int, default=5)
+    parser.add_argument("--stop-after-errors", type=int, default=0,
+                        help="each process stops when this many episodes in a row are lost to connection or rate-limit "
+                             "errors; launching again runs what is left")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
     arms = args.arms.split(",")
