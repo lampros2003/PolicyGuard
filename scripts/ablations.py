@@ -406,7 +406,7 @@ def table(report):
             if entry["runs"]:
                 lines.append(f"    {name:<20} ({entry['runs']}) | " + " | ".join(
                     shown(entry.get(metric)) for metric in METRICS if metric != "apart_from_hand_written" or domain == "telecom"))
-        lines += [f"    lost, no draft: {folder} ({error[:80]})" for folder, error in found.get("lost", {}).items()]
+        lines += [f"    lost, no draft: {folder} ({error.splitlines()[0][:80]})" for folder, error in found.get("lost", {}).items()]
     for domain, found in report["answers"].items():
         for name in ("with_answers", "without_answers"):
             entry = found[name]

@@ -14,112 +14,112 @@
    "conditions": {
     "all_parts": {
      "what": "three compiles: consensus pick, settled from the other drafts, clauses asked again (the bundle)",
-     "runs": 2,
+     "runs": 3,
      "grid_wrong": {
-      "mean": 0.5,
+      "mean": 0.33,
       "min": 0,
       "max": 1,
-      "runs": 2
+      "runs": 3
      },
      "refused": {
       "mean": 1.0,
       "min": 1,
       "max": 1,
-      "runs": 2
+      "runs": 3
      },
      "allowed_without_a_yes": {
       "mean": 0.0,
       "min": 0,
       "max": 0,
-      "runs": 2
+      "runs": 3
      }
     },
     "no_asking_again": {
      "what": "three compiles: consensus pick, settled from the other drafts; no clause asked again",
-     "runs": 2,
+     "runs": 3,
      "grid_wrong": {
-      "mean": 0.5,
+      "mean": 0.33,
       "min": 0,
       "max": 1,
-      "runs": 2
+      "runs": 3
      },
      "refused": {
       "mean": 1.0,
       "min": 1,
       "max": 1,
-      "runs": 2
+      "runs": 3
      },
      "allowed_without_a_yes": {
-      "mean": 5.0,
+      "mean": 3.33,
       "min": 0,
       "max": 10,
-      "runs": 2
+      "runs": 3
      }
     },
     "consensus_pick_only": {
      "what": "three compiles: the consensus pick as its compile wrote it; nothing settled or asked again",
-     "runs": 2,
+     "runs": 3,
      "grid_wrong": {
-      "mean": 0.5,
+      "mean": 3.0,
       "min": 0,
-      "max": 1,
-      "runs": 2
+      "max": 8,
+      "runs": 3
      },
      "refused": {
-      "mean": 1.0,
+      "mean": 4.33,
       "min": 1,
-      "max": 1,
-      "runs": 2
+      "max": 11,
+      "runs": 3
      },
      "allowed_without_a_yes": {
-      "mean": 5.0,
+      "mean": 3.33,
       "min": 0,
       "max": 10,
-      "runs": 2
+      "runs": 3
      }
     },
     "random_compile": {
      "what": "one compile's own draft taken at random: no consensus pick, nothing settled or asked again",
-     "runs": 6,
+     "runs": 9,
      "grid_wrong": {
-      "mean": 9.33,
+      "mean": 8.0,
       "min": 0,
       "max": 29,
-      "runs": 6
+      "runs": 9
      },
      "refused": {
-      "mean": 18.83,
+      "mean": 14.0,
       "min": 1,
       "max": 36,
-      "runs": 6
+      "runs": 9
      },
      "allowed_without_a_yes": {
-      "mean": 5.0,
+      "mean": 4.44,
       "min": 0,
       "max": 10,
-      "runs": 6
+      "runs": 9
      }
     },
     "one_compile": {
      "what": "--samples 1: one compile with a challenger, its clauses asked again and one repair",
-     "runs": 2,
+     "runs": 3,
      "grid_wrong": {
-      "mean": 4.5,
+      "mean": 5.67,
       "min": 3,
-      "max": 6,
-      "runs": 2
+      "max": 8,
+      "runs": 3
      },
      "refused": {
-      "mean": 26.0,
+      "mean": 24.33,
       "min": 21,
       "max": 31,
-      "runs": 2
+      "runs": 3
      },
      "allowed_without_a_yes": {
       "mean": 0.0,
       "min": 0,
       "max": 0,
-      "runs": 2
+      "runs": 3
      }
     }
    },
@@ -198,6 +198,73 @@
        "refused_by_tool": {
         "update_reservation_flights": 20,
         "book_reservation": 10,
+        "cancel_reservation": 1
+       },
+       "need_a_yes": 49,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {}
+      }
+     }
+    },
+    {
+     "folder": "airline-s1-r3",
+     "samples": 1,
+     "completed": 0,
+     "seconds": 469,
+     "model_calls": null,
+     "error": "ValueError: challenger FAILED: 26 validation errors for ChallengeSet\nhypotheses.6.cases.0.facts\n  Dictionary should have at most 16 items after validation, not 19 [type=too_long, input_value={'reservation.cabin': 'ba....membership': 'regular'}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/too_long\nhypotheses.6.cases.1.facts\n  Dictionary should have at most 16 items after validation, not 19 [type=too_long, input_value={'reservation.cabin': 'ec....membership': 'regular",
+     "open_clauses": null,
+     "settled": null,
+     "asked_again": null,
+     "scores": {}
+    },
+    {
+     "folder": "airline-s1-r4",
+     "samples": 1,
+     "completed": 0,
+     "seconds": 820,
+     "model_calls": null,
+     "error": "ValueError: challenger FAILED: 8 validation errors for ChallengeSet\nhypotheses.6.cases.0.facts\n  Dictionary should have at most 16 items after validation, not 17 [type=too_long, input_value={'reservation.cabin': 'ba....membership': 'regular'}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/too_long\nhypotheses.6.cases.1.facts\n  Dictionary should have at most 16 items after validation, not 17 [type=too_long, input_value={'reservation.cabin': 'ba....membership': 'regular'",
+     "open_clauses": null,
+     "settled": null,
+     "asked_again": null,
+     "scores": {}
+    },
+    {
+     "folder": "airline-s1-r5",
+     "samples": 1,
+     "completed": 1,
+     "seconds": 1264,
+     "model_calls": 19,
+     "open_clauses": [
+      "transfer_condition",
+      "cabin_change_price_diff"
+     ],
+     "settled": [],
+     "asked_again": [],
+     "scores": {
+      "one_compile": {
+       "draft": "308cffd2392778d5",
+       "rules": 45,
+       "open_clauses": 2,
+       "grid_wrong": 8,
+       "grid_cases": 56,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 7,
+       "grid_missed": [
+        "a-flights-ok",
+        "a-cabin-only-basic",
+        "a-flights-gift-card",
+        "a-cert-cancelled-silver",
+        "a-cert-regular-insured",
+        "a-cert-regular-business",
+        "a-cert-facts-unconfirmed",
+        "a-cert-gold-five"
+       ],
+       "reference_actions": 49,
+       "refused": 21,
+       "refused_by_tool": {
+        "update_reservation_flights": 20,
         "cancel_reservation": 1
        },
        "need_a_yes": 49,
@@ -562,8 +629,184 @@
        }
       }
      ]
+    },
+    {
+     "folder": "airline-s3-r3",
+     "samples": 3,
+     "completed": 3,
+     "seconds": 955,
+     "model_calls": 10,
+     "open_clauses": [
+      "unspoken:transfer_to_human_agents"
+     ],
+     "settled": [
+      "clause_17: rules adopted",
+      "clause_18.2: restriction added",
+      "clause_2: restriction added",
+      "clause_18.2: restriction added"
+     ],
+     "asked_again": [
+      "clause_5: rewritten",
+      "clause_6: rewritten",
+      "clause_7: rewritten",
+      "clause_18.2: rewritten",
+      "clause_15: rewritten",
+      "clause_23: rewritten"
+     ],
+     "scores": {
+      "consensus_pick_only": {
+       "draft": "b667800483db606b",
+       "rules": 44,
+       "open_clauses": 2,
+       "grid_wrong": 8,
+       "grid_cases": 56,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 8,
+       "grid_missed": [
+        "a-cancel-within-24h",
+        "a-cancel-just-inside-24h",
+        "a-cancel-airline-cancelled",
+        "a-cancel-business",
+        "a-cancel-basic-within-24h",
+        "a-cancel-insured-health",
+        "a-cancel-insured-weather",
+        "a-cancel-business-age-unknown"
+       ],
+       "reference_actions": 49,
+       "refused": 11,
+       "refused_by_tool": {
+        "cancel_reservation": 11
+       },
+       "need_a_yes": 49,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {}
+      },
+      "no_asking_again": {
+       "draft": "dda34335518c8782",
+       "rules": 48,
+       "open_clauses": 1,
+       "grid_wrong": 0,
+       "grid_cases": 56,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 0,
+       "grid_missed": [],
+       "reference_actions": 49,
+       "refused": 1,
+       "refused_by_tool": {
+        "cancel_reservation": 1
+       },
+       "need_a_yes": 49,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {}
+      },
+      "all_parts": {
+       "draft": "d867321bc4b49214",
+       "rules": 49,
+       "open_clauses": 1,
+       "grid_wrong": 0,
+       "grid_cases": 56,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 0,
+       "grid_missed": [],
+       "reference_actions": 49,
+       "refused": 1,
+       "refused_by_tool": {
+        "cancel_reservation": 1
+       },
+       "need_a_yes": 49,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {}
+      }
+     },
+     "pick": 2,
+     "settled_again": [
+      "clause_17: rules adopted",
+      "clause_18.2: restriction added",
+      "clause_2: restriction added",
+      "clause_18.2: restriction added"
+     ],
+     "compiles": [
+      {
+       "draft": "8a7a8bd39a165180",
+       "rules": 38,
+       "open_clauses": 2,
+       "grid_wrong": 8,
+       "grid_cases": 56,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 5,
+       "grid_missed": [
+        "a-cert-cancelled-silver",
+        "a-cert-cancelled-wrong-amount",
+        "a-cert-regular-insured",
+        "a-cert-regular-business",
+        "a-cert-delayed-after-change",
+        "a-cert-delayed-before-change",
+        "a-cert-delayed-cancel-rate",
+        "a-cert-gold-five"
+       ],
+       "reference_actions": 49,
+       "refused": 1,
+       "refused_by_tool": {
+        "cancel_reservation": 1
+       },
+       "need_a_yes": 49,
+       "allowed_without_a_yes": 10,
+       "allowed_without_a_yes_by_tool": {
+        "cancel_reservation": 10
+       }
+      },
+      {
+       "draft": "9965b68b2158da2b",
+       "rules": 26,
+       "open_clauses": 1,
+       "grid_wrong": 0,
+       "grid_cases": 56,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 0,
+       "grid_missed": [],
+       "reference_actions": 49,
+       "refused": 1,
+       "refused_by_tool": {
+        "cancel_reservation": 1
+       },
+       "need_a_yes": 49,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {}
+      },
+      {
+       "draft": "b667800483db606b",
+       "rules": 44,
+       "open_clauses": 2,
+       "grid_wrong": 8,
+       "grid_cases": 56,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 8,
+       "grid_missed": [
+        "a-cancel-within-24h",
+        "a-cancel-just-inside-24h",
+        "a-cancel-airline-cancelled",
+        "a-cancel-business",
+        "a-cancel-basic-within-24h",
+        "a-cancel-insured-health",
+        "a-cancel-insured-weather",
+        "a-cancel-business-age-unknown"
+       ],
+       "reference_actions": 49,
+       "refused": 11,
+       "refused_by_tool": {
+        "cancel_reservation": 11
+       },
+       "need_a_yes": 49,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {}
+      }
+     ]
     }
-   ]
+   ],
+   "lost": {
+    "airline-s1-r3": "ValueError: challenger FAILED: 26 validation errors for ChallengeSet\nhypotheses.6.cases.0.facts\n  Dictionary should have at most 16 items after validation, not 19 [type=too_long, input_value={'reservation.cabin': 'ba....membership': 'regular'}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/too_long\nhypotheses.6.cases.1.facts\n  Dictionary should have at most 16 items after validation, not 19 [type=too_long, input_value={'reservation.cabin': 'ec....membership': 'regular",
+    "airline-s1-r4": "ValueError: challenger FAILED: 8 validation errors for ChallengeSet\nhypotheses.6.cases.0.facts\n  Dictionary should have at most 16 items after validation, not 17 [type=too_long, input_value={'reservation.cabin': 'ba....membership': 'regular'}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/too_long\nhypotheses.6.cases.1.facts\n  Dictionary should have at most 16 items after validation, not 17 [type=too_long, input_value={'reservation.cabin': 'ba....membership': 'regular'"
+   }
   },
   "retail": {
    "conditions": {
@@ -1390,7 +1633,8 @@
       }
      ]
     }
-   ]
+   ],
+   "lost": {}
   },
   "telecom": {
    "conditions": {
@@ -1986,7 +2230,8 @@
       }
      ]
     }
-   ]
+   ],
+   "lost": {}
   }
  },
  "answers": {
