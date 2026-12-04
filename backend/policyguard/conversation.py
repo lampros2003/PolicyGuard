@@ -198,7 +198,9 @@ def shows(arguments: Mapping[str, Any], text: str, earlier: Sequence[tuple[str, 
     names on its own (an argument that is one text, such as the order or the payment, not an entry of a list) must
     also show when the words name, in its place, another id of the same kind (`_twin`) that is none of the call's
     values and no twin of a value the words do show: "cancel #W1002?" does not show a call on #W1001. An id also shows
-    as its longest run of digits ("card 2198526" for credit_card_2198526)."""
+    as its longest run of digits ("card 2198526" for credit_card_2198526), or as a price with cents that the agent's
+    earlier words gave right beside it and beside no other id ("item 7902309762 (light, Brand B, $243.62)" earlier,
+    then "the light Brand B kit, $243.62" in the words)."""
     values, said = list(_values(arguments)), _text(text)
     spoken = "\n".join(words for role, words in earlier if role == "agent")
     agent, user = _text(spoken), _text("\n".join(words for role, words in earlier if role == "user"))
@@ -221,10 +223,40 @@ def shows(arguments: Mapping[str, Any], text: str, earlier: Sequence[tuple[str, 
     ids = [value for value in values if isinstance(value, str) and _DIGIT.search(value)
            and not _ISO_DATE.fullmatch(value.strip())]
     pointed = bool(ids) and all(agent.has(value) and alone(value) for value in ids)
+    prices = _prices(spoken)
+
+    def has(value: Any) -> bool:
+        return said.has(value) or isinstance(value, str) and bool(
+            prices.get(value.lower().lstrip("#"), set()) & said.numbers)
+
     return (not values or pointed or any(said.has(value) for value in values)) and all(
-        said.has(value) for value in values
+        has(value) for value in values
         if not isinstance(value, str) or _DIGIT.search(value) and (
             agent.has(value) and not user.has(value) and not alone(value) or replaced(value)))
+
+
+_PRICE = re.compile(r"\$\s?(\d[\d,]*\.\d\d)(?!\d)")
+
+
+@lru_cache(maxsize=1024)
+def _prices(spoken: str) -> dict[str, frozenset[float]]:
+    """The prices with cents the agent's words gave right after each id of five or more characters (before the next
+    one, a line break or 80 characters), keeping only those given beside one id."""
+    text = spoken.lower()
+    found: dict[str, set[float]] = {}
+    blank = _PRICE.sub(lambda match: " " * len(match.group()), text)
+    marks = [(match.start(), match.end(), match.group().lstrip("#")) for match in _ID_TOKEN.finditer(blank)
+             if _DIGIT.search(match.group()) and len(match.group().lstrip("#")) >= 5]
+    for index, (_, end, token) in enumerate(marks):
+        stop = min([end + 80, *(start for start, _, _ in marks[index + 1:index + 2])])
+        window = text[end:stop].split("\n", 1)[0]
+        found.setdefault(token, set()).update(float(amount.replace(",", "")) for amount in _PRICE.findall(window))
+    owners: dict[float, set[str]] = {}
+    for token, amounts in found.items():
+        for amount in amounts:
+            owners.setdefault(amount, set()).add(token)
+    return {token: frozenset(amount for amount in amounts if len(owners[amount]) == 1)
+            for token, amounts in found.items()}
 
 
 def _aside(sentence: str) -> bool:

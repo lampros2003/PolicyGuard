@@ -476,3 +476,18 @@ def test_once_a_call_ran_the_answer_does_not_confirm_another_call_of_the_tool_on
     for kept in (conversation, restored):
         assert not kept.confirmed("cancel_order", {"order_id": "#W1001", "reason": "ordered by mistake"})
         assert kept.confirmed("cancel_order", {"order_id": "#W1002", "reason": "no longer needed"})
+
+
+def test_an_item_the_agent_priced_beside_its_id_shows_by_that_price():
+    from policyguard.conversation import explicit_yes
+    earlier = [("user", "I want the dark Brand A kit instead of my light one."),
+               ("agent", "Exchange item 7902309762 (light, Brand B, $243.62) to item 1573035764 (dark, Brand A, $253.98)? "
+                         "Your other item 1646531091 (Brand C, $99.10) stays.")]
+    call = {"order_id": "#W5056519", "item_ids": ["7902309762"], "new_item_ids": ["1573035764"]}
+    ask = "For order #W5056519: the light Brand B kit ($243.62) becomes the dark Brand A kit ($253.98). Please confirm."
+    assert explicit_yes("modify_pending_order_items", call, "Yes, please.", ask, earlier)
+    other = {**call, "item_ids": ["1646531091"]}
+    assert not explicit_yes("modify_pending_order_items", other, "Yes, please.", ask, earlier)
+    shared = [("agent", "Item 7902309762 and item 1646531091 are both $243.62.")]
+    assert not explicit_yes("modify_pending_order_items", other, "Yes, please.",
+                            "The kit at $243.62 becomes the dark Brand A kit. Please confirm.", shared)
