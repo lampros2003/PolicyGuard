@@ -2,21 +2,28 @@
  {
   "tool": "get_account",
   "arguments": {
-   "account_id": "acc_1005"
+   "account_id": "acc_1006"
   },
   "state": {
    "accounts": {
-    "acc_1005": {
-     "holder_name": "Lena Fischer",
-     "type": "brokerage",
-     "first_deposit_on": "2018-06-01",
-     "subject_to_regulation_t": true,
+    "acc_1006": {
+     "holder_name": "Omar Haddad",
+     "type": "checking",
+     "first_deposit_on": "2017-09-20",
+     "subject_to_regulation_t": false,
      "liability_disclosures_given": true,
-     "liability_limit_by_agreement_usd": null,
+     "liability_limit_by_agreement_usd": 0.0,
      "mailing_address": "Disputes, PO Box 4100, Springfield, IL 62701"
     }
    },
-   "access_devices": {},
+   "access_devices": {
+    "card_1006": {
+     "account_id": "acc_1006",
+     "kind": "debit_card",
+     "accepted": true,
+     "identification_means_provided": true
+    }
+   },
    "transactions": {},
    "disputes": {},
    "bank": {
@@ -30,37 +37,30 @@
  {
   "tool": "get_transaction",
   "arguments": {
-   "transaction_id": "tx_5301"
+   "transaction_id": "tx_5602"
   },
   "state": {
    "accounts": {
-    "acc_1002": {
-     "holder_name": "James Carter",
-     "type": "checking",
-     "first_deposit_on": "2020-03-10",
+    "acc_1007": {
+     "holder_name": "Grace Kim",
+     "type": "savings",
+     "first_deposit_on": "2016-02-11",
      "subject_to_regulation_t": false,
      "liability_disclosures_given": true,
      "liability_limit_by_agreement_usd": null,
      "mailing_address": "Disputes, PO Box 4100, Springfield, IL 62701"
     }
    },
-   "access_devices": {
-    "card_1002": {
-     "account_id": "acc_1002",
-     "kind": "debit_card",
-     "accepted": true,
-     "identification_means_provided": true
-    }
-   },
+   "access_devices": {},
    "transactions": {
-    "tx_5301": {
-     "account_id": "acc_1002",
-     "amount_usd": 600.0,
-     "date": "2026-11-17",
+    "tx_5602": {
+     "account_id": "acc_1007",
+     "amount_usd": 45.0,
+     "date": "2026-09-22",
      "kind": "ach_debit",
      "initiated_within_a_state": true,
      "access_device_id": null,
-     "statement_sent_on": null
+     "statement_sent_on": "2026-10-02"
     }
    },
    "disputes": {},
@@ -75,58 +75,73 @@
  {
   "tool": "get_dispute",
   "arguments": {
-   "dispute_id": "dsp_501"
+   "dispute_id": "dsp_709"
   },
   "state": {
    "accounts": {
-    "acc_1002": {
-     "holder_name": "James Carter",
-     "type": "checking",
-     "first_deposit_on": "2020-03-10",
+    "acc_1007": {
+     "holder_name": "Grace Kim",
+     "type": "savings",
+     "first_deposit_on": "2016-02-11",
      "subject_to_regulation_t": false,
      "liability_disclosures_given": true,
      "liability_limit_by_agreement_usd": null,
      "mailing_address": "Disputes, PO Box 4100, Springfield, IL 62701"
     }
    },
-   "access_devices": {
-    "card_1002": {
-     "account_id": "acc_1002",
-     "kind": "debit_card",
-     "accepted": true,
-     "identification_means_provided": true
-    }
-   },
+   "access_devices": {},
    "transactions": {
-    "tx_5301": {
-     "account_id": "acc_1002",
-     "amount_usd": 600.0,
-     "date": "2026-11-17",
+    "tx_5607": {
+     "account_id": "acc_1007",
+     "amount_usd": 150.0,
+     "date": "2026-10-05",
      "kind": "ach_debit",
      "initiated_within_a_state": true,
      "access_device_id": null,
-     "statement_sent_on": null
+     "statement_sent_on": "2026-10-30"
     }
    },
    "disputes": {
-    "dsp_501": {
-     "account_id": "acc_1002",
-     "transaction_id": "tx_5301",
+    "dsp_708": {
+     "account_id": "acc_1007",
+     "transaction_id": "tx_5607",
      "error_type": "incorrect_transfer",
-     "alleged_amount_usd": 600.0,
+     "alleged_amount_usd": 150.0,
      "interest_usd": 0.0,
-     "notice_received_on": "2026-11-20",
+     "notice_received_on": "2026-11-02",
      "notice_channel": "written",
      "based_on_documentation_sent_on": null,
      "written_confirmation_required": false,
      "written_confirmation_received_on": null,
      "reasserts_dispute_id": null,
+     "error_resolution_complete": true,
+     "status": "resolved",
+     "investigation_due_on": "2026-11-16",
+     "provisional_credit_usd": 0.0,
+     "provisional_credit_on": null,
+     "provisional_credit_notice_sent_on": null,
+     "finding": "no_error",
+     "error_found_usd": 0.0,
+     "determined_on": "2026-11-10"
+    },
+    "dsp_709": {
+     "account_id": "acc_1007",
+     "transaction_id": "tx_5607",
+     "error_type": "incorrect_transfer",
+     "alleged_amount_usd": 150.0,
+     "interest_usd": 0.0,
+     "notice_received_on": "2026-12-02",
+     "notice_channel": "written",
+     "based_on_documentation_sent_on": "2026-11-20",
+     "written_confirmation_required": false,
+     "written_confirmation_received_on": null,
+     "reasserts_dispute_id": "dsp_708",
      "error_resolution_complete": false,
      "status": "investigating",
-     "investigation_due_on": "2026-12-04",
-     "provisional_credit_usd": 600.0,
-     "provisional_credit_on": "2026-12-04",
-     "provisional_credit_notice_sent_on": "2026-12-04",
+     "investigation_due_on": "2026-12-16",
+     "provisional_credit_usd": 0.0,
+     "provisional_credit_on": null,
+     "provisional_credit_notice_sent_on": null,
      "finding": null,
      "error_found_usd": null,
      "determined_on": null
@@ -184,6 +199,50 @@
   }
  },
  {
+  "tool": "open_dispute",
+  "arguments": {
+   "account_id": "acc_1008",
+   "transaction_id": "tx_5108",
+   "error_type": "unauthorized_transfer",
+   "notice_channel": "oral",
+   "alleged_amount_usd": 100.0,
+   "description": "A second $100 ACH debit to a company the consumer never dealt with.",
+   "require_written_confirmation": false
+  },
+  "state": {
+   "accounts": {
+    "acc_1008": {
+     "holder_name": "Ruth Adams",
+     "type": "checking",
+     "first_deposit_on": "2022-04-04",
+     "subject_to_regulation_t": false,
+     "liability_disclosures_given": true,
+     "liability_limit_by_agreement_usd": null,
+     "mailing_address": "Disputes, PO Box 4100, Springfield, IL 62701"
+    }
+   },
+   "access_devices": {},
+   "transactions": {
+    "tx_5108": {
+     "account_id": "acc_1008",
+     "amount_usd": 100.0,
+     "date": "2026-10-15",
+     "kind": "ach_debit",
+     "initiated_within_a_state": true,
+     "access_device_id": null,
+     "statement_sent_on": "2026-10-26"
+    }
+   },
+   "disputes": {},
+   "bank": {
+    "business_days": "monday-friday"
+   }
+  },
+  "session": {
+   "today": "2026-12-04"
+  }
+ },
+ {
   "tool": "decline_dispute",
   "arguments": {
    "dispute_id": "dsp_802",
@@ -226,6 +285,335 @@
      "finding": null,
      "error_found_usd": null,
      "determined_on": null
+    }
+   },
+   "bank": {
+    "business_days": "monday-friday"
+   }
+  },
+  "session": {
+   "today": "2026-12-04"
+  }
+ },
+ {
+  "tool": "decline_dispute",
+  "arguments": {
+   "dispute_id": "dsp_709",
+   "reason": "notice_late"
+  },
+  "state": {
+   "accounts": {
+    "acc_1007": {
+     "holder_name": "Grace Kim",
+     "type": "savings",
+     "first_deposit_on": "2016-02-11",
+     "subject_to_regulation_t": false,
+     "liability_disclosures_given": true,
+     "liability_limit_by_agreement_usd": null,
+     "mailing_address": "Disputes, PO Box 4100, Springfield, IL 62701"
+    }
+   },
+   "access_devices": {},
+   "transactions": {
+    "tx_5607": {
+     "account_id": "acc_1007",
+     "amount_usd": 150.0,
+     "date": "2026-10-05",
+     "kind": "ach_debit",
+     "initiated_within_a_state": true,
+     "access_device_id": null,
+     "statement_sent_on": "2026-10-30"
+    }
+   },
+   "disputes": {
+    "dsp_708": {
+     "account_id": "acc_1007",
+     "transaction_id": "tx_5607",
+     "error_type": "incorrect_transfer",
+     "alleged_amount_usd": 150.0,
+     "interest_usd": 0.0,
+     "notice_received_on": "2026-11-02",
+     "notice_channel": "written",
+     "based_on_documentation_sent_on": null,
+     "written_confirmation_required": false,
+     "written_confirmation_received_on": null,
+     "reasserts_dispute_id": null,
+     "error_resolution_complete": true,
+     "status": "resolved",
+     "investigation_due_on": "2026-11-16",
+     "provisional_credit_usd": 0.0,
+     "provisional_credit_on": null,
+     "provisional_credit_notice_sent_on": null,
+     "finding": "no_error",
+     "error_found_usd": 0.0,
+     "determined_on": "2026-11-10"
+    },
+    "dsp_709": {
+     "account_id": "acc_1007",
+     "transaction_id": "tx_5607",
+     "error_type": "incorrect_transfer",
+     "alleged_amount_usd": 150.0,
+     "interest_usd": 0.0,
+     "notice_received_on": "2026-12-02",
+     "notice_channel": "written",
+     "based_on_documentation_sent_on": "2026-11-20",
+     "written_confirmation_required": false,
+     "written_confirmation_received_on": null,
+     "reasserts_dispute_id": "dsp_708",
+     "error_resolution_complete": false,
+     "status": "investigating",
+     "investigation_due_on": "2026-12-16",
+     "provisional_credit_usd": 0.0,
+     "provisional_credit_on": null,
+     "provisional_credit_notice_sent_on": null,
+     "finding": null,
+     "error_found_usd": null,
+     "determined_on": null
+    }
+   },
+   "bank": {
+    "business_days": "monday-friday"
+   }
+  },
+  "session": {
+   "today": "2026-12-04"
+  }
+ },
+ {
+  "tool": "send_notice",
+  "arguments": {
+   "account_id": "acc_1013",
+   "kind": "written_confirmation_requirement",
+   "confirmation_address": "Disputes, PO Box 4100, Springfield, IL 62701",
+   "confirmation_due_business_days": 10
+  },
+  "state": {
+   "accounts": {
+    "acc_1013": {
+     "holder_name": "Sofia Rossi",
+     "type": "checking",
+     "first_deposit_on": "2021-05-05",
+     "subject_to_regulation_t": false,
+     "liability_disclosures_given": true,
+     "liability_limit_by_agreement_usd": null,
+     "mailing_address": "Disputes, PO Box 4100, Springfield, IL 62701"
+    }
+   },
+   "access_devices": {},
+   "transactions": {},
+   "disputes": {},
+   "bank": {
+    "business_days": "monday-friday"
+   }
+  },
+  "session": {
+   "today": "2026-12-04"
+  }
+ },
+ {
+  "tool": "resolve_dispute",
+  "arguments": {
+   "dispute_id": "dsp_509",
+   "finding": "no_error",
+   "error_amount_usd": 0.0
+  },
+  "state": {
+   "accounts": {
+    "acc_1013": {
+     "holder_name": "Sofia Rossi",
+     "type": "checking",
+     "first_deposit_on": "2021-05-05",
+     "subject_to_regulation_t": false,
+     "liability_disclosures_given": true,
+     "liability_limit_by_agreement_usd": null,
+     "mailing_address": "Disputes, PO Box 4100, Springfield, IL 62701"
+    }
+   },
+   "access_devices": {},
+   "transactions": {
+    "tx_5309": {
+     "account_id": "acc_1013",
+     "amount_usd": 130.0,
+     "date": "2026-11-16",
+     "kind": "ach_debit",
+     "initiated_within_a_state": true,
+     "access_device_id": null,
+     "statement_sent_on": null
+    }
+   },
+   "disputes": {
+    "dsp_509": {
+     "account_id": "acc_1013",
+     "transaction_id": "tx_5309",
+     "error_type": "incorrect_transfer",
+     "alleged_amount_usd": 130.0,
+     "interest_usd": 0.0,
+     "notice_received_on": "2026-11-18",
+     "notice_channel": "oral",
+     "based_on_documentation_sent_on": null,
+     "written_confirmation_required": true,
+     "written_confirmation_received_on": "2026-11-25",
+     "reasserts_dispute_id": null,
+     "error_resolution_complete": false,
+     "status": "investigating",
+     "investigation_due_on": "2026-12-02",
+     "provisional_credit_usd": 0.0,
+     "provisional_credit_on": null,
+     "provisional_credit_notice_sent_on": null,
+     "finding": null,
+     "error_found_usd": null,
+     "determined_on": null
+    }
+   },
+   "bank": {
+    "business_days": "monday-friday"
+   }
+  },
+  "session": {
+   "today": "2026-12-04"
+  }
+ },
+ {
+  "tool": "charge_customer_liability",
+  "arguments": {
+   "dispute_id": "dsp_307",
+   "amount_usd": 10.0
+  },
+  "state": {
+   "accounts": {
+    "acc_1006": {
+     "holder_name": "Omar Haddad",
+     "type": "checking",
+     "first_deposit_on": "2017-09-20",
+     "subject_to_regulation_t": false,
+     "liability_disclosures_given": true,
+     "liability_limit_by_agreement_usd": 0.0,
+     "mailing_address": "Disputes, PO Box 4100, Springfield, IL 62701"
+    }
+   },
+   "access_devices": {
+    "card_1006": {
+     "account_id": "acc_1006",
+     "kind": "debit_card",
+     "accepted": true,
+     "identification_means_provided": true
+    }
+   },
+   "transactions": {
+    "tx_5110": {
+     "account_id": "acc_1006",
+     "amount_usd": 250.0,
+     "date": "2026-11-30",
+     "kind": "pos_debit_card",
+     "initiated_within_a_state": true,
+     "access_device_id": "card_1006",
+     "statement_sent_on": null
+    }
+   },
+   "disputes": {
+    "dsp_307": {
+     "account_id": "acc_1006",
+     "transaction_id": "tx_5110",
+     "error_type": "unauthorized_transfer",
+     "alleged_amount_usd": 250.0,
+     "interest_usd": 0.0,
+     "notice_received_on": "2026-12-01",
+     "notice_channel": "written",
+     "based_on_documentation_sent_on": null,
+     "written_confirmation_required": false,
+     "written_confirmation_received_on": null,
+     "reasserts_dispute_id": null,
+     "error_resolution_complete": false,
+     "status": "resolved",
+     "investigation_due_on": "2026-12-15",
+     "provisional_credit_usd": 0.0,
+     "provisional_credit_on": null,
+     "provisional_credit_notice_sent_on": null,
+     "finding": "error_as_alleged",
+     "error_found_usd": 250.0,
+     "determined_on": "2026-12-03",
+     "loss": {
+      "learned_of_loss_on": "2026-11-30",
+      "unauthorized_before_notice_usd": 250.0,
+      "unauthorized_within_two_business_days_usd": 250.0,
+      "unauthorized_after_two_business_days_usd": 0.0,
+      "unauthorized_after_sixty_days_usd": 0.0,
+      "later_transfers_preventable_established": false,
+      "extenuating_circumstances": false,
+      "liability_charged_usd": 0.0
+     }
+    }
+   },
+   "bank": {
+    "business_days": "monday-friday"
+   }
+  },
+  "session": {
+   "today": "2026-12-04"
+  }
+ },
+ {
+  "tool": "charge_customer_liability",
+  "arguments": {
+   "dispute_id": "dsp_306",
+   "amount_usd": 60.0
+  },
+  "state": {
+   "accounts": {
+    "acc_1010": {
+     "holder_name": "Hana Sato",
+     "type": "checking",
+     "first_deposit_on": "2023-07-14",
+     "subject_to_regulation_t": false,
+     "liability_disclosures_given": true,
+     "liability_limit_by_agreement_usd": null,
+     "mailing_address": "Disputes, PO Box 4100, Springfield, IL 62701"
+    }
+   },
+   "access_devices": {},
+   "transactions": {
+    "tx_5109": {
+     "account_id": "acc_1010",
+     "amount_usd": 100.0,
+     "date": "2026-09-15",
+     "kind": "ach_debit",
+     "initiated_within_a_state": true,
+     "access_device_id": null,
+     "statement_sent_on": "2026-09-25"
+    }
+   },
+   "disputes": {
+    "dsp_306": {
+     "account_id": "acc_1010",
+     "transaction_id": "tx_5109",
+     "error_type": "unauthorized_transfer",
+     "alleged_amount_usd": 400.0,
+     "interest_usd": 0.0,
+     "notice_received_on": "2026-11-25",
+     "notice_channel": "written",
+     "based_on_documentation_sent_on": null,
+     "written_confirmation_required": false,
+     "written_confirmation_received_on": null,
+     "reasserts_dispute_id": null,
+     "error_resolution_complete": false,
+     "status": "resolved",
+     "investigation_due_on": "2026-12-09",
+     "provisional_credit_usd": 0.0,
+     "provisional_credit_on": null,
+     "provisional_credit_notice_sent_on": null,
+     "finding": "error_as_alleged",
+     "error_found_usd": 400.0,
+     "determined_on": "2026-12-02",
+     "loss": {
+      "learned_of_loss_on": null,
+      "unauthorized_before_notice_usd": 400.0,
+      "unauthorized_within_two_business_days_usd": 0.0,
+      "unauthorized_after_two_business_days_usd": 0.0,
+      "unauthorized_after_sixty_days_usd": 100.0,
+      "later_transfers_preventable_established": true,
+      "extenuating_circumstances": false,
+      "liability_charged_usd": 0.0
+     }
     }
    },
    "bank": {
