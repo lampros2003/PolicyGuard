@@ -287,9 +287,12 @@ def test_a_clause_left_open_for_a_missing_fact_is_settled_by_adding_the_fact_the
         tmp_path, inputs, monkeypatch, capsys):
     """The facts step can miss a record the policy speaks of, and the compile then leaves its sentence open, naming
     the missing fact. At that open item the person has the model draft the fact for that sentence, keeps it, and the
-    sentence's rules are written with it: the fact joins the vocabulary and the gate decides the calls it held."""
+    sentence's rules are written with it: the fact joins the vocabulary and the gate decides the calls it held. When
+    the fact kept is not enough, the model says what is still missing, and the next fact is drafted for that."""
     left = {**ENTRIES[1][0], "disposition": "UNSUPPORTED", "clarification": "Missing fact: the status of the account."}
     draft = {"change_rationale": None, "clauses": [ENTRIES[0][0], left], "rules": [ENTRIES[0][1]]}
+    still = {"disposition": "UNSUPPORTED", "affected_tools": ["close_account"], "rules": [],
+             "clarification": "Missing fact: the account's status, not its manager."}
     rules = {"disposition": "SUPPORTED", "affected_tools": ["close_account"], "clarification": None,
              "rules": [{**ENTRIES[1][1], "rule_id": None}]}
 
@@ -299,24 +302,33 @@ def test_a_clause_left_open_for_a_missing_fact_is_settled_by_adding_the_fact_the
             if needed is None:
                 return super().send(packet, max_tokens)
             self.calls["needed"] += 1
-            assert needed["sentence"] == LEFT and needed["missing"] == left["clarification"]
-            assert set(needed["facts"]) == {"is_owner"}, "the facts the vocabulary has are named, to leave out"
-            return json.dumps({"facts": {"is_owner": FACTS["is_owner"], "account.status": FACTS["account.status"]}}), \
-                {"tokens": 10, "cost_microusd": 1}
+            assert needed["sentence"] == LEFT
+            if self.calls["needed"] == 1:
+                assert needed["missing"] == left["clarification"]
+                assert set(needed["facts"]) == {"is_owner"}, "the facts the vocabulary has are named, to leave out"
+                facts = {"account.manager": FACTS["account.manager"]}
+            else:
+                assert needed["missing"] == still["clarification"] and set(needed["facts"]) == {"is_owner", "account.manager"}
+                facts = {"is_owner": FACTS["is_owner"], "account.status": FACTS["account.status"]}
+            return json.dumps({"facts": facts}), {"tokens": 10, "cost_microusd": 1}
 
-    out, model = tmp_path / "gate", Missing(facts={"is_owner": FACTS["is_owner"]}, draft=draft, replies=[rules])
+    out, model = tmp_path / "gate", Missing(facts={"is_owner": FACTS["is_owner"]}, draft=draft, replies=[still, rules])
     answering(monkeypatch, "y",            # keep is_owner
-              "f", "y",                    # add the fact the open clause lacks and keep it
+              "f", "y",                    # add a fact the open clause lacks and keep it: not enough
+              "f", "y",                    # add the fact the model then names
               "s", "s", "rita")            # skip the tools the policy never names, sign
     record = run_init(out, **inputs, transport=model)
     printed = capsys.readouterr().out
-    assert model.calls["needed"] == 1 and model.calls["answer"] == 1
-    assert "f = add the fact it lacks" in printed and "Added account.status to" in printed
+    assert model.calls["needed"] == 2 and model.calls["answer"] == 2
+    assert "f = add the fact it lacks" in printed and "Added account.manager to" in printed
+    assert f"Not taken: The clause stays open: the model could not write its rules from this answer: {still['clarification']}" \
+        in printed and "Added account.status to" in printed
     assert "read as: state.accounts[args.account_id].status" in printed
     assert "left: resolved; released close_account" in printed
     vocabulary = json.loads((out / "vocabulary.json").read_text())
-    assert set(vocabulary["bindings"]["facts"]) == {"is_owner", "account.status"}, "is_owner was not drafted again"
-    assert record["added_facts"] == {"account.status": "left"}
+    assert set(vocabulary["bindings"]["facts"]) == {"is_owner", "account.manager", "account.status"}, \
+        "is_owner was not drafted again"
+    assert record["added_facts"] == {"account.manager": "left", "account.status": "left"}
     log = json.loads((out / "bundle" / "review_log.json").read_text())
     assert log[0]["clause_id"] == "left" and "account.status" in log[0]["why"]
     assert (decide(out, "close_account", {"account_id": "old"}), decide(out, "close_account", {"account_id": "ana"})) \

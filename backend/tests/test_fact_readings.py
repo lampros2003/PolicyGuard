@@ -226,6 +226,33 @@ def test_several_drafts_of_a_policys_facts_keep_every_reading_a_draft_found_once
         "requester.is_manager": True, "account.status": "left"}
 
 
+def test_a_date_drafted_as_text_goes_back_and_the_days_between_two_dates_are_kept():
+    """"A refund within 30 days of payment": a rule compares numbers, so the paid date as text decides nothing. Such a
+    fact goes back saying to bind the days between the dates, and the number of days the model answers with is kept."""
+    state = {"invoices": {"i1": {"paid_on": "2026-11-20"}, "i2": {"paid_on": "2026-10-01"}}}
+    tools = [{"type": "function", "function": {"name": "issue_refund", "description": "Refund an invoice.", "parameters": {
+        "type": "object", "properties": {"invoice_id": {"type": "string"}}, "required": ["invoice_id"]}}}]
+    examples = [{"tool": "issue_refund", "arguments": {"invoice_id": invoice}, "state": state,
+                 "session": {"today": "2026-12-04"}} for invoice in ("i1", "i2")]
+    paid = {"get": {"get": {"state": "invoices"}, "key": {"arg": "invoice_id"}}, "key": "paid_on"}
+    as_text = {"invoice.paid_on": {"type": "str", "meaning": "When the invoice was paid.", "from": paid}}
+    days = {"invoice.days_since_paid": {"type": "int", "meaning": "Whole days from payment to today.",
+                                        "from": {"duration": [paid, {"session": "today"}], "unit": "days"}}}
+    transport, packets = fake({"facts": as_text}, {"facts": days})
+    bindings, report = draft_bindings(transport, tools, state, {"today": "today's date"},
+                                      policy="A refund is possible only within 30 days of the date the invoice was paid.",
+                                      examples=lambda: examples)
+    assert len(packets) == 2 and "reads a date as text" in packets[1]["context"]["feedback"]["rejected"]["invoice.paid_on"]
+    assert report["accepted"] == ["invoice.days_since_paid"] and list(report["rejected"]) == ["invoice.paid_on"]
+    assert [bindings.compute("issue_refund", example["arguments"], state, example["session"]) for example in examples] \
+        == [{"invoice.days_since_paid": 14}, {"invoice.days_since_paid": 64}]
+    assert '{"duration": [X, Y], "unit": "days"}' in packets[0]["instructions"]
+    status = {"invoice.status": {"type": "str", "meaning": "Status.", "from": {"get": paid["get"], "key": "status"}}}
+    _, kept = draft_bindings(fake({"facts": status})[0], tools, state, {}, policy="Only paid invoices.",
+                             examples=lambda: [{**examples[0], "state": {"invoices": {"i1": {"status": "paid"}}}}])
+    assert kept["accepted"] == ["invoice.status"], "text that is not a date stays a reading"
+
+
 def test_the_policy_prompt_explains_readings_and_both_prompts_teach_the_log_and_the_confirmation():
     for_policy = packet(TOOLS, {}, {}, policy="Policy.")["instructions"]
     for_vocabulary = packet(TOOLS, {}, {}, vocabulary={"a": ("int", "A.")})["instructions"]

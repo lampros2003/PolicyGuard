@@ -508,7 +508,7 @@ class _Init:
         examples, policy), for a fact a person adds to settle a clause."""
         if "open items" in self.done:
             return
-        from .resolve import UNSPOKEN, resolve_clause
+        from .resolve import UNSPOKEN, StillOpen, resolve_clause
         bundle = self.out / "bundle"
         skipped: list[str] = self.record["skipped"]
         waiting = [item for item in _read_json(bundle / "open_clauses.json", "the bundle's open clauses")
@@ -544,6 +544,8 @@ class _Init:
                     settled = self._answer(domain, bundle, item, choice, resolve_clause, drafting)
                 except (ValueError, KeyError, ProviderRefusal) as error:
                     self.say(f"       Not taken: {' '.join(str(error).split())[:600]}")
+                    if isinstance(error, StillOpen) and error.question:
+                        item = {**item, "question": error.question}  # what a fact added next is drafted for
                     continue
                 self._settled(settled)
                 break

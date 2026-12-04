@@ -9,6 +9,7 @@ drafts disagreed on. A person reviews what remains, as with rules.
 """
 
 import json
+import re
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -107,6 +108,9 @@ rules themselves. So, in a binding:
 - no all, any or not: bind each condition's readings as their own facts (the level, the system, the employment
   type) and let the rules combine them.
 - `scale` only converts a unit (by 100 for cents, by 60 for minutes), never multiplies by a number the policy states.
+- a date or time is not a reading a rule can use, as rules compare numbers: for "within 30 days of payment" or "in the
+  last 30 days before renewal", bind the whole days between the two dates ({"duration": [X, Y], "unit": "days"}) as
+  an int, and leave the 30 to the rule.
 - eq or ne between two readings, and `in`, relate readings and are fine: whether the requester is the account's
   owner, whether a card is one of the user's cards.
 Mark a fact "prerequisite": true when it is a yes/no the agent or the user can still make true in this
@@ -244,6 +248,11 @@ def _nested(proposed: Mapping[str, Any]) -> dict[str, Any]:
     return facts
 
 
+DATE = re.compile(r"\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?")
+DATE_AS_TEXT = ('reads a date as text, and a rule cannot measure text against a number of days: bind the whole days '
+                'between this date and the one it is measured from ({"duration": [X, Y], "unit": "days"}) as an int')
+
+
 def _accept(raw: str, vocabulary: Mapping[str, tuple[Any, ...]] | None,
             examples: Callable[[], Iterable[Mapping[str, Any]]] | None, given: Bindings | None = None,
             ) -> tuple[dict[str, Binding], dict[str, str], dict[str, str], dict[str, int]]:
@@ -293,6 +302,10 @@ def _accept(raw: str, vocabulary: Mapping[str, tuple[Any, ...]] | None,
                 del kept[name]
             elif row["outside_values"]:
                 dropped[name] = f"real calls gave values outside its listed values: {row['outside_values'][:6]}"
+                del kept[name]
+            elif vocabulary is None and kept[name].type == "str" and row["values"] and all(
+                    isinstance(value, str) and DATE.fullmatch(value) for value in row["values"]):
+                dropped[name] = DATE_AS_TEXT
                 del kept[name]
             elif row["never_for"]:
                 incomplete[name] = _partial(row)
