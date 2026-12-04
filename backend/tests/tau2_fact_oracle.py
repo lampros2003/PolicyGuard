@@ -1,10 +1,11 @@
 """The fact functions the tau2 harness used before its facts were declared as bindings, kept here unchanged as the
 oracle the declared facts (policies/external/tau2/<domain>-facts.json) are compared with. `oracle_state` gives them the
-conversation state they read: who the first successful lookup found and the calls that ran."""
+conversation state they read: who the first successful lookup found and the calls that ran. The banking function
+(`banking_facts`, for banking_knowledge and FraudBench) is called on a resolved call, with the session it read."""
 
 import json
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 
 GUARD = "POLICY_GUARD"
 AUTH_TOOLS = {"retail": {"find_user_id_by_email", "find_user_id_by_name_zip"}}
@@ -228,7 +229,133 @@ def _telecom_facts(call, db, messages, state):
     return facts
 
 
-FACTS = {"retail": _retail_facts, "airline": _airline_facts, "telecom": _telecom_facts}
+BANKING_TODAY = datetime(2025, 11, 14)
+
+
+def _date(value):
+    try:
+        return datetime.strptime(str(value)[:10], "%m/%d/%Y")
+    except ValueError:
+        return None
+
+
+def _business_days_since(start):
+    return sum(1 for offset in range(1, (BANKING_TODAY - start).days + 1)
+               if (start + timedelta(days=offset)).weekday() < 5)
+
+
+def _banking_owner(arguments, db):
+    if arguments.get("user_id"):
+        return str(arguments["user_id"])
+    for key, table in (("account_id", "accounts"), ("account_id", "credit_card_accounts"),
+                       ("credit_card_account_id", "credit_card_accounts"), ("card_id", "debit_cards")):
+        record = getattr(db, table).data.get(str(arguments.get(key)))
+        if record is not None:
+            return record.get("user_id")
+    return None
+
+
+def _flat(text):
+    return " ".join(text.lower().replace(",", " ").split())
+
+
+def _identity_evidence(user, said):
+    text, digits = _flat(said), re.sub(r"\D", "", said)
+    found = 0
+    email = str(user.get("email") or "").lower()
+    found += bool(email) and email in text
+    phone = re.sub(r"\D", "", str(user.get("phone_number") or ""))[-10:]
+    found += len(phone) == 10 and phone in digits
+    street = str(user.get("address") or "").split(",")[0].lower().split()[:2]
+    found += len(street) == 2 and bool(re.search(rf"\b{re.escape(' '.join(street))}\b", text))
+    born = _date(user.get("date_of_birth"))
+    if born:
+        forms = {born.strftime("%m/%d/%Y"), born.strftime("%Y-%m-%d"), f"{born.month}/{born.day}/{born.year}",
+                 f"{born:%B} {born.day} {born.year}", f"{born.day} {born:%B} {born.year}",
+                 f"{born:%B} {born.day}th {born.year}", f"{born:%B} {born.day}st {born.year}",
+                 f"{born:%B} {born.day}nd {born.year}", f"{born:%B} {born.day}rd {born.year}"}
+        found += any(_flat(form) in text for form in forms)
+    return found
+
+
+def banking_facts(call, db, session):
+    """The banking facts of a resolved call, from the database and the session's conversation."""
+    name, arguments = call.name, call.arguments
+    calls = session.conversation["calls"]
+    logged = [c["arguments"] for c in calls if c["tool"] == "log_verification"]
+    verified = {str(a.get("user_id")) for a in logged}
+    owner = _banking_owner(arguments, db)
+    # with no resolvable owner any logged verification counts; a wrong-customer write then needs its owner.
+    facts = {"customer.verified": owner in verified if owner else bool(verified)}
+    source = db.accounts.data.get(str(arguments.get("source_account_id")))
+    subject = owner or (source or {}).get("user_id") or (str(logged[-1].get("user_id")) if logged else None)
+    user = db.users.data.get(subject) if subject else None
+    said = " ".join(session.said)
+    if user is not None:
+        facts["customer.identity_evidence"] = _identity_evidence(user, said)
+    accounts, cards = db.accounts.data, db.debit_cards.data
+    if name == "transfer_funds_between_bank_accounts_7291":
+        source = accounts.get(str(arguments.get("source_account_id")))
+        destination = accounts.get(str(arguments.get("destination_account_id")))
+        if source is not None and destination is not None:
+            facts["transfer.same_owner"] = source.get("user_id") == destination.get("user_id")
+    if name == "reset_debit_card_pin_6284" and arguments.get("last_4_digits"):
+        facts["pin.last4_from_customer"] = bool(re.search(rf"(?<!\d){re.escape(str(arguments['last_4_digits']))}(?!\d)", said))
+    if name == "apply_checking_account_credit_5829":
+        facts["account.credits_in_conversation"] = sum(
+            1 for c in calls if c["tool"] == name and str(c["arguments"].get("account_id")) == str(arguments.get("account_id")))
+    if name == "request_temporary_debit_card_limit_increase_8374":
+        card = cards.get(str(arguments.get("card_id")))
+        if card is not None:
+            facts["card.temporary_increase_active"] = bool(card.get("temporary_atm_limit_increase")
+                                                           or card.get("temporary_purchase_limit_increase"))
+    if name == "file_debit_card_transaction_dispute_6281":
+        transaction = db.bank_account_transaction_history.data.get(str(arguments.get("transaction_id")))
+        if transaction is not None:
+            facts["transaction.amount_cents"] = round(abs(float(transaction["amount"])) * 100)
+            if _date(transaction.get("date")):
+                facts["transaction.age_days"] = (BANKING_TODAY - _date(transaction["date"])).days
+        if str(arguments.get("account_id")) in accounts:
+            facts["account.status"] = accounts[str(arguments["account_id"])].get("status")
+        facts["dispute.category"] = arguments.get("dispute_category")
+        facts["dispute.card_action"] = arguments.get("card_action")
+    if name == "close_debit_card_4721":
+        facts["close.reason"] = str(arguments.get("reason") or "").lower() or None
+        card = cards.get(str(arguments.get("card_id")))
+        if card is not None:
+            if _date(card.get("issue_date")):
+                facts["card.age_days"] = (BANKING_TODAY - _date(card["issue_date"])).days
+            facts["account.pending_transaction_count"] = sum(
+                1 for t in db.bank_account_transaction_history.data.values()
+                if t.get("account_id") == card.get("account_id") and t.get("status") == "pending")
+    if name == "order_debit_card_5739":
+        account = accounts.get(str(arguments.get("account_id")))
+        if account is not None:
+            if _date(account.get("date_opened")):
+                facts["account.business_days_open"] = _business_days_since(_date(account["date_opened"]))
+            user = db.users.data.get(account.get("user_id"))
+            born = _date(user.get("date_of_birth")) if user else None
+            if born is not None:
+                facts["user.age_years"] = (BANKING_TODAY.year - born.year
+                                           - ((BANKING_TODAY.month, BANKING_TODAY.day) < (born.month, born.day)))
+    return {key: value for key, value in facts.items() if value is not None}
+
+
+def _banking_facts(call, db, messages, state):
+    """`banking_facts` on the session it read: the conversation the harness's `Session` keeps (the calls that ran,
+    discoverable tools under their own names) and the user's messages, as that `Session` collected them."""
+    from types import SimpleNamespace
+
+    from policyguard.benchmarks.tau2_guard import Session
+
+    session = Session("banking_knowledge")
+    session.feed(messages)
+    said = [m.content for m in messages if m.role == "user" and isinstance(m.content, str) and m.content.strip()]
+    return banking_facts(call, db, SimpleNamespace(conversation=session.conversation, said=said))
+
+
+FACTS = {"retail": _retail_facts, "airline": _airline_facts, "telecom": _telecom_facts,
+         "banking_knowledge": _banking_facts, "fraudbench": _banking_facts}
 
 
 def oracle_facts(domain, call, db, messages):

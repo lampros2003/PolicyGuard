@@ -100,8 +100,6 @@ def test_counter_counts_an_unverified_write(tasks):
 
 
 def test_policy_v2_fraud_rules(tasks):
-    from policyguard.benchmarks.tau2_guard import _identity_evidence
-
     guard = load_guard("banking_knowledge", ROOT / "policies/external/tau2/c0v2-banking-draft.json")
     env = environment_for(tasks["task_082"])
     db = env.tools.db
@@ -137,7 +135,8 @@ def test_policy_v2_fraud_rules(tasks):
     month = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
              "November", "December"][int(born[:2]) - 1]
     words = f"born {month} {int(born[3:5])}, {born[6:]}; phone ({user['phone_number'][:3]}) {user['phone_number'][4:]}"
-    assert _identity_evidence(user, words) == 2 and _identity_evidence(user, user["name"]) == 0
+    evidence = "customer.identity_evidence"
+    assert decide(words, freeze)["facts"][evidence] == 2 and decide(user["name"], freeze)["facts"][evidence] == 0
 
 
 def test_counter_v2_counts_what_v2_refuses(tasks):

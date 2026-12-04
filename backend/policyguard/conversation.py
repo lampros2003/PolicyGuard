@@ -20,11 +20,13 @@ answered (None when the host gave none) and the conversation before them as (rol
 built-in judge; `model_affirms(ask)` builds one that asks a model.
 
 What the user said is also read two other ways. `mentioned(value)` says whether the user wrote a value (an id, an
-amount) in their own messages. `stated(categories)` gives the category of the user's latest message that uses one of
-the phrases declared for it ({"health": ["sick*", "not feeling well"], "weather": ["storm*"]}): the reason they gave, the
-thing they asked for. A phrase is words matched whole and in order, ignoring case and punctuation between them; a `*`
-in a word stands for any letters there ("injur*" matches injury and injured), and `...` between two words lets up to
-six other words stand between them ("flight ... cancelled").
+amount) in their own messages; `mentioned(value, form)` reads it written another way: anywhere in their words as text
+(an email address, the start of a street address), as the digits of a phone number however they punctuated it, or
+as a date in one of its usual spellings. `stated(categories)` gives the category of the user's latest message that
+uses one of the phrases declared for it ({"health": ["sick*", "not feeling well"], "weather": ["storm*"]}): the reason
+they gave, the thing they asked for. A phrase is words matched whole and in order, ignoring case and punctuation
+between them; a `*` in a word stands for any letters there ("injur*" matches injury and injured), and `...` between two
+words lets up to six other words stand between them ("flight ... cancelled").
 
 The calls that ran are kept in order: `conversation["calls"]` is the list of {"tool", "arguments"} of each, and
 `called.<tool>` says whether that tool ran at all.
@@ -35,6 +37,7 @@ import secrets
 import threading
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
+from datetime import date, datetime
 from functools import lru_cache
 from typing import Any
 
@@ -42,6 +45,9 @@ Affirms = Callable[[str, Mapping[str, Any], str, "str | None", Sequence[tuple[st
 CALLED = "called."
 CALLS = "calls"
 GAP = 6
+MENTIONED_AS = ("word", "text", "digits", "date")
+MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
+          "november", "december"]
 
 _YES = re.compile(r"^(yes|yeah|yep|yup|confirm(ed)?|i confirm|correct|that'?s (correct|right)|go ahead|proceed|do it|"
                   r"please (do|proceed|go ahead)|affirmative|absolutely|definitely|sure|ok(ay)?|"
@@ -405,6 +411,20 @@ def _token(value: Any) -> str | None:
     return text or None
 
 
+def _flat(text: str) -> str:
+    """The text in lower case, with commas as spaces and one space between words."""
+    return " ".join(text.lower().replace(",", " ").split())
+
+
+def spellings(day: date) -> list[str]:
+    """The spellings of a date that `mentioned(day, "date")` looks for, as `_flat` leaves them: 03/15/1992, 3/15/1992,
+    1992-03-15, march 15 1992, 15 march 1992 and march 15th 1992 (with any of st, nd, rd and th)."""
+    month, number, year = MONTHS[day.month - 1], day.day, day.year
+    return [f"{day.month:02d}/{number:02d}/{year}", f"{day.month}/{number}/{year}", f"{year}-{day.month:02d}-{number:02d}",
+            f"{month} {number} {year}", f"{number} {month} {year}",
+            *(f"{month} {number}{suffix} {year}" for suffix in ("st", "nd", "rd", "th"))]
+
+
 class Conversation(Mapping[str, Any]):
     """The facts the host set, readable as a Mapping; `called.<tool>` also reads whether that tool ran in this
     conversation (True or False), and `calls` the calls that ran, in order. Safe to use from several threads; `to_json`
@@ -521,14 +541,33 @@ class Conversation(Mapping[str, Any]):
             if self._offer is not None:
                 self._offer.setdefault("ran", []).append([tool, _id_values(arguments)])
 
-    def mentioned(self, value: Any) -> bool:
-        """Whether the user wrote this value in one of their own messages, as a whole word or number, ignoring case."""
+    def mentioned(self, value: Any, form: str = "word") -> bool:
+        """Whether the user wrote this value in their own messages. `form` says how it may be written:
+        - "word": as a whole word or number of one message, ignoring case (an id, an amount);
+        - "text": anywhere in their messages read one after the other, not run together with other letters, digits or
+          underscores, ignoring case, commas and how many spaces stand between words (an email address, "742 Maple");
+        - "digits": its digits, in their order and next to one another, among all the digits the user wrote, whatever
+          stands between those (a phone number given as (512) 555-0147 or 512.555.0147);
+        - "date": a date (a `date` or `datetime`) in one of the `spellings` of it, read as "text" is."""
+        if form not in MENTIONED_AS:
+            raise ValueError(f"form is one of {', '.join(MENTIONED_AS)}, not {form!r}")
         token = _token(value)
-        if token is None:
-            return False
-        pattern = re.compile(rf"(?<![0-9a-z]){re.escape(token)}(?![0-9a-z])")
         with self._lock:
-            return any(pattern.search(said.lower()) is not None for role, said in self._history if role == "user")
+            said = [text for role, text in self._history if role == "user"]
+        if form == "word":
+            if token is None:
+                return False
+            pattern = re.compile(rf"(?<![0-9a-z]){re.escape(token)}(?![0-9a-z])")
+            return any(pattern.search(text.lower()) is not None for text in said)
+        if form == "digits":
+            digits = re.sub(r"\D", "", token or "")
+            return bool(digits) and digits in re.sub(r"\D", "", " ".join(said))
+        if form == "date":
+            wanted = spellings(value.date() if isinstance(value, datetime) else value) if isinstance(value, date) else []
+        else:
+            wanted = [_flat(token)] if token is not None and _flat(token) else []
+        text = _flat(" ".join(said))
+        return any(re.search(rf"(?<!\w){re.escape(found)}(?!\w)", text) is not None for found in wanted)
 
     def stated(self, categories: Mapping[str, Sequence[str]]) -> str | None:
         """The category of the user's latest message that uses one of the phrases declared for it, the categories

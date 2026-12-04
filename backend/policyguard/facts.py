@@ -11,6 +11,9 @@ changed). Both can be declared instead of programmed:
 The operators:
 - reading: arg, session, state, tool (the name of the tool called), const (a bool, an int, a text or a list of them),
   get (field, key or index), var (a name bound by map, filter, let or the file's `define`);
+- texts: text (a text, or a number written as text: an id that may come as a number), lower (a text in lower case),
+  split (the parts of a text between runs of white space, or between the separator given as `on`), join (the texts of
+  a list one after another, with the separator given as `with` between them);
 - lists: len, count, sum, first (the first operand that resolves), list, zip (lists side by side, as pairs), map (a value
   per item), filter (the items a condition holds for), distinct (the items without repeats, in a fixed order);
 - numbers: scale, add, sub, max, min, duration (whole minutes, hours, days, weekdays or years from one date or time to
@@ -18,8 +21,10 @@ The operators:
 - conditions: in, eq/ne/lt/le/gt/ge, all, any, not, if (one value or another by a condition), let (names for values an
   expression uses more than once);
 - the guard and the conversation: history (earlier calls in the guard's log), confirmed (the user's yes to exactly this
-  call), mentioned (whether the user wrote a value), stated (which of several declared categories the user's latest
-  matching message falls in).
+  call), mentioned (whether the user wrote a value; `as` says how it may be written: "word", the default, a whole word
+  or number of one message; "text", anywhere in their words, such as an email address; "digits", its digits among the
+  digits they wrote, such as a phone number however it is punctuated; "date", a date in one of its usual spellings),
+  stated (which of several declared categories the user's latest matching message falls in).
 
 A set of bindings may also `define` named expressions that several facts read with {"var": name}: the reservation a call
 acts on, the order lines an exchange replaces. Each is computed at most once per call, when a fact first reads it, and
@@ -42,7 +47,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field, model_validator
 
-from .conversation import Conversation, phrase_pattern
+from .conversation import MENTIONED_AS, Conversation, phrase_pattern
 from .models import Identifier, ShortText, StrictModel, register_domain
 
 MISSING: Any = object()
@@ -50,16 +55,18 @@ COMPARISONS = {"eq": lambda a, b: a == b, "ne": lambda a, b: a != b, "lt": lambd
                "le": lambda a, b: a <= b, "gt": lambda a, b: a > b, "ge": lambda a, b: a >= b}
 OPERATORS = {"arg", "session", "state", "const", "get", "len", "in", "all", "any", "not", "scale", "count", "sum", "first",
              "history", "confirmed", "var", "map", "filter", "let", "if", "list", "add", "sub", "max", "min", "distinct",
-             "duration", "mentioned", "stated", "zip", "tool", *COMPARISONS}
+             "duration", "mentioned", "stated", "zip", "tool", "text", "lower", "split", "join", *COMPARISONS}
 CONVERSATION = {"session", "confirmed", "mentioned", "stated"}  # what can still change while the agent talks with the user
 MAX_DEPTH, MAX_NODES, MAX_STEPS = 12, 64, 200_000
 NAMED = {"arg", "session", "state", "var"}  # read a field or a bound name
-UNARY = {"get", "len", "not", "scale", "count", "sum", "map", "filter", "distinct", "mentioned", "if"}
+UNARY = {"get", "len", "not", "scale", "count", "sum", "map", "filter", "distinct", "mentioned", "if", "text", "lower",
+         "split", "join"}
 OPERANDS = {"in": (2, 2), "sub": (2, 2), "duration": (2, 2), "all": (1, 64), "any": (1, 64), "first": (1, 64),
             "list": (1, 64), "add": (2, 64), "max": (1, 64), "min": (1, 64), "zip": (2, 8),
             **{name: (2, 2) for name in COMPARISONS}}
 BESIDE = {"get": {"key"}, "scale": {"by"}, "count": {"where", "is"}, "sum": {"field"}, "history": {"same", "hours"},
-          "map": {"as", "to"}, "filter": {"as", "where"}, "let": {"in"}, "if": {"then", "else"}, "duration": {"unit"}}
+          "map": {"as", "to"}, "filter": {"as", "where"}, "let": {"in"}, "if": {"then", "else"}, "duration": {"unit"},
+          "mentioned": {"as"}, "split": {"on"}, "join": {"with"}}
 UNITS: dict[str, int] = {"minutes": 60, "hours": 3600, "days": 86400, "weekdays": 0, "years": 0}
 NAME = re.compile(r"[a-z_][a-z0-9_]{0,31}")
 
@@ -310,6 +317,15 @@ def _check_expression(node: Any, depth: int = 1, count: list[int] | None = None,
             for part in ("then", "else"):
                 if part in node:
                     check(node[part])
+        # {"mentioned": X, "as": "digits"}: how the user may have written X (see the module text).
+        if operator == "mentioned" and "as" in node and node["as"] not in MENTIONED_AS:
+            raise ValueError(f"'as' of 'mentioned' is one of {', '.join(MENTIONED_AS)}")
+        # {"split": X, "on": ","}: the parts of the text X between commas; without 'on', between runs of white space.
+        if operator == "split" and "on" in node and (not isinstance(node["on"], str) or not node["on"]):
+            raise ValueError("'on' of 'split' is the text that separates the parts")
+        # {"join": X, "with": " "}: the texts of the list X one after another, 'with' (nothing when not given) between.
+        if operator == "join" and "with" in node and not isinstance(node["with"], str):
+            raise ValueError("'with' of 'join' is the text put between the parts")
     else:
         low, high = OPERANDS[operator]
         if not isinstance(value, list) or not low <= len(value) <= high:
@@ -464,8 +480,26 @@ def _evaluate(node: Mapping[str, Any], scope: Mapping[str, Any]) -> Any:
         return found if isinstance(found, str) else MISSING
     if operator == "mentioned":
         mentioned = getattr(scope["session"], "mentioned", None)
-        said = _evaluate(value, scope)
-        return MISSING if said is MISSING or said is None or not callable(mentioned) else bool(mentioned(said))
+        said, form = _evaluate(value, scope), node.get("as", "word")
+        if form == "date" and said is not MISSING and said is not None:
+            said = _when(said)
+        if said is MISSING or said is None or not callable(mentioned):
+            return MISSING
+        return bool(mentioned(said) if form == "word" else mentioned(said, form))
+    if operator in {"text", "lower", "split"}:
+        found = _evaluate(value, scope)
+        if operator == "text":
+            return found if isinstance(found, str) else str(found) if _number(found) else MISSING
+        if not isinstance(found, str):
+            return MISSING
+        if operator == "lower":
+            return found.lower()
+        return found.split(node["on"]) if "on" in node else found.split()
+    if operator == "join":
+        items = _items(_evaluate(value, scope))
+        if items is None or not all(isinstance(item, str) for item in items):
+            return MISSING
+        return str(node.get("with", "")).join(items)
     if operator == "let":
         names: dict[str, Any] = {}
         for name, child in value.items():

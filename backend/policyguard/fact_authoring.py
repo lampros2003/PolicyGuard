@@ -50,6 +50,11 @@ A binding is one JSON expression. Every node is an object with exactly one opera
   {"eq"|"ne"|"lt"|"le"|"gt"|"ge": [X, Y]} comparison, gives a bool
   {"in": [X, Y]}                          X is an item of list Y or a key of map Y
   {"all"|"any": [X, ...]}, {"not": X}     over bools
+  {"text": X}                             X as text: a text as it is, a number in digits (an id that may come as a
+                                          number, compared with one that is a text)
+  {"lower": X}                            the text X in lower case
+  {"split": X, "on": ","}                 the parts of the text X between commas (omit on: between runs of spaces)
+  {"join": X, "with": " "}                the texts of the list X one after another, with `with` between them
   {"history": "tool", "same": ["argument", ...], "hours": 24}
                                           how many calls of that tool have already run with the same values of these
                                           arguments as this call, in the last `hours` (omit hours: ever). The gate
@@ -58,7 +63,9 @@ A binding is one JSON expression. Every node is an object with exactly one opera
   {"confirmed": "call"}                   whether the user confirmed exactly this call: this tool with these
                                           arguments. Use it for "explicit confirmation before ...": a yes to other
                                           values (another total) is not a yes to this call
-  {"mentioned": X}                        whether the user wrote the value X (an id, an amount) in their messages
+  {"mentioned": X}                        whether the user wrote the value X (an id, an amount) in their messages;
+                                          with "as": "text" anywhere in their words (an email address), "digits"
+                                          its digits however punctuated (a phone number), "date" in a usual spelling
   {"stated": {"category": ["phrase", ...], ...}}
                                           the category of the user's latest message that uses one of its phrases
                                           (the reason they gave); a `*` in a word stands for any letters

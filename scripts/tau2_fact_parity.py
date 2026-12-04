@@ -23,6 +23,9 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+# The domains whose episodes are replayed here. The banking facts are declared too, but a banking episode is not
+# replayed (its environment is built from the task's knowledge base); backend/tests/test_tau2_banking_fact_parity.py
+# compares them with the banking fact code the harness ran before.
 DECLARED = ("retail", "airline", "telecom")
 MAX_BLOCKS = 3
 GUARD = "POLICY_GUARD"
@@ -101,7 +104,7 @@ def compare(folders, domain=None, guards=None, affirms=None):
     for found, chunk, name, row in episodes(folders, domain):
         log = row.get("guard_log") or []
         if found not in DECLARED:
-            skipped[f"{found}: facts not declared"] += len(log)
+            skipped[f"{found}: not replayed"] += len(log)
             continue
         if row["arm"] in ("R5", "R6"):
             skipped[f"{found} {row['arm']}: a model judge logs no facts"] += len(log)
