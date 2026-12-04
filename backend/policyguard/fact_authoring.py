@@ -62,7 +62,9 @@ A binding is one JSON expression. Every node is an object with exactly one opera
                                           how many calls of that tool have already run with the same values of these
                                           arguments as this call, in the last `hours` (omit hours: ever). The gate
                                           keeps this log itself: use it for "at most N per day" or "only once per
-                                          order" when the state holds no such counter
+                                          order" when the state holds no such counter. Add "with": {"argument":
+                                          value} to count only the earlier calls whose argument held that value (a
+                                          message of one kind): for "before X, the agent must send notice Y"
   {"confirmed": "call"}                   whether the user confirmed exactly this call: this tool with these
                                           arguments. Use it for "explicit confirmation before ...": a yes to other
                                           values (another total) is not a yes to this call

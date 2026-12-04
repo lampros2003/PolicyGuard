@@ -229,7 +229,8 @@ German, Greek or Russian; `Conversation(affirms=model_affirms(ask))` asks a mode
 for a missing yes tells the agent why: it did not ask the user, it did not show the values it lists, or the reply was
 not a plain yes, quoting the "but …", the "if …" or the question to answer first. `called.<tool>` reads whether a tool ran in this conversation. A fact bound as
 `{"history": "reset_password", "same": ["account_id"], "hours": 24}` counts the earlier calls the guard logged with
-the same account in the last day. A fact marked `"prerequisite": true` is one the conversation can still make true:
+the same account in the last day; `"with": {"about": "restriction_lifting"}` beside it counts only the earlier calls
+whose argument held that value (a notice of one kind). A fact marked `"prerequisite": true` is one the conversation can still make true:
 a call refused only for it gets REQUIRE with what to do, every other refusal gets BLOCK.
 
 ### In front of an agent that is already built

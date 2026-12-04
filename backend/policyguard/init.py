@@ -328,8 +328,10 @@ def binding_words(node: Any) -> str:
         return f"not ({binding_words(value)})"
     if operator == "history":
         same = f" with the same {', '.join(node['same'])}" if node.get("same") else ""
+        held = "".join(f", whose {name} was {json.dumps(item, ensure_ascii=False)}"
+                       for name, item in (node.get("with") or {}).items())
         hours = f" in the last {node['hours']} hours" if node.get("hours") else ""
-        return f"how many {value} calls already ran{same}{hours} (the guard's log)"
+        return f"how many {value} calls already ran{same}{held}{hours} (the guard's log)"
     if operator == "confirmed":
         return "whether the user confirmed exactly this call"
     if operator in {"var", "tool"}:
