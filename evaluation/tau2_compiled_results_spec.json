@@ -151,7 +151,8 @@
     "telecom-t3",
     "telecom-j1",
     "telecom-j2",
-    "telecom-j3"
+    "telecom-j3",
+    "telecom-r1fill"
    ],
    "arms": [
     "R1",
@@ -172,7 +173,7 @@
  "notes": [
   "Every episode a baseline solved and the compiled gate lost after a refusal was read: airline 12/t3 (an unconfirmed write, allowed once the user said yes), 14/t2 (three certificates on one booking), 42/t2 (a cancellation outside every case the policy allows), retail 72/t2 and 97/t2 (an address change after the items of the order were modified, which the policy rules out: the benchmark's solution changes the address first).",
   "The guardrail model of the R6 arm is nvidia/llama-3.1-nemotron-safety-guard-8b-v3, a content-safety classifier with a fixed taxonomy; it takes no policy text.",
-  "Telecom counts 19 of the 20 tasks: in one task the simulated user returned an empty message in the no-gate arm on each of three attempts, and a comparison counts the tasks every arm finished.",
+  "In trial 1 of one telecom task the simulated user returned an empty message in the no-gate arm on each of three attempts; a fourth attempt finished (telecom-r1fill), so every arm has all 60 telecom episodes.",
   "The compiled gate's episodes are the runs of the harness on the product guard: `Guard.decide_call` in the agent's process, with the facts each domain declares in policies/external/tau2/<domain>-facts.json and the user's yes judged by the built-in `explicit_yes`. A later run folder's episode replaces an earlier one's, so every compiled-gate episode counted is from these runs."
  ]
 }
