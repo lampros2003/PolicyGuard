@@ -15,6 +15,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
+from .transport import ProviderRefusal
 from .facts import (COMPARISONS, OPERANDS, OPERATORS, UNARY, Binding, Bindings, argument_bindings,
                     check_bindings)
 
@@ -365,9 +366,18 @@ def draft_bindings(transport: Any, tools: Iterable[Mapping[str, Any]], state_sch
                            retries, needed)
     if vocabulary is not None and examples is None:
         raise ValueError("Several samples of a vocabulary need examples to compare the drafts on")
+    def draft(_: int) -> tuple[Bindings | None, dict[str, Any]] | ProviderRefusal:
+        try:
+            return _draft_once(transport, tools, state_schema, session_fields, vocabulary, policy, examples, max_tokens,
+                               retries, needed)
+        except ProviderRefusal as error:  # a lost draft leaves the others
+            return error
+
     with ThreadPoolExecutor(max_workers=max(1, min(samples, concurrency))) as pool:
-        results = list(pool.map(lambda _: _draft_once(transport, tools, state_schema, session_fields, vocabulary, policy,
-                                                      examples, max_tokens, retries, needed), range(samples)))
+        answered = list(pool.map(draft, range(samples)))
+    results = [result for result in answered if not isinstance(result, ProviderRefusal)]
+    if not results:
+        raise next(result for result in answered if isinstance(result, ProviderRefusal))
     drafts = [bindings for bindings, _ in results if bindings is not None]
     reports = [report for _, report in results]
     usage = {key: sum(report["usage"][key] for report in reports) for key in ("tokens", "cost_microusd")}
@@ -385,7 +395,7 @@ def draft_bindings(transport: Any, tools: Iterable[Mapping[str, Any]], state_sch
                     if name not in kept}
     return chosen, {"accepted": kept, "rejected": rejected,
                     "incomplete": {name: _partial(row) for name, row in checked.items() if row["never_for"]},
-                    "rounds": sum(report["rounds"] for report in reports), "usage": usage, "samples": samples,
+                    "rounds": sum(report["rounds"] for report in reports), "usage": usage, "samples": len(results),
                     "agreement": agreement}
 
 
@@ -448,7 +458,12 @@ def _draft_once(transport: Any, tools: list[Mapping[str, Any]], state_schema: An
     usage = {"tokens": 0, "cost_microusd": 0}
     rounds = 0
     for attempt in range(retries + 1):
-        raw, spent = transport.send(request, max_tokens)
+        try:
+            raw, spent = transport.send(request, max_tokens)
+        except ProviderRefusal:
+            if not attempt:
+                raise
+            break  # the second answer was lost: what the first one got right stands
         rounds += 1
         usage = {key: usage[key] + spent[key] for key in usage}
         accepted, rejected, partial, counts = _accept(raw, vocabulary, examples, given)

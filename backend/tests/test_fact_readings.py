@@ -302,6 +302,41 @@ def test_a_step_the_agent_must_take_first_in_the_same_chat_is_read_from_the_conv
     assert bindings.compute("reset_password", {"account_id": "ana"}, STATE, talk) == {"team.ordered_before": True}
 
 
+def test_an_answer_the_provider_loses_costs_only_itself():
+    """A stream cut on the second answer (the rejected facts sent back) keeps what the first answer got right; one of
+    several drafts lost leaves the others; only when every draft is lost does drafting fail."""
+    from policyguard.transport import ProviderRefusal
+    size = {"type": "int", "meaning": "Members of the team.", "from": TEAM, "tools": ["order_hardware"]}
+    status = {"type": "str", "meaning": "Account status.", "values": ["active", "left"], "tools": ["reset_password"],
+              "from": {"get": ACCOUNT, "key": "status"}}
+
+    def answers(*outputs):
+        outputs, sent = list(outputs), []
+
+        class Cut:
+            def send(self, request, max_tokens):
+                sent.append(request)
+                answer = outputs.pop(0)
+                if answer is None:
+                    raise ProviderRefusal("PROVIDER_STREAM_CUT: the stream ended before the answer was finished")
+                return json.dumps(answer), {"tokens": 10, "cost_microusd": 0}
+        return Cut(), sent
+
+    policy = "At most $500 per member. Only accounts that left are closed."
+    transport, sent = answers({"facts": {"team.size": size, "broken": {"type": "int", "from": {"nope": 1}}}}, None)
+    bindings, report = draft_bindings(transport, TOOLS, {}, {}, policy=policy, examples=lambda: EXAMPLES)
+    assert len(sent) == 2 and report["accepted"] == ["team.size"] and report["rounds"] == 1
+
+    transport, sent = answers({"facts": {"team.size": size}}, None, {"facts": {"account.status": status}})
+    bindings, report = draft_bindings(transport, TOOLS, {}, {}, policy=policy, examples=lambda: EXAMPLES, retries=0,
+                                      samples=3)
+    assert len(sent) == 3 and report["samples"] == 2 and report["accepted"] == ["account.status", "team.size"]
+
+    transport, _ = answers(None, None)
+    with pytest.raises(ProviderRefusal, match="STREAM_CUT"):
+        draft_bindings(transport, TOOLS, {}, {}, policy=policy, examples=lambda: EXAMPLES, retries=0, samples=2)
+
+
 def test_the_policy_prompt_explains_readings_and_both_prompts_teach_the_log_and_the_confirmation():
     for_policy = packet(TOOLS, {}, {}, policy="Policy.")["instructions"]
     for_vocabulary = packet(TOOLS, {}, {}, vocabulary={"a": ("int", "A.")})["instructions"]

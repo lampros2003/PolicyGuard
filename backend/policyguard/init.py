@@ -464,10 +464,14 @@ class _Init:
                 session if session is not None else {}, policy=policy,
                 examples=(lambda: examples) if examples else None,
                 max_tokens=(self.config or {}).get("max_output_tokens", 8000), samples=samples, concurrency=at_once)
+            answered = report.get("samples", samples)
+            if answered < samples:
+                self.say(f"   {samples - answered} of {samples} drafts got no answer from the model; the facts below come "
+                         f"from the other {answered}.")
             drafted_path.write_text(json.dumps({
                 "bindings": bindings.model_dump(mode="json", by_alias=True, exclude_defaults=True) if bindings else None,
                 "rejected": report["rejected"], "incomplete": report["incomplete"], "usage": report["usage"],
-                "samples": samples, "drafts": {fact: entry["drafts"] for fact, entry in report.get("agreement", {}).items()}},
+                "samples": answered, "drafts": {fact: entry["drafts"] for fact, entry in report.get("agreement", {}).items()}},
                 indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
         drafted = _read_json(drafted_path, "the facts the model drafted")
         found = Bindings.model_validate(drafted["bindings"]).facts if drafted["bindings"] else {}
