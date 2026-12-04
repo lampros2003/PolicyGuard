@@ -32,6 +32,7 @@ import re
 import shlex
 import shutil
 import sys
+import threading
 import time
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
@@ -42,6 +43,16 @@ from .facts import (COMPARISONS, OPERATORS, Binding, Bindings, argument_bindings
                     load_vocabulary)
 from .paths import provider_file, shipped_providers
 from .transport import CONFIG_KEYS, DEFAULT_KEY_ENV, ProviderRefusal, call_limits, listening
+
+_PRINTING = threading.Lock()
+
+
+def _print(line: str) -> None:
+    """One line to the terminal, whole: the drafts run at once and each says how it is going."""
+    with _PRINTING:
+        sys.stdout.write(line + "\n")
+        sys.stdout.flush()
+
 
 FORMAT = "policyguard-init/1"
 RECORD = "init.json"
@@ -791,7 +802,7 @@ def run_init(out: str | Path, policy: str | Path | None = None, tools: str | Pat
     person (default: printed), `progress` every line of the compile (default: stderr, with the seconds since it
     began). Raises `Stopped` when the person's answers end; what was decided until then is saved."""
     out = Path(out)
-    speak: Callable[[str], None] = say or (lambda line: print(line, flush=True))
+    speak: Callable[[str], None] = say or _print
     record = _load(out)
     paths = _inputs(out, record, {"policy": _path(policy), "tools": _path(tools), "state_schema": _path(state_schema),
                                   "session": _path(session), "examples": _path(examples)}, mcp)

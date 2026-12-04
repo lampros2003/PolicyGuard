@@ -362,6 +362,29 @@ def test_a_policy_that_asks_for_a_confirmation_is_offered_the_conversations_own_
     assert "said_yes" in printed and "user_confirmed_call" not in printed, "a draft that bound it is enough"
 
 
+def test_lines_said_by_drafts_running_at_once_come_out_whole(monkeypatch):
+    """The drafts of the facts run at once and each says how it is going: every line reaches the terminal in one
+    piece, never two of them run together on one line."""
+    import threading
+
+    from policyguard import init
+    writes = []
+
+    class Terminal(io.StringIO):
+        def write(self, text):
+            writes.append(text)
+            return len(text)
+
+    monkeypatch.setattr(sys, "stdout", Terminal())
+    threads = [threading.Thread(target=lambda n=n: [init._print(f"   call {n}: {i} characters") for i in range(200)])
+               for n in range(6)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert len(writes) == 1200 and all(text.endswith(" characters\n") and text.count("\n") == 1 for text in writes)
+
+
 def test_the_facts_step_says_what_its_model_call_is_doing_while_a_slow_model_answers(tmp_path, inputs, capsys):
     """Drafting the facts with a reasoning model takes minutes: the step says once a minute how much of the answer has
     arrived and when it came, as the compile does, instead of printing nothing until it is done."""
