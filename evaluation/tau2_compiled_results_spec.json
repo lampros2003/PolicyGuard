@@ -52,9 +52,9 @@
     "airline-judge",
     "airline-t2",
     "airline-t3",
-    "airline-i1",
-    "airline-i2",
-    "airline-i3"
+    "airline-j1",
+    "airline-j2",
+    "airline-j3"
    ],
    "arms": [
     "R1",
@@ -110,8 +110,8 @@
    "folders": [
     "retail-run",
     "retail-t2",
-    "retail-i1",
-    "retail-i2"
+    "retail-j1",
+    "retail-j2"
    ],
    "arms": [
     "R1",
@@ -149,9 +149,9 @@
     "telecom-gate",
     "telecom-t2",
     "telecom-t3",
-    "telecom-i1",
-    "telecom-i2",
-    "telecom-i3"
+    "telecom-j1",
+    "telecom-j2",
+    "telecom-j3"
    ],
    "arms": [
     "R1",
