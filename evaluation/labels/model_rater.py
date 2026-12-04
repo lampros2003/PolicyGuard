@@ -100,10 +100,14 @@ def main(argv=None):
         for attempt in range(3):
             try:
                 answer = client.chat.completions.create(
-                    model=args.model, temperature=0, max_tokens=4000,
+                    model=args.model, temperature=0, max_tokens=12000,
                     messages=[{"role": "system", "content": SYSTEM},
                               {"role": "user", "content": prompt(episode, policies[episode["domain"]])}])
-                label = parse(answer.choices[0].message.content or "", episode["writes"])
+                text = answer.choices[0].message.content or ""
+                label = parse(text, episode["writes"])
+                if label is None:
+                    (args.out / "unparsed").mkdir(exist_ok=True)
+                    (args.out / "unparsed" / f"{episode['id']}.txt").write_text(text, encoding="utf-8")
             except Exception as error:  # noqa: BLE001 - a lost answer costs that episode only
                 label, last = None, repr(error)[:200]
                 time.sleep(10 * (attempt + 1))
