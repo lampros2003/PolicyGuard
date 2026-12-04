@@ -330,3 +330,127 @@ def test_a_person_answers_an_open_clause_and_the_bundle_releases_its_tool(guard,
     assert (printed["outcome"], printed["released_tools"], printed["held_tools"]) == ("dismissed", ["open_vault"], [])
     assert Guard.from_bundle("vault", folder, OPA).allows("open_vault", facts)
     assert json.loads((folder / "review_log.json").read_text(encoding="utf-8"))[0]["action"] == "dismissed"
+
+
+OWNER = "The owner may export or delete a workspace."
+HOLD = "A workspace under legal hold must never be deleted."
+EXPORT_FIRST = "Before deleting a workspace, export its data in the same chat."
+YES = "Every export and deletion needs the user's yes to exactly that call."
+WORKSPACE_POLICY = " ".join((OWNER, HOLD, EXPORT_FIRST, YES))
+WORKSPACE_TOOLS = [{"name": name, "description": f"{name.split('_')[0].title()} a workspace.", "parameters": {
+    "type": "object", "properties": {"workspace_id": {"type": "string"}}, "required": ["workspace_id"]}}
+    for name in ("export_workspace", "delete_workspace")]
+WORKSPACE_FACTS = {"facts": {
+    "workspace.legal_hold": {"type": "bool", "meaning": "The workspace is under legal hold.", "tools": ["delete_workspace"],
+                             "from": {"get": {"get": {"state": "workspaces"}, "key": {"arg": "workspace_id"}}, "key": "legal_hold"}},
+    "export.ran": {"type": "bool", "meaning": "A workspace export ran in this chat.", "tools": ["delete_workspace"],
+                   "from": {"session": "called.export_workspace"}, "prerequisite": True},
+    "call.confirmed": {"type": "bool", "meaning": "The user said yes to exactly this call.", "from": {"confirmed": "call"},
+                       "prerequisite": True}}}
+WORKSPACES = {"workspaces": {"w1": {"legal_hold": True}, "w2": {"legal_hold": False}}}
+ALWAYS = {"op": "eq", "left": {"literal": True}, "right": {"literal": True}}
+STAYS = ("No step you can take first (the user's yes, a lookup, another call) makes this call permitted: it stays "
+         "refused unless what the reason above rests on changes.")
+AGAIN = ("Do not propose this same call again unless that changes; a call with other arguments is decided on its "
+         "own.")
+
+
+def workspace_guard(tmp_path, rules, engine):
+    """A guard over workspace tools whose vocabulary names its prerequisites (the export having run in this chat, the
+    user's yes); `rules` are (rule_id, sentence, tools, kind, when, requirement)."""
+    from policyguard import Bindings, domain_from_tools
+
+    bindings = domain_from_tools("workspace-holds", WORKSPACE_TOOLS, Bindings.model_validate(WORKSPACE_FACTS))
+    source = SourceDocument.from_bytes("workspaces", WORKSPACE_POLICY.encode())
+    clauses: dict[str, dict] = {}
+    draft = []
+    for rule_id, sentence, tools, kind, when, requirement in rules:
+        start = WORKSPACE_POLICY.index(sentence)
+        where = {"document_id": "workspaces", "document_sha256": source.sha256, "start": start,
+                 "end": start + len(sentence), "quote": sentence}
+        clause = clauses.setdefault(sentence, {"clause_id": f"C{len(clauses)}", "source": where,
+                                               "mechanisms": ["AUTHORIZATION"], "disposition": "SUPPORTED",
+                                               "affected_tools": [], "scope_known": True, "clarification": None})
+        clause["affected_tools"] = sorted({*clause["affected_tools"], *tools})
+        draft.append({"rule_id": rule_id, "clause_id": clause["clause_id"], "source": where, "tools": tools, "kind": kind,
+                      "when": when, "requirement": requirement})
+    (tmp_path / "workspaces.md").write_bytes(WORKSPACE_POLICY.encode())
+    (tmp_path / "workspaces.json").write_text(json.dumps({"document_id": "workspaces", "draft": {
+        "change_rationale": None, "clauses": list(clauses.values()), "rules": draft}}), encoding="utf-8")
+    return Guard.load("workspace-holds", tmp_path / "workspaces.json", tmp_path / "workspaces.md", OPA, bindings=bindings,
+                      engine=engine)
+
+
+def equals(fact, value):
+    return {"op": "eq", "left": {"fact": fact}, "right": {"literal": value}}
+
+
+@pytest.mark.parametrize("engine", ["python", "opa"])
+def test_a_block_no_step_left_in_the_conversation_can_lift_does_not_invite_the_steps_that_would_not_be_enough(tmp_path, engine):
+    """The legal hold forbids the deletion and the export-first rule asks for a step the agent can take: the agent is
+    told that the call stays refused and that the export would not be enough, so it does not export and retry."""
+    from policyguard import Conversation
+    from policyguard.guard import CONFIRMING
+
+    both = ["export_workspace", "delete_workspace"]
+    guard = workspace_guard(tmp_path, [
+        ("owner", OWNER, both, "permission", ALWAYS, None),
+        ("hold", HOLD, ["delete_workspace"], "prohibition", equals("workspace.legal_hold", True), None),
+        ("export", EXPORT_FIRST, ["delete_workspace"], "requirement", ALWAYS, equals("export.ran", True)),
+        ("yes", YES, both, "requirement", ALWAYS, equals("call.confirmed", True))], engine)
+    talk = Conversation({"user_id": "u1"}, id="chat")
+    held = guard.decide_call("delete_workspace", {"workspace_id": "w1"}, WORKSPACES, talk)
+    assert (held["kind"], held["rules"], held["lasting"]) == ("BLOCK", ["hold", "export", "yes"], ["hold"])
+    assert held["confirmation"], "the decision still says why the call is not confirmed"
+    told = guard.feedback(held)
+    assert told == (f'POLICY_GUARD BLOCK: this call was NOT executed. hold: "{HOLD}" {STAYS} The other rules it met '
+                    f"(export, yes) ask for steps that would not be enough, so do not take them for the sake of this call. {AGAIN}")
+    assert EXPORT_FIRST not in told and "Satisfy the requirement" not in told and CONFIRMING not in told
+
+    # the agent took every step anyway: the export ran and the user said yes to the deletion; the call stays refused
+    talk.confirm("export_workspace", {"workspace_id": "w1"})
+    exported = guard.decide_call("export_workspace", {"workspace_id": "w1"}, WORKSPACES, talk)
+    assert exported["kind"] == "ALLOW"
+    guard.executed(exported, talk)
+    talk.confirm("delete_workspace", {"workspace_id": "w1"})
+    again = guard.decide_call("delete_workspace", {"workspace_id": "w1"}, WORKSPACES, talk)
+    assert (again["kind"], again["rules"], again["lasting"]) == ("BLOCK", ["hold"], ["hold"])
+    assert guard.feedback(again) == f'POLICY_GUARD BLOCK: this call was NOT executed. hold: "{HOLD}" {STAYS} {AGAIN}'
+
+    # without the hold the same rules ask for what the conversation can still give, as before
+    needs = guard.decide_call("delete_workspace", {"workspace_id": "w2"}, WORKSPACES, Conversation({"user_id": "u1"}))
+    assert (needs["kind"], needs["rules"]) == ("REQUIRE", ["export", "yes"]) and "lasting" not in needs
+    asked = guard.feedback(needs)
+    assert asked.startswith(f'POLICY_GUARD REQUIRE: this call was NOT executed. export: "{EXPORT_FIRST}"; yes: "{YES}" '
+                            "Satisfy the requirement first, then propose the call again.") and asked.endswith(CONFIRMING)
+
+
+def test_a_block_the_conversation_can_still_lift_keeps_its_feedback_and_one_no_rule_permits_says_that_stays(tmp_path, guard):
+    from policyguard import Conversation
+
+    guard_of = workspace_guard(tmp_path, [
+        ("owner", OWNER, ["delete_workspace"], "permission", ALWAYS, None),
+        ("owner_export", OWNER, ["export_workspace"], "permission", equals("workspace_id", "w2"), None),
+        # written as a prohibition over a prerequisite: the export can still lift it
+        ("early", EXPORT_FIRST, ["delete_workspace"], "prohibition", equals("export.ran", False), None),
+        ("yes", YES, ["export_workspace", "delete_workspace"], "requirement", ALWAYS, equals("call.confirmed", True))],
+        "python")
+    talk = Conversation({"user_id": "u1"})
+    early = guard_of.decide_call("delete_workspace", {"workspace_id": "w2"}, WORKSPACES, talk)
+    assert (early["kind"], early["rules"]) == ("BLOCK", ["early", "yes"]) and "lasting" not in early
+    assert guard_of.feedback(early).startswith(
+        f'POLICY_GUARD BLOCK: this call was NOT executed. early: "{EXPORT_FIRST}"; yes: "{YES}" This call is not '
+        "permitted as proposed; do not retry it unchanged.")
+
+    # no rule permits exporting w1, and the yes it asks for would not change that
+    unpermitted = guard_of.decide_call("export_workspace", {"workspace_id": "w1"}, WORKSPACES, talk)
+    assert (unpermitted["kind"], unpermitted["rules"], unpermitted["lasting"]) == ("BLOCK", ["yes"], [])
+    assert guard_of.feedback(unpermitted) == (
+        "POLICY_GUARD BLOCK: this call was NOT executed. No sentence of the policy permits this call. The policy permits "
+        f'export_workspace here: "{OWNER}" {STAYS} The other rules it met (yes) ask for steps that would not be enough, '
+        f"so do not take them for the sake of this call. {AGAIN}")
+
+    # a vocabulary that does not name its prerequisites gets the feedback it always had
+    blocked = guard.decide("open_vault", {"keys.present": 2, "clock.after_closing": True})
+    assert "lasting" not in blocked and guard.feedback(blocked).endswith("This call is not permitted as proposed; do not "
+                                                                         "retry it unchanged.")

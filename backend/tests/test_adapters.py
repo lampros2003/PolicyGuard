@@ -29,8 +29,10 @@ TOOLS = [
     {"type": "function", "function": {"name": "transfer", "description": "Move money out of an account.", "parameters": {
         "type": "object", "properties": {"account_id": {"type": "string"}, "amount": {"type": "integer"}},
         "required": ["account_id", "amount"]}}},
+    # the fake server's freeze_card also takes the tests' own controls (sleep, fail, crash, ask)
     {"type": "function", "function": {"name": "freeze_card", "description": "Freeze an account's card.", "parameters": {
-        "type": "object", "properties": {"account_id": {"type": "string"}}, "required": ["account_id"]}}},
+        "type": "object", "properties": {"account_id": {"type": "string"}}, "required": ["account_id"],
+        "additionalProperties": True}}},
 ]
 BINDINGS = {"facts": {
     "requester.owns_account": {"type": "bool", "meaning": "The person asking owns the account.", "tools": ["transfer", "freeze_card"],

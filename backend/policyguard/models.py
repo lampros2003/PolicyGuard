@@ -192,7 +192,8 @@ _ACTIVE_DOMAIN = ContextVar("policyguard_domain", default="refund")
 def register_domain(name: str, facts: dict[str, tuple[Any, ...]], tools: dict[str, str],
                     platform_constraints: list[str] | None = None,
                     fact_tools: dict[str, list[str]] | None = None,
-                    prerequisites: list[str] | None = None, grows: bool = False) -> None:
+                    prerequisites: list[str] | None = None, grows: bool = False,
+                    arguments: dict[str, dict[str, Any]] | None = None) -> None:
     """Add a vocabulary of your own: the facts your host can establish and the tools your agent may be allowed to call.
 
     `facts` maps a fact name to (type, meaning) with type 'bool', 'int' or 'str', or to (type, meaning, values) for
@@ -212,6 +213,10 @@ def register_domain(name: str, facts: dict[str, tuple[Any, ...]], tools: dict[st
     them does not hold yet gets REQUIRE (do that, then call again); a call refused for any other reason gets BLOCK.
     With the list given, even empty, the kind no longer depends on how the compiler happened to write the rule: an
     empty list says that nothing in the conversation can lift a refusal, so every refusal gets BLOCK.
+
+    `arguments` maps a tool to the JSON Schema of its arguments (the "parameters" of a function-calling tool schema),
+    for the tools whose schema is known: `Guard.decide_call` blocks a call whose arguments do not fit it before it
+    reads any rule. A tool it leaves out is not checked. `domain_from_tools` passes the schemas it is given.
     """
     Identifiers = TypeAdapter(Identifier)
     for identifier in (name, *facts, *tools):
@@ -236,11 +241,15 @@ def register_domain(name: str, facts: dict[str, tuple[Any, ...]], tools: dict[st
     required = sorted(set(prerequisites or []))
     if any(fact not in facts or facts[fact][0] != "bool" for fact in required):
         raise ValueError("prerequisites: each one is a registered fact of type 'bool'")
+    schemas = dict(arguments or {})
+    if any(tool not in tools or not isinstance(schema, dict) for tool, schema in schemas.items()):
+        raise ValueError("arguments: each one maps a registered tool to the JSON Schema of its arguments (an object)")
     spec = {"schema_version": f"{name}-ir-v1", "tools": dict(tools), "facts": dict(facts), "values": values,
             "platform_constraints": list(platform_constraints or [
                 "The registered tool allow-list and each tool's argument schema are enforced structurally.",
                 "Facts are supplied by the trusted host; a claim made by the agent or a user never sets a fact."]),
-            **({"fact_tools": scoped} if scoped else {}), **({"prerequisites": required} if prerequisites is not None else {})}
+            **({"fact_tools": scoped} if scoped else {}), **({"prerequisites": required} if prerequisites is not None else {}),
+            **({"arguments": schemas} if schemas else {})}
     if name in DOMAINS:
         before = EXTERNAL_DOMAINS.get(name)
         if before == spec:

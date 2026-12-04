@@ -18,12 +18,12 @@ import json
 from pathlib import Path
 from typing import Any
 
-from .facts import Bindings, load_vocabulary
+from .facts import Bindings, argument_problems, described_arguments, load_vocabulary
 from . import paths
 from .journal import Journal, reads_history
 from .lowering import IN_PROCESS, InProcess, evaluate_lowered, lower
 from .models import DOMAINS, PolicyDraft, SourceDocument, load_recorded_draft, use_domain
-from .policy import OpaServer, guard_decision, opa_server
+from .policy import OpaServer, guard_decision, lasting_rules, opa_server
 from .queue import Queue, conversation_of
 
 ADVICE = {"REQUIRE": "Satisfy the requirement first, then propose the call again.",
@@ -33,6 +33,15 @@ CONFIRMING = ("Show the user this call as it will run, with every value it chang
               "asked you a question, answer it first. Propose the call again after their yes.")
 WAITING = ("The call waits for a person to approve or deny it, as queue item {id}. Tell the user that it waits for "
            "approval, and propose the same call again once a person has answered.")
+STAYS = ("No step you can take first (the user's yes, a lookup, another call) makes this call permitted: it stays "
+         "refused unless what {reasons} on changes.")
+NOT_ENOUGH = ("The other rules it met ({rules}) ask for steps that would not be enough, so do not take them for the sake "
+              "of this call.")
+AGAIN = ("Do not propose this same call again unless that changes; a call with other arguments is decided on its "
+         "own.")
+MISFIT = "Correct the arguments, asking the user for any value you do not have, and propose the call again."
+ARGUMENTS = "arguments"
+"""The rule a decision names when the call's arguments do not fit its tool's schema."""
 UNRESOLVED = {"UNSUPPORTED", "NEEDS_CLARIFICATION"}
 ENGINES = ("auto", "opa", "python")
 
@@ -95,7 +104,11 @@ class Guard:
         with use_domain(domain):
             self.draft_hash = lower(draft, source)["draft_hash"]  # refuses an invalid draft up front
         self.tools = frozenset(DOMAINS[domain]["tools"])
+        # the JSON Schema of each tool's arguments the vocabulary knows (one made from tool schemas): `decide_call`
+        # blocks a call whose arguments do not fit it before reading any rule
+        self.arguments: dict[str, Any] = dict(DOMAINS[domain].get("arguments") or {})
         self.quotes = {rule.rule_id: rule.source.quote for rule in draft.rules}
+        self.kinds = {rule.rule_id: rule.kind for rule in draft.rules}
         # A clause the draft leaves unresolved holds its tools: none of their calls is allowed until a person
         # resolves it. `open_clauses` is what that person has to settle.
         unresolved = [clause for clause in draft.clauses if clause.disposition in UNRESOLVED]
@@ -138,8 +151,11 @@ class Guard:
 
         A tool outside the vocabulary is BLOCKed, and every engine failure is ESCALATE: nothing here can allow by accident.
         A call that goes to a person because a clause about its tool is unresolved also names those clauses
-        ("open_clauses"). A guard with a log logs the decision (with no arguments) unless `record` is False, and holds
-        an ESCALATEd call for a person ("held"); the call is then known by its tool and facts.
+        ("open_clauses"). A BLOCK that cites rules, under a vocabulary that names its prerequisites, also names those
+        of its rules that would still stop the call once every prerequisite holds ("lasting"; `lasting_rules`): what
+        the agent or the user can still do in the conversation does not lift them. A guard with a log logs the
+        decision (with no arguments) unless `record` is False, and holds an ESCALATEd call for a person ("held"); the
+        call is then known by its tool and facts.
         """
         if self.journal is None or not record:
             return self._answer(self._decide(tool, facts), tool, None, None, False)
@@ -152,6 +168,9 @@ class Guard:
                     "engine": self.engine_name}
         with use_domain(self.domain):
             decision = guard_decision(self._evaluate, tool, facts)
+            lasting = lasting_rules(self._evaluate, tool, facts, decision)
+        if lasting is not None:
+            decision["lasting"] = lasting
         if decision["kind"] == "ESCALATE" and tool in self.held and not decision["rules"] and "error" not in decision:
             decision["open_clauses"] = self.held[tool]
         return decision
@@ -161,6 +180,13 @@ class Guard:
         """Decide a proposed call from its arguments: the bindings compute the facts from the call, the host's
         `state` and what the host established about the `session`. Nothing the agent says becomes a fact unless a
         binding reads it from the call's own arguments.
+
+        When the vocabulary knows the tool's JSON Schema (one made from tool schemas: `domain_from_tools`, a vocabulary
+        file with tool_schemas), the arguments are checked against it first. A call with an argument the schema does
+        not have (unless it admits others), without a required one, or with a value of another basic type (text,
+        number, true/false, list, object) is BLOCKed by the rule "arguments" without reading any fact or rule, and
+        names what is wrong ("bad_arguments": [{"argument", "problem": "unknown" | "missing" | "type", and for a type
+        "expected" and "given"}]). A tool without a known schema is not checked.
 
         A guard with a log logs the decision, and an allowed call counts as run from now on (see `executed` and
         `dropped`). An ESCALATEd call waits for a person as an item of `queue` ("held": {"id"}); a call a person
@@ -182,6 +208,10 @@ class Guard:
 
     def _call(self, tool: str, arguments: dict[str, Any], state: Any, session: Any) -> dict[str, Any]:
         assert self.bindings is not None
+        problems = argument_problems(self.arguments.get(tool), arguments) if tool in self.tools else []
+        if problems:  # a call its tool cannot take is refused as it is, before any fact or rule is read
+            return {"kind": "BLOCK", "rules": [ARGUMENTS], "facts": {}, "engine": self.engine_name,
+                    "bad_arguments": problems, "tool": tool, "arguments": dict(arguments)}
         facts = self.bindings.compute(tool, arguments, state, session, history=self.journal)
         decision = {**self._decide(tool, facts), "tool": tool, "arguments": dict(arguments)}
         if decision["kind"] != "ALLOW" and any(facts.get(fact) is False for fact in self.confirming):
@@ -237,14 +267,26 @@ class Guard:
         waits and under which queue item; a call a person denied is told their reason. A call whose user's
         confirmation is missing (`decide_call` gives why as "confirmation") is also told why, and to show the user the
         call as it will run, ask them to confirm it, answer their question first if they asked one, and propose the call
-        again after their yes."""
+        again after their yes.
+
+        A call blocked for reasons that stay whatever the agent or the user do next in the conversation ("lasting")
+        is told only those reasons, that it stays refused unless what they rest on changes, and that what the other
+        rules it met ask for (an export first, the user's yes) would not be enough: it is not invited to do that and
+        propose the call again. A call whose arguments do not fit its tool ("bad_arguments") is told what is wrong
+        with each and which arguments the tool takes."""
         if decision["kind"] == "ALLOW":
             return ""
+        header = f"POLICY_GUARD {decision['kind']}: this call was NOT executed."
+        if decision["kind"] == "BLOCK" and decision.get("bad_arguments"):
+            return " ".join((header, self._misfit(decision), MISFIT))
+        denied, held = decision.get("denied"), decision.get("held")
+        lasting = decision.get("lasting") if decision["kind"] == "BLOCK" and not denied else None
+        if lasting is not None:
+            return " ".join(part for part in (header, *self._lasting(decision, lasting)) if part)
         quotes = {clause["clause_id"]: clause["quote"] for clause in self.open_clauses}
-        cited = "; ".join([*(f'{rule}: "{self.quotes.get(rule, "")}"' for rule in decision["rules"]),
+        cited = "; ".join([*(self._cite(rule) for rule in decision["rules"]),
                            *(f'unresolved clause {clause}: "{quotes.get(clause, "")}"'
                              for clause in decision.get("open_clauses", ()))])
-        denied, held = decision.get("denied"), decision.get("held")
         advice = ADVICE[decision["kind"]]
         if decision["kind"] == "ESCALATE" and held and held.get("status") == "pending":
             advice = WAITING.format(id=held["id"])
@@ -252,11 +294,39 @@ class Guard:
             cited = " ".join(part for part in (f'A person denied exactly this call (queue item {denied["id"]}): '
                                                f'"{denied["reason"]}".', cited) if part)
         elif decision["kind"] == "BLOCK" and not cited and "error" not in decision:
-            tool = decision.get("tool")
-            grants = list(dict.fromkeys(rule.source.quote for rule in self.draft.rules
-                                        if rule.kind == "permission" and tool in rule.tools))
-            cited = "No sentence of the policy permits this call." + (
-                f" The policy permits {tool} here: " + "; ".join(f'"{quote}"' for quote in grants[:3]) if grants else "")
+            cited = self._unpermitted(decision.get("tool"))
         confirmation = decision.get("confirmation")
-        return " ".join(part for part in (f"POLICY_GUARD {decision['kind']}: this call was NOT executed.", cited,
-                                          advice, *((confirmation, CONFIRMING) if confirmation else ())) if part)
+        return " ".join(part for part in (header, cited, advice, *((confirmation, CONFIRMING) if confirmation else ()))
+                        if part)
+
+    def _cite(self, rule: str) -> str:
+        return f'{rule}: "{self.quotes.get(rule, "")}"'
+
+    def _unpermitted(self, tool: str | None) -> str:
+        """That no rule permits the call, with the sentences that do permit its tool."""
+        grants = list(dict.fromkeys(rule.source.quote for rule in self.draft.rules
+                                    if rule.kind == "permission" and tool in rule.tools))
+        return "No sentence of the policy permits this call." + (
+            f" The policy permits {tool} here: " + "; ".join(f'"{quote}"' for quote in grants[:3]) if grants else "")
+
+    def _lasting(self, decision: dict[str, Any], lasting: list[str]) -> list[str]:
+        """The reasons a blocked call stays refused whatever happens next in the conversation, and the rules it met
+        that the agent or the user could still satisfy, named only as not enough. With no prohibition among the
+        lasting rules, what keeps the call refused is that no rule permits it."""
+        unpermitted = not any(self.kinds.get(rule) == "prohibition" for rule in lasting)
+        reasons = [*(self._cite(rule) for rule in lasting), *([self._unpermitted(decision.get("tool"))] if unpermitted else [])]
+        fixable = [rule for rule in decision["rules"] if rule not in lasting]
+        return ["; ".join(reasons),
+                STAYS.format(reasons="the reason above rests" if len(reasons) == 1 else "the reasons above rest"),
+                NOT_ENOUGH.format(rules=", ".join(fixable)) if fixable else "", AGAIN]
+
+    def _misfit(self, decision: dict[str, Any]) -> str:
+        """What is wrong with each argument of a call its tool cannot take, and the arguments the tool takes."""
+        tool = str(decision.get("tool", ""))
+        a = lambda kinds: " or ".join(f"an {kind}" if kind[:1] in tuple("aeiou") else f"a {kind}"
+                                      for kind in kinds.split(" or "))
+        wrong = [f"{problem['argument']} is not an argument of {tool}" if problem["problem"] == "unknown" else
+                 f"{problem['argument']} is required and missing" if problem["problem"] == "missing" else
+                 f"{problem['argument']} must be {a(problem['expected'])}, not {a(problem['given'])}"
+                 for problem in decision["bad_arguments"]]
+        return f"Its arguments do not fit {tool}: {'; '.join(wrong)}. {tool} takes {described_arguments(self.arguments.get(tool))}."

@@ -128,7 +128,15 @@ enforces those rules on every tool call the agent proposes.
   compiler wrote, a call refused only for a missing prerequisite gets REQUIRE with the prerequisite to meet, and
   every other refusal gets BLOCK. The same calls are refused either way. Every refusal handed back to the agent
   names the rule and quotes its policy sentence; a call that no rule permits is told so, with the sentences that do
-  permit its tool.
+  permit its tool. A BLOCK that no step of the agent's can lift says so: it cites only the reasons that
+  remain once every prerequisite is met (the legal hold on a workspace, not the export the policy also asks for
+  before a deletion), tells the agent that the call stays refused unless what those reasons rest on changes, and
+  names the other rules only as not enough, so the agent does not meet them just to be refused again.
+- **A call its tool cannot take is refused before any rule is read.** When the vocabulary has the tool's schema (it
+  was made from your tool schemas or an MCP server's), a call with an argument the tool does not have, without a
+  required one, or with a value of the wrong kind (text where the tool takes a number) is blocked. The agent is
+  told what is wrong with each argument and which arguments the tool takes, so it can fix the call and propose it
+  again. A tool without a schema is not checked.
 - **People stay in control.** A call the guard escalates waits in its queue, kept in the guard's log, until a person
   approves or denies it from the command line (`policyguard queue`), over the HTTP gate or in Python. An approval,
   like a user's confirmation, is bound to one exact call in one conversation, expires and is used once; a denial
