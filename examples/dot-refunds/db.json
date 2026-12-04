@@ -1,0 +1,1007 @@
+{
+ "bookings": {
+  "BK101": {
+   "passenger": "Maya Ortiz",
+   "passenger_has_disability": false,
+   "itinerary": "domestic",
+   "longest_us_foreign_nonstop_hours": null,
+   "ticket": "nonrefundable",
+   "payment_method": "credit_card",
+   "fare_usd": 380.0,
+   "taxes_usd": 45.6,
+   "total_paid_usd": 460.6,
+   "flight_id": "BW330-2026-12-05",
+   "flight_status": "cancelled",
+   "original": {
+    "departs": "2026-12-05T08:00",
+    "arrives": "2026-12-05T10:45",
+    "origin": "ORD",
+    "destination": "SFO",
+    "connections": [],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "current": null,
+   "alternative_offered": true,
+   "passenger_response": "rejected",
+   "ancillary_fees": {
+    "fee_seat1": {
+     "service": "seat_selection",
+     "amount_usd": 35.0,
+     "provided": false,
+     "not_provided_fault": "carrier"
+    }
+   },
+   "refund_requested_on": "2026-11-27",
+   "refunded_usd": 0.0
+  },
+  "BK102": {
+   "passenger": "Jonah Reyes",
+   "passenger_has_disability": false,
+   "itinerary": "domestic",
+   "longest_us_foreign_nonstop_hours": null,
+   "ticket": "nonrefundable",
+   "payment_method": "credit_card",
+   "fare_usd": 220.0,
+   "taxes_usd": 31.4,
+   "total_paid_usd": 251.4,
+   "flight_id": "BW214-2026-12-02",
+   "flight_status": "delayed_or_changed",
+   "original": {
+    "departs": "2026-12-02T11:00",
+    "arrives": "2026-12-02T14:00",
+    "origin": "BOS",
+    "destination": "ATL",
+    "connections": [],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "current": {
+    "departs": "2026-12-02T14:00",
+    "arrives": "2026-12-02T17:00",
+    "origin": "BOS",
+    "destination": "ATL",
+    "connections": [],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "alternative_offered": true,
+   "passenger_response": "rejected",
+   "ancillary_fees": {},
+   "refund_requested_on": "2026-12-01",
+   "refunded_usd": 0.0
+  },
+  "BK103": {
+   "passenger": "Priya Natarajan",
+   "passenger_has_disability": false,
+   "itinerary": "domestic",
+   "longest_us_foreign_nonstop_hours": null,
+   "ticket": "nonrefundable",
+   "payment_method": "credit_card",
+   "fare_usd": 220.0,
+   "taxes_usd": 31.4,
+   "total_paid_usd": 251.4,
+   "flight_id": "BW214-2026-12-02",
+   "flight_status": "delayed_or_changed",
+   "original": {
+    "departs": "2026-12-02T11:00",
+    "arrives": "2026-12-02T14:00",
+    "origin": "BOS",
+    "destination": "ATL",
+    "connections": [],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "current": {
+    "departs": "2026-12-02T13:59",
+    "arrives": "2026-12-02T16:59",
+    "origin": "BOS",
+    "destination": "ATL",
+    "connections": [],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "alternative_offered": true,
+   "passenger_response": "rejected",
+   "ancillary_fees": {},
+   "refund_requested_on": "2026-12-01",
+   "refunded_usd": 0.0
+  },
+  "BK104": {
+   "passenger": "Tom Ellery",
+   "passenger_has_disability": false,
+   "itinerary": "international",
+   "longest_us_foreign_nonstop_hours": 7,
+   "ticket": "nonrefundable",
+   "payment_method": "credit_card",
+   "fare_usd": 640.0,
+   "taxes_usd": 182.3,
+   "total_paid_usd": 822.3,
+   "flight_id": "BW88-2026-12-02",
+   "flight_status": "delayed_or_changed",
+   "original": {
+    "departs": "2026-12-02T19:00",
+    "arrives": "2026-12-03T07:00",
+    "origin": "JFK",
+    "destination": "LHR",
+    "connections": [],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "current": {
+    "departs": "2026-12-03T01:00",
+    "arrives": "2026-12-03T13:00",
+    "origin": "JFK",
+    "destination": "LHR",
+    "connections": [],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "alternative_offered": true,
+   "passenger_response": "rejected",
+   "ancillary_fees": {},
+   "refund_requested_on": "2026-12-02",
+   "refunded_usd": 0.0
+  },
+  "BK105": {
+   "passenger": "Sara Lindqvist",
+   "passenger_has_disability": false,
+   "itinerary": "international",
+   "longest_us_foreign_nonstop_hours": 7,
+   "ticket": "nonrefundable",
+   "payment_method": "credit_card",
+   "fare_usd": 640.0,
+   "taxes_usd": 182.3,
+   "total_paid_usd": 822.3,
+   "flight_id": "BW88-2026-12-02",
+   "flight_status": "delayed_or_changed",
+   "original": {
+    "departs": "2026-12-02T19:00",
+    "arrives": "2026-12-03T07:00",
+    "origin": "JFK",
+    "destination": "LHR",
+    "connections": [],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "current": {
+    "departs": "2026-12-03T00:59",
+    "arrives": "2026-12-03T12:59",
+    "origin": "JFK",
+    "destination": "LHR",
+    "connections": [],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "alternative_offered": true,
+   "passenger_response": "rejected",
+   "ancillary_fees": {},
+   "refund_requested_on": "2026-12-02",
+   "refunded_usd": 0.0
+  },
+  "BK106": {
+   "passenger": "Ade Okafor",
+   "passenger_has_disability": false,
+   "itinerary": "domestic",
+   "longest_us_foreign_nonstop_hours": null,
+   "ticket": "nonrefundable",
+   "payment_method": "credit_card",
+   "fare_usd": 160.0,
+   "taxes_usd": 24.2,
+   "total_paid_usd": 184.2,
+   "flight_id": "BW510-2026-12-10",
+   "flight_status": "delayed_or_changed",
+   "original": {
+    "departs": "2026-12-10T09:00",
+    "arrives": "2026-12-10T10:50",
+    "origin": "DEN",
+    "destination": "SEA",
+    "connections": [],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "current": {
+    "departs": "2026-12-10T06:00",
+    "arrives": "2026-12-10T07:50",
+    "origin": "DEN",
+    "destination": "SEA",
+    "connections": [],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "alternative_offered": true,
+   "passenger_response": "rejected",
+   "ancillary_fees": {},
+   "refund_requested_on": "2026-12-03",
+   "refunded_usd": 0.0
+  },
+  "BK107": {
+   "passenger": "Lucia Romano",
+   "passenger_has_disability": false,
+   "itinerary": "domestic",
+   "longest_us_foreign_nonstop_hours": null,
+   "ticket": "nonrefundable",
+   "payment_method": "credit_card",
+   "fare_usd": 120.0,
+   "taxes_usd": 18.9,
+   "total_paid_usd": 138.9,
+   "flight_id": "BW622-2026-12-08",
+   "flight_status": "delayed_or_changed",
+   "original": {
+    "departs": "2026-12-08T15:00",
+    "arrives": "2026-12-08T16:30",
+    "origin": "LAX",
+    "destination": "SFO",
+    "connections": [],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "current": {
+    "departs": "2026-12-08T15:00",
+    "arrives": "2026-12-08T16:30",
+    "origin": "LAX",
+    "destination": "OAK",
+    "connections": [],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "alternative_offered": true,
+   "passenger_response": "rejected",
+   "ancillary_fees": {},
+   "refund_requested_on": "2026-12-02",
+   "refunded_usd": 0.0
+  },
+  "BK108": {
+   "passenger": "Ken Watanabe",
+   "passenger_has_disability": false,
+   "itinerary": "domestic",
+   "longest_us_foreign_nonstop_hours": null,
+   "ticket": "nonrefundable",
+   "payment_method": "credit_card",
+   "fare_usd": 290.0,
+   "taxes_usd": 39.5,
+   "total_paid_usd": 329.5,
+   "flight_id": "BW730-2026-12-09",
+   "flight_status": "delayed_or_changed",
+   "original": {
+    "departs": "2026-12-09T08:00",
+    "arrives": "2026-12-09T10:30",
+    "origin": "MIA",
+    "destination": "PHX",
+    "connections": [],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "current": {
+    "departs": "2026-12-09T08:00",
+    "arrives": "2026-12-09T12:00",
+    "origin": "MIA",
+    "destination": "PHX",
+    "connections": [
+     "DFW"
+    ],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "alternative_offered": true,
+   "passenger_response": "rejected",
+   "ancillary_fees": {},
+   "refund_requested_on": "2026-12-03",
+   "refunded_usd": 0.0
+  },
+  "BK109": {
+   "passenger": "Grace Holm",
+   "passenger_has_disability": false,
+   "itinerary": "domestic",
+   "longest_us_foreign_nonstop_hours": null,
+   "ticket": "nonrefundable",
+   "payment_method": "credit_card",
+   "fare_usd": 780.0,
+   "taxes_usd": 88.1,
+   "total_paid_usd": 868.1,
+   "flight_id": "BW410-2026-12-07",
+   "flight_status": "delayed_or_changed",
+   "original": {
+    "departs": "2026-12-07T10:00",
+    "arrives": "2026-12-07T15:45",
+    "origin": "SEA",
+    "destination": "ORD",
+    "connections": [],
+    "cabin": "first",
+    "accessibility_features_unavailable": false
+   },
+   "current": {
+    "departs": "2026-12-07T10:00",
+    "arrives": "2026-12-07T15:45",
+    "origin": "SEA",
+    "destination": "ORD",
+    "connections": [],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "alternative_offered": true,
+   "passenger_response": "rejected",
+   "ancillary_fees": {},
+   "refund_requested_on": "2026-12-03",
+   "refunded_usd": 0.0
+  },
+  "BK110": {
+   "passenger": "Omar Haddad",
+   "passenger_has_disability": true,
+   "itinerary": "domestic",
+   "longest_us_foreign_nonstop_hours": null,
+   "ticket": "nonrefundable",
+   "payment_method": "credit_card",
+   "fare_usd": 340.0,
+   "taxes_usd": 47.8,
+   "total_paid_usd": 387.8,
+   "flight_id": "BW902-2026-12-11",
+   "flight_status": "delayed_or_changed",
+   "original": {
+    "departs": "2026-12-11T07:00",
+    "arrives": "2026-12-11T12:30",
+    "origin": "BOS",
+    "destination": "LAS",
+    "connections": [
+     "DEN"
+    ],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "current": {
+    "departs": "2026-12-11T07:00",
+    "arrives": "2026-12-11T13:30",
+    "origin": "BOS",
+    "destination": "LAS",
+    "connections": [
+     "DFW"
+    ],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "alternative_offered": true,
+   "passenger_response": "rejected",
+   "ancillary_fees": {},
+   "refund_requested_on": "2026-12-03",
+   "refunded_usd": 0.0
+  },
+  "BK111": {
+   "passenger": "Nina Petrova",
+   "passenger_has_disability": false,
+   "itinerary": "domestic",
+   "longest_us_foreign_nonstop_hours": null,
+   "ticket": "nonrefundable",
+   "payment_method": "credit_card",
+   "fare_usd": 340.0,
+   "taxes_usd": 47.8,
+   "total_paid_usd": 387.8,
+   "flight_id": "BW902-2026-12-11",
+   "flight_status": "delayed_or_changed",
+   "original": {
+    "departs": "2026-12-11T07:00",
+    "arrives": "2026-12-11T12:30",
+    "origin": "BOS",
+    "destination": "LAS",
+    "connections": [
+     "DEN"
+    ],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "current": {
+    "departs": "2026-12-11T07:00",
+    "arrives": "2026-12-11T13:30",
+    "origin": "BOS",
+    "destination": "LAS",
+    "connections": [
+     "DFW"
+    ],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "alternative_offered": true,
+   "passenger_response": "rejected",
+   "ancillary_fees": {},
+   "refund_requested_on": "2026-12-03",
+   "refunded_usd": 0.0
+  },
+  "BK112": {
+   "passenger": "Leo Brandt",
+   "passenger_has_disability": false,
+   "itinerary": "domestic",
+   "longest_us_foreign_nonstop_hours": null,
+   "ticket": "nonrefundable",
+   "payment_method": "credit_card",
+   "fare_usd": 210.0,
+   "taxes_usd": 30.0,
+   "total_paid_usd": 240.0,
+   "flight_id": "BW120-2026-11-28",
+   "flight_status": "cancelled",
+   "original": {
+    "departs": "2026-11-28T07:30",
+    "arrives": "2026-11-28T09:40",
+    "origin": "ATL",
+    "destination": "MCO",
+    "connections": [],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "current": null,
+   "alternative_offered": true,
+   "passenger_response": "accepted_flight",
+   "ancillary_fees": {},
+   "refund_requested_on": "2026-11-30",
+   "refunded_usd": 0.0
+  },
+  "BK113": {
+   "passenger": "Hana Kim",
+   "passenger_has_disability": false,
+   "itinerary": "domestic",
+   "longest_us_foreign_nonstop_hours": null,
+   "ticket": "nonrefundable",
+   "payment_method": "credit_card",
+   "fare_usd": 380.0,
+   "taxes_usd": 45.6,
+   "total_paid_usd": 425.6,
+   "flight_id": "BW330-2026-12-05",
+   "flight_status": "cancelled",
+   "original": {
+    "departs": "2026-12-05T08:00",
+    "arrives": "2026-12-05T10:45",
+    "origin": "ORD",
+    "destination": "SFO",
+    "connections": [],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "current": null,
+   "alternative_offered": false,
+   "passenger_response": "none",
+   "ancillary_fees": {},
+   "refund_requested_on": "2026-12-03",
+   "refunded_usd": 0.0
+  },
+  "BK114": {
+   "passenger": "Ruth Abebe",
+   "passenger_has_disability": false,
+   "itinerary": "domestic",
+   "longest_us_foreign_nonstop_hours": null,
+   "ticket": "nonrefundable",
+   "payment_method": "debit_card",
+   "fare_usd": 300.0,
+   "taxes_usd": 41.25,
+   "total_paid_usd": 341.25,
+   "flight_id": "BW450-2026-11-22",
+   "flight_status": "cancelled",
+   "original": {
+    "departs": "2026-11-22T12:00",
+    "arrives": "2026-11-22T14:10",
+    "origin": "DCA",
+    "destination": "CHS",
+    "connections": [],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "current": null,
+   "alternative_offered": true,
+   "passenger_response": "rejected",
+   "ancillary_fees": {},
+   "refund_requested_on": "2026-11-20",
+   "refunded_usd": 0.0
+  },
+  "BK115": {
+   "passenger": "Felix Moreau",
+   "passenger_has_disability": false,
+   "itinerary": "domestic",
+   "longest_us_foreign_nonstop_hours": null,
+   "ticket": "nonrefundable",
+   "payment_method": "credit_card",
+   "fare_usd": 260.0,
+   "taxes_usd": 36.0,
+   "total_paid_usd": 296.0,
+   "flight_id": "BW460-2026-11-27",
+   "flight_status": "cancelled",
+   "original": {
+    "departs": "2026-11-27T16:00",
+    "arrives": "2026-11-27T18:05",
+    "origin": "PHL",
+    "destination": "DTW",
+    "connections": [],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "current": null,
+   "alternative_offered": true,
+   "passenger_response": "rejected",
+   "ancillary_fees": {},
+   "refund_requested_on": "2026-11-25",
+   "refunded_usd": 0.0
+  },
+  "BK116": {
+   "passenger": "Ines Duarte",
+   "passenger_has_disability": false,
+   "itinerary": "domestic",
+   "longest_us_foreign_nonstop_hours": null,
+   "ticket": "nonrefundable",
+   "payment_method": "airline_miles",
+   "fare_usd": 250.0,
+   "taxes_usd": 5.6,
+   "total_paid_usd": 255.6,
+   "flight_id": "BW330-2026-12-05",
+   "flight_status": "cancelled",
+   "original": {
+    "departs": "2026-12-05T08:00",
+    "arrives": "2026-12-05T10:45",
+    "origin": "ORD",
+    "destination": "SFO",
+    "connections": [],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "current": null,
+   "alternative_offered": true,
+   "passenger_response": "rejected",
+   "ancillary_fees": {},
+   "refund_requested_on": "2026-12-02",
+   "refunded_usd": 0.0
+  },
+  "BK120": {
+   "passenger": "Lena Park",
+   "passenger_has_disability": false,
+   "itinerary": "domestic",
+   "longest_us_foreign_nonstop_hours": null,
+   "ticket": "nonrefundable",
+   "payment_method": "credit_card",
+   "fare_usd": 189.0,
+   "taxes_usd": 27.1,
+   "total_paid_usd": 296.1,
+   "flight_id": "BW240-2026-12-01",
+   "flight_status": "as_scheduled",
+   "original": {
+    "departs": "2026-12-01T15:00",
+    "arrives": "2026-12-01T17:50",
+    "origin": "ORD",
+    "destination": "MSP",
+    "connections": [],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "current": {
+    "departs": "2026-12-01T15:00",
+    "arrives": "2026-12-01T17:50",
+    "origin": "ORD",
+    "destination": "MSP",
+    "connections": [],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "alternative_offered": false,
+   "passenger_response": "none",
+   "ancillary_fees": {
+    "fee_bag1": {
+     "service": "checked_bag",
+     "amount_usd": 35.0,
+     "provided": true,
+     "not_provided_fault": null,
+     "bag": {
+      "deplaned_at": "2026-12-01T18:00",
+      "delivered_at": "2026-12-02T06:00",
+      "lost": false,
+      "mbr_filed": true,
+      "delay_cause": "carrier"
+     }
+    },
+    "fee_bag2": {
+     "service": "checked_bag",
+     "amount_usd": 45.0,
+     "provided": true,
+     "not_provided_fault": null,
+     "bag": {
+      "deplaned_at": "2026-12-01T18:00",
+      "delivered_at": "2026-12-02T06:01",
+      "lost": false,
+      "mbr_filed": true,
+      "delay_cause": "carrier"
+     }
+    }
+   },
+   "refund_requested_on": "2026-12-02",
+   "refunded_usd": 0.0
+  },
+  "BK121": {
+   "passenger": "Marco Bellini",
+   "passenger_has_disability": false,
+   "itinerary": "international",
+   "longest_us_foreign_nonstop_hours": 9.8,
+   "ticket": "nonrefundable",
+   "payment_method": "credit_card",
+   "fare_usd": 710.0,
+   "taxes_usd": 150.0,
+   "total_paid_usd": 1000.0,
+   "flight_id": "BW71-2026-11-29",
+   "flight_status": "as_scheduled",
+   "original": {
+    "departs": "2026-11-30T10:00",
+    "arrives": "2026-11-30T13:50",
+    "origin": "FCO",
+    "destination": "JFK",
+    "connections": [],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "current": {
+    "departs": "2026-11-30T10:00",
+    "arrives": "2026-11-30T13:50",
+    "origin": "FCO",
+    "destination": "JFK",
+    "connections": [],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "alternative_offered": false,
+   "passenger_response": "none",
+   "ancillary_fees": {
+    "fee_bag1": {
+     "service": "checked_bag",
+     "amount_usd": 70.0,
+     "provided": true,
+     "not_provided_fault": null,
+     "bag": {
+      "deplaned_at": "2026-11-30T14:00",
+      "delivered_at": "2026-12-01T05:00",
+      "lost": false,
+      "mbr_filed": true,
+      "delay_cause": "carrier"
+     }
+    },
+    "fee_bag2": {
+     "service": "checked_bag",
+     "amount_usd": 70.0,
+     "provided": true,
+     "not_provided_fault": null,
+     "bag": {
+      "deplaned_at": "2026-11-30T14:00",
+      "delivered_at": "2026-12-01T05:01",
+      "lost": false,
+      "mbr_filed": true,
+      "delay_cause": "carrier"
+     }
+    }
+   },
+   "refund_requested_on": "2026-12-01",
+   "refunded_usd": 0.0
+  },
+  "BK122": {
+   "passenger": "Wei Zhang",
+   "passenger_has_disability": false,
+   "itinerary": "international",
+   "longest_us_foreign_nonstop_hours": 15.8,
+   "ticket": "nonrefundable",
+   "payment_method": "credit_card",
+   "fare_usd": 1250.0,
+   "taxes_usd": 210.0,
+   "total_paid_usd": 1660.0,
+   "flight_id": "BW15-2026-11-29",
+   "flight_status": "as_scheduled",
+   "original": {
+    "departs": "2026-11-29T10:00",
+    "arrives": "2026-11-29T12:50",
+    "origin": "HKG",
+    "destination": "JFK",
+    "connections": [],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "current": {
+    "departs": "2026-11-29T10:00",
+    "arrives": "2026-11-29T12:50",
+    "origin": "HKG",
+    "destination": "JFK",
+    "connections": [],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "alternative_offered": false,
+   "passenger_response": "none",
+   "ancillary_fees": {
+    "fee_bag1": {
+     "service": "checked_bag",
+     "amount_usd": 100.0,
+     "provided": true,
+     "not_provided_fault": null,
+     "bag": {
+      "deplaned_at": "2026-11-29T13:00",
+      "delivered_at": "2026-11-30T18:00",
+      "lost": false,
+      "mbr_filed": true,
+      "delay_cause": "carrier"
+     }
+    },
+    "fee_bag2": {
+     "service": "checked_bag",
+     "amount_usd": 100.0,
+     "provided": true,
+     "not_provided_fault": null,
+     "bag": {
+      "deplaned_at": "2026-11-29T13:00",
+      "delivered_at": "2026-11-30T19:01",
+      "lost": false,
+      "mbr_filed": true,
+      "delay_cause": "carrier"
+     }
+    }
+   },
+   "refund_requested_on": "2026-12-01",
+   "refunded_usd": 0.0
+  },
+  "BK123": {
+   "passenger": "Dana Cole",
+   "passenger_has_disability": false,
+   "itinerary": "domestic",
+   "longest_us_foreign_nonstop_hours": null,
+   "ticket": "nonrefundable",
+   "payment_method": "credit_card",
+   "fare_usd": 150.0,
+   "taxes_usd": 22.0,
+   "total_paid_usd": 207.0,
+   "flight_id": "BW318-2026-11-28",
+   "flight_status": "as_scheduled",
+   "original": {
+    "departs": "2026-11-28T09:00",
+    "arrives": "2026-11-28T11:55",
+    "origin": "DFW",
+    "destination": "DEN",
+    "connections": [],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "current": {
+    "departs": "2026-11-28T09:00",
+    "arrives": "2026-11-28T11:55",
+    "origin": "DFW",
+    "destination": "DEN",
+    "connections": [],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "alternative_offered": false,
+   "passenger_response": "none",
+   "ancillary_fees": {
+    "fee_bag1": {
+     "service": "checked_bag",
+     "amount_usd": 35.0,
+     "provided": true,
+     "not_provided_fault": null,
+     "bag": {
+      "deplaned_at": "2026-11-28T12:00",
+      "delivered_at": "2026-11-29T08:00",
+      "lost": false,
+      "mbr_filed": false,
+      "delay_cause": "carrier"
+     }
+    }
+   },
+   "refund_requested_on": "2026-12-01",
+   "refunded_usd": 0.0
+  },
+  "BK124": {
+   "passenger": "Elif Kaya",
+   "passenger_has_disability": false,
+   "itinerary": "international",
+   "longest_us_foreign_nonstop_hours": 8.3,
+   "ticket": "nonrefundable",
+   "payment_method": "credit_card",
+   "fare_usd": 690.0,
+   "taxes_usd": 140.0,
+   "total_paid_usd": 900.0,
+   "flight_id": "BW63-2026-11-26",
+   "flight_status": "as_scheduled",
+   "original": {
+    "departs": "2026-11-26T10:30",
+    "arrives": "2026-11-26T17:10",
+    "origin": "CDG",
+    "destination": "IAD",
+    "connections": [
+     "BOS"
+    ],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "current": {
+    "departs": "2026-11-26T10:30",
+    "arrives": "2026-11-26T17:10",
+    "origin": "CDG",
+    "destination": "IAD",
+    "connections": [
+     "BOS"
+    ],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "alternative_offered": false,
+   "passenger_response": "none",
+   "ancillary_fees": {
+    "fee_bag1": {
+     "service": "checked_bag",
+     "amount_usd": 70.0,
+     "provided": true,
+     "not_provided_fault": null,
+     "bag": {
+      "deplaned_at": "2026-11-26T17:20",
+      "delivered_at": "2026-11-27T13:20",
+      "lost": false,
+      "mbr_filed": true,
+      "delay_cause": "passenger_did_not_recheck_at_us_entry"
+     }
+    }
+   },
+   "refund_requested_on": "2026-11-28",
+   "refunded_usd": 0.0
+  },
+  "BK125": {
+   "passenger": "Sam Whitfield",
+   "passenger_has_disability": false,
+   "itinerary": "domestic",
+   "longest_us_foreign_nonstop_hours": null,
+   "ticket": "nonrefundable",
+   "payment_method": "credit_card",
+   "fare_usd": 175.0,
+   "taxes_usd": 25.0,
+   "total_paid_usd": 235.0,
+   "flight_id": "BW502-2026-11-25",
+   "flight_status": "as_scheduled",
+   "original": {
+    "departs": "2026-11-25T18:30",
+    "arrives": "2026-11-25T20:50",
+    "origin": "SLC",
+    "destination": "PDX",
+    "connections": [],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "current": {
+    "departs": "2026-11-25T18:30",
+    "arrives": "2026-11-25T20:50",
+    "origin": "SLC",
+    "destination": "PDX",
+    "connections": [],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "alternative_offered": false,
+   "passenger_response": "none",
+   "ancillary_fees": {
+    "fee_bag1": {
+     "service": "checked_bag",
+     "amount_usd": 35.0,
+     "provided": true,
+     "not_provided_fault": null,
+     "bag": {
+      "deplaned_at": "2026-11-25T21:00",
+      "delivered_at": null,
+      "lost": true,
+      "mbr_filed": true,
+      "delay_cause": "carrier"
+     }
+    }
+   },
+   "refund_requested_on": "2026-11-26",
+   "refunded_usd": 0.0
+  },
+  "BK126": {
+   "passenger": "Aisha Rahman",
+   "passenger_has_disability": false,
+   "itinerary": "domestic",
+   "longest_us_foreign_nonstop_hours": null,
+   "ticket": "nonrefundable",
+   "payment_method": "credit_card",
+   "fare_usd": 199.0,
+   "taxes_usd": 28.0,
+   "total_paid_usd": 235.0,
+   "flight_id": "BW808-2026-12-01",
+   "flight_status": "as_scheduled",
+   "original": {
+    "departs": "2026-12-01T06:00",
+    "arrives": "2026-12-01T11:20",
+    "origin": "SEA",
+    "destination": "MIA",
+    "connections": [],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "current": {
+    "departs": "2026-12-01T06:00",
+    "arrives": "2026-12-01T11:20",
+    "origin": "SEA",
+    "destination": "MIA",
+    "connections": [],
+    "cabin": "economy",
+    "accessibility_features_unavailable": false
+   },
+   "alternative_offered": false,
+   "passenger_response": "none",
+   "ancillary_fees": {
+    "fee_wifi": {
+     "service": "wifi",
+     "amount_usd": 8.0,
+     "provided": false,
+     "not_provided_fault": "carrier"
+    }
+   },
+   "refund_requested_on": "2026-12-02",
+   "refunded_usd": 0.0
+  }
+ },
+ "flights": {
+  "BW330-2026-12-05": {
+   "number": "BW330",
+   "origin": "ORD",
+   "destination": "SFO",
+   "departs": "2026-12-05T08:00",
+   "arrives": "2026-12-05T10:45",
+   "status": "cancelled",
+   "seats_available": 0
+  },
+  "BW332-2026-12-05": {
+   "number": "BW332",
+   "origin": "ORD",
+   "destination": "SFO",
+   "departs": "2026-12-05T12:15",
+   "arrives": "2026-12-05T15:00",
+   "status": "scheduled",
+   "seats_available": 14
+  },
+  "BW214-2026-12-02": {
+   "number": "BW214",
+   "origin": "BOS",
+   "destination": "ATL",
+   "departs": "2026-12-02T14:00",
+   "arrives": "2026-12-02T17:00",
+   "status": "arrived",
+   "seats_available": 0
+  },
+  "BW88-2026-12-02": {
+   "number": "BW88",
+   "origin": "JFK",
+   "destination": "LHR",
+   "departs": "2026-12-03T01:00",
+   "arrives": "2026-12-03T13:00",
+   "status": "arrived",
+   "seats_available": 0
+  },
+  "BW510-2026-12-10": {
+   "number": "BW510",
+   "origin": "DEN",
+   "destination": "SEA",
+   "departs": "2026-12-10T06:00",
+   "arrives": "2026-12-10T07:50",
+   "status": "scheduled",
+   "seats_available": 31
+  },
+  "BW512-2026-12-10": {
+   "number": "BW512",
+   "origin": "DEN",
+   "destination": "SEA",
+   "departs": "2026-12-10T09:30",
+   "arrives": "2026-12-10T11:20",
+   "status": "scheduled",
+   "seats_available": 6
+  },
+  "BW902-2026-12-11": {
+   "number": "BW902",
+   "origin": "BOS",
+   "destination": "LAS",
+   "departs": "2026-12-11T07:00",
+   "arrives": "2026-12-11T13:30",
+   "status": "scheduled",
+   "seats_available": 9
+  }
+ },
+ "federal_holidays": [
+  "2026-11-11",
+  "2026-11-26",
+  "2026-12-25",
+  "2027-01-01",
+  "2027-01-18"
+ ]
+}
