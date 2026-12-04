@@ -283,6 +283,16 @@ def test_the_facts_step_shows_each_fact_once_with_how_many_drafts_found_it_and_w
     assert "[type=" not in dropped and "For further information" not in dropped and "validation error" not in dropped
 
 
+def test_a_long_reason_for_dropping_a_fact_is_shown_in_whole_sentences():
+    from policyguard.fact_authoring import verdict
+    from policyguard.init import _plain_reason
+    why = "a verdict, not a reading: " + verdict({"gt": [{"count": {"get": "state.invoices"}}, {"const": 0}]})
+    assert len(why) > 240
+    shown = _plain_reason(why)
+    assert shown.startswith("a verdict, not a reading: it compares two values with gt") and shown.endswith("compares them.")
+    assert len(_plain_reason("word " * 100)) <= 240 and _plain_reason("word " * 100).endswith("…")
+
+
 def test_a_clause_left_open_for_a_missing_fact_is_settled_by_adding_the_fact_the_person_keeps(
         tmp_path, inputs, monkeypatch, capsys):
     """The facts step can miss a record the policy speaks of, and the compile then leaves its sentence open, naming

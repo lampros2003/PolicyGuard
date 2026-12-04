@@ -382,7 +382,16 @@ def _plain_reason(why: Any) -> str:
     """Why the checks dropped a drafted fact, for the person: without the validation library's codes and links."""
     text = re.sub(r"\s*For further information visit \S+", "", " ".join(str(why).split()))
     text = re.sub(r"\s*\[type=[^\]]*\]", "", text)
-    return re.sub(r"^\d+ validation errors? for \w+ ", "", text)[:240]
+    text = re.sub(r"^\d+ validation errors? for \w+ ", "", text)
+    if len(text) <= 240:
+        return text
+    sentences = re.split(r"(?<=\.)\s+(?=[A-Z])", text)  # whole sentences, as many as fit; never half of one
+    kept = sentences[0]
+    for sentence in sentences[1:]:
+        if len(kept) + 1 + len(sentence) > 240:
+            break
+        kept += " " + sentence
+    return kept if len(kept) <= 240 else kept[:239].rsplit(" ", 1)[0] + "…"
 
 
 def _unsettled(bundle: Path) -> list[str]:
