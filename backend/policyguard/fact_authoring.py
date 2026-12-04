@@ -392,8 +392,8 @@ def draft_bindings(transport: Any, tools: Iterable[Mapping[str, Any]], state_sch
     rows = list(examples()) if examples is not None else []
     chosen, agreement = agree_bindings(drafts, rows)
     if chosen is not None and vocabulary is None:
-        chosen = _distinct(chosen)
-        agreement = {name: agreement[name] for name in chosen.facts}
+        chosen, written = _distinct(chosen, drafts)
+        agreement = {name: {**agreement[name], "drafts": written[name]} for name in chosen.facts}
     kept = sorted(chosen.facts) if chosen else []
     checked = check_bindings(chosen, rows) if chosen and rows else {}
     if vocabulary is not None:
@@ -407,17 +407,39 @@ def draft_bindings(transport: Any, tools: Iterable[Mapping[str, Any]], state_sch
                     "agreement": agreement}
 
 
-def _distinct(bindings: Bindings) -> Bindings:
-    """The facts with each binding once: a fact that computes exactly as an earlier one (the same type, expression,
-    values and tools) under another name is left out."""
-    seen: set[str] = set()
-    kept: dict[str, Binding] = {}
+def _reading(binding: Binding) -> str:
+    return json.dumps([binding.type, binding.source], sort_keys=True)
+
+
+def _distinct(bindings: Bindings, drafts: Sequence[Bindings]) -> tuple[Bindings, dict[str, int]]:
+    """The facts with each reading once, and how many `drafts` wrote each, under any name.
+
+    Drafts write the same reading (type and expression) under different names, for different tools, one marking it
+    a prerequisite and another not. It is one fact: under the name most drafts gave it (the earliest on a tie), for
+    every tool any of them names (every tool when one names none), a prerequisite when any marks it, listing every
+    value any lists. Shown once per name, it would be kept or dropped once per name, and the compile would see two
+    names for one thing, one of them perhaps not a prerequisite the conversation can meet."""
+    groups: dict[str, list[str]] = {}
     for name, binding in bindings.facts.items():
-        shape = json.dumps(binding.model_dump(mode="json", by_alias=True, exclude={"meaning"}), sort_keys=True)
-        if shape not in seen:
-            seen.add(shape)
-            kept[name] = binding
-    return Bindings(facts=kept)
+        groups.setdefault(_reading(binding), []).append(name)
+    every: dict[str, list[Binding]] = {}
+    for draft in [bindings, *drafts]:
+        for binding in draft.facts.values():
+            every.setdefault(_reading(binding), []).append(binding)
+    written = [{_reading(binding) for binding in draft.facts.values()} for draft in drafts]
+    kept: dict[str, Binding] = {}
+    counts: dict[str, int] = {}
+    for reading, names in groups.items():
+        named = {name: sum(name in draft.facts for draft in drafts) for name in names}
+        name = max(names, key=lambda candidate: (named[candidate], -names.index(candidate)))
+        same = every[reading]
+        tools = (None if any(binding.tools is None for binding in same)
+                 else list(dict.fromkeys(tool for binding in same for tool in binding.tools or [])))
+        values = list(dict.fromkeys(value for binding in same for value in binding.values or []))[:64] or None
+        kept[name] = bindings.facts[name].model_copy(update={
+            "tools": tools, "values": values, "prerequisite": any(binding.prerequisite for binding in same)})
+        counts[name] = max(sum(reading in found for found in written), named[name])
+    return Bindings(facts=kept), counts
 
 
 def agree_bindings(candidates: Sequence[Bindings], examples: Sequence[Mapping[str, Any]]) -> tuple[Bindings | None, dict[str, Any]]:

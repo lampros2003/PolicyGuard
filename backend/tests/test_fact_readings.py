@@ -224,7 +224,7 @@ def test_a_deep_binding_closed_too_early_is_put_back_together_and_still_checked(
 def test_several_drafts_of_a_policys_facts_keep_every_reading_a_draft_found_once_each():
     """One draft of a policy's facts can miss a whole record the policy speaks of; another reads it. Several drafts
     keep every fact any of them found that passes the checks, the same binding under two names once, and say how many
-    drafts proposed each; what no draft got right stays rejected."""
+    drafts proposed each, under any name; what no draft got right stays rejected."""
     size = {"type": "int", "meaning": "Members of the team.", "from": TEAM, "tools": ["order_hardware"]}
     manager = {"type": "bool", "meaning": "The requester manages the account.", "tools": ["reset_password"],
                "from": {"eq": [{"session": "requester_id"}, {"get": ACCOUNT, "key": "manager_id"}]}}
@@ -240,10 +240,33 @@ def test_several_drafts_of_a_policys_facts_keep_every_reading_a_draft_found_once
     assert len(packets) == 3 and report["samples"] == 3
     assert report["accepted"] == ["account.status", "requester.is_manager", "team.size"]
     assert {name: entry["drafts"] for name, entry in report["agreement"].items()} == {
-        "team.size": 1, "requester.is_manager": 2, "account.status": 1}
+        "team.size": 2, "requester.is_manager": 2, "account.status": 1}
     assert list(report["rejected"]) == ["broken"]
     assert bindings.compute("reset_password", {"account_id": "ana"}, STATE, {"requester_id": "bo"}) == {
         "requester.is_manager": True, "account.status": "left"}
+
+
+def test_one_reading_drafted_under_several_names_for_other_tools_or_as_a_prerequisite_once_is_one_fact():
+    """Three drafts read the user's yes to the call, one of them not marking it a prerequisite, and whether the
+    requester's identity was checked, each for other tools. Each reading is shown and kept once: under the name most
+    drafts used, for every tool any named, a prerequisite since one draft saw that the conversation can still give it."""
+    checked = {"session": "identity_verified"}
+
+    def fact(source, tools, prerequisite=False):
+        return {"type": "bool", "meaning": "A reading.", "from": source, "tools": tools, "prerequisite": prerequisite}
+    transport, _ = fake(
+        {"facts": {"verified": fact(checked, ["reset_password"]), "confirmed": fact({"confirmed": "call"}, ["reset_password"])}},
+        {"facts": {"requester.verified": fact(checked, ["order_hardware"]),
+                   "user_confirmed": fact({"confirmed": "call"}, ["order_hardware"], True)}},
+        {"facts": {"requester.verified": fact(checked, ["reset_password"]),
+                   "user_confirmed": fact({"confirmed": "call"}, ["reset_password", "order_hardware"], True)}})
+    bindings, report = draft_bindings(transport, TOOLS, {}, {}, policy="Managers reset passwords, with a yes.",
+                                      examples=lambda: EXAMPLES, retries=0, samples=3)
+    assert sorted(bindings.facts) == ["requester.verified", "user_confirmed"]
+    assert bindings.facts["requester.verified"].tools == ["reset_password", "order_hardware"]
+    assert bindings.facts["user_confirmed"].prerequisite and bindings.prerequisites() == ["user_confirmed"]
+    assert {name: entry["drafts"] for name, entry in report["agreement"].items()} == {
+        "requester.verified": 3, "user_confirmed": 3}
 
 
 def test_a_date_drafted_as_text_goes_back_and_the_days_between_two_dates_are_kept():
