@@ -1,0 +1,215 @@
+{
+ "format": "policyguard-init/1",
+ "done": {
+  "vocabulary": {
+   "tools": [
+    "charge_customer_liability",
+    "decline_dispute",
+    "extend_investigation",
+    "get_account",
+    "get_dispute",
+    "get_transaction",
+    "grant_provisional_credit",
+    "open_dispute",
+    "resolve_dispute",
+    "reverse_provisional_credit",
+    "send_notice"
+   ],
+   "argument_facts": [
+    "account_id",
+    "alleged_amount_usd_x100",
+    "amount_usd_x100",
+    "confirmation_address",
+    "confirmation_due_business_days",
+    "description",
+    "dispute_id",
+    "due_date",
+    "effective_date",
+    "error_amount_usd_x100",
+    "error_type",
+    "explanation",
+    "finding",
+    "honor_business_days",
+    "kind",
+    "notes_right_to_documents",
+    "notice_channel",
+    "reason",
+    "require_written_confirmation",
+    "transaction_id"
+   ]
+  },
+  "facts": {
+   "kept": [
+    "access_device.accepted",
+    "access_device.identification_means_provided",
+    "access_device.kind",
+    "account.liability_disclosures_given",
+    "account.liability_limit_by_agreement_usd_x100",
+    "account.mailing_address",
+    "account.subject_to_regulation_t",
+    "account.type",
+    "business_days_determined_to_today",
+    "business_days_from_learned_of_loss_to_notice",
+    "business_days_from_notice_to_investigation_due",
+    "business_days_from_notice_to_written_confirmation",
+    "business_days_notice_to_provisional_credit",
+    "business_days_since_notice",
+    "calendar_days_documentation_to_notice",
+    "calendar_days_statement_to_notice",
+    "days_from_first_deposit_to_transfer",
+    "days_from_statement_to_today",
+    "dispute.account_id",
+    "dispute.alleged_amount_usd_x100",
+    "dispute.error_found_usd_x100",
+    "dispute.error_resolution_complete",
+    "dispute.error_type",
+    "dispute.finding",
+    "dispute.interest_usd_x100",
+    "dispute.loss.extenuating_circumstances",
+    "dispute.loss.later_transfers_preventable_established",
+    "dispute.loss.liability_charged_usd_x100",
+    "dispute.loss.unauthorized_after_sixty_days_usd_x100",
+    "dispute.loss.unauthorized_after_two_business_days_usd_x100",
+    "dispute.loss.unauthorized_before_notice_usd_x100",
+    "dispute.loss.unauthorized_within_two_business_days_usd_x100",
+    "dispute.notice_channel",
+    "dispute.provisional_credit_on",
+    "dispute.provisional_credit_usd_x100",
+    "dispute.reasserts_dispute_id",
+    "dispute.status",
+    "dispute.transaction_id",
+    "dispute.written_confirmation_required",
+    "transaction.access_device_id",
+    "transaction.account_id",
+    "transaction.amount_usd_x100",
+    "transaction.initiated_within_a_state",
+    "transaction.kind"
+   ],
+   "dropped": [
+    "account.first_deposit_on",
+    "calendar_days_first_deposit_to_notice",
+    "calendar_days_first_deposit_to_transaction",
+    "days_from_statement_to_notice",
+    "dispute.based_on_documentation_sent_on",
+    "dispute_opened_in_this_chat",
+    "transaction.date",
+    "transaction.statement_sent_on",
+    "user_confirmed_call"
+   ]
+  },
+  "compile": {
+   "rules": 21,
+   "open_items": [
+    "1005.11.c.2",
+    "unspoken:get_account",
+    "unspoken:get_dispute",
+    "unspoken:get_transaction"
+   ],
+   "unsettled": [],
+   "draft_hash": "ad36bfe052738ae1e8ee13483a649d5277cce8a880d93d9fe6e439aa3833f980"
+  },
+  "open items": {
+   "held": []
+  },
+  "cases": {
+   "cases": 85,
+   "decisions": {
+    "ALLOW": 33,
+    "BLOCK": 30,
+    "ESCALATE": 22
+   },
+   "signed_by": "tester"
+  },
+  "files": [
+   "README.md",
+   "run.sh"
+  ]
+ },
+ "facts": {
+  "account.liability_disclosures_given": "keep",
+  "account.first_deposit_on": "drop",
+  "account.liability_limit_by_agreement_usd_x100": "keep",
+  "account.subject_to_regulation_t": "keep",
+  "account.mailing_address": "keep",
+  "account.type": "keep",
+  "transaction.kind": "keep",
+  "transaction.initiated_within_a_state": "keep",
+  "transaction.access_device_id": "keep",
+  "access_device.accepted": "keep",
+  "access_device.identification_means_provided": "keep",
+  "access_device.kind": "keep",
+  "dispute.alleged_amount_usd_x100": "keep",
+  "dispute.error_type": "keep",
+  "dispute.notice_channel": "keep",
+  "dispute.provisional_credit_usd_x100": "keep",
+  "dispute.status": "keep",
+  "dispute.written_confirmation_required": "keep",
+  "dispute.reasserts_dispute_id": "keep",
+  "dispute.error_resolution_complete": "keep",
+  "dispute.finding": "keep",
+  "dispute.error_found_usd_x100": "keep",
+  "dispute.interest_usd_x100": "keep",
+  "dispute.loss.extenuating_circumstances": "keep",
+  "dispute.loss.later_transfers_preventable_established": "keep",
+  "dispute.loss.unauthorized_before_notice_usd_x100": "keep",
+  "dispute.loss.unauthorized_within_two_business_days_usd_x100": "keep",
+  "dispute.loss.unauthorized_after_two_business_days_usd_x100": "keep",
+  "dispute.loss.unauthorized_after_sixty_days_usd_x100": "keep",
+  "dispute.loss.liability_charged_usd_x100": "keep",
+  "days_from_statement_to_today": "keep",
+  "business_days_since_notice": "keep",
+  "business_days_from_notice_to_investigation_due": "keep",
+  "days_from_first_deposit_to_transfer": "keep",
+  "business_days_from_learned_of_loss_to_notice": "keep",
+  "business_days_from_notice_to_written_confirmation": "keep",
+  "dispute_opened_in_this_chat": "drop",
+  "days_from_statement_to_notice": "drop",
+  "dispute.based_on_documentation_sent_on": "drop",
+  "dispute.provisional_credit_on": "keep",
+  "transaction.date": "drop",
+  "transaction.statement_sent_on": "drop",
+  "transaction.account_id": "keep",
+  "transaction.amount_usd_x100": "keep",
+  "dispute.account_id": "keep",
+  "dispute.transaction_id": "keep",
+  "calendar_days_documentation_to_notice": "keep",
+  "calendar_days_first_deposit_to_transaction": "drop",
+  "calendar_days_first_deposit_to_notice": "drop",
+  "business_days_notice_to_provisional_credit": "keep",
+  "business_days_determined_to_today": "keep",
+  "calendar_days_statement_to_notice": "keep",
+  "user_confirmed_call": "drop",
+  "calendar_days_from_notice_to_investigation_due": "keep"
+ },
+ "skipped": [],
+ "inputs": {
+  "policy": {
+   "path": "../policy.md",
+   "sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb"
+  },
+  "tools": {
+   "path": "../tools.json",
+   "sha256": "93babc496d4c231fe7cba8eac7251785074294faccf81e5236ff8bc7499f9d20"
+  },
+  "state_schema": {
+   "path": "../state.json",
+   "sha256": "f0e6d4b0a7cccda6ed0b834a8d625299131a33594a6271e5ac979e7cc073cc1f"
+  },
+  "session": {
+   "path": "../session.json",
+   "sha256": "0cecfee74f38818158911462d184106a57f7566e227f315596ccce877f7a67a4"
+  },
+  "examples": {
+   "path": "../calls.json",
+   "sha256": "4214583996f1aae83dec42793293aead22f5a6288236c3e22197b9c173b85bc3"
+  },
+  "config": {
+   "provider": "nvidia-nemotron"
+  }
+ },
+ "name": "reg-e",
+ "samples": 3,
+ "added_facts": {
+  "calendar_days_from_notice_to_investigation_due": "1005.11.c.2"
+ }
+}
