@@ -57,7 +57,7 @@ def test_pilot_counter_judge_report_end_to_end(tmp_path, monkeypatch):
     monkeypatch.setattr(llm_agent, "generate", agent)
     monkeypatch.setattr(llm_utils, "generate", agent)
     monkeypatch.setattr(user_simulator, "generate", customer)
-    monkeypatch.setattr(tau2_pilot, "live_setup", lambda *models: None)
+    monkeypatch.setattr(tau2_pilot, "live_setup", lambda *models, **roles: None)
     out = tmp_path / "run"
     monkeypatch.setattr(sys, "argv", ["tau2_pilot", "--domain", "fraudbench", "--tasks", task_id, "--trials", "1",
                                       "--arms", "R1,R2", "--max-steps", "50", "--out-dir", str(out)])

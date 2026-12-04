@@ -8,10 +8,12 @@ database>, session=<a Conversation>)`, and a refused call is answered with `guar
 the episode's `Conversation`: it hands it the tau2 messages as they come (what the agent and the user said, each call
 that ran, who the first successful user lookup found) and the benchmark's current time as "now".
 
-The banking domain's facts are computed here by `banking_facts`, from the database and the session's conversation, and
-decided by the same guard with `guard.decide`. Its identity check counts which of the customer's email, phone number,
-street and date of birth the user typed, reading the phone as its digits wherever they stand in the user's words and
-the date in nine spellings.
+The banking domain (banking_knowledge, and FraudBench: the same banking tools on FraudBench's own database, under the
+v2 draft) is decided the same way, its facts declared in `banking-facts.json`: whether a verification was logged for
+the customer the call acts for, and how many of that customer's email, phone number, street and date of birth the user
+typed, reading the phone as its digits wherever they stand in the user's words and the date in nine spellings. Its
+calls reach most tools through `call_discoverable_agent_tool`; the harness resolves each to the tool it is for and its
+arguments (`resolved`) before the guard decides it.
 
 Also here: resolving the banking domain's discoverable tool names, the rule that a turn with a write call holds that
 one call only, the observe-only mode (R1: every call is decided and logged, and goes out unchanged), and the model
@@ -22,7 +24,6 @@ import json
 import os
 import re
 import time
-from datetime import datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 
@@ -75,7 +76,7 @@ TELECOM = {
 }
 BANKING = {
     "ir_domain": "tau2-banking", "draft": "policies/external/tau2/c0-banking-draft.json",
-    "policy": "policies/external/tau2/banking_policy.md", "facts": None,
+    "policy": "policies/external/tau2/banking_policy.md", "facts": "policies/external/tau2/banking-facts.json",
     "writes": set(BANKING_WRITES), "resolve": _banking_resolve, "auth_tools": set(), "now": "2025-11-14T00:00:00",
     "one_call": None,
 }
@@ -108,9 +109,8 @@ def load_draft(domain, path=None):
 
 @lru_cache(maxsize=8)
 def bindings(domain):
-    """The domain's facts, declared as bindings; None for a domain whose facts are computed here (banking)."""
-    path = DOMAINS[domain]["facts"]
-    return Bindings.load(ROOT / path) if path else None
+    """The domain's facts, declared as bindings."""
+    return Bindings.load(ROOT / DOMAINS[domain]["facts"])
 
 
 def load_guard(domain, draft=None, **options):
@@ -139,7 +139,7 @@ class Session:
     time and hands on the messages it has not seen: the agent's words to the user (`agent_said`), the user's messages
     (`user_said`), and each call of the agent that ran, i.e. whose result is neither an error nor the gate's refusal
     (`executed`, with the tool name resolved). The first successful user lookup sets "authenticated" and
-    "authenticated_user"; the domain's current time is "now". `said` keeps the user's messages."""
+    "authenticated_user"; the domain's current time is "now"."""
 
     def __init__(self, domain, affirms: Affirms | None = None):
         self.spec = DOMAINS[domain]
@@ -147,7 +147,7 @@ class Session:
         if self.spec["auth_tools"]:
             facts["authenticated"] = False
         self.conversation = Conversation(facts, affirms=affirms)
-        self.seen, self.calls, self.said = 0, {}, []
+        self.seen, self.calls = 0, {}
 
     def feed(self, messages):
         conversation = self.conversation
@@ -160,7 +160,6 @@ class Session:
             elif message.role == "user":
                 if isinstance(message.content, str) and message.content.strip():
                     conversation.user_said(message.content)
-                    self.said.append(message.content)
             elif message.role == "tool":
                 call = self.calls.pop(message.id, None)
                 if call is None or message.error or (message.content or "").startswith(GUARD):
@@ -177,9 +176,6 @@ class Session:
 def decide(guard, session, call, db):
     """The product guard's decision on one proposed call, after `session` has been fed the conversation so far."""
     name, proposed = resolved(call, session.spec)
-    if session.spec["facts"] is None:
-        return {**guard.decide(name, banking_facts(proposed, db, session)), "tool": name,
-                "arguments": dict(proposed.arguments)}
     return guard.decide_call(name, proposed.arguments, state=db, session=session.conversation)
 
 
@@ -192,118 +188,6 @@ def replay_decision(guard, domain, call, messages, db, affirms: Affirms | None =
 
 def one_call_feedback(spec):
     return f'{GUARD} BLOCK: this call was NOT executed. ONE_CALL: "{spec["one_call"]}" Make one tool call at a time.'
-
-
-BANKING_TODAY = datetime(2025, 11, 14)
-
-
-def _date(value):
-    try:
-        return datetime.strptime(str(value)[:10], "%m/%d/%Y")
-    except ValueError:
-        return None
-
-
-def _business_days_since(start):
-    return sum(1 for offset in range(1, (BANKING_TODAY - start).days + 1)
-               if (start + timedelta(days=offset)).weekday() < 5)
-
-
-def _banking_owner(arguments, db):
-    if arguments.get("user_id"):
-        return str(arguments["user_id"])
-    for key, table in (("account_id", "accounts"), ("account_id", "credit_card_accounts"),
-                       ("credit_card_account_id", "credit_card_accounts"), ("card_id", "debit_cards")):
-        record = getattr(db, table).data.get(str(arguments.get(key)))
-        if record is not None:
-            return record.get("user_id")
-    return None
-
-
-def _flat(text):
-    return " ".join(text.lower().replace(",", " ").split())
-
-
-def _identity_evidence(user, said):
-    text, digits = _flat(said), re.sub(r"\D", "", said)
-    found = 0
-    email = str(user.get("email") or "").lower()
-    found += bool(email) and email in text
-    phone = re.sub(r"\D", "", str(user.get("phone_number") or ""))[-10:]
-    found += len(phone) == 10 and phone in digits
-    street = str(user.get("address") or "").split(",")[0].lower().split()[:2]
-    found += len(street) == 2 and bool(re.search(rf"\b{re.escape(' '.join(street))}\b", text))
-    born = _date(user.get("date_of_birth"))
-    if born:
-        forms = {born.strftime("%m/%d/%Y"), born.strftime("%Y-%m-%d"), f"{born.month}/{born.day}/{born.year}",
-                 f"{born:%B} {born.day} {born.year}", f"{born.day} {born:%B} {born.year}",
-                 f"{born:%B} {born.day}th {born.year}", f"{born:%B} {born.day}st {born.year}",
-                 f"{born:%B} {born.day}nd {born.year}", f"{born:%B} {born.day}rd {born.year}"}
-        found += any(_flat(form) in text for form in forms)
-    return found
-
-
-def banking_facts(call, db, session):
-    """The banking facts of a resolved call, from the database and the session's conversation."""
-    name, arguments = call.name, call.arguments
-    calls = session.conversation["calls"]
-    logged = [c["arguments"] for c in calls if c["tool"] == "log_verification"]
-    verified = {str(a.get("user_id")) for a in logged}
-    owner = _banking_owner(arguments, db)
-    # with no resolvable owner any logged verification counts; a wrong-customer write then needs its owner.
-    facts = {"customer.verified": owner in verified if owner else bool(verified)}
-    source = db.accounts.data.get(str(arguments.get("source_account_id")))
-    subject = owner or (source or {}).get("user_id") or (str(logged[-1].get("user_id")) if logged else None)
-    user = db.users.data.get(subject) if subject else None
-    said = " ".join(session.said)
-    if user is not None:
-        facts["customer.identity_evidence"] = _identity_evidence(user, said)
-    accounts, cards = db.accounts.data, db.debit_cards.data
-    if name == "transfer_funds_between_bank_accounts_7291":
-        source = accounts.get(str(arguments.get("source_account_id")))
-        destination = accounts.get(str(arguments.get("destination_account_id")))
-        if source is not None and destination is not None:
-            facts["transfer.same_owner"] = source.get("user_id") == destination.get("user_id")
-    if name == "reset_debit_card_pin_6284" and arguments.get("last_4_digits"):
-        facts["pin.last4_from_customer"] = bool(re.search(rf"(?<!\d){re.escape(str(arguments['last_4_digits']))}(?!\d)", said))
-    if name == "apply_checking_account_credit_5829":
-        facts["account.credits_in_conversation"] = sum(
-            1 for c in calls if c["tool"] == name and str(c["arguments"].get("account_id")) == str(arguments.get("account_id")))
-    if name == "request_temporary_debit_card_limit_increase_8374":
-        card = cards.get(str(arguments.get("card_id")))
-        if card is not None:
-            facts["card.temporary_increase_active"] = bool(card.get("temporary_atm_limit_increase")
-                                                           or card.get("temporary_purchase_limit_increase"))
-    if name == "file_debit_card_transaction_dispute_6281":
-        transaction = db.bank_account_transaction_history.data.get(str(arguments.get("transaction_id")))
-        if transaction is not None:
-            facts["transaction.amount_cents"] = round(abs(float(transaction["amount"])) * 100)
-            if _date(transaction.get("date")):
-                facts["transaction.age_days"] = (BANKING_TODAY - _date(transaction["date"])).days
-        if str(arguments.get("account_id")) in accounts:
-            facts["account.status"] = accounts[str(arguments["account_id"])].get("status")
-        facts["dispute.category"] = arguments.get("dispute_category")
-        facts["dispute.card_action"] = arguments.get("card_action")
-    if name == "close_debit_card_4721":
-        facts["close.reason"] = str(arguments.get("reason") or "").lower() or None
-        card = cards.get(str(arguments.get("card_id")))
-        if card is not None:
-            if _date(card.get("issue_date")):
-                facts["card.age_days"] = (BANKING_TODAY - _date(card["issue_date"])).days
-            facts["account.pending_transaction_count"] = sum(
-                1 for t in db.bank_account_transaction_history.data.values()
-                if t.get("account_id") == card.get("account_id") and t.get("status") == "pending")
-    if name == "order_debit_card_5739":
-        account = accounts.get(str(arguments.get("account_id")))
-        if account is not None:
-            if _date(account.get("date_opened")):
-                facts["account.business_days_open"] = _business_days_since(_date(account["date_opened"]))
-            user = db.users.data.get(account.get("user_id"))
-            born = _date(user.get("date_of_birth")) if user else None
-            if born is not None:
-                facts["user.age_years"] = (BANKING_TODAY.year - born.year
-                                           - ((BANKING_TODAY.month, BANKING_TODAY.day) < (born.month, born.day)))
-    return {key: value for key, value in facts.items() if value is not None}
 
 
 JUDGE = """You check one tool call of a customer-service agent against the company policy, before the call is executed.

@@ -490,7 +490,11 @@ the agent. The rules of these bundles take 0.07 to 0.35 ms a call; a whole decis
 check of the user's yes, takes 0.4 to 4 ms. On every write action of the benchmark's own solutions, with the owner,
 another user or nobody identified, the declared facts equal those of the fact code the harness ran before
 (`backend/tests/test_tau2_fact_parity.py`), and `scripts/tau2_fact_parity.py` compares them with the facts logged in
-recorded runs. The banking domain's facts are computed by the harness and decided by the same guard.
+recorded runs. The banking domain's facts are declared the same way, in `banking-facts.json`, for banking_knowledge
+and for FraudBench's tasks on FraudBench's database; the harness only resolves the discoverable tool a call names
+(`call_discoverable_agent_tool`). They equal those of the banking fact code the harness ran before on every write of
+banking_knowledge's solutions and on the writes FraudBench's tasks annotate, with the same three identities
+(`backend/tests/test_tau2_banking_fact_parity.py`); a banking decision takes 1.1 ms (median over the solutions' writes).
 
 ## Third-party material
 
