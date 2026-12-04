@@ -11,6 +11,7 @@ drafts disagreed on. A person reviews what remains, as with rules.
 import json
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from .facts import (COMPARISONS, OPERANDS, OPERATORS, UNARY, Binding, Bindings, argument_bindings,
@@ -114,11 +115,24 @@ Only a bool that reads a session field or `confirmed` can be one. A fact about t
 days, a count, who someone is) is never one: nothing said in the conversation changes it.
 """
 
+NEEDED = """
+`needed` is set: the policy was compiled over the facts in `needed.facts` (and the argument facts), and the compiler
+could not write the rules of one sentence, `needed.sentence`, because a fact was missing; `needed.missing` is the
+compiler's own words for it. Propose only the facts that sentence needs that `needed.facts` and the argument facts do
+not already give, each under a new name. The compiler's wording suggests a name and a shape; the rules above still
+hold: propose the readings the condition is made of, not a fact that decides it.
+"""
+
 
 def packet(tools: Iterable[Mapping[str, Any]], state_schema: Any, session_fields: Mapping[str, str],
-           vocabulary: Mapping[str, tuple[Any, ...]] | None = None, policy: str | None = None) -> dict[str, Any]:
+           vocabulary: Mapping[str, tuple[Any, ...]] | None = None, policy: str | None = None,
+           needed: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """The request for bindings: of the facts a `vocabulary` names, or of the facts a `policy` needs. With `needed`
+    ({"sentence", "missing", "facts": {name: meaning}}) only the facts one sentence of the policy still lacks."""
     if (vocabulary is None) == (policy is None):
         raise ValueError("Give either the vocabulary to bind or the policy to propose facts for")
+    if needed is not None and policy is None:
+        raise ValueError("The facts a sentence still needs are drafted from the policy it is in")
     context: dict[str, Any] = {"tools": [tool.get("function", tool) for tool in tools], "state_schema": state_schema,
                                "session_fields": dict(session_fields)}
     if vocabulary is not None:
@@ -126,7 +140,11 @@ def packet(tools: Iterable[Mapping[str, Any]], state_schema: Any, session_fields
     else:
         context["policy"] = policy
         context["argument_facts"] = {name: binding.source for name, binding in argument_bindings(tools)[1].facts.items()}
-    instructions = INSTRUCTIONS.strip() + ("\n\n" + READINGS.strip() if policy is not None else "")
+        if needed is not None:
+            context["needed"] = {"sentence": needed["sentence"], "missing": needed["missing"],
+                                 "facts": dict(needed["facts"])}
+    instructions = (INSTRUCTIONS.strip() + ("\n\n" + READINGS.strip() if policy is not None else "")
+                    + ("\n\n" + NEEDED.strip() if needed is not None else ""))
     return {"instructions": instructions, "context": context,
             "output_schema": {"type": "object", "required": ["facts"], "properties": {"facts": {"type": "object"}}}}
 
@@ -205,6 +223,27 @@ def _normal(node: Any) -> Any:
     return node
 
 
+def _nested(proposed: Mapping[str, Any]) -> dict[str, Any]:
+    """The facts of an answer with two nesting slips of a deep expression put back, as `_normal` repairs spelling: the
+    last `key` of a `get` closed too early, which lands beside `from` and is read as that `get`'s key; and the "values"
+    or "tools" of a binding closed too early, written after it as a fact of its own, which go back to the fact written
+    just before (values only to a text fact). A list is no binding, so neither can be a fact of its own; whatever the
+    repair gives is checked like any other binding."""
+    facts: dict[str, Any] = {}
+    last: str | None = None
+    for name, spec in proposed.items():
+        if (name in {"values", "tools"} and isinstance(spec, list) and last is not None and name not in facts[last]
+                and (name == "tools" or facts[last].get("type") == "str")):
+            facts[last] = {**facts[last], name: spec}
+            continue
+        if isinstance(spec, dict) and isinstance(spec.get("from"), dict) and isinstance(spec.get("key"), (str, int, dict)):
+            spec = {**{field: value for field, value in spec.items() if field != "key"},
+                    "from": {"get": spec["from"], "key": spec["key"]}}
+        facts[name] = spec
+        last = name if isinstance(spec, dict) else None
+    return facts
+
+
 def _accept(raw: str, vocabulary: Mapping[str, tuple[Any, ...]] | None,
             examples: Callable[[], Iterable[Mapping[str, Any]]] | None, given: Bindings | None = None,
             ) -> tuple[dict[str, Binding], dict[str, str], dict[str, str], dict[str, int]]:
@@ -216,6 +255,7 @@ def _accept(raw: str, vocabulary: Mapping[str, tuple[Any, ...]] | None,
             raise ValueError("facts must be an object")
     except (ValueError, KeyError, TypeError) as exc:
         return {}, {"(output)": f"not a JSON object with facts: {exc}"[:300]}, {}, {}
+    proposed = _nested(proposed)
     kept: dict[str, Binding] = {}
     dropped: dict[str, str] = {}
     incomplete: dict[str, str] = {}
@@ -271,36 +311,60 @@ def _partial(row: Mapping[str, Any]) -> str:
 def draft_bindings(transport: Any, tools: Iterable[Mapping[str, Any]], state_schema: Any, session_fields: Mapping[str, str],
                    vocabulary: Mapping[str, tuple[Any, ...]] | None = None, policy: str | None = None,
                    examples: Callable[[], Iterable[Mapping[str, Any]]] | None = None, max_tokens: int = 8000,
-                   retries: int = 1, samples: int = 1) -> tuple[Bindings | None, dict[str, Any]]:
+                   retries: int = 1, samples: int = 1, concurrency: int = 1,
+                   needed: Mapping[str, Any] | None = None) -> tuple[Bindings | None, dict[str, Any]]:
     """Ask the model for bindings and return those that pass every check, with a report of the rest.
 
     `examples` is a function giving real calls ({"tool", "arguments", "state", "session"}); with it, a binding that
     never resolves is rejected. The model is told once what was rejected and may answer again; its accepted
-    bindings from both rounds are kept. With `samples` above one (it needs a vocabulary and examples) the model
-    drafts that many times and `agree_bindings` keeps, per fact, the binding the drafts agree on.
+    bindings from both rounds are kept. With `samples` above one the model drafts that many times, `concurrency` at
+    once, and `agree_bindings` keeps, per fact, the binding the drafts agree on. For a vocabulary (which needs
+    examples) that settles each named fact. For a policy, one draft can miss whole records the policy speaks of (an
+    invoice, a member's role) that another draft reads: every fact a draft found that passes the checks is kept, a
+    fact two drafts wrote with the same binding under different names once, and the report says how many drafts
+    proposed each (`agreement`). `needed` asks only for the facts one sentence of the policy still lacks (`packet`).
     """
     tools = list(tools)
     if samples == 1:
-        return _draft_once(transport, tools, state_schema, session_fields, vocabulary, policy, examples, max_tokens, retries)
-    if vocabulary is None or examples is None:
-        raise ValueError("Several samples need a vocabulary to bind and examples to compare the drafts on")
-    drafts, reports = [], []
-    for _ in range(samples):
-        bindings, report = _draft_once(transport, tools, state_schema, session_fields, vocabulary, None, examples,
-                                       max_tokens, retries)
-        reports.append(report)
-        if bindings is not None:
-            drafts.append(bindings)
+        return _draft_once(transport, tools, state_schema, session_fields, vocabulary, policy, examples, max_tokens,
+                           retries, needed)
+    if vocabulary is not None and examples is None:
+        raise ValueError("Several samples of a vocabulary need examples to compare the drafts on")
+    with ThreadPoolExecutor(max_workers=max(1, min(samples, concurrency))) as pool:
+        results = list(pool.map(lambda _: _draft_once(transport, tools, state_schema, session_fields, vocabulary, policy,
+                                                      examples, max_tokens, retries, needed), range(samples)))
+    drafts = [bindings for bindings, _ in results if bindings is not None]
+    reports = [report for _, report in results]
     usage = {key: sum(report["usage"][key] for report in reports) for key in ("tokens", "cost_microusd")}
-    rows = list(examples())
+    rows = list(examples()) if examples is not None else []
     chosen, agreement = agree_bindings(drafts, rows)
+    if chosen is not None and vocabulary is None:
+        chosen = _distinct(chosen)
+        agreement = {name: agreement[name] for name in chosen.facts}
     kept = sorted(chosen.facts) if chosen else []
-    checked = check_bindings(chosen, rows) if chosen else {}
-    return chosen, {"accepted": kept, "rejected": {name: "no draft gave a binding that passed" for name in vocabulary
-                                                   if name not in kept},
+    checked = check_bindings(chosen, rows) if chosen and rows else {}
+    if vocabulary is not None:
+        rejected = {name: "no draft gave a binding that passed" for name in vocabulary if name not in kept}
+    else:
+        rejected = {name: why for report in reversed(reports) for name, why in report["rejected"].items()
+                    if name not in kept}
+    return chosen, {"accepted": kept, "rejected": rejected,
                     "incomplete": {name: _partial(row) for name, row in checked.items() if row["never_for"]},
                     "rounds": sum(report["rounds"] for report in reports), "usage": usage, "samples": samples,
                     "agreement": agreement}
+
+
+def _distinct(bindings: Bindings) -> Bindings:
+    """The facts with each binding once: a fact that computes exactly as an earlier one (the same type, expression,
+    values and tools) under another name is left out."""
+    seen: set[str] = set()
+    kept: dict[str, Binding] = {}
+    for name, binding in bindings.facts.items():
+        shape = json.dumps(binding.model_dump(mode="json", by_alias=True, exclude={"meaning"}), sort_keys=True)
+        if shape not in seen:
+            seen.add(shape)
+            kept[name] = binding
+    return Bindings(facts=kept)
 
 
 def agree_bindings(candidates: Sequence[Bindings], examples: Sequence[Mapping[str, Any]]) -> tuple[Bindings | None, dict[str, Any]]:
@@ -339,8 +403,8 @@ def _key(value: Any) -> str:
 def _draft_once(transport: Any, tools: list[Mapping[str, Any]], state_schema: Any, session_fields: Mapping[str, str],
                 vocabulary: Mapping[str, tuple[Any, ...]] | None, policy: str | None,
                 examples: Callable[[], Iterable[Mapping[str, Any]]] | None, max_tokens: int,
-                retries: int) -> tuple[Bindings | None, dict[str, Any]]:
-    request = packet(tools, state_schema, session_fields, vocabulary, policy)
+                retries: int, needed: Mapping[str, Any] | None = None) -> tuple[Bindings | None, dict[str, Any]]:
+    request = packet(tools, state_schema, session_fields, vocabulary, policy, needed)
     given = argument_bindings(tools)[1] if policy is not None else None
     kept: dict[str, Binding] = {}
     dropped: dict[str, str] = {}

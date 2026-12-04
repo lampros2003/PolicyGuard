@@ -169,6 +169,63 @@ def test_a_drafted_verdict_or_a_repeated_argument_goes_back_saying_what_to_bind_
         "a named vocabulary is bound as asked"
 
 
+def test_a_deep_binding_closed_too_early_is_put_back_together_and_still_checked():
+    """What a model wrote for "the requester's role in the workspace": the last `key` of the walk closed too early,
+    beside `from`, and the fact's "values" and "tools" closed out to the level of the facts, as facts of their own.
+    Both are put back; the repaired binding passes the same checks as any other, and a repair that does not hold (a
+    value the examples contradict) is still dropped."""
+    member = {"get": {"get": {"get": {"state": "teams"}, "key": {"arg": "team_id"}}, "key": "members"},
+              "key": {"session": "requester_id"}}
+    state = {"teams": {"t1": {"member_count": 4, "members": {"bo": {"role": "lead"}, "cy": {"role": "member"}}}}}
+    examples = [{"tool": "order_hardware", "arguments": {"team_id": "t1", "total_usd": 900}, "state": state,
+                 "session": {"requester_id": who}} for who in ("bo", "cy")]
+    role = {"type": "str", "meaning": "The requester's role in the team.", "from": member, "key": "role"}
+    size = {"type": "int", "meaning": "Members of the team.", "from": TEAM}
+
+    def drafted(*answers):
+        transport, _ = fake(*answers, {"facts": {}})
+        return draft_bindings(transport, TOOLS, {"teams": "map"}, {"requester_id": "who asks"},
+                              policy="Only a team lead may order.", examples=lambda: examples)
+
+    bindings, report = drafted({"facts": {"requester.role": role, "values": ["lead", "member"],
+                                          "tools": ["order_hardware"], "team.size": size}})
+    assert report["accepted"] == ["requester.role", "team.size"] and not report["rejected"]
+    repaired = bindings.facts["requester.role"]
+    assert repaired.source == {"get": member, "key": "role"}
+    assert (repaired.values, repaired.tools) == (["lead", "member"], ["order_hardware"])
+    assert check_bindings(bindings, examples)["requester.role"]["values"] == ["lead", "member"]
+
+    _, report = drafted({"facts": {"team.size": size, "values": ["lead", "member"]}})
+    assert report["accepted"] == ["team.size"] and "values" in report["rejected"], "values go to a text fact only"
+    _, report = drafted({"facts": {"requester.role": role, "values": ["lead"]}})
+    assert "outside its listed values" in report["rejected"]["requester.role"], "a repaired binding is checked as well"
+
+
+def test_several_drafts_of_a_policys_facts_keep_every_reading_a_draft_found_once_each():
+    """One draft of a policy's facts can miss a whole record the policy speaks of; another reads it. Several drafts
+    keep every fact any of them found that passes the checks, the same binding under two names once, and say how many
+    drafts proposed each; what no draft got right stays rejected."""
+    size = {"type": "int", "meaning": "Members of the team.", "from": TEAM, "tools": ["order_hardware"]}
+    manager = {"type": "bool", "meaning": "The requester manages the account.", "tools": ["reset_password"],
+               "from": {"eq": [{"session": "requester_id"}, {"get": ACCOUNT, "key": "manager_id"}]}}
+    status = {"type": "str", "meaning": "Account status.", "values": ["active", "left"], "tools": ["reset_password"],
+              "from": {"get": ACCOUNT, "key": "status"}}
+    transport, packets = fake({"facts": {"team.size": size}},
+                              {"facts": {"team.member_count": {**size, "meaning": "Team members."},
+                                         "requester.is_manager": manager, "broken": {"type": "int", "from": {"nope": 1}}}},
+                              {"facts": {"account.status": status, "requester.is_manager": manager}})
+    bindings, report = draft_bindings(transport, TOOLS, {"teams": "map", "accounts": "map"}, {"requester_id": "who asks"},
+                                      policy="At most $500 per member. Managers reset passwords.",
+                                      examples=lambda: EXAMPLES, retries=0, samples=3)
+    assert len(packets) == 3 and report["samples"] == 3
+    assert report["accepted"] == ["account.status", "requester.is_manager", "team.size"]
+    assert {name: entry["drafts"] for name, entry in report["agreement"].items()} == {
+        "team.size": 1, "requester.is_manager": 2, "account.status": 1}
+    assert list(report["rejected"]) == ["broken"]
+    assert bindings.compute("reset_password", {"account_id": "ana"}, STATE, {"requester_id": "bo"}) == {
+        "requester.is_manager": True, "account.status": "left"}
+
+
 def test_the_policy_prompt_explains_readings_and_both_prompts_teach_the_log_and_the_confirmation():
     for_policy = packet(TOOLS, {}, {}, policy="Policy.")["instructions"]
     for_vocabulary = packet(TOOLS, {}, {}, vocabulary={"a": ("int", "A.")})["instructions"]

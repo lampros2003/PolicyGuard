@@ -38,9 +38,10 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from .facts import COMPARISONS, OPERATORS, Binding, Bindings, argument_bindings, check_bindings, load_vocabulary
+from .facts import (COMPARISONS, OPERATORS, Binding, Bindings, argument_bindings, check_bindings, domain_from_tools,
+                    load_vocabulary)
 from .paths import provider_file, shipped_providers
-from .transport import CONFIG_KEYS, DEFAULT_KEY_ENV, ProviderRefusal, listening
+from .transport import CONFIG_KEYS, DEFAULT_KEY_ENV, ProviderRefusal, call_limits, listening
 
 FORMAT = "policyguard-init/1"
 RECORD = "init.json"
@@ -322,6 +323,13 @@ def _fact_lines(name: str, binding: Binding, examples: Sequence[Mapping[str, Any
     return lines
 
 
+def _plain_reason(why: Any) -> str:
+    """Why the checks dropped a drafted fact, for the person: without the validation library's codes and links."""
+    text = re.sub(r"\s*For further information visit \S+", "", " ".join(str(why).split()))
+    text = re.sub(r"\s*\[type=[^\]]*\]", "", text)
+    return re.sub(r"^\d+ validation errors? for \w+ ", "", text)[:240]
+
+
 def _unsettled(bundle: Path) -> list[str]:
     """The clauses another compile read differently (`consensus.json`: disputed, overread) that asking again did not
     rewrite: the kept draft's rules for them stand."""
@@ -384,7 +392,7 @@ class _Init:
                                                   encoding="utf-8")
 
     def facts(self, name: str, schemas: list[dict[str, Any]], policy: str, state: Any, session: Any,
-              examples: list[dict[str, Any]]) -> None:
+              examples: list[dict[str, Any]], samples: int) -> None:
         if "facts" in self.done:
             return
         from .fact_authoring import draft_bindings
@@ -392,22 +400,26 @@ class _Init:
         checked = f"checked on {len(examples)} example call(s)" if examples else "checked for form (no example calls)"
         self.heading(2, f"Facts the policy needs beyond the arguments: drafted by the model, {checked}")
         if not drafted_path.exists():
-            self.say("   Asking the model (one call, sometimes two)...")
+            at_once = min(samples, call_limits(self.config or {})[1])
+            self.say("   Asking the model (one call, sometimes two)..." if samples == 1 else
+                     f"   Asking the model for {samples} drafts, {at_once} at once (each one call, sometimes two); every "
+                     "fact a draft finds that passes the checks is shown...")
             bindings, report = draft_bindings(
                 _Told(self.model("Drafting the facts"), self.say), schemas, state if state is not None else {},
                 session if session is not None else {}, policy=policy,
                 examples=(lambda: examples) if examples else None,
-                max_tokens=(self.config or {}).get("max_output_tokens", 8000))
+                max_tokens=(self.config or {}).get("max_output_tokens", 8000), samples=samples, concurrency=at_once)
             drafted_path.write_text(json.dumps({
                 "bindings": bindings.model_dump(mode="json", by_alias=True, exclude_defaults=True) if bindings else None,
-                "rejected": report["rejected"], "incomplete": report["incomplete"], "usage": report["usage"]},
+                "rejected": report["rejected"], "incomplete": report["incomplete"], "usage": report["usage"],
+                "samples": samples, "drafts": {fact: entry["drafts"] for fact, entry in report.get("agreement", {}).items()}},
                 indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
         drafted = _read_json(drafted_path, "the facts the model drafted")
         found = Bindings.model_validate(drafted["bindings"]).facts if drafted["bindings"] else {}
         if drafted["rejected"]:
             self.say(f"   The checks dropped {len(drafted['rejected'])} drafted fact(s):")
             for fact, why in drafted["rejected"].items():
-                self.say(f"   - {fact}: {' '.join(str(why).split())[:200]}")
+                self.say(f"   - {fact}: {_plain_reason(why)}")
         if not found:
             self.say("   No fact passed the checks: the rules read the arguments of the calls only.")
         decided: dict[str, str] = self.record["facts"]
@@ -415,11 +427,11 @@ class _Init:
             if fact in decided:
                 continue
             lines = _fact_lines(fact, binding, examples)
+            if drafted.get("samples", 1) > 1:
+                lines.insert(1, f"    proposed by {drafted['drafts'].get(fact, 1)} of {drafted['samples']} drafts")
             self.say(f"   [{number}/{len(found)}] {lines[0]}")
             for line in lines[1:]:
                 self.say(f"   {line}")
-            if fact in drafted["incomplete"]:
-                self.say(f"       note: {drafted['incomplete'][fact]}")
             keep = True if self.person.yes else self.person.choose("       Keep this fact?", "yn", "y") == "y"
             decided[fact] = "keep" if keep else "drop"
             _save(self.out, self.record)
@@ -463,7 +475,9 @@ class _Init:
         self.finish("compile", {"rules": len(draft["rules"]), "open_items": [item["clause_id"] for item in held],
                                 "unsettled": unsettled, "draft_hash": manifest["draft_hash"]})
 
-    def open_items(self, domain: str) -> None:
+    def open_items(self, domain: str, drafting: Mapping[str, Any]) -> None:
+        """Each open item in turn. `drafting` holds what the facts step drafted from (schemas, state, session,
+        examples, policy), for a fact a person adds to settle a clause."""
         if "open items" in self.done:
             return
         from .resolve import UNSPOKEN, resolve_clause
@@ -487,7 +501,9 @@ class _Init:
             self.say(f"       \"{' '.join(item['quote'].split())}\"")
             self.say(f"       {item['question'] or 'The compiler could not write rules for this sentence.'}")
             options = [("a", "allow every call of it"), ("r", "refuse it: its calls are blocked")] if unspoken else [
-                ("d", "dismiss: the sentence restricts no call the gate decides")]
+                ("d", "dismiss: the sentence restricts no call the gate decides"),
+                ("f", "add the fact it lacks: the model drafts it from your state and session, you keep it or not, "
+                      "then writes the sentence's rules with it")]
             options += [("w", "answer in plain words: the model writes the rules"),
                         ("s", "skip: its calls go to a person until it is answered")]
             self.say("       " + "; ".join(f"{key} = {text}" for key, text in options))
@@ -497,7 +513,7 @@ class _Init:
                     skipped.append(item["clause_id"])
                     break
                 try:
-                    settled = self._answer(domain, bundle, item, choice, resolve_clause)
+                    settled = self._answer(domain, bundle, item, choice, resolve_clause, drafting)
                 except (ValueError, KeyError, ProviderRefusal) as error:
                     self.say(f"       Not taken: {' '.join(str(error).split())[:600]}")
                     continue
@@ -507,8 +523,17 @@ class _Init:
         remaining = _read_json(bundle / "open_clauses.json", "the bundle's open clauses")
         self.finish("open items", {"held": [item["clause_id"] for item in remaining]})
 
-    def _answer(self, domain: str, bundle: Path, item: Mapping[str, Any], choice: str, resolve: Any) -> dict[str, Any]:
+    def _answer(self, domain: str, bundle: Path, item: Mapping[str, Any], choice: str, resolve: Any,
+                drafting: Mapping[str, Any]) -> dict[str, Any]:
         clause = item["clause_id"]
+        if choice == "f":
+            added = self._add_facts(domain, bundle, item, drafting)
+            answer = ("The vocabulary now has the facts this sentence lacked: " + "; ".join(
+                f"{name} ({TYPES[binding.type]}, for {', '.join(binding.tools or []) or 'every tool'}): {binding.meaning}"
+                for name, binding in added.items()) + ". Write the sentence's rules with them.")
+            model = _Told(self.model("Writing the rules"), self.say)
+            return resolve(domain, bundle, clause, answer=answer, transport=model,
+                           max_tokens=(self.config or {}).get("max_output_tokens", 16000))
         if choice == "w":
             answer = self.person.text("       Your answer:")
             model = _Told(self.model("An answer in plain words"), self.say)
@@ -522,6 +547,54 @@ class _Init:
             return resolve(domain, bundle, clause, why, allow=True, sentence=sentence)
         why = self.person.text("       Why (kept with the decision in review_log.json):")
         return resolve(domain, bundle, clause, why, refuse=choice == "r", dismiss=choice == "d")
+
+    def _add_facts(self, domain: str, bundle: Path, item: Mapping[str, Any], drafting: Mapping[str, Any]
+                   ) -> dict[str, Binding]:
+        """Draft the facts an open clause lacks, show each as the facts step does and add those the person keeps to
+        the vocabulary (and to the bundle's record of it). Raises ValueError when none is kept."""
+        from .fact_authoring import draft_bindings
+        from .incremental import VOCABULARY_FILE, vocabulary
+        from .models import use_domain
+        path = self.out / "vocabulary.json"
+        written = _read_json(path, "the vocabulary")
+        have = Bindings.model_validate(written["bindings"]).facts if written.get("bindings") else {}
+        examples = drafting["examples"]
+        self.say("       Asking the model for the facts this sentence lacks...")
+        found, report = draft_bindings(
+            _Told(self.model("Drafting a fact"), self.say), drafting["schemas"], drafting["state"] or {},
+            drafting["session"] or {}, policy=drafting["policy"], examples=(lambda: examples) if examples else None,
+            max_tokens=(self.config or {}).get("max_output_tokens", 8000),
+            needed={"sentence": " ".join(item["quote"].split()), "missing": item["question"] or "",
+                    "facts": {name: binding.meaning for name, binding in have.items()}})
+
+        def shape(binding: Binding) -> str:
+            return json.dumps(binding.model_dump(mode="json", by_alias=True, exclude={"meaning"}), sort_keys=True)
+        known = {shape(binding) for binding in have.values()}
+        new = {name: binding for name, binding in (found.facts if found else {}).items()
+               if name not in have and shape(binding) not in known}
+        for fact, why in report["rejected"].items():
+            self.say(f"       The checks dropped {fact}: {_plain_reason(why)}")
+        if not new:
+            raise ValueError("The model drafted no fact beyond those the vocabulary has: answer in plain words, "
+                             "dismiss the sentence or skip it")
+        kept: dict[str, Binding] = {}
+        for fact, binding in new.items():
+            for line in _fact_lines(fact, binding, examples):
+                self.say(f"       {line}")
+            if self.person.choose("       Keep this fact?", "yn", "y") == "y":
+                kept[fact] = binding
+        if not kept:
+            raise ValueError("No fact kept: the clause stays open")
+        grown = Bindings(facts={**have, **kept})
+        domain_from_tools(written["name"], written["tool_schemas"], grown, grows=True)
+        self._vocabulary(written["name"], written["tool_schemas"], grown)
+        self.record["facts"].update({fact: "keep" for fact in kept})
+        self.record.setdefault("added_facts", {}).update({fact: item["clause_id"] for fact in kept})
+        _save(self.out, self.record)
+        with use_domain(domain):
+            (bundle / VOCABULARY_FILE).write_text(json.dumps(vocabulary(), indent=1) + "\n", encoding="utf-8")
+        self.say(f"       Added {', '.join(kept)} to {path}")
+        return kept
 
     def _settled(self, result: Mapping[str, Any]) -> None:
         self.say(f"       {result['clause_id']}: {result['outcome']}"
@@ -729,13 +802,16 @@ def run_init(out: str | Path, policy: str | Path | None = None, tools: str | Pat
         schemas = steps.vocabulary(paths["tools"], record["name"])
         names = [tool.get("function", tool)["name"] for tool in schemas]
         calls = _examples(paths["examples"], names)
-        steps.facts(record["name"], schemas, policy_bytes.decode("utf-8"), state_data, session_data, calls)
+        steps.facts(record["name"], schemas, policy_bytes.decode("utf-8"), state_data, session_data, calls,
+                    record["samples"])
         domain, bindings = load_vocabulary(out / "vocabulary.json")
         if progress is None:
             from .compile import stderr_progress
             progress = stderr_progress()
         steps.compile(domain, policy_bytes, record["samples"], progress)
-        steps.open_items(domain)
+        steps.open_items(domain, {"schemas": schemas, "state": state_data, "session": session_data, "examples": calls,
+                                  "policy": policy_bytes.decode("utf-8")})
+        domain, bindings = load_vocabulary(out / "vocabulary.json")  # with any fact a person added to settle a clause
         steps.cases(domain, bindings, calls, by)
     except KeyboardInterrupt:
         raise Stopped("interrupted") from None
@@ -788,7 +864,8 @@ def add_commands(commands: Any, with_vocabulary: Any) -> dict[str, Any]:
     init.add_argument("--examples", type=Path, help="JSON list of real calls {tool, arguments, state, session}: the "
                                                     "drafted facts are checked on them, and they join the cases")
     init.add_argument("--out", type=Path, required=True, help="The folder for everything init makes")
-    init.add_argument("--samples", type=int, help=f"Compiles that settle each other (default {SAMPLES})")
+    init.add_argument("--samples", type=int, help=f"Drafts of the facts, every fact found kept, and compiles that "
+                      f"settle each other (default {SAMPLES})")
     init.add_argument("--name", help="The vocabulary's name (default: the folder's name)")
     init.add_argument("--yes", action="store_true", help="Ask nothing: keep every fact that passes the checks, leave "
                                                          "open items held, sign the cases as --by")

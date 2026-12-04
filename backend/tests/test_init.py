@@ -145,7 +145,8 @@ def test_a_person_keeps_and_drops_facts_answers_each_open_item_and_signs_and_the
     record = run_init(out, **inputs, transport=model)
     printed = capsys.readouterr().out
     assert list(record["done"]) == ["vocabulary", "facts", "compile", "open items", "cases", "files"]
-    assert model.calls == {"facts": 2, "compile": 2, "answer": 1}, "one draft, its rejections sent back once"
+    assert model.calls == {"facts": 4, "compile": 2, "answer": 1}, "two drafts, each sends its rejections back once"
+    assert "Asking the model for 2 drafts, 1 at once" in printed and "proposed by 2 of 2 drafts" in printed
 
     assert "1. Vocabulary from the tool schemas: 4 tools, 2 facts from their arguments" in printed
     assert "read as: session.requester_id is args.account_id" in printed
@@ -201,20 +202,20 @@ def test_running_it_again_goes_on_where_it_stopped_and_never_redoes_a_finished_s
         run_init(out, **inputs, transport=model)
     record = json.loads((out / "init.json").read_text())
     assert list(record["done"]) == ["vocabulary"] and record["facts"] == {"is_owner": "keep"}
-    assert (out / "facts.json").exists() and model.calls == {"facts": 2}
+    assert (out / "facts.json").exists() and model.calls == {"facts": 4}, "two drafts, each answered twice"
 
     answering(monkeypatch, "y", "n")  # the answers end at the first open item, after the compile
     with pytest.raises(Stopped):
         run_init(out, transport=model)  # the inputs come from the record
     record = json.loads((out / "init.json").read_text())
     assert list(record["done"]) == ["vocabulary", "facts", "compile"]
-    assert model.calls == {"facts": 2, "compile": 2}, "the drafted facts were not asked for again"
+    assert model.calls == {"facts": 4, "compile": 2}, "the drafted facts were not asked for again"
     assert "Going on in" in capsys.readouterr().out
 
     answering(monkeypatch, "s", "s", "")  # skip both items, leave the cases unsigned
     run_init(out, **inputs, transport=model)
     printed = capsys.readouterr().out
-    assert model.calls == {"facts": 2, "compile": 2}, "neither the facts nor the compile ran again"
+    assert model.calls == {"facts": 4, "compile": 2}, "neither the facts nor the compile ran again"
     record = json.loads((out / "init.json").read_text())
     assert record["skipped"] == ["unspoken:read_wiki", "unspoken:unlock_account"]
     assert record["done"]["open items"] == {"held": ["unspoken:read_wiki", "unspoken:unlock_account"]}
@@ -226,7 +227,7 @@ def test_running_it_again_goes_on_where_it_stopped_and_never_redoes_a_finished_s
 
     answering(monkeypatch)  # every step is done: nothing is asked, the commands are shown again
     run_init(out, transport=model)
-    assert model.calls == {"facts": 2, "compile": 2} and "policyguard gate --domain-file" in capsys.readouterr().out
+    assert model.calls == {"facts": 4, "compile": 2} and "policyguard gate --domain-file" in capsys.readouterr().out
 
 
 def test_an_input_a_finished_step_read_may_not_change(tmp_path, inputs, monkeypatch):
@@ -254,6 +255,75 @@ def test_yes_keeps_every_fact_that_passes_leaves_the_open_items_held_and_signs_a
     assert {case["signature"]["by"] for case in json.loads((out / "cases.json").read_text())["cases"]} == {"ci"}
     assert decide(out, "read_wiki", {"page": "vpn"}) == "ESCALATE"
     assert decide(out, "reset_password", {"account_id": "ana"}) == "ALLOW"
+
+
+def test_the_facts_step_shows_each_fact_once_with_how_many_drafts_found_it_and_why_others_were_dropped_in_plain_words(
+        tmp_path, inputs, capsys):
+    """One draft of an unseen policy's facts can miss whole records another draft reads: every draft's facts that pass
+    the checks are shown with how many drafts found them, and a dropped fact's reason is the check's own words, not
+    the validation library's codes and links."""
+    class Drafts(Model):
+        def send(self, packet, max_tokens):
+            if "argument_facts" not in packet.get("context", {}):
+                return super().send(packet, max_tokens)
+            self.calls["facts"] += 1
+            colour = {**FACTS["account.status"], "meaning": "Its colour", "shade": "dark"}
+            # the first draft, asked again for its rejection, never reads account.status; the second does
+            facts = {"is_owner": FACTS["is_owner"]} | ({"account.colour": colour} if self.calls["facts"] <= 2
+                                                       else {"account.status": FACTS["account.status"]})
+            return json.dumps({"facts": facts}), {"tokens": 10, "cost_microusd": 1}
+
+    record = run_init(tmp_path / "gate", **{**inputs, "samples": 2}, yes=True, by="ci", transport=Drafts())
+    printed = capsys.readouterr().out
+    assert record["facts"] == {"is_owner": "keep", "account.status": "keep"}
+    assert "is_owner: yes/no" in printed and printed.count("proposed by 2 of 2 drafts") == 1
+    assert printed.count("proposed by 1 of 2 drafts") == 1, "account.status, which one draft missed, is kept"
+    dropped = next(line for line in printed.splitlines() if line.startswith("   - account.colour:"))
+    assert "shade" in dropped and "Extra inputs are not permitted" in dropped
+    assert "[type=" not in dropped and "For further information" not in dropped and "validation error" not in dropped
+
+
+def test_a_clause_left_open_for_a_missing_fact_is_settled_by_adding_the_fact_the_person_keeps(
+        tmp_path, inputs, monkeypatch, capsys):
+    """The facts step can miss a record the policy speaks of, and the compile then leaves its sentence open, naming
+    the missing fact. At that open item the person has the model draft the fact for that sentence, keeps it, and the
+    sentence's rules are written with it: the fact joins the vocabulary and the gate decides the calls it held."""
+    left = {**ENTRIES[1][0], "disposition": "UNSUPPORTED", "clarification": "Missing fact: the status of the account."}
+    draft = {"change_rationale": None, "clauses": [ENTRIES[0][0], left], "rules": [ENTRIES[0][1]]}
+    rules = {"disposition": "SUPPORTED", "affected_tools": ["close_account"], "clarification": None,
+             "rules": [{**ENTRIES[1][1], "rule_id": None}]}
+
+    class Missing(Model):
+        def send(self, packet, max_tokens):
+            needed = packet.get("context", {}).get("needed")
+            if needed is None:
+                return super().send(packet, max_tokens)
+            self.calls["needed"] += 1
+            assert needed["sentence"] == LEFT and needed["missing"] == left["clarification"]
+            assert set(needed["facts"]) == {"is_owner"}, "the facts the vocabulary has are named, to leave out"
+            return json.dumps({"facts": {"is_owner": FACTS["is_owner"], "account.status": FACTS["account.status"]}}), \
+                {"tokens": 10, "cost_microusd": 1}
+
+    out, model = tmp_path / "gate", Missing(facts={"is_owner": FACTS["is_owner"]}, draft=draft, replies=[rules])
+    answering(monkeypatch, "y",            # keep is_owner
+              "f", "y",                    # add the fact the open clause lacks and keep it
+              "s", "s", "rita")            # skip the tools the policy never names, sign
+    record = run_init(out, **inputs, transport=model)
+    printed = capsys.readouterr().out
+    assert model.calls["needed"] == 1 and model.calls["answer"] == 1
+    assert "f = add the fact it lacks" in printed and "Added account.status to" in printed
+    assert "read as: state.accounts[args.account_id].status" in printed
+    assert "left: resolved; released close_account" in printed
+    vocabulary = json.loads((out / "vocabulary.json").read_text())
+    assert set(vocabulary["bindings"]["facts"]) == {"is_owner", "account.status"}, "is_owner was not drafted again"
+    assert record["added_facts"] == {"account.status": "left"}
+    log = json.loads((out / "bundle" / "review_log.json").read_text())
+    assert log[0]["clause_id"] == "left" and "account.status" in log[0]["why"]
+    assert (decide(out, "close_account", {"account_id": "old"}), decide(out, "close_account", {"account_id": "ana"})) \
+        == ("ALLOW", "BLOCK")
+    cases = json.loads((out / "cases.json").read_text())["cases"]
+    assert any(case["tool"] == "close_account" and case["decision"]["kind"] == "ALLOW" for case in cases), \
+        "the cases are written over the vocabulary with the added fact"
 
 
 def test_the_facts_step_says_what_its_model_call_is_doing_while_a_slow_model_answers(tmp_path, inputs, capsys):
@@ -303,7 +373,7 @@ def test_the_command_line_runs_every_step_with_the_model_the_config_names(tmp_pa
     cli.main()
     record = json.loads((out / "init.json").read_text())
     assert record["facts"] == {"is_owner": "keep", "account.status": "keep", "account.manager": "keep"}
-    assert model.calls == {"facts": 2, "compile": 2} and record["done"]["files"] == ["README.md", "run.sh"]
+    assert model.calls == {"facts": 4, "compile": 2} and record["done"]["files"] == ["README.md", "run.sh"]
 
 
 def test_a_fact_is_shown_in_words():

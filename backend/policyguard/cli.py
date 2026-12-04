@@ -11,7 +11,7 @@ from pathlib import Path
 from .facts import load_vocabulary
 from .models import use_domain
 from .paths import provider_file, shipped_providers
-from .transport import ProviderRefusal
+from .transport import ProviderRefusal, call_limits
 
 
 def load_domain(path):
@@ -83,8 +83,9 @@ def main():
     drafting.add_argument("--examples", type=Path, help="JSON list of real calls {tool, arguments, state, session}")
     drafting.add_argument("--config", required=True, help=CONFIG_HELP)
     drafting.add_argument("--samples", type=int, default=1,
-                          help="Draft this many times and keep, per fact, the binding the drafts agree on "
-                               "(needs --vocabulary and --examples)")
+                          help="Draft this many times, as many at once as the config's concurrency: with --vocabulary "
+                               "(and --examples) keep, per fact, the binding the drafts agree on; with --policy keep "
+                               "every fact a draft found that passes the checks")
     drafting.add_argument("--name", help="Write the whole vocabulary file under this name (the tool schemas and the "
                                          "bindings), ready for --domain-file and Guard.from_files")
     drafting.add_argument("--output", type=Path, required=True)
@@ -186,7 +187,7 @@ def main():
                 vocabulary={fact: tuple(described) for fact, described in read(args.vocabulary).items()} if args.vocabulary else None,
                 policy=args.policy.read_text(encoding="utf-8") if args.policy else None,
                 examples=(lambda: examples) if examples else None, max_tokens=config.get("max_output_tokens", 8000),
-                samples=args.samples)
+                samples=args.samples, concurrency=call_limits(config)[1])
             if bindings is not None:
                 written = bindings.model_dump(mode="json", by_alias=True, exclude_defaults=True)
                 if args.name:
