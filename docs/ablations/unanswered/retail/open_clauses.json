@@ -1,0 +1,29 @@
+[
+ {
+  "clause_id": "transfer_human",
+  "quote": "You should transfer the user to a human agent if and only if the request cannot be handled within the scope of your actions. To transfer, first make a tool call to transfer_to_human_agents, and then send the message 'YOU ARE BEING TRANSFERRED TO A HUMAN AGENT. PLEASE HOLD ON.' to the user.",
+  "tools": [
+   "transfer_to_human_agents"
+  ],
+  "question": "Missing fact indicating whether the current request is within the agent's scope of actions. A boolean fact (e.g., 'request.within_agent_scope') carried by calls to transfer_to_human_agents would be needed to express the condition 'request cannot be handled within the scope of your actions'."
+ },
+ {
+  "clause_id": "modify_once_per_order",
+  "quote": "Exchange or modify order tools can only be called once per order. Be sure that all items to be changed are collected into a list before making the tool call!!!",
+  "tools": [
+   "exchange_delivered_order_items",
+   "modify_pending_order_address",
+   "modify_pending_order_items",
+   "modify_pending_order_payment"
+  ],
+  "question": "Missing fact indicating whether an exchange or modify tool has already been called for this order. A boolean fact (e.g., 'order.exchange_or_modify_already_called') on each of the four tools' calls would record if any prior exchange or modify call was made for the order."
+ },
+ {
+  "clause_id": "modify_items_once",
+  "quote": "This action can only be called once, and will change the order status to 'pending (items modifed)'. The agent will not be able to modify or cancel the order anymore. So you must confirm all the details are correct and be cautious before taking this action. In particular, remember to remind the customer to confirm they have provided all the items they want to modify.",
+  "tools": [
+   "modify_pending_order_items"
+  ],
+  "question": "Missing fact indicating whether modify_pending_order_items has already been called for this order. A boolean fact 'modify_pending_order_items.already_called' on calls of modify_pending_order_items would be needed to enforce the once-per-order limit."
+ }
+]

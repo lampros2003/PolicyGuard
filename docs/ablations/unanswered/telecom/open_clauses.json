@@ -1,0 +1,34 @@
+[
+ {
+  "clause_id": "clause_transfer_human",
+  "quote": "You should transfer the user to a human agent if and only if the request cannot be handled within the scope of your actions. To transfer, first make a tool call to transfer_to_human_agents, and then send the message 'YOU ARE BEING TRANSFERRED TO A HUMAN AGENT. PLEASE HOLD ON.' to the user.",
+  "tools": [
+   "transfer_to_human_agents"
+  ],
+  "question": "Missing fact: a boolean or enum indicating whether the user's request falls within the agent's defined scope of actions (technical support, overdue bill payment, line suspension, plan options, data refueling, change plan, data roaming). This fact would be carried by calls to transfer_to_human_agents."
+ },
+ {
+  "clause_id": "clause_one_awaiting_payment",
+  "quote": "A user can only have one bill in the AWAITING PAYMENT status at a time.",
+  "tools": [
+   "send_payment_request"
+  ],
+  "question": "Missing fact: count of bills with status 'Awaiting Payment' for the customer (integer). This fact would be carried by send_payment_request calls (or supplied by the host) to enforce the single awaiting payment limit."
+ },
+ {
+  "clause_id": "clause_enable_roaming_travel",
+  "quote": "If a user is traveling outside their home network, you should check if the line is roaming enabled. If it is not, you should enable it at no cost for the user.",
+  "tools": [
+   "enable_roaming"
+  ],
+  "question": "Missing facts: user.traveling_outside_home_network (bool) recording whether the user is traveling outside their home network, and line.roaming_enabled (bool) recording whether the line currently has roaming enabled. Both facts would be carried by enable_roaming tool calls (or supplied by the host for the line)."
+ },
+ {
+  "clause_id": "unspoken:disable_roaming",
+  "quote": "## Data Roaming",
+  "tools": [
+   "disable_roaming"
+  ],
+  "question": "The policy has no sentence that says when disable_roaming may be used. Until a person says so, no call of it is allowed."
+ }
+]
