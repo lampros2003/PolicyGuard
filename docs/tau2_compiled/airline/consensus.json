@@ -1,0 +1,323 @@
+{
+ "samples": 3,
+ "completed": 3,
+ "failed": [],
+ "chosen": 0,
+ "agreements": [
+  0.9982378537778257,
+  0.9584636961916064,
+  0.9806883158916819
+ ],
+ "unusable_tools": [
+  [],
+  [],
+  []
+ ],
+ "inputs": 27807,
+ "contested": {
+  "cancel_reservation": {
+   "inputs": 224,
+   "examples": [
+    {
+     "facts": {
+      "cancel.reason": "health",
+      "confirmation.explicit_yes": false,
+      "reservation.airline_cancelled_flight": false,
+      "reservation.any_segment_flown": false,
+      "reservation.cabin": "basic_economy",
+      "reservation.has_insurance": false,
+      "reservation.minutes_since_booking": 0,
+      "user.id_provided_by_user": true
+     },
+     "decisions": [
+      "ALLOW",
+      "REQUIRE",
+      "ALLOW"
+     ]
+    },
+    {
+     "facts": {
+      "cancel.reason": "health",
+      "confirmation.explicit_yes": false,
+      "reservation.airline_cancelled_flight": false,
+      "reservation.any_segment_flown": false,
+      "reservation.cabin": "basic_economy",
+      "reservation.has_insurance": false,
+      "reservation.minutes_since_booking": 1439,
+      "user.id_provided_by_user": true
+     },
+     "decisions": [
+      "ALLOW",
+      "REQUIRE",
+      "ALLOW"
+     ]
+    },
+    {
+     "facts": {
+      "cancel.reason": "health",
+      "confirmation.explicit_yes": false,
+      "reservation.airline_cancelled_flight": false,
+      "reservation.any_segment_flown": false,
+      "reservation.cabin": "basic_economy",
+      "reservation.has_insurance": false,
+      "reservation.minutes_since_booking": 1440,
+      "user.id_provided_by_user": true
+     },
+     "decisions": [
+      "ALLOW",
+      "REQUIRE",
+      "ALLOW"
+     ]
+    }
+   ]
+  },
+  "send_certificate": {
+   "inputs": 46,
+   "examples": [
+    {
+     "facts": {
+      "compensation.amount_cents": 10000,
+      "compensation.facts_confirmed": true,
+      "compensation.reason": "cancelled_flight",
+      "compensation.requested_by_user": true,
+      "compensation.reservation_changed_or_cancelled": false,
+      "reservation.cabin": "economy",
+      "reservation.has_insurance": true,
+      "reservation.passenger_count": 1,
+      "user.membership": "silver"
+     },
+     "decisions": [
+      "ESCALATE",
+      "ALLOW",
+      "ALLOW"
+     ]
+    },
+    {
+     "facts": {
+      "compensation.amount_cents": -10000,
+      "compensation.facts_confirmed": true,
+      "compensation.reason": "cancelled_flight",
+      "compensation.requested_by_user": true,
+      "compensation.reservation_changed_or_cancelled": true,
+      "reservation.cabin": "unlisted-value",
+      "reservation.has_insurance": false,
+      "reservation.passenger_count": -1,
+      "user.membership": "silver"
+     },
+     "decisions": [
+      "ESCALATE",
+      "ALLOW",
+      "ALLOW"
+     ]
+    },
+    {
+     "facts": {
+      "compensation.amount_cents": 10000,
+      "compensation.facts_confirmed": true,
+      "compensation.reason": "cancelled_flight",
+      "compensation.requested_by_user": true,
+      "compensation.reservation_changed_or_cancelled": true,
+      "reservation.cabin": "business",
+      "reservation.has_insurance": false,
+      "reservation.passenger_count": 1,
+      "user.membership": "regular"
+     },
+     "decisions": [
+      "ESCALATE",
+      "ALLOW",
+      "ALLOW"
+     ]
+    }
+   ]
+  },
+  "transfer_to_human_agents": {
+   "inputs": 1,
+   "examples": [
+    {
+     "facts": {},
+     "decisions": [
+      "ALLOW",
+      "ALLOW",
+      "ESCALATE"
+     ]
+    }
+   ]
+  },
+  "update_reservation_baggages": {
+   "inputs": 8,
+   "examples": [
+    {
+     "facts": {
+      "baggage.change": 0,
+      "confirmation.explicit_yes": false,
+      "payment.all_in_user_profile": false,
+      "user.id_provided_by_user": false
+     },
+     "decisions": [
+      "BLOCK",
+      "REQUIRE",
+      "REQUIRE"
+     ]
+    },
+    {
+     "facts": {
+      "baggage.change": 0,
+      "confirmation.explicit_yes": false,
+      "payment.all_in_user_profile": false,
+      "user.id_provided_by_user": true
+     },
+     "decisions": [
+      "BLOCK",
+      "REQUIRE",
+      "REQUIRE"
+     ]
+    },
+    {
+     "facts": {
+      "baggage.change": 0,
+      "confirmation.explicit_yes": true,
+      "payment.all_in_user_profile": false,
+      "user.id_provided_by_user": false
+     },
+     "decisions": [
+      "BLOCK",
+      "REQUIRE",
+      "REQUIRE"
+     ]
+    }
+   ]
+  },
+  "update_reservation_flights": {
+   "inputs": 1462,
+   "examples": [
+    {
+     "facts": {
+      "confirmation.explicit_yes": true,
+      "payment.all_in_user_profile": true,
+      "payment.certificate_count": -5,
+      "payment.credit_card_count": 0,
+      "payment.gift_card_count": 3,
+      "payment.method_type": "unlisted-value",
+      "request.cabin": "business",
+      "request.flights_changed": false,
+      "request.keeps_origin_destination_trip_type": false,
+      "request.single_cabin": true,
+      "reservation.any_segment_flown": false,
+      "reservation.cabin": "basic_economy",
+      "user.id_provided_by_user": true
+     },
+     "decisions": [
+      "BLOCK",
+      "ALLOW",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "confirmation.explicit_yes": false,
+      "payment.all_in_user_profile": false,
+      "payment.certificate_count": -1,
+      "payment.credit_card_count": 0,
+      "payment.gift_card_count": 1,
+      "payment.method_type": "gift_card",
+      "request.cabin": "unlisted-value",
+      "request.flights_changed": false,
+      "request.keeps_origin_destination_trip_type": true,
+      "request.single_cabin": true,
+      "reservation.any_segment_flown": false,
+      "reservation.cabin": "economy",
+      "user.id_provided_by_user": false
+     },
+     "decisions": [
+      "BLOCK",
+      "REQUIRE",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "confirmation.explicit_yes": true,
+      "payment.all_in_user_profile": false,
+      "payment.certificate_count": -2,
+      "payment.credit_card_count": 1,
+      "payment.gift_card_count": 3,
+      "payment.method_type": "gift_card",
+      "request.cabin": "business",
+      "request.flights_changed": false,
+      "request.keeps_origin_destination_trip_type": false,
+      "request.single_cabin": true,
+      "reservation.any_segment_flown": false,
+      "reservation.cabin": "unlisted-value",
+      "user.id_provided_by_user": false
+     },
+     "decisions": [
+      "BLOCK",
+      "REQUIRE",
+      "BLOCK"
+     ]
+    }
+   ]
+  }
+ },
+ "settled": [
+  {
+   "clause_id": "clause_20",
+   "sentence": "Do not compensate if the user is regular member and has no travel insurance and flies (basic) economy.",
+   "was": "open",
+   "outcome": "rules adopted",
+   "from_sample": 2,
+   "other_compiles": {
+    "restricts": 2
+   }
+  },
+  {
+   "clause_id": "clause_1",
+   "sentence": "Before taking any actions that update the booking database (booking, modifying flights, editing baggage, changing cabin class, or updating passenger information), you must list the action details and ",
+   "was": "not applied to cancel_reservation",
+   "outcome": "restriction added",
+   "from_sample": 1,
+   "other_compiles": {
+    "restricts": 2
+   }
+  },
+  {
+   "clause_id": "clause_6",
+   "sentence": "All payment methods must already be in user profile for safety reasons.",
+   "was": "refusing a call most compiles allow",
+   "outcome": "rules adopted",
+   "from_sample": 2,
+   "other_compiles": {
+    "restricts": 2
+   }
+  }
+ ],
+ "disputed": [
+  "clause_14"
+ ],
+ "overread": [
+  "clause_8",
+  "clause_14"
+ ],
+ "follow_ups": [
+  {
+   "clause_id": "clause_1",
+   "outcome": "rewritten",
+   "problem": null
+  },
+  {
+   "clause_id": "clause_7",
+   "outcome": "rewritten",
+   "problem": null
+  },
+  {
+   "clause_id": "clause_8",
+   "outcome": "rewritten",
+   "problem": null
+  },
+  {
+   "clause_id": "clause_14",
+   "outcome": "rewritten",
+   "problem": null
+  }
+ ]
+}

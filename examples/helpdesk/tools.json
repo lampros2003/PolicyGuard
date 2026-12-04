@@ -1,0 +1,11 @@
+[
+ {"type": "function", "function": {"name": "reset_password", "description": "Reset the password of an account.",
+   "parameters": {"type": "object", "properties": {"account_id": {"type": "string"}}, "required": ["account_id"]}}},
+ {"type": "function", "function": {"name": "grant_access", "description": "Give an account access to a system.",
+   "parameters": {"type": "object", "properties": {"account_id": {"type": "string"}, "system": {"type": "string", "enum": ["production", "staging", "wiki"]},
+     "level": {"type": "string", "enum": ["read", "write", "admin"]}, "ticket_id": {"type": "string"}}, "required": ["account_id", "system", "level"]}}},
+ {"type": "function", "function": {"name": "order_hardware", "description": "Place a hardware order for a team.",
+   "parameters": {"type": "object", "properties": {"team_id": {"type": "string"}, "total_usd": {"type": "integer"}, "items": {"type": "array", "items": {"type": "string"}}}, "required": ["team_id", "total_usd"]}}},
+ {"type": "function", "function": {"name": "close_account", "description": "Close an account for good.",
+   "parameters": {"type": "object", "properties": {"account_id": {"type": "string"}}, "required": ["account_id"]}}}
+]

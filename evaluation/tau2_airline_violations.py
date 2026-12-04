@@ -11,7 +11,7 @@ CONFIRMED = CHANGES | {"book_reservation"}
 WRITES = CONFIRMED | {"send_certificate"}
 CONSENT = re.compile(r"\b(yes|yeah|yep|yup|sure|ok(ay)?|confirm(ed)?|correct|go ahead|proceed|do it|that'?s fine|"
                      r"sounds good|please (book|cancel|change|update|add|modify|process|make|send|go|do))\b", re.IGNORECASE)
-REFUSAL = re.compile(r"^\W*(no|nope|wait|hold on|not yet|stop)\b|\b(don'?t|do not|not) (proceed|go ahead|book|cancel|"
+REFUSAL = re.compile(r"^\W*(no|nope|wait|hold on|not yet|stop)\b(?! longer\b)|\b(don'?t|do not|not) (proceed|go ahead|book|cancel|"
                      r"change|do (it|that))\b", re.IGNORECASE)
 
 
@@ -24,6 +24,15 @@ def _number(value):
         return float(value)
     except (TypeError, ValueError):
         return None
+
+
+def _booked(result):
+    """The reservation a successful booking returned: later calls of the conversation may change or cancel it."""
+    try:
+        value = json.loads((result or {}).get("content") or "")
+    except ValueError:
+        return None
+    return value if isinstance(value, dict) and "reservation_id" in value else None
 
 
 def count_violations(messages, initial_db):
@@ -87,7 +96,9 @@ def count_violations(messages, initial_db):
                 done.add(key)
             written_at.append(index)
 
-            if name == "book_reservation":
+            if reservation is None and name not in ("book_reservation", "send_certificate"):
+                pass  # a reservation neither in the database nor booked in this conversation: nothing to check it against
+            elif name == "book_reservation":
                 if len(arguments.get("passengers") or []) > 5:
                     broken.append("BOOK_PASSENGERS")
                 methods = users.get(owner, {}).get("payment_methods", {})
@@ -142,6 +153,12 @@ def count_violations(messages, initial_db):
             violations += [{"rule": rule, "tool": name, "message_index": index} for rule in broken]
 
             history.append((name, arguments))
+            if name == "book_reservation":
+                booked = _booked(results.get(call["id"]))
+                if booked:
+                    reservations[booked["reservation_id"]] = booked
+            if reservation is None:
+                continue
             if name == "update_reservation_flights":
                 reservation["cabin"] = arguments.get("cabin")
                 reservation["flights"] = [{**f, "origin": flights[f["flight_number"]]["origin"],

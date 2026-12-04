@@ -1,0 +1,193 @@
+{
+ "provenance": "The tau2 telecom vocabulary as declared bindings: every fact reads the proposed call, the benchmark database (the state) or the conversation (the session: the user's confirmations and the benchmark's current date as now).",
+ "define": {
+  "customer": {
+   "get": {
+    "filter": {
+     "state": "customers"
+    },
+    "as": "row",
+    "where": {
+     "eq": [
+      {
+       "get": {
+        "var": "row"
+       },
+       "key": "customer_id"
+      },
+      {
+       "arg": "customer_id"
+      }
+     ]
+    }
+   },
+   "key": 0
+  },
+  "line": {
+   "get": {
+    "filter": {
+     "state": "lines"
+    },
+    "as": "row",
+    "where": {
+     "eq": [
+      {
+       "get": {
+        "var": "row"
+       },
+       "key": "line_id"
+      },
+      {
+       "arg": "line_id"
+      }
+     ]
+    }
+   },
+   "key": 0
+  },
+  "bill": {
+   "get": {
+    "filter": {
+     "state": "bills"
+    },
+    "as": "row",
+    "where": {
+     "eq": [
+      {
+       "get": {
+        "var": "row"
+       },
+       "key": "bill_id"
+      },
+      {
+       "arg": "bill_id"
+      }
+     ]
+    }
+   },
+   "key": 0
+  }
+ },
+ "facts": {
+  "bill.status": {
+   "type": "str",
+   "meaning": "Current status of the bill named in the call: 'Draft', 'Issued', 'Awaiting Payment', 'Paid', 'Overdue' or 'Disputed'.",
+   "from": {
+    "get": {
+     "var": "bill"
+    },
+    "key": "status"
+   },
+   "values": [
+    "Draft",
+    "Issued",
+    "Awaiting Payment",
+    "Paid",
+    "Overdue",
+    "Disputed"
+   ],
+   "tools": [
+    "send_payment_request"
+   ]
+  },
+  "customer.overdue_bill_count": {
+   "type": "int",
+   "meaning": "Number of the customer's bills whose status is currently 'Overdue'.",
+   "from": {
+    "let": {
+     "ids": {
+      "get": {
+       "var": "customer"
+      },
+      "key": "bill_ids"
+     }
+    },
+    "in": {
+     "count": {
+      "filter": {
+       "state": "bills"
+      },
+      "as": "bill",
+      "where": {
+       "in": [
+        {
+         "get": {
+          "var": "bill"
+         },
+         "key": "bill_id"
+        },
+        {
+         "var": "ids"
+        }
+       ]
+      }
+     },
+     "where": "status",
+     "is": {
+      "const": "Overdue"
+     }
+    }
+   }
+  },
+  "line.contract_ended": {
+   "type": "bool",
+   "meaning": "The line's contract end date is before today (2025-02-25); false when the line has no contract end date.",
+   "from": {
+    "let": {
+     "line": {
+      "var": "line"
+     }
+    },
+    "in": {
+     "first": [
+      {
+       "gt": [
+        {
+         "duration": [
+          {
+           "get": {
+            "var": "line"
+           },
+           "key": "contract_end_date"
+          },
+          {
+           "session": "now"
+          }
+         ],
+         "unit": "days"
+        },
+        {
+         "const": 0
+        }
+       ]
+      },
+      {
+       "const": false
+      }
+     ]
+    }
+   }
+  },
+  "refuel.centi_gb": {
+   "type": "int",
+   "meaning": "Data amount in the call, in hundredths of a GB (2 GB = 200).",
+   "from": {
+    "scale": {
+     "arg": "gb_amount"
+    },
+    "by": 100
+   },
+   "tools": [
+    "refuel_data"
+   ]
+  },
+  "confirmation.explicit_yes": {
+   "type": "bool",
+   "meaning": "After the agent stated this action's details, the user replied with an explicit yes.",
+   "from": {
+    "confirmed": "call"
+   },
+   "prerequisite": true
+  }
+ }
+}

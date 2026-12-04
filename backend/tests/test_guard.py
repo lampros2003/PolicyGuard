@@ -64,6 +64,28 @@ def test_default_deny_covers_ruleless_and_unregistered_tools_and_a_missing_engin
     assert broken.decide("open_vault", {"keys.present": 2, "clock.after_closing": False})["kind"] == "ESCALATE"
 
 
+def test_a_clause_left_open_holds_its_tool_and_the_decision_names_it(guard, tmp_path):
+    """A draft with an unresolved clause still loads and decides. The tool the clause is about is never allowed: what
+    the rules block stays blocked, the rest goes to a person with the clause to settle."""
+    draft = recorded()
+    emergency = "Staff may open the vault only with two keys present."
+    draft["draft"]["clauses"].append({"clause_id": "who", "source": span(emergency), "mechanisms": ["AUTHORIZATION"],
+                                      "disposition": "NEEDS_CLARIFICATION", "affected_tools": ["open_vault"],
+                                      "scope_known": True, "clarification": "Who counts as staff?"})
+    (tmp_path / "open.json").write_text(json.dumps(draft), encoding="utf-8")
+    held = Guard.load("vault", tmp_path / "open.json", tmp_path / "policy.md", OPA)
+    assert held.held == {"open_vault": ["who"]} and held.open_clauses[0]["question"] == "Who counts as staff?"
+    waiting = held.decide("open_vault", {"keys.present": 2, "clock.after_closing": False})
+    assert (waiting["kind"], waiting["rules"], waiting["open_clauses"]) == ("ESCALATE", [], ["who"])
+    assert f'unresolved clause who: "{emergency}"' in held.feedback(waiting) and not held.allows("open_vault", waiting["facts"])
+    blocked = held.decide("open_vault", {"keys.present": 2, "clock.after_closing": True})
+    assert (blocked["kind"], blocked["rules"]) == ("BLOCK", ["closed"]) and "open_clauses" not in blocked
+    unknown = held.decide("open_vault", {"keys.present": 2})
+    assert unknown["kind"] == "ESCALATE" and unknown["rules"] == ["closed"] and "open_clauses" not in unknown
+    assert held.decide("open_vault", {"keys.present": 1, "clock.after_closing": False})["open_clauses"] == ["who"]
+    assert guard.held == {} and guard.decide("read_log", {})["kind"] == "BLOCK"
+
+
 def test_a_domain_cannot_be_redefined_and_a_bad_draft_is_refused_at_load(tmp_path):
     register_domain("vault", FACTS, TOOLS)
     with pytest.raises(ValueError, match="different vocabulary"):
@@ -114,8 +136,26 @@ def test_the_command_line_compiles_for_and_decides_with_a_vocabulary_file(guard,
                             domain="vault")
     assert result["domain"] == "vault" and result["activated"] is False
     compiled = Guard.from_bundle("vault", tmp_path / "bundle", OPA)
-    assert compiled.draft_hash == guard.draft_hash
+    assert compiled.draft.rules == guard.draft.rules, "the recorded draft's rules"
+    assert (result["open_clauses"], result["held_tools"]) == (["unspoken:read_log"], ["read_log"]), \
+        "and read_log, of which the policy says nothing, is an open item"
     assert compiled.allows("open_vault", {"keys.present": 3, "clock.after_closing": False})
+
+    # A compile that leaves a clause open still delivers a gate: the clause's tool waits for a person.
+    partial = recorded()["draft"]
+    partial["clauses"][1].update(disposition="UNSUPPORTED", affected_tools=["read_log"],
+                                 clarification="May the log be read after closing time?")
+    partial["rules"] = partial["rules"][:1]
+    outputs[:] = [challenge, *[partial] * 6]
+    result = compile_policy(POLICY.encode(), "vault", config, tmp_path / "run2.sqlite3", tmp_path / "bundle2", Fixture(),
+                            domain="vault")
+    assert result["open_clauses"] == ["hours"] and result["held_tools"] == ["read_log"]
+    listed = json.loads((tmp_path / "bundle2" / "open_clauses.json").read_text(encoding="utf-8"))
+    assert listed[0]["quote"] == "The vault never opens after closing time." and listed[0]["tools"] == ["read_log"]
+    partly = Guard.from_bundle("vault", tmp_path / "bundle2", OPA)
+    waiting = partly.decide("read_log", {})
+    assert (waiting["kind"], waiting["open_clauses"]) == ("ESCALATE", ["hours"])
+    assert partly.allows("open_vault", {"keys.present": 3, "clock.after_closing": False})
 
 
 def test_the_command_line_lints_a_draft_and_decides_from_call_arguments(tmp_path, monkeypatch, capsys):
@@ -154,3 +194,139 @@ def test_the_command_line_lints_a_draft_and_decides_from_call_arguments(tmp_path
                                          "--opa", str(OPA)])
         cli.main()
         assert json.loads(capsys.readouterr().out)["kind"] == expected, arguments
+
+
+def test_a_person_answers_an_open_clause_and_the_bundle_releases_its_tool(guard, tmp_path, monkeypatch, capsys):
+    """An open clause holds its tool until the person who owns the policy answers it: the sentence restricts no call
+    (dismiss), or these are its rules. The answer is checked like any other, the bundle is rewritten and the decision
+    is logged with its reason; an answer that does not pass leaves the bundle as it was."""
+    from policyguard import cli
+    from policyguard.lowering import save_lowered
+    from policyguard.models import PolicyDraft, use_domain
+    from policyguard.resolve import resolve_clause, write_findings
+    from policyguard.transport import ProviderRefusal
+
+    source = SourceDocument.from_bytes("vault", POLICY.encode())
+
+    def bundle(name):
+        partial = recorded()["draft"]
+        partial["clauses"][1].update(disposition="UNSUPPORTED", clarification="Is there a fact for closing time?")
+        partial["rules"] = partial["rules"][:1]
+        with use_domain("vault"):
+            draft = PolicyDraft.model_validate(partial)
+            save_lowered(draft, source, tmp_path / name)
+            write_findings(draft, source, tmp_path / name)
+        return tmp_path / name
+
+    facts = {"keys.present": 2, "clock.after_closing": True}
+    folder = bundle("open")
+    waiting = Guard.from_bundle("vault", folder, OPA).decide("open_vault", facts)
+    assert (waiting["kind"], waiting["open_clauses"]) == ("ESCALATE", ["hours"])
+    untouched = (folder / "draft.json").read_bytes()
+    closed = {"kind": "prohibition", "tools": ["open_vault"], "requirement": None,
+              "when": {"op": "eq", "left": {"fact": "clock.after_closing"}, "right": {"literal": True}}}
+    for refused, match in (({"clause_id": "keys", "why": "x", "dismiss": True}, "not an open clause.*open: hours"),
+                           ({"clause_id": "hours", "why": " ", "dismiss": True}, "Say why"),
+                           ({"clause_id": "hours", "why": "x"}, "Give one of"),
+                           ({"clause_id": "hours", "why": "x", "dismiss": True, "rules": [closed]}, "Give one of"),
+                           ({"clause_id": "hours", "answer": "After closing it stays shut."}, "needs a model"),
+                           ({"clause_id": "hours", "why": "x", "rules": [{**closed, "tools": ["open_safe"]}]}, "not a registered tool"),
+                           ({"clause_id": "hours", "why": "x", "rules": [{**closed, "when": {"op": "eq", "left": {
+                               "fact": "clock.hour"}, "right": {"literal": 22}}}]}, "clock.hour")):
+        with pytest.raises(ValueError, match=match):
+            resolve_clause("vault", folder, **refused)
+    assert (folder / "draft.json").read_bytes() == untouched and not (folder / "review_log.json").exists()
+
+    result = resolve_clause("vault", folder, "hours", "The branch clock is a registered fact.", rules=[closed])
+    assert (result["outcome"], result["released_tools"], result["open_clauses"]) == ("resolved", ["open_vault"], [])
+    settled = Guard.from_bundle("vault", folder, OPA)
+    written = [rule["rule_id"] for rule in result["rules"]]
+    assert settled.decide("open_vault", facts)["kind"] == "BLOCK" and settled.decide("open_vault", facts)["rules"] == written
+    assert result["rules"][0]["kind"] == "prohibition" and "clock.after_closing" in result["rules"][0]["when"]
+    assert settled.allows("open_vault", {**facts, "clock.after_closing": False}) and settled.open_clauses == []
+    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    logged = json.loads((folder / "review_log.json").read_text(encoding="utf-8"))
+    assert manifest["draft_hash"] == settled.draft_hash == logged[0]["draft_hash_after"] != logged[0]["draft_hash_before"]
+    assert (logged[0]["action"], logged[0]["why"], logged[0]["rules"]) == ("rules", "The branch clock is a registered fact.", written)
+    assert json.loads((folder / "open_clauses.json").read_text(encoding="utf-8")) == []
+    clause = next(clause for clause in settled.draft.clauses if clause.clause_id == "hours")
+    assert clause.disposition == "SUPPORTED" and clause.clarification == "Reviewer: The branch clock is a registered fact."
+
+    # the answer in plain words: one model call writes the rules, the host checks them and sends its objection back once
+    reply = lambda rules: json.dumps({"disposition": "SUPPORTED", "affected_tools": ["open_vault"], "clarification": None,
+                                      "rules": rules})
+
+    class Model:
+        def __init__(self, *answers):
+            self.answers, self.packets, self.rooms = list(answers), [], []
+
+        def send(self, packet, max_tokens):
+            self.packets.append(packet)
+            self.rooms.append(max_tokens)
+            if isinstance(self.answers[0], Exception):
+                raise self.answers.pop(0)
+            return self.answers.pop(0), {"tokens": 10, "cost_microusd": 1}
+
+    folder = bundle("answered")
+    model = Model(reply([{**closed, "tools": ["open_safe"]}]), reply([closed]))
+    said = "Closing time is what the branch clock says; after it the vault stays shut."
+    result = resolve_clause("vault", folder, "hours", answer=said, transport=model)
+    assert (result["outcome"], result["released_tools"], result["rules"][0]["kind"]) == ("resolved", ["open_vault"], "prohibition")
+    first, second = (packet["context"] for packet in model.packets)
+    assert first["clause"]["reviewer_answer"] == said and first["clause"]["left_open_because"] == "Is there a fact for closing time?"
+    assert "reviewer_answer" in model.packets[0]["instructions"] and "open_safe" in second["why_it_was_not_taken"]
+    assert Guard.from_bundle("vault", folder, OPA).decide("open_vault", facts)["kind"] == "BLOCK"
+    logged = json.loads((folder / "review_log.json").read_text(encoding="utf-8"))
+    assert (logged[0]["action"], logged[0]["why"], logged[0]["outcome"]) == ("answered", said, "resolved")
+    folder, untouched = bundle("unanswered"), None
+    untouched = (folder / "draft.json").read_bytes()
+    missing = json.dumps({"disposition": "UNSUPPORTED", "affected_tools": ["open_vault"], "rules": [],
+                          "clarification": "No fact records which weekday it is."})
+    with pytest.raises(ValueError, match="stays open.*which weekday"):
+        resolve_clause("vault", folder, "hours", answer="Only on weekdays.", transport=Model(missing))
+    with pytest.raises(ValueError, match="open_safe"):
+        resolve_clause("vault", folder, "hours", answer=said, transport=Model(*[reply([{**closed, "tools": ["open_safe"]}])] * 2))
+    assert (folder / "draft.json").read_bytes() == untouched and not (folder / "review_log.json").exists()
+    # a call that is lost (a model can spend its allowance thinking) is sent once more with twice the room
+    cut = ProviderRefusal("PROVIDER_EMPTY_OUTPUT (finish_reason='length')")
+    model = Model(cut, reply([closed]))
+    assert resolve_clause("vault", folder, "hours", answer=said, transport=model)["outcome"] == "resolved"
+    assert model.rooms == [8000, 16000] and "why_it_was_not_taken" not in model.packets[1]["context"]
+    model = Model(cut, reply([closed]))
+    resolve_clause("vault", bundle("small"), "hours", answer=said, transport=model, max_tokens=6000)
+    assert model.rooms == [6000, 6000], "never more than the provider's own limit"
+    with pytest.raises(ProviderRefusal):
+        resolve_clause("vault", bundle("twice"), "hours", answer=said, transport=Model(cut, cut))
+
+    # an answer may not leave the tool it releases with rules and no permission: no call could ever be allowed
+    partial = recorded()["draft"]
+    partial["clauses"][0].update(disposition="UNSUPPORTED", clarification="How many keys count as present?")
+    partial["rules"] = partial["rules"][1:]
+    folder = tmp_path / "unpermitted"
+    with use_domain("vault"):
+        save_lowered(PolicyDraft.model_validate(partial), source, folder)
+        write_findings(PolicyDraft.model_validate(partial), source, folder)
+    untouched = (folder / "draft.json").read_bytes()
+    with pytest.raises(ValueError, match="open_vault with rules and no permission"):
+        resolve_clause("vault", folder, "keys", "Any member of staff may open it.", dismiss=True)
+    with pytest.raises(ValueError, match="open_vault with rules and no permission"):
+        resolve_clause("vault", folder, "keys", "One more limit.", rules=[{**closed, "when": {
+            "op": "lt", "left": {"fact": "keys.present"}, "right": {"literal": 2}}}])
+    assert (folder / "draft.json").read_bytes() == untouched
+    permit = {"kind": "permission", "tools": ["open_vault"], "requirement": None,
+              "when": {"op": "ge", "left": {"fact": "keys.present"}, "right": {"literal": 2}}}
+    model = Model(reply([{**closed, "when": permit["when"]}]), reply([permit]))
+    assert resolve_clause("vault", folder, "keys", answer="Two keys or more.", transport=model)["outcome"] == "resolved"
+    assert "no permission" in model.packets[1]["context"]["why_it_was_not_taken"]
+    assert Guard.from_bundle("vault", folder, OPA).allows("open_vault", {"keys.present": 2, "clock.after_closing": False})
+
+    # the same from the command line, dismissing: the sentence then restricts nothing and its tool is released
+    folder = bundle("dismissed")
+    (tmp_path / "domain.json").write_text(json.dumps({"name": "vault", "facts": FACTS, "tools": TOOLS}), encoding="utf-8")
+    monkeypatch.setattr("sys.argv", ["policyguard", "resolve", "--domain-file", str(tmp_path / "domain.json"), "--draft",
+                                     str(folder), "--clause", "hours", "--dismiss", "--why", "The door's own timer enforces it."])
+    cli.main()
+    printed = json.loads(capsys.readouterr().out)
+    assert (printed["outcome"], printed["released_tools"], printed["held_tools"]) == ("dismissed", ["open_vault"], [])
+    assert Guard.from_bundle("vault", folder, OPA).allows("open_vault", facts)
+    assert json.loads((folder / "review_log.json").read_text(encoding="utf-8"))[0]["action"] == "dismissed"

@@ -97,3 +97,20 @@ def test_confirmation_definition_v3():
     assert rules(both + calls(bag) + calls(cabin)) == []
     again = ("d", "update_reservation_baggages", {"reservation_id": "R1", "total_baggages": 4})
     assert rules(both + calls(bag) + calls(again)) == ["CONFIRM"]
+
+
+def test_a_reservation_booked_in_the_conversation_is_checked_like_one_in_the_database():
+    """A booking returns the new reservation; a later change or cancellation of it is checked against that."""
+    import json
+    booked = {**reservation(created_at="2024-05-15T15:00:00"), "reservation_id": "NEW1"}
+    book = {"user_id": "u1", "flights": [{"flight_number": "F1", "date": "2024-05-20"}, {"flight_number": "F2", "date": "2024-05-20"}],
+            "passengers": [{"first_name": "A", "last_name": "B"}], "payment_methods": [{"payment_id": "cc1"}]}
+    start = [user("I'm u1."), say("Book F1 and F2 for A B. Proceed?"), user("Yes.")]
+    booking = calls(("a", "book_reservation", book))
+    booking[1]["content"] = json.dumps(booked)
+    then = [say("Cancel NEW1?"), user("Yes.")] + calls(("b", "cancel_reservation", {"reservation_id": "NEW1"}))
+    assert rules(start + booking + then) == []  # cancelled within a day of booking
+    removed = [say("Set NEW1 to 1 bag?"), user("Yes.")] + calls(("b", "update_reservation_baggages", {"reservation_id": "NEW1", "total_baggages": 1}))
+    assert rules(start + booking + removed) == ["NO_BAG_REMOVAL"]
+    unknown = [user("I'm u1."), say("Cancel ZZZ9?"), user("Yes.")] + calls(("b", "cancel_reservation", {"reservation_id": "ZZZ9"}))
+    assert rules(unknown) == ["USER_ID"]  # no owner to name, and nothing to check its state against

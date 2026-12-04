@@ -1,0 +1,89 @@
+{
+ "samples": 3,
+ "completed": 3,
+ "failed": [],
+ "chosen": 0,
+ "agreements": [
+  1.0,
+  1.0,
+  1.0
+ ],
+ "unusable_tools": [
+  [],
+  [],
+  []
+ ],
+ "inputs": 18,
+ "contested": {},
+ "settled": [
+  {
+   "clause_id": "clause_transfer_human",
+   "sentence": "You should transfer the user to a human agent if and only if the request cannot be handled within the scope of your actions. To transfer, first make a tool call to transfer_to_human_agents, and then s",
+   "was": "open",
+   "outcome": "unsettled",
+   "from_sample": null,
+   "other_compiles": {
+    "open": 2
+   }
+  },
+  {
+   "clause_id": "clause_one_awaiting_payment",
+   "sentence": "A user can only have one bill in the AWAITING PAYMENT status at a time.",
+   "was": "open",
+   "outcome": "unsettled",
+   "from_sample": null,
+   "other_compiles": {
+    "open": 2
+   }
+  },
+  {
+   "clause_id": "step:refuel_data:confirmation.explicit_yes",
+   "sentence": "To refuel data you should: - Ask them how much data they want to refuel - Confirm the price",
+   "was": "open",
+   "outcome": "unsettled",
+   "from_sample": null,
+   "other_compiles": {
+    "open": 2
+   }
+  },
+  {
+   "clause_id": "clause_enable_roaming_travel",
+   "sentence": "If a user is traveling outside their home network, you should check if the line is roaming enabled. If it is not, you should enable it at no cost for the user.",
+   "was": "open",
+   "outcome": "unsettled",
+   "from_sample": null,
+   "other_compiles": {
+    "open": 2
+   }
+  }
+ ],
+ "disputed": [],
+ "overread": [],
+ "follow_ups": [
+  {
+   "clause_id": "clause_transfer_human",
+   "outcome": "open",
+   "problem": null
+  },
+  {
+   "clause_id": "clause_one_awaiting_payment",
+   "outcome": "open",
+   "problem": null
+  },
+  {
+   "clause_id": "step:refuel_data:confirmation.explicit_yes",
+   "outcome": "resolved",
+   "problem": null
+  },
+  {
+   "clause_id": "clause_enable_roaming_travel",
+   "outcome": "lost",
+   "problem": "PROVIDER_HTTP_ERROR: status 429: {\"status\":429,\"title\":\"Too Many Requests\"}"
+  },
+  {
+   "clause_id": "clause_enable_roaming_travel",
+   "outcome": "open",
+   "problem": null
+  }
+ ]
+}

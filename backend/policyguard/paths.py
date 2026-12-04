@@ -34,3 +34,12 @@ def _opa() -> Path:
 
 
 OPA = _opa()
+
+
+def find_opa(executable: str | Path | None = None) -> Path | None:
+    """The OPA binary to run, or None when there is none: `executable` when it is given, else the pinned one, else an
+    `opa` on PATH."""
+    if executable is not None:
+        return Path(executable) if Path(executable).is_file() else None
+    return next((Path(candidate) for candidate in (OPA, PINNED_OPA, shutil.which("opa"))
+                 if candidate and Path(candidate).is_file()), None)

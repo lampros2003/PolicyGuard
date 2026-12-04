@@ -21,34 +21,45 @@ RULE_SEMANTICS = {
                    "Use it only for a prerequisite the agent or user can still satisfy (see decision_semantics); "
                    "a state that makes the call impermissible is a prohibition.",
     "combination": "Any BLOCK wins; else an unknown fact in a relevant rule gives ESCALATE; else no PERMIT "
-                   "gives BLOCK; else an unmet requirement gives REQUIRE; else ALLOW.",
+                   "gives BLOCK; else an unmet requirement gives REQUIRE; else ALLOW. For a tool an unresolved "
+                   "clause holds, ESCALATE takes the place of ALLOW and of the BLOCK for no PERMIT.",
     "expression_shape": "Every condition node has an `op`. A fact is never a condition on its own: compare it, "
                         "e.g. {\"op\": \"eq\", \"left\": {\"fact\": \"user.authenticated\"}, \"right\": "
                         "{\"literal\": true}}. An always-true condition is {\"op\": \"eq\", \"left\": "
                         "{\"literal\": true}, \"right\": {\"literal\": true}}. `op` is exactly one of "
                         "all, any, not, eq, lt, le, gt, ge, exists: there is no and/or/ne/neq and no extra key; "
-                        "write 'not equal' as {\"op\": \"not\", \"operand\": {\"op\": \"eq\", ...}}.",
-    "no_arithmetic": "Operands are only facts or literals; there is no arithmetic and no nested condition "
-                     "inside an operand. Express 'amount equals unit × count' by enumerating counts: "
-                     "any(all(count == 1, amount == unit), all(count == 2, amount == 2 × unit), ...), writing each "
-                     "product as a literal and covering every count the policy allows (a count beyond the "
-                     "enumeration then matches no case).",
+                        "write 'not equal' as {\"op\": \"not\", \"operand\": {\"op\": \"eq\", ...}}. Either side "
+                        "of a comparison may be a fact, so two facts of the same type compare directly, e.g. "
+                        "{\"op\": \"eq\", \"left\": {\"fact\": \"request.count\"}, \"right\": "
+                        "{\"fact\": \"current.count\"}}.",
+    "calculation": "An operand of a comparison is a fact, a literal, or a calculation over integer facts and "
+                   "integer literals: {\"calc\": \"add\" | \"sub\" | \"mul\", \"left\": operand, \"right\": "
+                   "operand}, nested where needed. A product has a literal on one side (facts are not multiplied "
+                   "with each other) and no condition stands inside an operand. Write an amount the policy states "
+                   "per unit as the calculation, never as one case per count: 'the amount equals 100 per passenger' "
+                   "is {\"op\": \"eq\", \"left\": {\"fact\": \"amount\"}, \"right\": {\"calc\": \"mul\", "
+                   "\"left\": {\"fact\": \"passenger_count\"}, \"right\": {\"literal\": 100}}}, and 'at most half "
+                   "of the total' is {\"op\": \"le\", \"left\": {\"calc\": \"mul\", \"left\": {\"fact\": "
+                   "\"amount\"}, \"right\": {\"literal\": 2}}, \"right\": {\"fact\": \"total\"}}. Mind the "
+                   "unit of each fact (cents, minutes) when writing the literal.",
 }
 
 DISPOSITION_SEMANTICS = {
     "SUPPORTED": "The clause restricts or permits a registered tool call and is fully expressed by its rules. "
                  "Every SUPPORTED clause needs at least one rule.",
     "NON_NORMATIVE": "The clause constrains nothing a tool-call decision can check: descriptions, consequences "
-                     "of an action (refund timing, emails sent), conversational style, or instructions about "
-                     "messages rather than tool calls. It carries no rule.",
+                     "of an action (refund timing, emails sent), conversational style, instructions about "
+                     "messages rather than tool calls, or something `platform_constraints` says the platform "
+                     "enforces itself (what no tool call can do, what a tool itself rejects). It carries no rule.",
     "NEEDS_CLARIFICATION": "The clause restricts tool calls but its meaning is genuinely ambiguous. Requires a "
-                           "non-empty clarification. Its affected_tools are never ALLOWed until reviewed and the "
-                           "draft cannot be activated; with scope_known false or no affected_tools the whole draft "
-                           "is refused.",
+                           "non-empty clarification that puts the question to a reviewer. Its affected_tools are "
+                           "held: a call of one that the rules would allow goes to a person until the clause is "
+                           "resolved. scope_known says only whether you know which tools the clause limits: "
+                           "with scope_known false or no affected_tools every tool is held.",
     "UNSUPPORTED": "The clause restricts tool calls but cannot be expressed with the registered facts. Requires "
-                   "a non-empty clarification naming the missing fact. Its affected_tools are never ALLOWed until "
-                   "reviewed and the draft cannot be activated; with scope_known false or no affected_tools the "
-                   "whole draft is refused.",
+                   "a non-empty clarification naming the missing fact. Its affected_tools are held: a call of one "
+                   "that the rules would allow goes to a person until the clause is resolved. With scope_known "
+                   "false or no affected_tools every tool is held.",
 }
 
 _SHARED_CONSTRAINTS = [
@@ -147,7 +158,15 @@ TAU2_AIRLINE = {
                                                                   "cancelled in this conversation."),
         "compensation.amount_cents": ("int", "Certificate amount in the call, in cents."),
     },
-    "platform_constraints": _SHARED_CONSTRAINTS,
+    "platform_constraints": [
+        *_SHARED_CONSTRAINTS,
+        "book_reservation and update_reservation_flights themselves reject a flight that is not available for "
+        "booking on its date; a flight's status is not a registered fact.",
+        "Travel insurance is an argument of book_reservation only: no call of another tool can add or remove "
+        "insurance on an existing reservation.",
+        "A reservation holds one list of flights for all of its passengers: no call can put passengers of one "
+        "reservation on different flights.",
+    ],
 }
 
 AGENTDOJO_BANKING = {
@@ -394,6 +413,56 @@ FACT_VALUES: dict[str, dict[str, list[str]]] = {
         "dispute.card_action": ["keep_active", "freeze_pending_investigation", "close_and_reissue"],
         "close.reason": ["lost", "stolen", "fraud_suspected", "damaged", "no_longer_needed", "account_closing"]},
 }
+
+# The facts only some tools' calls carry, as the benchmark adapters compute them (benchmarks/tau2_guard.py).
+_RETAIL_PAID = ["exchange_delivered_order_items", "modify_pending_order_items", "modify_pending_order_payment",
+                "return_delivered_order_items"]
+_RETAIL_ORDER = ["cancel_pending_order", "exchange_delivered_order_items", "get_order_details", "modify_pending_order_address",
+                 "modify_pending_order_items", "modify_pending_order_payment", "return_delivered_order_items"]
+# The user confirms an action that changes something; a lookup or a hand-over has nothing to confirm.
+_RETAIL_WRITES = ["cancel_pending_order", "exchange_delivered_order_items", "modify_pending_order_address",
+                  "modify_pending_order_items", "modify_pending_order_payment", "modify_user_address",
+                  "return_delivered_order_items"]
+TAU2_RETAIL["fact_tools"] = {
+    "confirmation.explicit_yes": _RETAIL_WRITES,
+    "order.status": _RETAIL_ORDER,
+    "target.owned_by_authenticated_user": [*_RETAIL_ORDER, "get_user_details", "modify_user_address"],
+    "cancel.reason": ["cancel_pending_order"],
+    "payment.is_original": _RETAIL_PAID, "payment.is_gift_card": _RETAIL_PAID, "payment.in_user_profile": _RETAIL_PAID,
+    "payment.gift_card_balance_cents": _RETAIL_PAID,
+    "payment.amount_due_cents": ["exchange_delivered_order_items", "modify_pending_order_items", "modify_pending_order_payment"],
+    "items.same_product_available_variant": ["exchange_delivered_order_items", "modify_pending_order_items"],
+}
+_AIRLINE_RESERVATION = ["cancel_reservation", "send_certificate", "update_reservation_baggages", "update_reservation_flights",
+                        "update_reservation_passengers"]
+_AIRLINE_PAID = ["book_reservation", "update_reservation_baggages", "update_reservation_flights"]
+_AIRLINE_USER = ["book_reservation", *_AIRLINE_RESERVATION]
+TAU2_AIRLINE["fact_tools"] = {
+    "confirmation.explicit_yes": _AIRLINE_USER,
+    "user.id_provided_by_user": _AIRLINE_USER, "user.membership": _AIRLINE_USER,
+    **{f"reservation.{name}": _AIRLINE_RESERVATION for name in (
+        "cabin", "has_insurance", "any_segment_flown", "minutes_since_booking", "airline_cancelled_flight",
+        "airline_delayed_flight", "passenger_count")},
+    "cancel.reason": ["cancel_reservation"],
+    "request.cabin": ["book_reservation", "update_reservation_flights"],
+    "request.single_cabin": ["book_reservation", "update_reservation_flights"],
+    "request.passenger_count": ["book_reservation", "update_reservation_passengers"],
+    "request.flights_changed": ["update_reservation_flights"],
+    "request.keeps_origin_destination_trip_type": ["update_reservation_flights"],
+    "baggage.change": ["update_reservation_baggages"],
+    **{f"payment.{name}": _AIRLINE_PAID for name in (
+        "certificate_count", "credit_card_count", "gift_card_count", "all_in_user_profile", "method_type")},
+    **{f"compensation.{name}": ["send_certificate"] for name in (
+        "requested_by_user", "facts_confirmed", "reason", "reservation_changed_or_cancelled", "amount_cents")},
+}
+
+# The facts the agent or the user can still make true in the conversation: a refusal that only waits for one of them
+# is a REQUIRE, any other refusal a BLOCK.
+TAU2_RETAIL["prerequisites"] = ["confirmation.explicit_yes", "user.authenticated"]
+TAU2_AIRLINE["prerequisites"] = ["compensation.facts_confirmed", "compensation.reservation_changed_or_cancelled",
+                                 "confirmation.explicit_yes", "user.id_provided_by_user"]
+TAU2_TELECOM["prerequisites"] = ["confirmation.explicit_yes"]
+TAU2_BANKING["prerequisites"] = ["customer.verified"]
 
 EXTERNAL_DOMAINS: dict[str, dict[str, Any]] = {
     "carbench": CARBENCH, "medagentbench": MEDAGENTBENCH, "tau2-retail": TAU2_RETAIL, "tau2-airline": TAU2_AIRLINE,

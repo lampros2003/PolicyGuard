@@ -1,0 +1,344 @@
+{
+ "name": "helpdesk",
+ "tool_schemas": [
+  {
+   "type": "function",
+   "function": {
+    "name": "reset_password",
+    "description": "Reset the password of an account.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "account_id": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "account_id"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "grant_access",
+    "description": "Give an account access to a system.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "account_id": {
+       "type": "string"
+      },
+      "system": {
+       "type": "string",
+       "enum": [
+        "production",
+        "staging",
+        "wiki"
+       ]
+      },
+      "level": {
+       "type": "string",
+       "enum": [
+        "read",
+        "write",
+        "admin"
+       ]
+      },
+      "ticket_id": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "account_id",
+      "system",
+      "level"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "order_hardware",
+    "description": "Place a hardware order for a team.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "team_id": {
+       "type": "string"
+      },
+      "total_usd": {
+       "type": "integer"
+      },
+      "items": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     },
+     "required": [
+      "team_id",
+      "total_usd"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "close_account",
+    "description": "Close an account for good.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "account_id": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "account_id"
+     ]
+    }
+   }
+  }
+ ],
+ "bindings": {
+  "facts": {
+   "identity_verified": {
+    "type": "bool",
+    "meaning": "Whether the requester has passed the identity check",
+    "from": {
+     "session": "identity_verified"
+    },
+    "prerequisite": true
+   },
+   "requester_id": {
+    "type": "str",
+    "meaning": "Account ID of the person the agent is talking to",
+    "from": {
+     "session": "requester_id"
+    }
+   },
+   "is_owner": {
+    "type": "bool",
+    "meaning": "Whether the requester is the owner of the account",
+    "from": {
+     "eq": [
+      {
+       "session": "requester_id"
+      },
+      {
+       "arg": "account_id"
+      }
+     ]
+    },
+    "tools": [
+     "reset_password"
+    ]
+   },
+   "is_manager": {
+    "type": "bool",
+    "meaning": "Whether the requester is the manager of the account",
+    "from": {
+     "eq": [
+      {
+       "session": "requester_id"
+      },
+      {
+       "get": {
+        "get": {
+         "state": "accounts"
+        },
+        "key": {
+         "arg": "account_id"
+        }
+       },
+       "key": "manager_id"
+      }
+     ]
+    },
+    "tools": [
+     "reset_password"
+    ]
+   },
+   "password_resets_today": {
+    "type": "int",
+    "meaning": "Number of password resets today for the account",
+    "from": {
+     "get": {
+      "get": {
+       "state": "accounts"
+      },
+      "key": {
+       "arg": "account_id"
+      }
+     },
+     "key": "password_resets_today"
+    },
+    "tools": [
+     "reset_password"
+    ]
+   },
+   "ticket_approved": {
+    "type": "bool",
+    "meaning": "Whether the access ticket is approved",
+    "from": {
+     "get": {
+      "get": {
+       "state": "tickets"
+      },
+      "key": {
+       "arg": "ticket_id"
+      }
+     },
+     "key": "approved"
+    },
+    "tools": [
+     "grant_access"
+    ]
+   },
+   "ticket_for_account": {
+    "type": "bool",
+    "meaning": "Whether the ticket is for the account in the call",
+    "from": {
+     "eq": [
+      {
+       "get": {
+        "get": {
+         "state": "tickets"
+        },
+        "key": {
+         "arg": "ticket_id"
+        }
+       },
+       "key": "account_id"
+      },
+      {
+       "arg": "account_id"
+      }
+     ]
+    },
+    "tools": [
+     "grant_access"
+    ]
+   },
+   "account_employment": {
+    "type": "str",
+    "meaning": "employment type of the target account",
+    "from": {
+     "get": {
+      "get": {
+       "state": "accounts"
+      },
+      "key": {
+       "arg": "account_id"
+      }
+     },
+     "key": "employment"
+    },
+    "values": [
+     "employee",
+     "contractor"
+    ],
+    "tools": [
+     "reset_password",
+     "grant_access",
+     "close_account"
+    ]
+   },
+   "team_member_count": {
+    "type": "int",
+    "meaning": "Number of members in the team",
+    "from": {
+     "get": {
+      "get": {
+       "state": "teams"
+      },
+      "key": {
+       "arg": "team_id"
+      }
+     },
+     "key": "member_count"
+    },
+    "tools": [
+     "order_hardware"
+    ]
+   },
+   "confirmed": {
+    "type": "bool",
+    "meaning": "Whether the user explicitly confirmed this hardware order",
+    "from": {
+     "confirmed": "call"
+    },
+    "tools": [
+     "order_hardware"
+    ],
+    "prerequisite": true
+   },
+   "account_status": {
+    "type": "str",
+    "meaning": "Status of the account",
+    "from": {
+     "get": {
+      "get": {
+       "state": "accounts"
+      },
+      "key": {
+       "arg": "account_id"
+      }
+     },
+     "key": "status"
+    },
+    "values": [
+     "active",
+     "left"
+    ],
+    "tools": [
+     "close_account"
+    ]
+   },
+   "days_since_last_day": {
+    "type": "int",
+    "meaning": "Days since the account holder's last working day",
+    "from": {
+     "get": {
+      "get": {
+       "state": "accounts"
+      },
+      "key": {
+       "arg": "account_id"
+      }
+     },
+     "key": "days_since_last_day"
+    },
+    "tools": [
+     "close_account"
+    ]
+   },
+   "ticket_kind": {
+    "type": "str",
+    "meaning": "kind of the ticket",
+    "from": {
+     "get": {
+      "get": {
+       "state": "tickets"
+      },
+      "key": {
+       "arg": "ticket_id"
+      }
+     },
+     "key": "kind"
+    },
+    "values": [
+     "access"
+    ],
+    "tools": [
+     "grant_access"
+    ]
+   }
+  }
+ }
+}

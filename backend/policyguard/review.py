@@ -4,7 +4,7 @@ import time
 
 from .agents import digest
 from .lowering import evaluate_lowered, lower
-from .models import Compare, Exists, Fact, Junction, Negation, PolicyDraft, SourceDocument
+from .models import Compare, Exists, Junction, Negation, PolicyDraft, SourceDocument, operand_facts
 from .reference import evaluate_reference
 from .policy import ENGINE_ERRORS, Decision, OpaPolicy, Snapshot, fired_rules
 
@@ -26,8 +26,7 @@ TOOL_FACTS = {
 def _referenced_facts(expression):
     if isinstance(expression, Compare):
         for side in (expression.left, expression.right):
-            if isinstance(side, Fact):
-                yield side.fact
+            yield from operand_facts(side)
     elif isinstance(expression, Exists):
         yield expression.operand.fact
     elif isinstance(expression, Junction):

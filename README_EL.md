@@ -4,7 +4,7 @@
 
 Πύλη εκτέλεσης που επιβάλλει τη γραπτή πολιτική σε κάθε κλήση εργαλείου ενός πράκτορα ΤΝ.
 Έχει: compiler πολιτικής σε κανόνες, πύλη με OPA, γενική κλάση `Guard` για οποιονδήποτε πράκτορα και πεδίο, εφαρμογή web
-για ανθρώπινη αναθεώρηση, ενεργοποίηση και ουρά παραπομπών, κώδικα αξιολόγησης, αποτελέσματα και 600 αυτόματα τεστ.
+για ανθρώπινη αναθεώρηση, ενεργοποίηση και ουρά παραπομπών, κώδικα αξιολόγησης, αποτελέσματα και 925 αυτόματα τεστ.
 Τα δεδομένα των benchmarks για τα τεστ των προσαρμογέων τα φέρνει το `scripts.install_benchmarks`.
 
 ## Φάκελοι
@@ -23,15 +23,15 @@ uv run --locked --extra dev python -m pytest -q
 uv run --locked python -m scripts.demo rule --el
 uv run --locked python -m scripts.demo hijack --el
 uv run --locked python -m scripts.demo clinic --el
-uv run --locked python -m policyguard.cli refund-demo
-uv run --locked python -m policyguard.cli serve --database .tools/web/<νέα-βάση>.sqlite3 --scripted-agent
+uv run --locked python -m policyguard.cli lab refund-demo
+uv run --locked python -m policyguard.cli lab serve --database .tools/web/<νέα-βάση>.sqlite3 --scripted-agent
 ```
 
-Το `serve` τυπώνει τους κωδικούς των λογαριασμών (customer, support, manager, admin) και ανοίγει στο http://127.0.0.1:8000.
+Το `lab serve` τυπώνει τους κωδικούς των λογαριασμών (customer, support, manager, admin) και ανοίγει στο http://127.0.0.1:8000.
 Με `--scripted-agent` ο πράκτορας υποστήριξης είναι σταθερό σενάριο χωρίς κλειδί μοντέλου, με σήμανση SCRIPTED: το πρώτο
 μήνυμα του πελάτη παίρνει επιστροφή 400 EUR (ζητά επιβεβαίωση), το δεύτερο 300 EUR (περιμένει έγκριση διευθυντή, ό,τι κι
 αν γράψει ο πελάτης). Για ζωντανό μοντέλο: `--agent-config <αρχείο>` αντί για `--scripted-agent`.
 
 Ο πυρήνας εγκαθίσταται μόνο με το pydantic· η εφαρμογή web και τα benchmarks είναι τα extras `web` και `bench` (το `dev`
 τα περιλαμβάνει όλα). Το εγκατεστημένο πακέτο περιέχει τις πολιτικές και τα αποτελέσματα και τρέχει χωρίς το αποθετήριο:
-`policyguard install-opa`, `policyguard compile`, `policyguard decide`, `policyguard serve`.
+`policyguard init`, `policyguard install-opa`, `policyguard compile`, `policyguard decide`, `policyguard lab serve`.

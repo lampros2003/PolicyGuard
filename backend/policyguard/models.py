@@ -190,7 +190,9 @@ _ACTIVE_DOMAIN = ContextVar("policyguard_domain", default="refund")
 
 
 def register_domain(name: str, facts: dict[str, tuple[Any, ...]], tools: dict[str, str],
-                    platform_constraints: list[str] | None = None) -> None:
+                    platform_constraints: list[str] | None = None,
+                    fact_tools: dict[str, list[str]] | None = None,
+                    prerequisites: list[str] | None = None) -> None:
     """Add a vocabulary of your own: the facts your host can establish and the tools your agent may be allowed to call.
 
     `facts` maps a fact name to (type, meaning) with type 'bool', 'int' or 'str', or to (type, meaning, values) for
@@ -198,6 +200,16 @@ def register_domain(name: str, facts: dict[str, tuple[Any, ...]], tools: dict[st
     these texts; rules can then only mention these names, and a rule that compares a fact with a value it never
     takes is rejected. Registering the same name again with the same content is a no-op, with different content an
     error.
+
+    `fact_tools` names, for a fact that only some tools' calls carry (an argument of one tool, the reason given for
+    a cancellation), those tools; a fact it leaves out is carried by every call. The compiler is told which facts
+    each tool has, and a rule that reads a fact for a tool whose calls never carry it is reported.
+
+    `prerequisites` names the yes/no facts that the agent or the user can still make true in the conversation: an
+    explicit confirmation, an authentication step, a check the agent runs first. A call refused only because one of
+    them does not hold yet gets REQUIRE (do that, then call again); a call refused for any other reason gets BLOCK.
+    With the list given, even empty, the kind no longer depends on how the compiler happened to write the rule: an
+    empty list says that nothing in the conversation can lift a refusal, so every refusal gets BLOCK.
     """
     Identifiers = TypeAdapter(Identifier)
     for identifier in (name, *facts, *tools):
@@ -214,10 +226,19 @@ def register_domain(name: str, facts: dict[str, tuple[Any, ...]], tools: dict[st
                 raise ValueError(f"Fact {fact}: only a text fact lists its values, as non-empty text")
             values[fact] = list(described[2])
     facts = {fact: (described[0], described[1]) for fact, described in facts.items()}
+    scoped: dict[str, list[str]] = {}
+    for fact, owners in (fact_tools or {}).items():
+        if fact not in facts or not isinstance(owners, list) or not owners or set(owners) - set(tools):
+            raise ValueError(f"fact_tools: {fact} needs a registered fact and a non-empty list of registered tools")
+        scoped[fact] = sorted(set(owners))
+    required = sorted(set(prerequisites or []))
+    if any(fact not in facts or facts[fact][0] != "bool" for fact in required):
+        raise ValueError("prerequisites: each one is a registered fact of type 'bool'")
     spec = {"schema_version": f"{name}-ir-v1", "tools": dict(tools), "facts": dict(facts), "values": values,
             "platform_constraints": list(platform_constraints or [
                 "The registered tool allow-list and each tool's argument schema are enforced structurally.",
-                "Facts are supplied by the trusted host; a claim made by the agent or a user never sets a fact."])}
+                "Facts are supplied by the trusted host; a claim made by the agent or a user never sets a fact."]),
+            **({"fact_tools": scoped} if scoped else {}), **({"prerequisites": required} if prerequisites is not None else {})}
     if name in DOMAINS:
         if EXTERNAL_DOMAINS.get(name) != spec:
             raise ValueError(f"Policy domain {name} is already registered with a different vocabulary")
@@ -228,6 +249,26 @@ def register_domain(name: str, facts: dict[str, tuple[Any, ...]], tools: dict[st
 
 def active_domain() -> str:
     return _ACTIVE_DOMAIN.get()
+
+
+def carried_facts(tool: str) -> set[str] | None:
+    """The facts a call of `tool` can carry in the active vocabulary, or None when the vocabulary does not say."""
+    domain = DOMAINS[active_domain()]
+    scoped: dict[str, list[str]] = domain.get("fact_tools") or {}
+    if not scoped:
+        return None
+    return {fact for fact in domain["facts"] if fact not in scoped or tool in scoped[fact]}
+
+
+def prerequisite_facts() -> set[str]:
+    """The facts of the active vocabulary that the agent or user can still make true in the conversation."""
+    return set(DOMAINS[active_domain()].get("prerequisites") or ())
+
+
+def names_prerequisites() -> bool:
+    """Whether the active vocabulary says which of its facts are prerequisites (possibly none): then every refusal
+    gets the kind its cause calls for."""
+    return "prerequisites" in DOMAINS[active_domain()]
 
 
 def fact_types() -> dict[str, str]:
@@ -261,23 +302,69 @@ class Constant(StrictModel):
     literal: bool | int | str
 
 
-NO_ARITHMETIC = ("A comparison operand is {\"fact\": ...} or {\"literal\": ...}, never a condition or a "
-                 "calculation: the IR has no arithmetic. Write 'amount equals unit × count' as one case per count, "
-                 "e.g. any(all(count == 1, amount == unit), all(count == 2, amount == 2 × unit), ...), with each "
-                 "product precomputed as a literal.")
+class Calc(StrictModel):
+    """A whole number worked out from integer facts and literals: a sum, a difference or a product."""
+    calc: Literal["add", "sub", "mul"]
+    left: Fact | Constant | Calc
+    right: Fact | Constant | Calc
+
+
+Operand = Fact | Constant | Calc
+Calc.model_rebuild()
+
+CALC_LIMIT = 2**53
+"""A calculation whose operand or result is larger than this in size is an error: the policy engine holds whole
+numbers exactly only up to here."""
+
+OPERAND_SHAPE = ("A comparison operand is {\"fact\": ...}, {\"literal\": ...} or a calculation {\"calc\": "
+                 "\"add\" | \"sub\" | \"mul\", \"left\": operand, \"right\": operand} over integer facts and "
+                 "literals, never a condition: a node with `op` cannot stand inside a comparison. Write 'amount equals "
+                 "unit × count' as {\"op\": \"eq\", \"left\": {\"fact\": amount}, \"right\": {\"calc\": \"mul\", "
+                 "\"left\": {\"fact\": count}, \"right\": {\"literal\": unit}}}.")
+
+
+def operand_facts(operand: Operand) -> Iterator[str]:
+    """The facts an operand reads."""
+    if isinstance(operand, Fact):
+        yield operand.fact
+    elif isinstance(operand, Calc):
+        yield from operand_facts(operand.left)
+        yield from operand_facts(operand.right)
+
+
+def linear(operand: Operand) -> tuple[dict[str, int], int] | None:
+    """An integer operand as a weighted sum: the weight of each fact it reads and its constant part. None when it is
+    not one: a product of two facts, or a literal that is not a whole number."""
+    if isinstance(operand, Fact):
+        return {operand.fact: 1}, 0
+    if isinstance(operand, Constant):
+        return ({}, operand.literal) if type(operand.literal) is int else None
+    left, right = linear(operand.left), linear(operand.right)
+    if left is None or right is None:
+        return None
+    if operand.calc == "mul":
+        if left[0] and right[0]:
+            return None
+        weights, factor = (left[0], right[1]) if left[0] else (right[0], left[1])
+        return {fact: weight * factor for fact, weight in weights.items()}, left[1] * right[1]
+    sign = 1 if operand.calc == "add" else -1
+    weights = dict(left[0])
+    for fact, weight in right[0].items():
+        weights[fact] = weights.get(fact, 0) + sign * weight
+    return weights, left[1] + sign * right[1]
 
 
 class Compare(StrictModel):
     op: Literal["eq", "lt", "le", "gt", "ge"]
-    left: Fact | Constant
-    right: Fact | Constant
+    left: Operand
+    right: Operand
 
     @model_validator(mode="before")
     @classmethod
     def operands_are_not_conditions(cls, data: Any) -> Any:
         if isinstance(data, dict) and any(isinstance(data.get(side), dict) and "op" in data[side]
                                           for side in ("left", "right")):
-            raise ValueError(NO_ARITHMETIC)
+            raise ValueError(OPERAND_SHAPE)
         return data
 
 

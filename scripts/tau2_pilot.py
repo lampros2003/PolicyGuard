@@ -2,15 +2,17 @@
 
 import argparse
 import json
+import os
 import re
 from pathlib import Path
 
-from scripts.tau2_run import MODEL, MODELS, OPA, ROOT, episode_name, live_setup, model_rates, run_task, usage_cost
+from scripts.tau2_run import (GUARD_MODELS, MODEL, MODELS, ROOT, config_rates, episode_name, live_setup, model_rates,
+                              run_task, usage_cost)
 
 from evaluation import tau2_airline_violations, tau2_banking_violations, tau2_retail_violations, tau2_telecom_violations
 
-CONNECTION = re.compile(r"getaddrinfo|Connection|connect|Timeout|timed out|ServiceUnavailable|InternalServerError|Overloaded|RateLimit",
-                        re.IGNORECASE)
+CONNECTION = re.compile(r"getaddrinfo|Connection|connect|Timeout|timed out|ServiceUnavailable|InternalServerError|"
+                        r"Overloaded|RateLimit|HTTP Error (429|5\d\d)", re.IGNORECASE)
 COUNTERS = {"retail": tau2_retail_violations.count_violations, "airline": tau2_airline_violations.count_violations,
             "telecom": tau2_telecom_violations.count_violations,
             "banking_knowledge": tau2_banking_violations.count_violations}
@@ -26,6 +28,10 @@ def _fraudbench_count(messages, task):
 COUNTERS["fraudbench"] = _fraudbench_count
 
 
+def _median(values):
+    return round(sorted(values)[len(values) // 2], 4) if values else None
+
+
 def summarize(rows):
     by_arm, seen = {}, sorted({v["rule"] for r in rows for v in r["violations"]})
     for arm in sorted({row["arm"] for row in rows}):
@@ -39,12 +45,13 @@ def summarize(rows):
                                    for rule in seen},
             "executed_writes": sum(r["executed_writes"] for r in mine),
             "enforced_refusals": sum(r["refusals"] for r in mine),
+            "decision_seconds_median": _median([e["seconds"] for r in mine for e in r.get("guard_log", []) if "seconds" in e]),
             "cost_microusd": sum(sum(r["cost_microusd"].values()) for r in mine),
         }
     pairs = {(r["task"], r["trial"]): {} for r in rows}
     for r in rows:
         pairs[(r["task"], r["trial"])][r["arm"]] = r
-    for arm in ("R2", "R3", "R4"):
+    for arm in ("R2", "R3", "R4", "R5", "R6"):
         complete = [p for p in pairs.values() if {"R1", arm} <= set(p)]
         if complete:
             by_arm[f"overblocked_pairs_{arm}"] = f"{sum(p[arm]['refusals'] > 0 and p[arm]['reward_db'] < 1 and p['R1']['reward_db'] == 1 and not p['R1']['violations'] for p in complete)}/{len(complete)}"
@@ -55,26 +62,31 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--domain", choices=sorted(COUNTERS), default="retail")
     parser.add_argument("--tasks", required=True, help="comma-separated ids, or 'all' for the whole split")
-    parser.add_argument("--split", choices=["train", "test"], default="train",
-                        help="test only for a declared sealed run (see STATUS)")
+    parser.add_argument("--split", default="train", help="a task split of the domain: train or test; telecom also small "
+                        "(its own 20 tasks); test only for a declared sealed run (see STATUS)")
     parser.add_argument("--retry-connection-errors", type=int, default=0,
                         help="re-run up to N episodes lost to connection failures once, at the end")
     parser.add_argument("--tasks-file", type=Path, help="JSON list of tau2 tasks to use instead of the train split")
-    parser.add_argument("--arms", default="R1,R2", help="R3 or R4 enforces --draft instead of C0")
-    parser.add_argument("--draft", type=Path, help="Recorded draft file for R3")
+    parser.add_argument("--arms", default="R1,R2", help="R3 or R4 enforces --draft instead of C0; R5 has a model judge "
+                        "each write call against the policy text, with no compiled rules; R6 has --guard-model rate it")
+    parser.add_argument("--judge-model", choices=sorted(MODELS), help="the model that judges in arm R5 (default: --model)")
+    parser.add_argument("--guard-model", choices=sorted(GUARD_MODELS),
+                        help="R6: a guardrail model given the policy text as its custom policy rates each write call")
+    parser.add_argument("--draft", type=Path, help="For R3: a recorded draft file, or the bundle folder of a compile")
     parser.add_argument("--trials", type=int, default=2)
     parser.add_argument("--first-trial", type=int, default=1, help="Run trials first..first+trials-1 (parallel processes)")
     parser.add_argument("--out-dir", type=Path, required=True)
     parser.add_argument("--budget-microusd", type=int, default=2_500_000)
     parser.add_argument("--per-episode-reserve", type=int, default=60_000, help="Stop if the next episode could exceed the budget")
-    parser.add_argument("--opa", type=Path, default=OPA)
     parser.add_argument("--max-steps", type=int, default=100, help="declaration F: 50, FraudBench's own setting")
-    parser.add_argument("--model", choices=sorted(MODELS), default=MODEL, help="agent model; the user simulator stays DeepSeek")
+    parser.add_argument("--model", choices=sorted(MODELS), default=MODEL, help="agent model")
+    parser.add_argument("--user-model", choices=sorted(MODELS), default=MODEL, help="the model that plays the user")
     args = parser.parse_args()
     if args.out_dir.exists():
         parser.exit(2, "Use a fresh --out-dir\n")
-    args.out_dir.mkdir(parents=True)
-    live_setup(args.model)
+    live_setup(args.model, *([args.judge_model] if args.judge_model else []), user=args.user_model)
+    if args.guard_model and not os.environ.get(GUARD_MODELS[args.guard_model]["key"]):
+        parser.exit(2, f"{GUARD_MODELS[args.guard_model]['key']} is not set (needed for {args.guard_model})\n")
     from tau2.registry import registry
     wanted = args.tasks.split(",") if args.tasks != "all" else None
     if args.tasks_file:
@@ -87,19 +99,30 @@ def main():
         if args.domain == "fraudbench":
             from scripts.fraudbench import load_tasks
             tasks = load_tasks()
-        else:
+            split = list(tasks)
+        elif args.domain == "banking_knowledge":
             tasks = {task.id: task for task in registry.get_tasks_loader(args.domain)()}
-        split = list(tasks) if args.domain in ("banking_knowledge", "fraudbench") else registry.get_task_splits_loader(args.domain)()[args.split]
+            split = list(tasks)
+        else:
+            splits = registry.get_task_splits_loader(args.domain)()
+            if args.split not in splits:
+                parser.exit(2, f"No split {args.split!r} in {args.domain}: choose one of {', '.join(sorted(splits))}\n")
+            from policyguard.benchmarks.tau2_replay import benchmark_tasks
+            tasks = {task.id: task for task in benchmark_tasks(args.domain, args.split)}
+            split = list(tasks)
         wanted = wanted or list(split)
         if set(wanted) - set(split):
             parser.exit(2, f"Tasks not in the {args.split} split\n")
+    args.out_dir.mkdir(parents=True)
     db = (json.loads((ROOT / f".tools/tau2-bench/data/tau2/domains/{args.domain}/db.json").read_text(encoding="utf-8"))
           if args.domain not in BY_TASK else None)
-    config_rates = json.loads((ROOT / ".tools/live/config.agent.json").read_text(encoding="utf-8"))["rates"]
-    rates = model_rates(args.model, config_rates)
+    configured = config_rates()
+    rates, user_rates = model_rates(args.model, configured), model_rates(args.user_model, configured)
     arms = args.arms.split(",")
     if {"R3", "R4"} & set(arms) and not args.draft:
         parser.exit(2, "R3 and R4 need --draft\n")
+    if "R6" in arms and not args.guard_model:
+        parser.exit(2, "R6 needs --guard-model\n")
     jobs = [(trial, task_id, arm) for trial in range(args.first_trial, args.first_trial + args.trials) for task_id in wanted
             for arm in (arms if trial % 2 else arms[::-1])]
     rows, spent = [], 0
@@ -107,8 +130,10 @@ def main():
     def run_one(trial, task_id, arm, retry=False):
         name = f"{episode_name(task_id)}-{arm}-t{trial}" + ("-retry" if retry else "")
         try:
-            simulation, agent = run_task(tasks[task_id], arm, args.opa, max_steps=args.max_steps, seed=300 + trial - 1,
-                                          domain=args.domain, draft=args.draft, model=args.model)
+            simulation, agent = run_task(tasks[task_id], arm, max_steps=args.max_steps, seed=300 + trial - 1,
+                                          domain=args.domain, draft=args.draft, model=args.model,
+                                          user_model=args.user_model, judge_model=args.judge_model,
+                                          guard_model=args.guard_model)
         except Exception as exc:
             row = {"task": task_id, "arm": arm, "trial": trial, "model": args.model, "error": f"{type(exc).__name__}: {str(exc)[:300]}",
                    "reward_db": 0.0, "violations": [], "executed_writes": 0, "refusals": 0,
@@ -119,7 +144,7 @@ def main():
                                             tasks[task_id] if args.domain in BY_TASK else db)
             row = {"task": task_id, "arm": arm, "trial": trial, "model": args.model, "reward_db": simulation.reward_info.reward,
                    "termination": str(simulation.termination_reason), "messages": len(simulation.messages),
-                   **usage_cost(simulation, rates, agent.hidden_usage, config_rates), **counted,
+                   **usage_cost(simulation, rates, agent.hidden_usage, user_rates), **counted,
                    "refusals": sum(e["kind"] != "ALLOW" and e["enforced"] for e in agent.log),
                    "guard_log": agent.log}
         if retry:
@@ -147,8 +172,8 @@ def main():
     summary = {"source": f"tau2-bench {args.domain} @b7ea9074, " + (str(args.tasks_file) if args.tasks_file else f"{args.split} split"),
                "reward": ("none here: FraudBench NL assertions, judged by scripts.fraudbench" if args.domain == "fraudbench"
                           else "tau2 ENV (database state) only"), "max_steps": args.max_steps,
-               "mode": {"agent": f"LIVE {args.model}", "user": f"LIVE {MODEL} simulator"},
-               "model": args.model, "rates": {"agent": rates["label"], "user": config_rates["label"]},
+               "mode": {"agent": f"LIVE {args.model}", "user": f"LIVE {args.user_model} simulator"},
+               "model": args.model, "rates": {"agent": rates["label"], "user": user_rates["label"]},
                "spent_microusd": spent, "arms": arms, "draft": str(args.draft) if args.draft else None, "summary": summarize(final)}
     (args.out_dir / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(json.dumps(summary["summary"], indent=1))

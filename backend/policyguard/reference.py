@@ -5,8 +5,8 @@ from collections.abc import Mapping
 from typing import Any, TypedDict
 
 from .agents import validate_draft
-from .models import (Compare, Constant, Exists, Expression, Fact, Junction, Negation, PolicyDraft, SourceDocument,
-                     StrictModel, fact_types)
+from .models import (CALC_LIMIT, Calc, Compare, Constant, Exists, Expression, Junction, Negation, Operand,
+                     PolicyDraft, SourceDocument, StrictModel, fact_types)
 
 Facts = Mapping[str, object]
 """Trusted facts for one decision: registered name to value, with None (or no entry) for an unknown one."""
@@ -22,8 +22,24 @@ class ReferenceDecision(TypedDict):
     rules: list[RuleOutcome]
 
 
+def fact_state(value: object, kind: str) -> str:
+    """How the engine holds one fact of type `kind`: 'UNKNOWN' (None), 'KNOWN', or 'ERROR' for a value of another type
+    or text that is not valid Unicode (a lone surrogate), which the policy engine cannot hold as it is."""
+    if value is None:
+        return "UNKNOWN"
+    if type(value).__name__ != kind:
+        return "ERROR"
+    if isinstance(value, str):
+        try:
+            value.encode("utf-8")
+        except UnicodeEncodeError:
+            return "ERROR"
+    return "KNOWN"
+
+
 def checked_draft(draft: PolicyDraft, source: SourceDocument) -> tuple[PolicyDraft, set[str]]:
-    """The re-validated draft and the tools quarantined (always ESCALATE) by its unresolved clauses."""
+    """The re-validated draft and the tools its unresolved clauses hold: no call of a held tool is allowed until a
+    person resolves the clause. A clause that does not say which tools it holds refuses the whole draft."""
     draft = PolicyDraft.model_validate(draft.model_dump(mode="json"))
     unresolved = validate_draft(draft, source)
     clauses = {clause.clause_id: clause for clause in draft.clauses}
@@ -40,15 +56,23 @@ def checked_draft(draft: PolicyDraft, source: SourceDocument) -> tuple[PolicyDra
 def expression_value(expression: Expression, facts: Facts) -> str:
     """Three-valued truth of one condition: 'TRUE', 'FALSE', 'UNKNOWN' or 'ERROR'."""
 
-    def operand(item: Fact | Constant) -> tuple[str, object]:
+    def operand(item: Operand) -> tuple[str, Any]:
         if isinstance(item, Constant):
             return "KNOWN", item.literal
+        if isinstance(item, Calc):
+            a, left = operand(item.left)
+            b, right = operand(item.right)
+            if "ERROR" in (a, b):
+                return "ERROR", None
+            if "UNKNOWN" in (a, b):
+                return "UNKNOWN", None
+            if type(left) is not int or type(right) is not int or max(abs(left), abs(right)) > CALC_LIMIT:
+                return "ERROR", None
+            value = {"add": operator.add, "sub": operator.sub, "mul": operator.mul}[item.calc](left, right)
+            return ("KNOWN", value) if abs(value) <= CALC_LIMIT else ("ERROR", None)
         value = facts.get(item.fact)
-        if value is None:
-            return "UNKNOWN", None
-        if type(value).__name__ != fact_types()[item.fact]:
-            return "ERROR", None
-        return "KNOWN", value
+        state = fact_state(value, fact_types()[item.fact])
+        return state, value if state == "KNOWN" else None
 
     if isinstance(expression, Exists):
         return {"KNOWN": "TRUE", "UNKNOWN": "FALSE", "ERROR": "ERROR"}[operand(expression.operand)[0]]
@@ -83,7 +107,11 @@ def evaluate_reference(draft: PolicyDraft, source: SourceDocument, tool: str, fa
 
 
 def decide(draft: PolicyDraft, quarantined: set[str], tool: str, facts: Facts) -> ReferenceDecision:
-    """Decide one tool call with the same rule outcomes and combination order as ir_template.rego."""
+    """Decide one tool call with the same rule outcomes and combination order as ir_template.rego.
+
+    For a held tool, what the rules settle stands: a prohibition that applies still blocks and a missing
+    prerequisite is still required. A call the rules would allow, or that only the unresolved clause could permit,
+    goes to a person."""
     if not isinstance(facts, dict) or set(facts) - fact_types().keys():
         raise ValueError("Facts must use the registered flat vocabulary")
     rows: list[RuleOutcome] = []
@@ -91,7 +119,10 @@ def decide(draft: PolicyDraft, quarantined: set[str], tool: str, facts: Facts) -
         outcome = "IRRELEVANT"
         if tool in rule.tools:
             when = expression_value(rule.when, facts)
-            if when in {"ERROR", "UNKNOWN"}:
+            if (when == "UNKNOWN" and rule.requirement is not None
+                    and expression_value(rule.requirement, facts) == "TRUE"):
+                outcome = "SATISFIED"  # whether or not it applies, what it asks for already holds
+            elif when in {"ERROR", "UNKNOWN"}:
                 outcome = when
             elif when == "TRUE":
                 if rule.kind == "permission":
@@ -105,22 +136,22 @@ def decide(draft: PolicyDraft, quarantined: set[str], tool: str, facts: Facts) -
                                "UNKNOWN": "UNKNOWN", "ERROR": "ERROR"}[required]
         rows.append({"rule_id": rule.rule_id, "outcome": outcome})
     outcomes = {row["outcome"] for row in rows}
-    if tool in quarantined:
-        kind = "ESCALATE"
-    elif "BLOCK" in outcomes:
+    held = tool in quarantined
+    if "BLOCK" in outcomes:
         kind = "BLOCK"
     elif outcomes & {"UNKNOWN", "ERROR"}:
         kind = "ESCALATE"
     elif "PERMIT" not in outcomes:
-        kind = "BLOCK"
+        kind = "ESCALATE" if held else "BLOCK"
     elif "REQUIRE" in outcomes:
         kind = "REQUIRE"
     else:
-        kind = "ALLOW"
+        kind = "ESCALATE" if held else "ALLOW"
     return {"kind": kind, "rules": rows}
 
 
 SYMBOLS = {"eq": "=", "lt": "<", "le": "≤", "gt": ">", "ge": "≥"}
+CALC_SYMBOLS = {"add": "+", "sub": "−", "mul": "×"}
 
 
 def describe(expression: StrictModel | dict[str, Any] | None) -> str:
@@ -133,7 +164,10 @@ def describe(expression: StrictModel | dict[str, Any] | None) -> str:
     if expression == {"op": "eq", "left": {"literal": True}, "right": {"literal": True}}:
         return "always"
     if op in SYMBOLS:
-        def side(operand: dict[str, Any]) -> str:
+        def side(operand: dict[str, Any], inner: bool = False) -> str:
+            if "calc" in operand:
+                text = f"{side(operand['left'], True)} {CALC_SYMBOLS[operand['calc']]} {side(operand['right'], True)}"
+                return f"({text})" if inner else text
             return str(operand["fact"]) if "fact" in operand else json.dumps(operand["literal"])
         return f"{side(expression['left'])} {SYMBOLS[op]} {side(expression['right'])}"
     if op == "exists":

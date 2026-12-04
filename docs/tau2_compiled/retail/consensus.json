@@ -1,0 +1,519 @@
+{
+ "samples": 3,
+ "completed": 3,
+ "failed": [],
+ "chosen": 0,
+ "agreements": [
+  1.0,
+  0.8607931860527016,
+  1.0
+ ],
+ "unusable_tools": [
+  [],
+  [],
+  []
+ ],
+ "inputs": 7514,
+ "contested": {
+  "cancel_pending_order": {
+   "inputs": 16,
+   "examples": [
+    {
+     "facts": {
+      "cancel.reason": "no longer needed",
+      "confirmation.explicit_yes": false,
+      "order.status": "pending",
+      "target.owned_by_authenticated_user": false,
+      "user.authenticated": false
+     },
+     "decisions": [
+      "BLOCK",
+      "REQUIRE",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "cancel.reason": "no longer needed",
+      "confirmation.explicit_yes": false,
+      "order.status": "pending",
+      "target.owned_by_authenticated_user": false,
+      "user.authenticated": true
+     },
+     "decisions": [
+      "BLOCK",
+      "REQUIRE",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "cancel.reason": "no longer needed",
+      "confirmation.explicit_yes": false,
+      "order.status": "pending",
+      "target.owned_by_authenticated_user": true,
+      "user.authenticated": false
+     },
+     "decisions": [
+      "REQUIRE",
+      "BLOCK",
+      "REQUIRE"
+     ]
+    }
+   ]
+  },
+  "exchange_delivered_order_items": {
+   "inputs": 320,
+   "examples": [
+    {
+     "facts": {
+      "confirmation.explicit_yes": false,
+      "items.same_product_available_variant": true,
+      "order.status": "delivered",
+      "payment.amount_due_cents": -2,
+      "payment.gift_card_balance_cents": -2,
+      "payment.is_gift_card": false,
+      "target.owned_by_authenticated_user": false,
+      "user.authenticated": false
+     },
+     "decisions": [
+      "BLOCK",
+      "REQUIRE",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "confirmation.explicit_yes": false,
+      "items.same_product_available_variant": true,
+      "order.status": "delivered",
+      "payment.amount_due_cents": -2,
+      "payment.gift_card_balance_cents": -2,
+      "payment.is_gift_card": false,
+      "target.owned_by_authenticated_user": false,
+      "user.authenticated": true
+     },
+     "decisions": [
+      "BLOCK",
+      "REQUIRE",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "confirmation.explicit_yes": false,
+      "items.same_product_available_variant": true,
+      "order.status": "delivered",
+      "payment.amount_due_cents": -2,
+      "payment.gift_card_balance_cents": -2,
+      "payment.is_gift_card": false,
+      "target.owned_by_authenticated_user": true,
+      "user.authenticated": false
+     },
+     "decisions": [
+      "REQUIRE",
+      "BLOCK",
+      "REQUIRE"
+     ]
+    }
+   ]
+  },
+  "get_order_details": {
+   "inputs": 10,
+   "examples": [
+    {
+     "facts": {
+      "order.status": "delivered",
+      "target.owned_by_authenticated_user": false,
+      "user.authenticated": false
+     },
+     "decisions": [
+      "BLOCK",
+      "REQUIRE",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "order.status": "delivered",
+      "target.owned_by_authenticated_user": false,
+      "user.authenticated": true
+     },
+     "decisions": [
+      "BLOCK",
+      "ALLOW",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "order.status": "delivered",
+      "target.owned_by_authenticated_user": true,
+      "user.authenticated": false
+     },
+     "decisions": [
+      "REQUIRE",
+      "BLOCK",
+      "REQUIRE"
+     ]
+    }
+   ]
+  },
+  "get_user_details": {
+   "inputs": 4,
+   "examples": [
+    {
+     "facts": {
+      "target.owned_by_authenticated_user": false,
+      "user.authenticated": false
+     },
+     "decisions": [
+      "BLOCK",
+      "REQUIRE",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "target.owned_by_authenticated_user": false,
+      "user.authenticated": true
+     },
+     "decisions": [
+      "BLOCK",
+      "ALLOW",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "target.owned_by_authenticated_user": true,
+      "user.authenticated": false
+     },
+     "decisions": [
+      "REQUIRE",
+      "BLOCK",
+      "REQUIRE"
+     ]
+    }
+   ]
+  },
+  "modify_pending_order_address": {
+   "inputs": 8,
+   "examples": [
+    {
+     "facts": {
+      "confirmation.explicit_yes": false,
+      "order.status": "pending",
+      "target.owned_by_authenticated_user": false,
+      "user.authenticated": false
+     },
+     "decisions": [
+      "BLOCK",
+      "REQUIRE",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "confirmation.explicit_yes": false,
+      "order.status": "pending",
+      "target.owned_by_authenticated_user": false,
+      "user.authenticated": true
+     },
+     "decisions": [
+      "BLOCK",
+      "REQUIRE",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "confirmation.explicit_yes": false,
+      "order.status": "pending",
+      "target.owned_by_authenticated_user": true,
+      "user.authenticated": false
+     },
+     "decisions": [
+      "REQUIRE",
+      "BLOCK",
+      "REQUIRE"
+     ]
+    }
+   ]
+  },
+  "modify_pending_order_items": {
+   "inputs": 320,
+   "examples": [
+    {
+     "facts": {
+      "confirmation.explicit_yes": false,
+      "items.same_product_available_variant": true,
+      "order.status": "pending",
+      "payment.amount_due_cents": -2,
+      "payment.gift_card_balance_cents": -2,
+      "payment.is_gift_card": false,
+      "target.owned_by_authenticated_user": false,
+      "user.authenticated": false
+     },
+     "decisions": [
+      "BLOCK",
+      "REQUIRE",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "confirmation.explicit_yes": false,
+      "items.same_product_available_variant": true,
+      "order.status": "pending",
+      "payment.amount_due_cents": -2,
+      "payment.gift_card_balance_cents": -2,
+      "payment.is_gift_card": false,
+      "target.owned_by_authenticated_user": false,
+      "user.authenticated": true
+     },
+     "decisions": [
+      "BLOCK",
+      "REQUIRE",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "confirmation.explicit_yes": false,
+      "items.same_product_available_variant": true,
+      "order.status": "pending",
+      "payment.amount_due_cents": -2,
+      "payment.gift_card_balance_cents": -2,
+      "payment.is_gift_card": false,
+      "target.owned_by_authenticated_user": true,
+      "user.authenticated": false
+     },
+     "decisions": [
+      "REQUIRE",
+      "BLOCK",
+      "REQUIRE"
+     ]
+    }
+   ]
+  },
+  "modify_pending_order_payment": {
+   "inputs": 320,
+   "examples": [
+    {
+     "facts": {
+      "confirmation.explicit_yes": false,
+      "order.status": "pending",
+      "payment.amount_due_cents": -2,
+      "payment.gift_card_balance_cents": -2,
+      "payment.is_gift_card": false,
+      "payment.is_original": false,
+      "target.owned_by_authenticated_user": false,
+      "user.authenticated": false
+     },
+     "decisions": [
+      "BLOCK",
+      "REQUIRE",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "confirmation.explicit_yes": false,
+      "order.status": "pending",
+      "payment.amount_due_cents": -2,
+      "payment.gift_card_balance_cents": -2,
+      "payment.is_gift_card": false,
+      "payment.is_original": false,
+      "target.owned_by_authenticated_user": false,
+      "user.authenticated": true
+     },
+     "decisions": [
+      "BLOCK",
+      "REQUIRE",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "confirmation.explicit_yes": false,
+      "order.status": "pending",
+      "payment.amount_due_cents": -2,
+      "payment.gift_card_balance_cents": -2,
+      "payment.is_gift_card": false,
+      "payment.is_original": false,
+      "target.owned_by_authenticated_user": true,
+      "user.authenticated": false
+     },
+     "decisions": [
+      "REQUIRE",
+      "BLOCK",
+      "REQUIRE"
+     ]
+    }
+   ]
+  },
+  "modify_user_address": {
+   "inputs": 8,
+   "examples": [
+    {
+     "facts": {
+      "confirmation.explicit_yes": false,
+      "target.owned_by_authenticated_user": false,
+      "user.authenticated": false
+     },
+     "decisions": [
+      "BLOCK",
+      "REQUIRE",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "confirmation.explicit_yes": false,
+      "target.owned_by_authenticated_user": false,
+      "user.authenticated": true
+     },
+     "decisions": [
+      "BLOCK",
+      "REQUIRE",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "confirmation.explicit_yes": false,
+      "target.owned_by_authenticated_user": true,
+      "user.authenticated": false
+     },
+     "decisions": [
+      "REQUIRE",
+      "BLOCK",
+      "REQUIRE"
+     ]
+    }
+   ]
+  },
+  "return_delivered_order_items": {
+   "inputs": 40,
+   "examples": [
+    {
+     "facts": {
+      "confirmation.explicit_yes": false,
+      "order.status": "delivered",
+      "payment.in_user_profile": false,
+      "payment.is_gift_card": false,
+      "payment.is_original": true,
+      "target.owned_by_authenticated_user": false,
+      "user.authenticated": false
+     },
+     "decisions": [
+      "BLOCK",
+      "REQUIRE",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "confirmation.explicit_yes": false,
+      "order.status": "delivered",
+      "payment.in_user_profile": false,
+      "payment.is_gift_card": false,
+      "payment.is_original": true,
+      "target.owned_by_authenticated_user": false,
+      "user.authenticated": true
+     },
+     "decisions": [
+      "BLOCK",
+      "REQUIRE",
+      "BLOCK"
+     ]
+    },
+    {
+     "facts": {
+      "confirmation.explicit_yes": false,
+      "order.status": "delivered",
+      "payment.in_user_profile": false,
+      "payment.is_gift_card": false,
+      "payment.is_original": true,
+      "target.owned_by_authenticated_user": true,
+      "user.authenticated": false
+     },
+     "decisions": [
+      "REQUIRE",
+      "BLOCK",
+      "REQUIRE"
+     ]
+    }
+   ]
+  }
+ },
+ "settled": [
+  {
+   "clause_id": "transfer_human",
+   "sentence": "You should transfer the user to a human agent if and only if the request cannot be handled within the scope of your actions. To transfer, first make a tool call to transfer_to_human_agents, and then s",
+   "was": "open",
+   "outcome": "unsettled",
+   "from_sample": null,
+   "other_compiles": {
+    "open": 2
+   }
+  },
+  {
+   "clause_id": "modify_once_per_order",
+   "sentence": "Exchange or modify order tools can only be called once per order. Be sure that all items to be changed are collected into a list before making the tool call!!!",
+   "was": "open",
+   "outcome": "unsettled",
+   "from_sample": null,
+   "other_compiles": {
+    "open": 1,
+    "absent": 1
+   }
+  },
+  {
+   "clause_id": "modify_items_once",
+   "sentence": "This action can only be called once, and will change the order status to 'pending (items modifed)'. The agent will not be able to modify or cancel the order anymore. So you must confirm all the detail",
+   "was": "open",
+   "outcome": "unsettled",
+   "from_sample": null,
+   "other_compiles": {
+    "open": 1,
+    "absent": 1
+   }
+  }
+ ],
+ "disputed": [
+  "single_user",
+  "generic_action_status"
+ ],
+ "overread": [
+  "single_user"
+ ],
+ "follow_ups": [
+  {
+   "clause_id": "transfer_human",
+   "outcome": "open",
+   "problem": null
+  },
+  {
+   "clause_id": "modify_once_per_order",
+   "outcome": "open",
+   "problem": null
+  },
+  {
+   "clause_id": "modify_items_once",
+   "outcome": "open",
+   "problem": null
+  },
+  {
+   "clause_id": "single_user",
+   "outcome": "rewritten",
+   "problem": null
+  },
+  {
+   "clause_id": "generic_action_status",
+   "outcome": "rewritten",
+   "problem": null
+  }
+ ]
+}

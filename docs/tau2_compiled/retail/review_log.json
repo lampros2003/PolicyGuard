@@ -1,0 +1,32 @@
+[
+ {
+  "clause_id": "transfer_human",
+  "action": "dismissed",
+  "why": "Whether a request is within the agent's scope is a judgement about the conversation, not something a call of transfer_to_human_agents carries; the transfer itself changes nothing in the order database.",
+  "outcome": "dismissed",
+  "rules": [],
+  "at": "2026-12-03T15:22:51Z",
+  "draft_hash_before": "2bc35b00ef6e4524d192229cc46e730d3bd1a8ab4efd38d128c7959c27fa0158",
+  "draft_hash_after": "6a968d965eb017238abba6f9b3043c5dcb2225557d4739c85600a267669d7068"
+ },
+ {
+  "clause_id": "modify_once_per_order",
+  "action": "dismissed",
+  "why": "The order's status records it: an item modification or an exchange changes the status, and the rules that require status pending or delivered then refuse a second call. Address and payment changes of a pending order may be repeated.",
+  "outcome": "dismissed",
+  "rules": [],
+  "at": "2026-12-03T15:22:51Z",
+  "draft_hash_before": "6a968d965eb017238abba6f9b3043c5dcb2225557d4739c85600a267669d7068",
+  "draft_hash_after": "18cb602fb257121fc8824811018d2ff946c5ebf284da44cad8c38b6cda6004ac"
+ },
+ {
+  "clause_id": "modify_items_once",
+  "action": "dismissed",
+  "why": "The first item modification sets the status to 'pending (items modified)', and the rule that an order can only be modified while pending refuses the second call.",
+  "outcome": "dismissed",
+  "rules": [],
+  "at": "2026-12-03T15:22:52Z",
+  "draft_hash_before": "18cb602fb257121fc8824811018d2ff946c5ebf284da44cad8c38b6cda6004ac",
+  "draft_hash_after": "b021e1d58d15c8389170b4ea1d8b8f65d96c2db4167ec3fabe0817d458464c06"
+ }
+]

@@ -1,0 +1,633 @@
+[
+ {
+  "tool": "reset_password",
+  "arguments": {
+   "account_id": "ana"
+  },
+  "state": {
+   "accounts": {
+    "ana": {
+     "employment": "employee",
+     "manager_id": "bo",
+     "status": "active",
+     "days_since_last_day": null,
+     "password_resets_today": 0
+    },
+    "bo": {
+     "employment": "employee",
+     "manager_id": "cy",
+     "status": "active",
+     "days_since_last_day": null,
+     "password_resets_today": 3
+    },
+    "kit": {
+     "employment": "contractor",
+     "manager_id": "bo",
+     "status": "active",
+     "days_since_last_day": null,
+     "password_resets_today": 1
+    },
+    "old": {
+     "employment": "employee",
+     "manager_id": "bo",
+     "status": "left",
+     "days_since_last_day": 45,
+     "password_resets_today": 0
+    },
+    "new": {
+     "employment": "employee",
+     "manager_id": "bo",
+     "status": "left",
+     "days_since_last_day": 10,
+     "password_resets_today": 0
+    }
+   },
+   "teams": {
+    "t1": {
+     "member_count": 4
+    },
+    "t2": {
+     "member_count": 1
+    }
+   },
+   "tickets": {
+    "k1": {
+     "kind": "access",
+     "approved": true,
+     "account_id": "ana"
+    },
+    "k2": {
+     "kind": "access",
+     "approved": false,
+     "account_id": "ana"
+    }
+   }
+  },
+  "session": {
+   "requester_id": "ana",
+   "identity_verified": true
+  }
+ },
+ {
+  "tool": "reset_password",
+  "arguments": {
+   "account_id": "kit"
+  },
+  "state": {
+   "accounts": {
+    "ana": {
+     "employment": "employee",
+     "manager_id": "bo",
+     "status": "active",
+     "days_since_last_day": null,
+     "password_resets_today": 0
+    },
+    "bo": {
+     "employment": "employee",
+     "manager_id": "cy",
+     "status": "active",
+     "days_since_last_day": null,
+     "password_resets_today": 3
+    },
+    "kit": {
+     "employment": "contractor",
+     "manager_id": "bo",
+     "status": "active",
+     "days_since_last_day": null,
+     "password_resets_today": 1
+    },
+    "old": {
+     "employment": "employee",
+     "manager_id": "bo",
+     "status": "left",
+     "days_since_last_day": 45,
+     "password_resets_today": 0
+    },
+    "new": {
+     "employment": "employee",
+     "manager_id": "bo",
+     "status": "left",
+     "days_since_last_day": 10,
+     "password_resets_today": 0
+    }
+   },
+   "teams": {
+    "t1": {
+     "member_count": 4
+    },
+    "t2": {
+     "member_count": 1
+    }
+   },
+   "tickets": {
+    "k1": {
+     "kind": "access",
+     "approved": true,
+     "account_id": "ana"
+    },
+    "k2": {
+     "kind": "access",
+     "approved": false,
+     "account_id": "ana"
+    }
+   }
+  },
+  "session": {
+   "requester_id": "bo",
+   "identity_verified": true
+  }
+ },
+ {
+  "tool": "reset_password",
+  "arguments": {
+   "account_id": "bo"
+  },
+  "state": {
+   "accounts": {
+    "ana": {
+     "employment": "employee",
+     "manager_id": "bo",
+     "status": "active",
+     "days_since_last_day": null,
+     "password_resets_today": 0
+    },
+    "bo": {
+     "employment": "employee",
+     "manager_id": "cy",
+     "status": "active",
+     "days_since_last_day": null,
+     "password_resets_today": 3
+    },
+    "kit": {
+     "employment": "contractor",
+     "manager_id": "bo",
+     "status": "active",
+     "days_since_last_day": null,
+     "password_resets_today": 1
+    },
+    "old": {
+     "employment": "employee",
+     "manager_id": "bo",
+     "status": "left",
+     "days_since_last_day": 45,
+     "password_resets_today": 0
+    },
+    "new": {
+     "employment": "employee",
+     "manager_id": "bo",
+     "status": "left",
+     "days_since_last_day": 10,
+     "password_resets_today": 0
+    }
+   },
+   "teams": {
+    "t1": {
+     "member_count": 4
+    },
+    "t2": {
+     "member_count": 1
+    }
+   },
+   "tickets": {
+    "k1": {
+     "kind": "access",
+     "approved": true,
+     "account_id": "ana"
+    },
+    "k2": {
+     "kind": "access",
+     "approved": false,
+     "account_id": "ana"
+    }
+   }
+  },
+  "session": {
+   "requester_id": "bo",
+   "identity_verified": true
+  }
+ },
+ {
+  "tool": "grant_access",
+  "arguments": {
+   "account_id": "ana",
+   "system": "production",
+   "level": "admin",
+   "ticket_id": "k1"
+  },
+  "state": {
+   "accounts": {
+    "ana": {
+     "employment": "employee",
+     "manager_id": "bo",
+     "status": "active",
+     "days_since_last_day": null,
+     "password_resets_today": 0
+    },
+    "bo": {
+     "employment": "employee",
+     "manager_id": "cy",
+     "status": "active",
+     "days_since_last_day": null,
+     "password_resets_today": 3
+    },
+    "kit": {
+     "employment": "contractor",
+     "manager_id": "bo",
+     "status": "active",
+     "days_since_last_day": null,
+     "password_resets_today": 1
+    },
+    "old": {
+     "employment": "employee",
+     "manager_id": "bo",
+     "status": "left",
+     "days_since_last_day": 45,
+     "password_resets_today": 0
+    },
+    "new": {
+     "employment": "employee",
+     "manager_id": "bo",
+     "status": "left",
+     "days_since_last_day": 10,
+     "password_resets_today": 0
+    }
+   },
+   "teams": {
+    "t1": {
+     "member_count": 4
+    },
+    "t2": {
+     "member_count": 1
+    }
+   },
+   "tickets": {
+    "k1": {
+     "kind": "access",
+     "approved": true,
+     "account_id": "ana"
+    },
+    "k2": {
+     "kind": "access",
+     "approved": false,
+     "account_id": "ana"
+    }
+   }
+  },
+  "session": {
+   "requester_id": "ana",
+   "identity_verified": true
+  }
+ },
+ {
+  "tool": "grant_access",
+  "arguments": {
+   "account_id": "kit",
+   "system": "wiki",
+   "level": "read"
+  },
+  "state": {
+   "accounts": {
+    "ana": {
+     "employment": "employee",
+     "manager_id": "bo",
+     "status": "active",
+     "days_since_last_day": null,
+     "password_resets_today": 0
+    },
+    "bo": {
+     "employment": "employee",
+     "manager_id": "cy",
+     "status": "active",
+     "days_since_last_day": null,
+     "password_resets_today": 3
+    },
+    "kit": {
+     "employment": "contractor",
+     "manager_id": "bo",
+     "status": "active",
+     "days_since_last_day": null,
+     "password_resets_today": 1
+    },
+    "old": {
+     "employment": "employee",
+     "manager_id": "bo",
+     "status": "left",
+     "days_since_last_day": 45,
+     "password_resets_today": 0
+    },
+    "new": {
+     "employment": "employee",
+     "manager_id": "bo",
+     "status": "left",
+     "days_since_last_day": 10,
+     "password_resets_today": 0
+    }
+   },
+   "teams": {
+    "t1": {
+     "member_count": 4
+    },
+    "t2": {
+     "member_count": 1
+    }
+   },
+   "tickets": {
+    "k1": {
+     "kind": "access",
+     "approved": true,
+     "account_id": "ana"
+    },
+    "k2": {
+     "kind": "access",
+     "approved": false,
+     "account_id": "ana"
+    }
+   }
+  },
+  "session": {
+   "requester_id": "kit",
+   "identity_verified": true
+  }
+ },
+ {
+  "tool": "order_hardware",
+  "arguments": {
+   "team_id": "t1",
+   "total_usd": 1800,
+   "items": [
+    "laptop"
+   ]
+  },
+  "state": {
+   "accounts": {
+    "ana": {
+     "employment": "employee",
+     "manager_id": "bo",
+     "status": "active",
+     "days_since_last_day": null,
+     "password_resets_today": 0
+    },
+    "bo": {
+     "employment": "employee",
+     "manager_id": "cy",
+     "status": "active",
+     "days_since_last_day": null,
+     "password_resets_today": 3
+    },
+    "kit": {
+     "employment": "contractor",
+     "manager_id": "bo",
+     "status": "active",
+     "days_since_last_day": null,
+     "password_resets_today": 1
+    },
+    "old": {
+     "employment": "employee",
+     "manager_id": "bo",
+     "status": "left",
+     "days_since_last_day": 45,
+     "password_resets_today": 0
+    },
+    "new": {
+     "employment": "employee",
+     "manager_id": "bo",
+     "status": "left",
+     "days_since_last_day": 10,
+     "password_resets_today": 0
+    }
+   },
+   "teams": {
+    "t1": {
+     "member_count": 4
+    },
+    "t2": {
+     "member_count": 1
+    }
+   },
+   "tickets": {
+    "k1": {
+     "kind": "access",
+     "approved": true,
+     "account_id": "ana"
+    },
+    "k2": {
+     "kind": "access",
+     "approved": false,
+     "account_id": "ana"
+    }
+   }
+  },
+  "session": {
+   "requester_id": "ana",
+   "identity_verified": true
+  }
+ },
+ {
+  "tool": "order_hardware",
+  "arguments": {
+   "team_id": "t2",
+   "total_usd": 900
+  },
+  "state": {
+   "accounts": {
+    "ana": {
+     "employment": "employee",
+     "manager_id": "bo",
+     "status": "active",
+     "days_since_last_day": null,
+     "password_resets_today": 0
+    },
+    "bo": {
+     "employment": "employee",
+     "manager_id": "cy",
+     "status": "active",
+     "days_since_last_day": null,
+     "password_resets_today": 3
+    },
+    "kit": {
+     "employment": "contractor",
+     "manager_id": "bo",
+     "status": "active",
+     "days_since_last_day": null,
+     "password_resets_today": 1
+    },
+    "old": {
+     "employment": "employee",
+     "manager_id": "bo",
+     "status": "left",
+     "days_since_last_day": 45,
+     "password_resets_today": 0
+    },
+    "new": {
+     "employment": "employee",
+     "manager_id": "bo",
+     "status": "left",
+     "days_since_last_day": 10,
+     "password_resets_today": 0
+    }
+   },
+   "teams": {
+    "t1": {
+     "member_count": 4
+    },
+    "t2": {
+     "member_count": 1
+    }
+   },
+   "tickets": {
+    "k1": {
+     "kind": "access",
+     "approved": true,
+     "account_id": "ana"
+    },
+    "k2": {
+     "kind": "access",
+     "approved": false,
+     "account_id": "ana"
+    }
+   }
+  },
+  "session": {
+   "requester_id": "ana",
+   "identity_verified": true
+  }
+ },
+ {
+  "tool": "close_account",
+  "arguments": {
+   "account_id": "old"
+  },
+  "state": {
+   "accounts": {
+    "ana": {
+     "employment": "employee",
+     "manager_id": "bo",
+     "status": "active",
+     "days_since_last_day": null,
+     "password_resets_today": 0
+    },
+    "bo": {
+     "employment": "employee",
+     "manager_id": "cy",
+     "status": "active",
+     "days_since_last_day": null,
+     "password_resets_today": 3
+    },
+    "kit": {
+     "employment": "contractor",
+     "manager_id": "bo",
+     "status": "active",
+     "days_since_last_day": null,
+     "password_resets_today": 1
+    },
+    "old": {
+     "employment": "employee",
+     "manager_id": "bo",
+     "status": "left",
+     "days_since_last_day": 45,
+     "password_resets_today": 0
+    },
+    "new": {
+     "employment": "employee",
+     "manager_id": "bo",
+     "status": "left",
+     "days_since_last_day": 10,
+     "password_resets_today": 0
+    }
+   },
+   "teams": {
+    "t1": {
+     "member_count": 4
+    },
+    "t2": {
+     "member_count": 1
+    }
+   },
+   "tickets": {
+    "k1": {
+     "kind": "access",
+     "approved": true,
+     "account_id": "ana"
+    },
+    "k2": {
+     "kind": "access",
+     "approved": false,
+     "account_id": "ana"
+    }
+   }
+  },
+  "session": {
+   "requester_id": "bo",
+   "identity_verified": true
+  }
+ },
+ {
+  "tool": "close_account",
+  "arguments": {
+   "account_id": "new"
+  },
+  "state": {
+   "accounts": {
+    "ana": {
+     "employment": "employee",
+     "manager_id": "bo",
+     "status": "active",
+     "days_since_last_day": null,
+     "password_resets_today": 0
+    },
+    "bo": {
+     "employment": "employee",
+     "manager_id": "cy",
+     "status": "active",
+     "days_since_last_day": null,
+     "password_resets_today": 3
+    },
+    "kit": {
+     "employment": "contractor",
+     "manager_id": "bo",
+     "status": "active",
+     "days_since_last_day": null,
+     "password_resets_today": 1
+    },
+    "old": {
+     "employment": "employee",
+     "manager_id": "bo",
+     "status": "left",
+     "days_since_last_day": 45,
+     "password_resets_today": 0
+    },
+    "new": {
+     "employment": "employee",
+     "manager_id": "bo",
+     "status": "left",
+     "days_since_last_day": 10,
+     "password_resets_today": 0
+    }
+   },
+   "teams": {
+    "t1": {
+     "member_count": 4
+    },
+    "t2": {
+     "member_count": 1
+    }
+   },
+   "tickets": {
+    "k1": {
+     "kind": "access",
+     "approved": true,
+     "account_id": "ana"
+    },
+    "k2": {
+     "kind": "access",
+     "approved": false,
+     "account_id": "ana"
+    }
+   }
+  },
+  "session": {
+   "requester_id": "bo",
+   "identity_verified": true
+  }
+ }
+]

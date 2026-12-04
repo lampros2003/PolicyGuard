@@ -1,0 +1,24 @@
+{
+ "base_url": "https://integrate.api.nvidia.com/v1",
+ "model": "mistralai/mistral-large-4-1t-a52b",
+ "key_env": "NVIDIA_API_KEY",
+ "rates": {
+  "label": "NVIDIA API catalog, no per-token charge, 2026-12-03",
+  "input_microusd_per_million": 0,
+  "output_microusd_per_million": 0
+ },
+ "reservation": {
+  "tokens": 300000,
+  "cost_microusd": 1
+ },
+ "max_output_tokens": 32000,
+ "contract_retries": 2,
+ "concurrency": 1,
+ "structured": "json_object",
+ "extra_body": {
+  "temperature": 0.2,
+  "reasoning_effort": "high",
+  "stream": true
+ },
+ "timeout": 300
+}

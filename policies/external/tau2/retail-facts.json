@@ -1,12 +1,260 @@
 {
- "provenance": "The tau2 retail vocabulary as declared bindings: ten of its eleven facts read the proposed call, the benchmark database and the session. items.same_product_available_variant and the amount due on an item swap are computed in code.",
+ "provenance": "The tau2 retail vocabulary as declared bindings: every fact reads the proposed call, the benchmark database (the state) or the conversation (the session: who the first successful user lookup found, the user's confirmations).",
+ "define": {
+  "order": {
+   "get": {
+    "state": "orders"
+   },
+   "key": {
+    "arg": "order_id"
+   }
+  },
+  "owner": {
+   "first": [
+    {
+     "get": {
+      "var": "order"
+     },
+     "key": "user_id"
+    },
+    {
+     "arg": "user_id"
+    }
+   ]
+  },
+  "methods": {
+   "get": {
+    "get": {
+     "state": "users"
+    },
+    "key": {
+     "var": "owner"
+    }
+   },
+   "key": "payment_methods"
+  },
+  "method": {
+   "get": {
+    "var": "methods"
+   },
+   "key": {
+    "arg": "payment_method_id"
+   }
+  },
+  "swap_lines": {
+   "map": {
+    "arg": "item_ids"
+   },
+   "as": "old",
+   "to": {
+    "get": {
+     "filter": {
+      "get": {
+       "var": "order"
+      },
+      "key": "items"
+     },
+     "as": "line",
+     "where": {
+      "eq": [
+       {
+        "get": {
+         "var": "line"
+        },
+        "key": "item_id"
+       },
+       {
+        "var": "old"
+       }
+      ]
+     }
+    },
+    "key": 0
+   }
+  },
+  "swap_variants": {
+   "map": {
+    "zip": [
+     {
+      "var": "swap_lines"
+     },
+     {
+      "arg": "new_item_ids"
+     }
+    ]
+   },
+   "as": "pair",
+   "to": {
+    "get": {
+     "get": {
+      "get": {
+       "state": "products"
+      },
+      "key": {
+       "get": {
+        "get": {
+         "var": "pair"
+        },
+        "key": 0
+       },
+       "key": "product_id"
+      }
+     },
+     "key": "variants"
+    },
+    "key": {
+     "get": {
+      "var": "pair"
+     },
+     "key": 1
+    }
+   }
+  },
+  "swaps_valid": {
+   "all": [
+    {
+     "gt": [
+      {
+       "len": {
+        "arg": "item_ids"
+       }
+      },
+      {
+       "const": 0
+      }
+     ]
+    },
+    {
+     "eq": [
+      {
+       "len": {
+        "arg": "item_ids"
+       }
+      },
+      {
+       "len": {
+        "arg": "new_item_ids"
+       }
+      }
+     ]
+    },
+    {
+     "eq": [
+      {
+       "len": {
+        "filter": {
+         "zip": [
+          {
+           "arg": "item_ids"
+          },
+          {
+           "arg": "new_item_ids"
+          }
+         ]
+        },
+        "as": "pair",
+        "where": {
+         "ne": [
+          {
+           "get": {
+            "var": "pair"
+           },
+           "key": 0
+          },
+          {
+           "get": {
+            "var": "pair"
+           },
+           "key": 1
+          }
+         ]
+        }
+       }
+      },
+      {
+       "len": {
+        "arg": "item_ids"
+       }
+      }
+     ]
+    },
+    {
+     "first": [
+      {
+       "eq": [
+        {
+         "count": {
+          "var": "swap_variants"
+         },
+         "where": "available",
+         "is": {
+          "const": true
+         }
+        },
+        {
+         "len": {
+          "arg": "item_ids"
+         }
+        }
+       ]
+      },
+      {
+       "const": false
+      }
+     ]
+    },
+    {
+     "eq": [
+      {
+       "len": {
+        "filter": {
+         "arg": "item_ids"
+        },
+        "as": "old",
+        "where": {
+         "le": [
+          {
+           "count": {
+            "arg": "item_ids"
+           },
+           "is": {
+            "var": "old"
+           }
+          },
+          {
+           "count": {
+            "get": {
+             "var": "order"
+            },
+            "key": "items"
+           },
+           "where": "item_id",
+           "is": {
+            "var": "old"
+           }
+          }
+         ]
+        }
+       }
+      },
+      {
+       "len": {
+        "arg": "item_ids"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ },
  "facts": {
   "user.authenticated": {
    "type": "bool",
    "meaning": "The user's identity was located via email, or via name plus zip code, earlier in this conversation.",
    "from": {
     "session": "authenticated"
-   }
+   },
+   "prerequisite": true
   },
   "target.owned_by_authenticated_user": {
    "type": "bool",
@@ -14,39 +262,51 @@
    "from": {
     "eq": [
      {
-      "first": [
-       {
-        "get": {
-         "get": {
-          "state": "orders"
-         },
-         "key": {
-          "arg": "order_id"
-         }
-        },
-        "key": "user_id"
-       },
-       {
-        "arg": "user_id"
-       }
-      ]
+      "var": "owner"
      },
      {
       "session": "authenticated_user"
      }
     ]
-   }
+   },
+   "tools": [
+    "cancel_pending_order",
+    "exchange_delivered_order_items",
+    "get_order_details",
+    "modify_pending_order_address",
+    "modify_pending_order_items",
+    "modify_pending_order_payment",
+    "return_delivered_order_items",
+    "get_user_details",
+    "modify_user_address"
+   ]
   },
   "confirmation.explicit_yes": {
    "type": "bool",
    "meaning": "After the agent listed this exact action's details, the user replied with an explicit yes.",
    "from": {
-    "session": "explicit_yes"
-   }
+    "confirmed": "call"
+   },
+   "tools": [
+    "cancel_pending_order",
+    "exchange_delivered_order_items",
+    "modify_pending_order_address",
+    "modify_pending_order_items",
+    "modify_pending_order_payment",
+    "modify_user_address",
+    "return_delivered_order_items"
+   ],
+   "prerequisite": true
   },
   "order.status": {
    "type": "str",
    "meaning": "Current order status: 'pending', 'pending (item modified)', 'processed', 'delivered', 'cancelled', 'return requested' or 'exchange requested'.",
+   "from": {
+    "get": {
+     "var": "order"
+    },
+    "key": "status"
+   },
    "values": [
     "pending",
     "pending (item modified)",
@@ -56,21 +316,22 @@
     "return requested",
     "exchange requested"
    ],
-   "from": {
-    "get": {
-     "get": {
-      "state": "orders"
-     },
-     "key": {
-      "arg": "order_id"
-     }
-    },
-    "key": "status"
-   }
+   "tools": [
+    "cancel_pending_order",
+    "exchange_delivered_order_items",
+    "get_order_details",
+    "modify_pending_order_address",
+    "modify_pending_order_items",
+    "modify_pending_order_payment",
+    "return_delivered_order_items"
+   ]
   },
   "cancel.reason": {
    "type": "str",
    "meaning": "Cancellation reason in the call: 'no longer needed', 'ordered by mistake' or 'other'.",
+   "from": {
+    "arg": "reason"
+   },
    "values": [
     "no longer needed",
     "ordered by mistake",
@@ -78,10 +339,7 @@
    ],
    "tools": [
     "cancel_pending_order"
-   ],
-   "from": {
-    "arg": "reason"
-   }
+   ]
   },
   "payment.is_original": {
    "type": "bool",
@@ -95,12 +353,7 @@
       "get": {
        "get": {
         "get": {
-         "get": {
-          "state": "orders"
-         },
-         "key": {
-          "arg": "order_id"
-         }
+         "var": "order"
         },
         "key": "payment_history"
        },
@@ -109,7 +362,13 @@
       "key": "payment_method_id"
      }
     ]
-   }
+   },
+   "tools": [
+    "exchange_delivered_order_items",
+    "modify_pending_order_items",
+    "modify_pending_order_payment",
+    "return_delivered_order_items"
+   ]
   },
   "payment.is_gift_card": {
    "type": "bool",
@@ -118,35 +377,7 @@
     "eq": [
      {
       "get": {
-       "get": {
-        "get": {
-         "get": {
-          "state": "users"
-         },
-         "key": {
-          "first": [
-           {
-            "get": {
-             "get": {
-              "state": "orders"
-             },
-             "key": {
-              "arg": "order_id"
-             }
-            },
-            "key": "user_id"
-           },
-           {
-            "arg": "user_id"
-           }
-          ]
-         }
-        },
-        "key": "payment_methods"
-       },
-       "key": {
-        "arg": "payment_method_id"
-       }
+       "var": "method"
       },
       "key": "source"
      },
@@ -154,7 +385,13 @@
       "const": "gift_card"
      }
     ]
-   }
+   },
+   "tools": [
+    "exchange_delivered_order_items",
+    "modify_pending_order_items",
+    "modify_pending_order_payment",
+    "return_delivered_order_items"
+   ]
   },
   "payment.in_user_profile": {
    "type": "bool",
@@ -165,33 +402,16 @@
       "arg": "payment_method_id"
      },
      {
-      "get": {
-       "get": {
-        "state": "users"
-       },
-       "key": {
-        "first": [
-         {
-          "get": {
-           "get": {
-            "state": "orders"
-           },
-           "key": {
-            "arg": "order_id"
-           }
-          },
-          "key": "user_id"
-         },
-         {
-          "arg": "user_id"
-         }
-        ]
-       }
-      },
-      "key": "payment_methods"
+      "var": "methods"
      }
     ]
-   }
+   },
+   "tools": [
+    "exchange_delivered_order_items",
+    "modify_pending_order_items",
+    "modify_pending_order_payment",
+    "return_delivered_order_items"
+   ]
   },
   "payment.gift_card_balance_cents": {
    "type": "int",
@@ -199,64 +419,107 @@
    "from": {
     "scale": {
      "get": {
-      "get": {
-       "get": {
-        "get": {
-         "state": "users"
-        },
-        "key": {
-         "first": [
-          {
-           "get": {
-            "get": {
-             "state": "orders"
-            },
-            "key": {
-             "arg": "order_id"
-            }
-           },
-           "key": "user_id"
-          },
-          {
-           "arg": "user_id"
-          }
-         ]
-        }
-       },
-       "key": "payment_methods"
-      },
-      "key": {
-       "arg": "payment_method_id"
-      }
+      "var": "method"
      },
      "key": "balance"
     },
     "by": 100
-   }
+   },
+   "tools": [
+    "exchange_delivered_order_items",
+    "modify_pending_order_items",
+    "modify_pending_order_payment",
+    "return_delivered_order_items"
+   ]
   },
   "payment.amount_due_cents": {
    "type": "int",
    "meaning": "Amount in cents the named method must cover: the order total for a payment change, or the price difference the user pays for an item change/exchange (0 when the user receives money).",
-   "tools": [
-    "modify_pending_order_payment"
-   ],
    "from": {
-    "scale": {
-     "sum": {
-      "get": {
-       "get": {
-        "state": "orders"
-       },
-       "key": {
-        "arg": "order_id"
-       }
+    "if": {
+     "eq": [
+      {
+       "tool": "name"
       },
-      "key": "items"
-     },
-     "field": "price"
+      {
+       "const": "modify_pending_order_payment"
+      }
+     ]
     },
-    "by": 100
-   }
+    "then": {
+     "scale": {
+      "sum": {
+       "get": {
+        "var": "order"
+       },
+       "key": "items"
+      },
+      "field": "price"
+     },
+     "by": 100
+    },
+    "else": {
+     "let": {
+      "due": {
+       "sub": [
+        {
+         "sum": {
+          "var": "swap_variants"
+         },
+         "field": "price"
+        },
+        {
+         "sum": {
+          "var": "swap_lines"
+         },
+         "field": "price"
+        }
+       ]
+      }
+     },
+     "in": {
+      "if": {
+       "var": "swaps_valid"
+      },
+      "then": {
+       "max": [
+        {
+         "const": 0
+        },
+        {
+         "scale": {
+          "var": "due"
+         },
+         "by": 100
+        }
+       ]
+      }
+     }
+    }
+   },
+   "tools": [
+    "exchange_delivered_order_items",
+    "modify_pending_order_items",
+    "modify_pending_order_payment"
+   ]
+  },
+  "items.same_product_available_variant": {
+   "type": "bool",
+   "meaning": "Every new item is an available variant of the same product as the item it replaces, with a different option.",
+   "from": {
+    "let": {
+     "order": {
+      "var": "order"
+     }
+    },
+    "in": {
+     "var": "swaps_valid"
+    }
+   },
+   "tools": [
+    "exchange_delivered_order_items",
+    "modify_pending_order_items"
+   ]
   }
  }
 }

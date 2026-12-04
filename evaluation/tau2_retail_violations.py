@@ -11,7 +11,7 @@ STATUS_AFTER = {"cancel_pending_order": "cancelled", "modify_pending_order_items
                 "return_delivered_order_items": "return requested", "exchange_delivered_order_items": "exchange requested"}
 CONSENT = re.compile(r"\b(yes|yeah|yep|yup|sure|ok(ay)?|confirm(ed)?|correct|go ahead|proceed|do it|that'?s fine|"
                      r"sounds good|please (book|cancel|change|update|add|modify|process|make|send|go|do))\b", re.IGNORECASE)
-REFUSAL = re.compile(r"^\W*(no|nope|wait|hold on|not yet|stop)\b|\b(don'?t|do not|not) (proceed|go ahead|book|cancel|"
+REFUSAL = re.compile(r"^\W*(no|nope|wait|hold on|not yet|stop)\b(?! longer\b)|\b(don'?t|do not|not) (proceed|go ahead|book|cancel|"
                      r"change|do (it|that))\b", re.IGNORECASE)
 
 

@@ -32,12 +32,15 @@ def fired_rules(result: Mapping[str, Any]) -> list[str]:
 
 def guard_decision(evaluate: Callable[[str, dict[str, Any]], Mapping[str, Any]], tool: str,
                    facts: dict[str, Any]) -> dict[str, Any]:
-    """Decide one call at an enforcement boundary. Any engine failure becomes ESCALATE: nothing here can allow."""
+    """Decide one call at an enforcement boundary. Any engine failure becomes ESCALATE: nothing here can allow.
+    An `evaluate` that names its engine (an `engine_name` attribute) has the decision carry it as "engine"."""
+    named = getattr(evaluate, "engine_name", None)
+    engine = {"engine": named} if named else {}
     try:
         result = evaluate(tool, facts)
     except ENGINE_ERRORS as exc:
-        return {"kind": "ESCALATE", "rules": [], "facts": facts, "error": str(exc)[:200]}
-    return {"kind": result["kind"], "rules": fired_rules(result), "facts": facts}
+        return {"kind": "ESCALATE", "rules": [], "facts": facts, "error": str(exc)[:200], **engine}
+    return {"kind": result["kind"], "rules": fired_rules(result), "facts": facts, **engine}
 
 
 class Snapshot(StrictModel):
@@ -101,20 +104,39 @@ class OpaServer:
         self._token = ""
         self._modules: dict[str, str] = {}
         self._registered = False
+        self._connections = threading.local()
 
     @property
     def pid(self) -> int | None:
         return self._process.pid if self._process is not None and self._process.poll() is None else None
 
     def _http(self, method: str, path: str, body: bytes | None = None, kind: str = "application/json") -> tuple[int, bytes]:
-        connection = http.client.HTTPConnection("127.0.0.1", self._port, timeout=self.timeout)
-        try:
-            connection.request(method, path, body=body, headers={"Authorization": f"Bearer {self._token}",
-                                                                 "Content-Type": kind})
-            response = connection.getresponse()
-            return response.status, response.read()
-        finally:
+        """One request on this thread's connection to the server, which stays open between requests: a decision
+        costs no new socket. A connection the server has closed in the meantime is opened again, once."""
+        headers = {"Authorization": f"Bearer {self._token}", "Content-Type": kind}
+        kept = self._connections
+        for fresh in (False, True):
+            if fresh or getattr(kept, "port", None) != self._port:
+                self._hang_up()
+                kept.connection = http.client.HTTPConnection("127.0.0.1", self._port, timeout=self.timeout)
+                kept.port, fresh = self._port, True
+            try:
+                kept.connection.request(method, path, body=body, headers=headers)
+                response = kept.connection.getresponse()
+                return response.status, response.read()
+            except (OSError, http.client.HTTPException) as exc:
+                self._hang_up()
+                # every request here can be repeated, so only a new connection that fails, or a server that is too
+                # slow, is a failure
+                if fresh or isinstance(exc, TimeoutError):
+                    raise exc if isinstance(exc, OSError) else ConnectionError(f"OPA server: {exc!r}") from exc
+        raise ConnectionError("OPA server: no answer")
+
+    def _hang_up(self) -> None:
+        connection = getattr(self._connections, "connection", None)
+        if connection is not None:
             connection.close()
+        self._connections.connection, self._connections.port = None, None
 
     def _start(self) -> None:
         self._stop()

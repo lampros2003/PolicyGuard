@@ -1,0 +1,4 @@
+[
+ "WARNING rule-has-no-effect [R2_reset_password_self_permission]: removing it changes no decision for reset_password. Another permission (R0_reset_password_permission) already allows everything it allows.",
+ "WARNING clause-not-enforced [C2_password_reset_self]: none of its rules ever changes a decision, so the draft behaves as if this clause were not there. If the clause restricts something, write it as a prohibition or a requirement: a narrower permission is overridden by any broader one."
+]

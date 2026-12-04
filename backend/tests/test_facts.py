@@ -6,7 +6,7 @@ import pytest
 
 from policyguard import Bindings, Guard, check_bindings, domain_from_tools
 from policyguard.facts import MISSING, argument_bindings, evaluate
-from policyguard.models import SourceDocument
+from policyguard.models import SourceDocument, carried_facts, use_domain
 
 from test_web import OPA
 
@@ -43,6 +43,7 @@ def test_argument_facts_come_straight_from_tool_schemas():
                                               "notify": True})
     assert facts == {"order_id": "o1", "amount_x100": 1999, "refund_order.reason": "late", "items.count": 2, "notify": True}
     assert bindings.compute("close_ticket", {"order_id": "o1", "reason": "late"}) == {"order_id": "o1"}
+    assert bindings.fact_tools()["amount_x100"] == ["refund_order"] and bindings.fact_tools()["order_id"] == ["refund_order", "close_ticket"]
 
 
 LOOKUPS = {"facts": {
@@ -142,6 +143,9 @@ def test_a_policy_over_call_arguments_needs_no_host_code(tmp_path):
     assert guard.decide_call("refund_order", {"order_id": "missing", "amount": 5, "reason": "late"}, state())["kind"] == "ESCALATE"
     with pytest.raises(ValueError, match="no bindings"):
         Guard.load("shop-tools", tmp_path / "rules.json", tmp_path / "policy.md", OPA).decide_call("refund_order", {})
+    with use_domain("shop-tools"):  # the vocabulary knows which tool each argument belongs to
+        assert "amount_x100" in carried_facts("refund_order") and "amount_x100" not in carried_facts("close_ticket")
+        assert "order.status" in carried_facts("close_ticket")
 
 
 def test_drafted_bindings_are_repaired_in_spelling_checked_on_examples_and_rejected_ones_go_back_once():
@@ -245,3 +249,151 @@ def test_a_binding_that_never_resolves_for_one_tool_goes_back_and_is_replaced_on
     source, report, _ = drafted(narrow, other)
     assert source == narrow["facts"]["order.status"]["from"], "the second answer resolves less often, so the first stays"
     assert "never for close_ticket" in report["incomplete"]["order.status"] and report["accepted"] == ["order.status"]
+
+
+def test_the_command_line_writes_the_whole_vocabulary_file_a_compile_and_a_guard_take(tmp_path, monkeypatch, capsys):
+    """With --name, draft-facts writes the tool schemas and the bindings it kept as one vocabulary file: the file
+    compile takes as --domain-file and Guard.from_files opens."""
+    from policyguard import cli
+    from policyguard.facts import load_vocabulary
+
+    drafted = {"facts": {"order.status": {"type": "str", "meaning": "Status.", "from": LOOKUPS["facts"]["order.status"]["from"]}}}
+
+    class Fake:
+        def send(self, packet, max_tokens):
+            return json.dumps(drafted), {"tokens": 10, "cost_microusd": 0}
+
+    monkeypatch.setattr(cli, "_provider", lambda config: Fake())
+    for name, value in (("tools.json", TOOLS), ("state.json", {"orders": "map of id to order"}), ("model.json", {}),
+                        ("wanted.json", {"order.status": ["str", "Status."]})):
+        (tmp_path / name).write_text(json.dumps(value), encoding="utf-8")
+    monkeypatch.setattr("sys.argv", ["policyguard", "draft-facts", "--tools", str(tmp_path / "tools.json"), "--state-schema",
+                                     str(tmp_path / "state.json"), "--vocabulary", str(tmp_path / "wanted.json"), "--config",
+                                     str(tmp_path / "model.json"), "--name", "shop-file", "--output", str(tmp_path / "shop.json")])
+    cli.main()
+    assert json.loads(capsys.readouterr().out)["accepted"] == ["order.status"]
+    written = json.loads((tmp_path / "shop.json").read_text(encoding="utf-8"))
+    assert set(written) == {"name", "tool_schemas", "bindings"} and written["tool_schemas"] == TOOLS
+    name, bindings = load_vocabulary(tmp_path / "shop.json")
+    assert name == "shop-file" and cli.load_domain(tmp_path / "shop.json") == "shop-file" and "shop-file" in cli.BINDINGS
+    computed = bindings.compute("refund_order", {"order_id": "o1", "reason": "late"}, state(), {})
+    assert computed["order.status"] == "shipped" and computed["refund_order.reason"] == "late"
+    with use_domain("shop-file"):
+        assert "order.status" in carried_facts("refund_order")
+
+
+SHOP = {"orders": {"o1": {"user_id": "u1", "created": "2024-05-10T09:00:00", "lines": [
+            {"item": "a", "product": "p1", "price": 10.0}, {"item": "b", "product": "p1", "price": 12.5},
+            {"item": "c", "product": "p2", "price": 7.0}]}},
+        "products": {"p1": {"variants": {"a2": {"price": 11.0, "available": True}, "b2": {"price": 9.0, "available": False}}},
+                     "p2": {"variants": {"c2": {"price": 8.0, "available": True}}}}}
+def field(of, key):
+    return {"get": of, "key": key}
+
+
+LINE_OF = {"get": {"filter": {"var": "order"}, "as": "line", "where": {"eq": [field({"var": "line"}, "item"), {"var": "id"}]}},
+           "key": 0}
+VARIANT_OF = field(field(field({"state": "products"}, field(field({"var": "pair"}, 0), "product")), "variants"),
+                   field({"var": "pair"}, 1))
+SWAPS = {
+    "define": {
+        "order": field(field({"state": "orders"}, {"arg": "order_id"}), "lines"),
+        "old": {"map": {"arg": "items"}, "as": "id", "to": LINE_OF},
+        "new": {"map": {"zip": [{"var": "old"}, {"arg": "new_items"}]}, "as": "pair", "to": VARIANT_OF}},
+    "facts": {
+        "swap.all_available": {"type": "bool", "meaning": "Every new item is available.",
+                               "from": {"eq": [{"count": {"map": {"var": "new"}, "as": "v", "to": {"get": {"var": "v"}, "key": "available"}},
+                                                "is": {"const": True}}, {"len": {"arg": "items"}}]}},
+        "swap.due_cents": {"type": "int", "meaning": "What the swap costs the user, in cents, at least zero.",
+                           "from": {"let": {"due": {"sub": [{"sum": {"var": "new"}, "field": "price"},
+                                                            {"sum": {"var": "old"}, "field": "price"}]}},
+                                    "in": {"max": [{"const": 0}, {"scale": {"var": "due"}, "by": 100}]}}},
+        "swap.products": {"type": "int", "meaning": "Different products among the replaced lines.",
+                          "from": {"len": {"distinct": {"map": {"var": "old"}, "as": "l", "to": {"get": {"var": "l"}, "key": "product"}}}}},
+        "swap.kind": {"type": "str", "meaning": "Which tool is called.", "values": ["swap", "other"],
+                      "from": {"if": {"in": [{"tool": "name"}, {"const": ["swap_items", "exchange_items"]}]},
+                               "then": {"const": "swap"}, "else": {"const": "other"}}},
+        "swap.days_open": {"type": "int", "meaning": "Whole days since the order was placed.",
+                           "from": {"duration": [{"get": {"get": {"state": "orders"}, "key": {"arg": "order_id"}}, "key": "created"},
+                                                 {"session": "now"}], "unit": "days"}},
+        "swap.first_extra": {"type": "int", "meaning": "The listed extras added up, or the first one alone.",
+                             "from": {"first": [{"add": [{"arg": "extra"}, {"const": 1}]}, {"min": [{"const": 5}, {"const": 3}]}]}},
+        "swap.items_listed": {"type": "int", "meaning": "Items named, new ones included.",
+                              "from": {"len": {"list": [{"arg": "items"}, {"arg": "new_items"}]}}}}}
+
+
+def test_defined_names_lists_and_numbers_compute_what_a_swap_costs_without_host_code():
+    bindings = Bindings.model_validate(SWAPS)
+    session = {"now": "2024-05-15T08:00:00"}
+    facts = bindings.compute("swap_items", {"order_id": "o1", "items": ["a", "c"], "new_items": ["a2", "c2"]}, SHOP, session)
+    assert facts == {"swap.all_available": True, "swap.due_cents": 200, "swap.products": 2, "swap.kind": "swap",
+                     "swap.days_open": 4, "swap.first_extra": 3, "swap.items_listed": 2}
+    cheaper = bindings.compute("cancel", {"order_id": "o1", "items": ["b"], "new_items": ["b2"], "extra": 4}, SHOP, session)
+    assert cheaper["swap.all_available"] is False and cheaper["swap.due_cents"] == 0 and cheaper["swap.kind"] == "other"
+    assert cheaper["swap.first_extra"] == 5
+    unknown_item = bindings.compute("swap_items", {"order_id": "o1", "items": ["zz"], "new_items": ["a2"]}, SHOP, session)
+    assert "swap.due_cents" not in unknown_item and "swap.products" not in unknown_item, "a missing line leaves them unknown"
+
+
+def test_durations_count_whole_units_from_dates_times_and_texts():
+    from datetime import date, datetime
+
+    def days(start, end, unit):
+        return evaluate({"duration": [{"const": start} if isinstance(start, str) else {"arg": "start"}, {"arg": "end"}],
+                         "unit": unit}, {"args": {"start": start, "end": end}, "state": None, "session": {}})
+
+    assert days("2024-05-15T14:00:00", datetime(2024, 5, 15, 15, 30), "minutes") == 90
+    assert days("2024-05-15T14:00:00", "2024-05-15T15:59:00", "hours") == 1
+    assert days("11/01/2025", "11/14/2025", "days") == 13 and days("11/07/2025", "11/14/2025", "weekdays") == 5
+    assert days(date(2000, 11, 15), "2025-11-14", "years") == 24 and days("2000-11-14", "2025-11-14", "years") == 25
+    assert days("2025-03-01", "2025-02-25", "days") == -4 and days("not a date", "2025-02-25", "days") is MISSING
+    with pytest.raises(ValueError, match="unit"):
+        Bindings.model_validate({"facts": {"f": {"type": "int", "meaning": "x",
+                                                 "from": {"duration": [{"arg": "a"}, {"arg": "b"}], "unit": "weeks"}}}})
+
+
+def test_names_are_bound_before_use_and_a_walk_over_a_long_list_stops_at_its_budget():
+    for bad in ({"var": "nowhere"}, {"let": {"x": {"arg": "a"}}}, {"map": {"arg": "a"}, "as": "x"},
+                {"filter": {"arg": "a"}, "as": "x", "to": {"var": "x"}}, {"tool": "arguments"},
+                {"const": [{"nested": 1}]}, {"stated": {"health": []}}, {"stated": {"health": ["a ... ... b"]}}):
+        with pytest.raises(ValueError):
+            Bindings.model_validate({"facts": {"f": {"type": "int", "meaning": "x", "from": bad}}})
+    with pytest.raises(ValueError, match="defined"):
+        Bindings.model_validate({"define": {"Bad Name": {"arg": "a"}}, "facts": {"f": {"type": "int", "meaning": "x",
+                                                                                   "from": {"arg": "a"}}}})
+    with pytest.raises(ValueError, match="no map, filter or let"):
+        Bindings.model_validate({"define": {"b": {"var": "a"}, "a": {"arg": "a"}},
+                                 "facts": {"f": {"type": "int", "meaning": "x", "from": {"var": "a"}}}})
+    walk = {"len": {"map": {"arg": "big"}, "as": "x", "to": {"map": {"arg": "big"}, "as": "y", "to": {"var": "y"}}}}
+    Bindings.model_validate({"facts": {"f": {"type": "int", "meaning": "x", "from": walk}}})
+    assert evaluate(walk, {"args": {"big": list(range(100))}, "state": None, "session": {}}) == 100
+    assert evaluate(walk, {"args": {"big": list(range(1000))}, "state": None, "session": {}}) is MISSING
+
+
+def test_a_prerequisite_may_read_the_conversation_through_a_defined_name():
+    told = {"define": {"said_id": {"mentioned": {"arg": "user_id"}}},
+            "facts": {"user.gave_id": {"type": "bool", "meaning": "The user wrote the id.", "prerequisite": True,
+                                       "from": {"var": "said_id"}}}}
+    assert Bindings.model_validate(told).prerequisites() == ["user.gave_id"]
+    told["define"]["said_id"] = {"arg": "user_id"}
+    with pytest.raises(ValueError, match="prerequisite"):
+        Bindings.model_validate(told)
+
+
+def test_what_the_user_said_becomes_a_fact_through_the_conversation():
+    from policyguard.conversation import Conversation
+
+    bindings = Bindings.model_validate({"facts": {
+        "user.gave_id": {"type": "bool", "meaning": "The user wrote the account id.", "from": {"mentioned": {"arg": "account"}}},
+        "cancel.reason": {"type": "str", "meaning": "The reason the user gave.", "values": ["health", "weather", "other"],
+                          "from": {"first": [{"stated": {"health": ["*sick*", "not feeling well", "flu"],
+                                                         "weather": ["storm*", "flight ... cancel*ed"]}},
+                                             {"const": "other"}]}}}})
+    conversation = Conversation()
+    conversation.user_said("My account is AB-1001 and I feel sick.")
+    assert bindings.compute("cancel", {"account": "ab-1001"}, None, conversation) == {"user.gave_id": True,
+                                                                                    "cancel.reason": "health"}
+    conversation.user_said("Also there is a storm coming.")
+    assert bindings.compute("cancel", {"account": "AB-100"}, None, conversation) == {"user.gave_id": False,
+                                                                                   "cancel.reason": "weather"}
+    assert bindings.compute("cancel", {"account": "AB-1001"}, None, {})["cancel.reason"] == "other"

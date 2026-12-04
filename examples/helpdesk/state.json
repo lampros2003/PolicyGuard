@@ -1,0 +1,4 @@
+{"accounts": {"<account_id>": {"employment": "employee | contractor", "manager_id": "account id of the manager", "status": "active | left",
+                               "days_since_last_day": "whole days since the last working day, null while active", "password_resets_today": "integer"}},
+ "teams": {"<team_id>": {"member_count": "integer"}},
+ "tickets": {"<ticket_id>": {"kind": "access", "approved": "boolean", "account_id": "the account the ticket is for"}}}

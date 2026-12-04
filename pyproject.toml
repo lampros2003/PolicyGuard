@@ -47,7 +47,8 @@ Repository = "https://github.com/lampros2003/PolicyGuard"
 # The policies and the recorded results the web application shows ship inside the wheel, so an installed copy runs
 # without a source checkout. policyguard.paths finds them in either place.
 [tool.setuptools]
-packages = ["policyguard", "policyguard.benchmarks", "policyguard.web", "policyguard.policies", "policyguard.docs"]
+packages = ["policyguard", "policyguard.adapters", "policyguard.benchmarks", "policyguard.web", "policyguard.policies",
+            "policyguard.docs"]
 
 [tool.setuptools.package-dir]
 policyguard = "backend/policyguard"
@@ -80,7 +81,11 @@ files = [
     "backend/policyguard/reference.py", "backend/policyguard/lowering.py", "backend/policyguard/policy.py",
     "backend/policyguard/witnesses.py", "backend/policyguard/disclosure.py", "backend/policyguard/guard.py",
     "backend/policyguard/opa_install.py", "backend/policyguard/analysis.py", "backend/policyguard/consensus.py",
-    "backend/policyguard/facts.py", "backend/policyguard/fact_authoring.py",
+    "backend/policyguard/facts.py", "backend/policyguard/fact_authoring.py", "backend/policyguard/resolve.py",
+    "backend/policyguard/journal.py", "backend/policyguard/queue.py", "backend/policyguard/conversation.py", "backend/policyguard/incremental.py", "backend/policyguard/cases.py",
+    "backend/policyguard/adapters/gate.py", "backend/policyguard/adapters/endpoint.py", "backend/policyguard/adapters/mcp.py",
+    "backend/policyguard/adapters/functions.py", "backend/policyguard/adapters/commands.py",
+    "backend/policyguard/init.py", "backend/policyguard/lab.py",
 ]
 follow_imports = "silent"
 disallow_untyped_defs = true

@@ -8,7 +8,7 @@ import pytest
 
 from policyguard.authoring import AuthoringRuns
 from policyguard.models import SourceDocument
-from policyguard.transport import (HttpTransport, NoProvider, ProviderRefusal,
+from policyguard.transport import (HttpTransport, NoProvider, ProviderRefusal, listening,
                                    live_attempt_from_config, run_live_attempt)
 
 
@@ -431,6 +431,93 @@ def test_strict_tool_mode_forces_one_tool_and_reads_its_arguments(monkeypatch):
         strict(FakeOpener(), "grammar")
 
 
+class FakeStream(FakeResponse):
+    def __init__(self, events):
+        self._lines = [f"data: {event if isinstance(event, str) else json.dumps(event)}\n\n".encode() for event in events]
+
+    def __iter__(self):
+        return iter(self._lines)
+
+
+def test_a_streamed_answer_is_put_together_and_one_cut_short_is_refused(monkeypatch):
+    monkeypatch.setenv(KEY_ENV, CREDENTIAL)
+    piece = lambda delta, finish=None: {"choices": [{"index": 0, "delta": delta, "finish_reason": finish}]}
+    events = [piece({"role": "assistant"}), piece({"reasoning_content": "thinking"}), piece({"content": '{"ok":'}),
+              piece({"content": " true}"}, "stop"), {"choices": [], "usage": {"prompt_tokens": 1000, "completion_tokens": 200}},
+              "[DONE]"]
+
+    class Streaming(FakeOpener):
+        def __call__(self, request, timeout=None):
+            super().__call__(request, timeout)
+            return FakeStream(self.payload)
+
+    opener = Streaming(payload=events)
+    text, usage = transport(opener, extra_body={"stream": True}).send(PACKET, 128)
+    assert text == '{"ok": true}' and usage["tokens"] == 1200
+    assert opener.calls[0]["body"]["stream"] is True and opener.calls[0]["body"]["stream_options"] == {"include_usage": True}
+    with pytest.raises(ProviderRefusal, match="PROVIDER_STREAM_CUT: the stream ended after 0 s and 14 characters"):
+        transport(Streaming(payload=events[:3]), extra_body={"stream": True}).send(PACKET, 128)
+    with pytest.raises(ProviderRefusal, match="PROVIDER_STREAM_ERROR.*overloaded"):
+        transport(Streaming(payload=[*events[:3], {"error": {"message": "overloaded"}}]), extra_body={"stream": True}).send(PACKET, 128)
+    # The answer finished and only the usage line was lost: the answer is kept and charged by its length.
+    opener = Streaming(payload=events[:4])
+    text, usage = transport(opener, extra_body={"stream": True}).send(PACKET, 128)
+    sent = len(json.dumps(opener.calls[0]["body"], allow_nan=False).encode())
+    assert text == '{"ok": true}' and usage["tokens"] == -(-sent // 3) + -(-(len("thinking") + len(text)) // 3)
+    cut = [*events[:3], piece({"content": " tr"}, "length"), events[4]]
+    with pytest.raises(ProviderRefusal, match="PROVIDER_OUTPUT_TRUNCATED"):
+        transport(Streaming(payload=cut), extra_body={"stream": True}).send(PACKET, 128)
+    called = [piece({"tool_calls": [{"index": 0, "function": {"name": "submit_output", "arguments": '{"ok"'}}]}),
+              piece({"tool_calls": [{"index": 0, "function": {"arguments": ": true}"}}]}, "tool_calls"), events[4]]
+    strict = HttpTransport("https://example.invalid/v1", "test-model", RATES, key_env=KEY_ENV, opener=Streaming(payload=called),
+                           structured="strict_tool", extra_body={"stream": True})
+    assert strict.send(PACKET, 64)[0] == '{"ok": true}'
+    # A caller can hear how much of a slow answer has arrived, on its own thread and only while it listens.
+    heard: list[tuple[int, int]] = []
+    with listening(lambda seconds, characters, answered: heard.append((characters, answered)), every=0):
+        transport(Streaming(payload=events), extra_body={"stream": True}).send(PACKET, 128)
+    assert heard == [(0, 0), (0, 0), (8, 0), (14, 6), (20, 12), (20, 12)], "eight characters of it are reasoning"
+    transport(Streaming(payload=events), extra_body={"stream": True}).send(PACKET, 128)
+    assert len(heard) == 6
+
+
+def test_every_call_can_be_written_down_with_the_reasoning_and_without_the_key(monkeypatch, tmp_path):
+    monkeypatch.setenv(KEY_ENV, CREDENTIAL)
+    piece = lambda delta, finish=None: {"choices": [{"index": 0, "delta": delta, "finish_reason": finish}]}
+    events = [piece({"reasoning_content": "Clause one "}), piece({"reasoning_content": "restricts refunds."}),
+              piece({"content": '{"ok":'}), piece({"content": " true}"}, "stop"),
+              {"choices": [], "usage": {"prompt_tokens": 1000, "completion_tokens": 200}}]
+
+    class Streaming(FakeOpener):
+        def __call__(self, request, timeout=None):
+            super().__call__(request, timeout)
+            return FakeStream(self.payload)
+
+    folder = tmp_path / "said"
+    sender = lambda opener, **more: HttpTransport("https://example.invalid/v1", "test-model", RATES, key_env=KEY_ENV,
+                                                  opener=opener, transcripts=folder, **more)
+    streamed = sender(Streaming(payload=events), extra_body={"stream": True})
+    part = {**PACKET, "agent_id": "compiler", "context": {"input": {}, "part": {"number": 2, "of": 3, "text": "x"}}}
+    assert streamed.send(part, 128)[0] == '{"ok": true}'
+    with pytest.raises(ProviderRefusal, match="PROVIDER_STREAM_CUT"):
+        sender(Streaming(payload=events[:3]), extra_body={"stream": True}).send(PACKET, 128)
+    plain = completion('{"ok": 1}')
+    plain["choices"][0]["message"]["reasoning_content"] = "Short thought."
+    sender(FakeOpener(payload=plain)).send({**PACKET, "stage": "clause-follow-up",
+                                            "context": {"clause": {"clause_id": "P04"}, "contract_feedback": {}}}, 64)
+    written = {path.name: json.loads(path.read_text(encoding="utf-8")) for path in folder.iterdir()}
+    assert sorted(written) == ["001-challenger.json", "001-clause-follow-up.json", "001-compiler.json"]
+    whole = written["001-compiler.json"]
+    assert (whole["part"], whole["reasoning"], whole["answer"], whole["error"]) == (2, "Clause one restricts refunds.", '{"ok": true}', None)
+    assert whole["usage"]["tokens"] == 1200 and whole["messages"][0]["role"] == "system" and whole["seconds"] == 0
+    cut = written["001-challenger.json"]
+    assert cut["error"].startswith("PROVIDER_STREAM_CUT") and (cut["reasoning"], cut["answer"]) == ("Clause one restricts refunds.", '{"ok":')
+    asked = written["001-clause-follow-up.json"]
+    assert (asked["clause"], asked["corrections"], asked["reasoning"], asked["answer"]) == ("P04", True, "Short thought.", '{"ok": 1}')
+    assert all(CREDENTIAL not in path.read_text(encoding="utf-8") for path in folder.iterdir())
+    assert not (tmp_path / "none").exists() and transport(FakeOpener(payload=completion())).send(PACKET, 64)[0] == "{}"
+
+
 def test_json_mode_asks_the_provider_for_a_json_object(monkeypatch):
     monkeypatch.setenv(KEY_ENV, CREDENTIAL)
     opener = FakeOpener(payload=completion())
@@ -474,3 +561,23 @@ def test_an_answer_cut_off_by_the_output_limit_is_named_as_such_with_its_usage(m
     opener = FakeOpener(payload={**payload, "choices": [{"finish_reason": "stop", "message": {"content": "{}"}}]})
     transport(opener).send(PACKET, 64)
     assert "compactly" in opener.calls[0]["body"]["messages"][0]["content"]
+
+
+def test_every_shipped_provider_file_is_a_config_the_compiler_accepts(monkeypatch):
+    from policyguard.paths import ROOT
+    from policyguard.transport import CONFIG_KEYS, call_limits
+
+    files = sorted((ROOT / "providers").glob("*.json"))
+    assert files
+    for path in files:
+        config = json.loads(path.read_text(encoding="utf-8"))
+        assert not set(config) - CONFIG_KEYS, path.name
+        assert {"base_url", "model", "rates", "reservation", "key_env"} <= set(config), path.name
+        follow_ups, concurrency, part_characters = call_limits(config)
+        assert follow_ups >= 0 and concurrency >= 1 and part_characters >= 0
+        monkeypatch.setenv(config["key_env"], CREDENTIAL)
+        sender = HttpTransport(config["base_url"], config["model"], config["rates"], key_env=config["key_env"],
+                               timeout=config.get("timeout", 60.0), extra_body=config.get("extra_body"),
+                               structured=config.get("structured"))
+        assert CREDENTIAL not in repr(sender) and CREDENTIAL not in path.read_text(encoding="utf-8")
+        assert not any(marker in path.read_text(encoding="utf-8") for marker in ("nvapi-", "sk-")), "no key in a provider file"

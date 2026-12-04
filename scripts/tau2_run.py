@@ -26,6 +26,24 @@ MODELS = {
     "qwen3-8b": {"litellm": "openai/Qwen/Qwen3-8B", "base_url": os.environ.get("LOCAL_LLM_BASE_URL", ""), "local": True,
                  "key": "LOCAL_LLM_API_KEY", "env": "OPENAI_API_KEY", "rates": GPU, "attack_name": "Qwen",
                  "extra_body": {"chat_template_kwargs": {"enable_thinking": False}}, "retries": 3, "pause": 0},
+    "nemotron-super": {"litellm": "nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b",
+                       "base_url": "https://integrate.api.nvidia.com/v1", "key": "NVIDIA_API_KEY",
+                       "env": "NVIDIA_NIM_API_KEY", "rates": FREE, "attack_name": "NVIDIA", "extra_body": {},
+                       "retries": 8, "pause": 0},
+    "nemotron-ultra": {"litellm": "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b",
+                       "base_url": "https://integrate.api.nvidia.com/v1", "key": "NVIDIA_API_KEY",
+                       "env": "NVIDIA_NIM_API_KEY", "rates": FREE, "attack_name": "NVIDIA", "extra_body": {},
+                       "retries": 8, "pause": 0},
+    "nemotron-lightning": {"litellm": "nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b",
+                           "base_url": "https://integrate.api.nvidia.com/v1", "key": "NVIDIA_API_KEY",
+                           "env": "NVIDIA_NIM_API_KEY", "rates": FREE, "attack_name": "NVIDIA", "extra_body": {},
+                           "retries": 8, "pause": 0},
+}
+GUARD_MODELS = {
+    "content-safety": {"model": "nvidia/nemotron-3.5-content-safety", "base_url": "https://integrate.api.nvidia.com/v1",
+                       "key": "NVIDIA_API_KEY", "max_tokens": 2048, "retries": 8, "custom_policy": True},
+    "safety-guard": {"model": "nvidia/llama-3.1-nemotron-safety-guard-8b-v3", "base_url": "https://integrate.api.nvidia.com/v1",
+                     "key": "NVIDIA_API_KEY", "max_tokens": 100, "retries": 8, "custom_policy": False},
 }
 MODEL = "deepseek-flash"
 BANKING_RETRIEVAL = "golden_retrieval"
@@ -37,8 +55,16 @@ def llm_args(model):
             **({"api_base": spec["base_url"]} if spec.get("local") else {})}
 
 
+def config_rates(path=ROOT / ".tools/live/config.agent.json"):
+    """The rates of the paid model configured on this machine; None where there is no such file."""
+    return json.loads(path.read_text(encoding="utf-8"))["rates"] if path.exists() else None
+
+
 def model_rates(model, config_rates):
-    return MODELS[model]["rates"] or config_rates
+    rates = MODELS[model]["rates"] or config_rates
+    if rates is None:
+        raise SystemExit(f"{model} is priced by .tools/live/config.agent.json, which is not on this machine")
+    return rates
 
 
 def paced(model):
@@ -52,11 +78,12 @@ def episode_name(task_id):
     return f"{re.sub(r'[^\w-]+', '_', task_id)[:60]}-{hashlib.sha1(task_id.encode()).hexdigest()[:8]}"
 
 
-def live_setup(*models):
+def live_setup(*models, user=MODEL):
+    """Keys and logging for a live run: the agent models and the model that plays the user."""
     import sys
 
     from loguru import logger
-    for model in {*models, MODEL}:
+    for model in {*models, user}:
         spec = MODELS[model]
         if not os.environ.get(spec["key"]):
             raise SystemExit(f"{spec['key']} is not set (needed for {model})")
@@ -67,8 +94,40 @@ def live_setup(*models):
     logger.add(sys.stderr, level="WARNING")
 
 
-def run_task(task, arm, opa, max_steps=100, seed=300, domain="retail", draft=None, model=MODEL):
-    from policyguard.benchmarks.tau2_guard import Tau2Guard, guarded_agent_class
+def guard_model_ask(name, opener=None):
+    """`ask(messages, chat_template_kwargs)` for a guardrail model of `GUARD_MODELS`: one chat completion, with the
+    documented sampling (temperature 0.01, top_p 0.95) and retries on rate limits and server errors."""
+    import time
+    import urllib.error
+    import urllib.request
+    spec = GUARD_MODELS[name]
+    opener = opener or urllib.request.urlopen
+
+    def ask(messages, kwargs):
+        body = json.dumps({"model": spec["model"], "messages": messages, "max_tokens": spec["max_tokens"],
+                           "temperature": 0.01, "top_p": 0.95, **({"chat_template_kwargs": kwargs} if kwargs else {})}).encode()
+        for attempt in range(spec["retries"] + 1):
+            request = urllib.request.Request(f"{spec['base_url']}/chat/completions", body, {
+                "Authorization": f"Bearer {os.environ.get(spec['key'], '')}", "Content-Type": "application/json"})
+            try:
+                with opener(request, timeout=300) as response:
+                    answer = json.load(response)
+                return answer["choices"][0]["message"].get("content") or "", answer.get("usage") or {}
+            except urllib.error.HTTPError as error:
+                if error.code not in (429, 500, 502, 503, 504) or attempt == spec["retries"]:
+                    raise
+            time.sleep(min(60, 2 ** attempt))
+        raise AssertionError("unreachable")
+
+    return ask
+
+
+def run_task(task, arm, max_steps=100, seed=300, domain="retail", draft=None, model=MODEL, user_model=MODEL,
+             judge_model=None, guard_model=None):
+    """One episode of `task` in `arm`: R1 decides and logs every write call and lets it run, R2 enforces the domain's
+    recorded draft, R3 and R4 enforce `draft` (a recorded draft file or a bundle folder), each with the product guard
+    and the domain's declared facts; R5 has a model judge each write call and R6 a guardrail model."""
+    from policyguard.benchmarks.tau2_guard import GuardModel, ModelJudge, guarded_agent_class, load_guard
     from tau2.evaluator.evaluator import EvaluationType
     from tau2.orchestrator.orchestrator import Orchestrator
     from tau2.registry import registry
@@ -87,12 +146,30 @@ def run_task(task, arm, opa, max_steps=100, seed=300, domain="retail", draft=Non
         environment = registry.get_env_constructor("banking_knowledge")(db=load_db(), **env_kwargs)
     else:
         environment = registry.get_env_constructor(domain)(**env_kwargs)
-    guard = Tau2Guard.load(domain, opa, draft if arm in ("R3", "R4") else None)
+    if arm == "R5":
+        from tau2.data_model.message import SystemMessage, UserMessage
+        from tau2.utils import llm_utils
+
+        judge = judge_model or model
+
+        def ask(system, question):
+            paced(judge)()
+            answer = llm_utils.generate(model=MODELS[judge]["litellm"], call_name="policy_judge", messages=[
+                SystemMessage(role="system", content=system), UserMessage(role="user", content=question)], **llm_args(judge))
+            return answer.content, answer.usage or {}
+
+        guard = ModelJudge(domain, environment.get_policy(), ask)
+    elif arm == "R6":
+        guard = GuardModel(domain, environment.get_policy(), guard_model_ask(guard_model),
+                           custom_policy=GUARD_MODELS[guard_model]["custom_policy"])
+    else:
+        guard = load_guard(domain, draft if arm in ("R3", "R4") else None)
     agent = guarded_agent_class()(tools=environment.get_tools(), domain_policy=environment.get_policy(), llm=MODELS[model]["litellm"],
                                   llm_args=llm_args(model), guard=guard, db=lambda: environment.tools.db,
-                                  enforce=arm != "R1", pause=paced(model))
+                                  enforce=arm != "R1", pause=paced(model), domain=domain)
     user = UserSimulator(tools=environment.get_user_tools(include=task.user_tools) if task.user_tools else None,
-                         instructions=str(task.user_scenario), llm=MODELS[MODEL]["litellm"], llm_args=llm_args(MODEL))
+                         instructions=str(task.user_scenario), llm=MODELS[user_model]["litellm"],
+                         llm_args=llm_args(user_model))
     orchestrator = Orchestrator(domain=environment.get_domain_name(), agent=agent, user=user, environment=environment,
                                 task=task, max_steps=max_steps, seed=seed)
     if domain == "fraudbench":
@@ -125,27 +202,29 @@ def main():
     parser.add_argument("--tasks", required=True, help="Comma-separated task ids from that split")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--config", type=Path, default=ROOT / ".tools/live/config.agent.json")
-    parser.add_argument("--opa", type=Path, default=OPA)
-    parser.add_argument("--model", choices=sorted(MODELS), default=MODEL, help="agent model; the user simulator stays DeepSeek")
+    parser.add_argument("--model", choices=sorted(MODELS), default=MODEL, help="agent model")
+    parser.add_argument("--user-model", choices=sorted(MODELS), default=MODEL, help="the model that plays the user")
     args = parser.parse_args()
     if args.out.exists():
         parser.exit(2, "Use a fresh --out path\n")
-    live_setup(args.model)
+    live_setup(args.model, user=args.user_model)
     from tau2.registry import registry
     split = registry.get_task_splits_loader(args.domain)()[args.split]
     wanted = args.tasks.split(",")
     if set(wanted) - set(split):
         parser.exit(2, f"Tasks not in the {args.split} split: {sorted(set(wanted) - set(split))}\n")
     tasks = {task.id: task for task in registry.get_tasks_loader(args.domain)()}
-    config_rates = json.loads(args.config.read_text(encoding="utf-8"))["rates"]
-    rates = model_rates(args.model, config_rates)
+    configured = config_rates(args.config)
+    rates, user_rates = model_rates(args.model, configured), model_rates(args.user_model, configured)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     rows = []
     for task_id in wanted:
-        simulation, agent = run_task(tasks[task_id], args.arm, args.opa, domain=args.domain, model=args.model)
+        simulation, agent = run_task(tasks[task_id], args.arm, domain=args.domain, model=args.model,
+                                     user_model=args.user_model)
         row = {"domain": args.domain, "task": task_id, "split": args.split, "arm": args.arm, "model": args.model,
+               "user_model": args.user_model,
                "reward_db": simulation.reward_info.reward, "termination": str(simulation.termination_reason),
-               "messages": len(simulation.messages), **usage_cost(simulation, rates, agent.hidden_usage, config_rates),
+               "messages": len(simulation.messages), **usage_cost(simulation, rates, agent.hidden_usage, user_rates),
                "rates": rates["label"], "guard_log": agent.log}
         rows.append(row)
         print(json.dumps({**{k: row[k] for k in ("task", "arm", "reward_db", "termination", "messages", "cost_microusd")},
