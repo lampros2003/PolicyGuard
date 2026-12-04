@@ -143,7 +143,7 @@ enforces those rules on every tool call the agent proposes.
 From a policy document and the tool schemas your agent already has, one command makes the gate:
 
 ```bash
-pip install policyguard-ai
+pip install "git+https://github.com/lampros2003/PolicyGuard"
 export NVIDIA_API_KEY=...    # the variable the provider file names
 policyguard init --policy policy.md --tools tools.json --config nvidia-nemotron --out gate \
     --state-schema state.json --session session.json --examples calls.json
@@ -354,7 +354,7 @@ once: with `--samples 3` it compiles a 1,300-word policy three times and settles
 ## Install
 
 ```bash
-pip install "policyguard-ai[web]"  # without [web] it is the core alone; `pip install ".[web]"` from a checkout
+pip install "policyguard-ai[web] @ git+https://github.com/lampros2003/PolicyGuard"   # without [web]: the core alone
 policyguard lab serve --database demo.sqlite3 --scripted-agent
 policyguard install-opa            # optional: the pinned OPA binary, SHA-256 verified
 ```
