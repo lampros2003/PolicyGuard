@@ -1,0 +1,11 @@
+[
+ {
+  "clause_id": "art18-3",
+  "quote": "A data subject who has obtained restriction of processing pursuant to paragraph 1 shall be informed by the controller before the restriction of processing is lifted.",
+  "tools": [
+   "lift_restriction",
+   "inform_data_subject"
+  ],
+  "question": "The clause requires that the data subject be informed before the restriction of processing is lifted. The lift_restriction tool lacks a fact recording whether an inform_data_subject call with about='restriction_lifting' has occurred. A missing boolean fact 'data_subject_informed' on lift_restriction calls would capture this state."
+ }
+]

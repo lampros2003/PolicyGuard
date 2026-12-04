@@ -1,0 +1,142 @@
+{
+ "format": "policyguard-init/1",
+ "done": {
+  "vocabulary": {
+   "tools": [
+    "charge_fee",
+    "erase_personal_data",
+    "export_personal_data",
+    "extend_deadline",
+    "get_customer",
+    "get_request",
+    "inform_data_subject",
+    "lift_restriction",
+    "refuse_request",
+    "restrict_processing",
+    "resume_marketing",
+    "stop_marketing",
+    "verify_identity"
+   ],
+   "argument_facts": [
+    "about",
+    "amount_eur_x100",
+    "categories.count",
+    "customer_id",
+    "explanation",
+    "format",
+    "message",
+    "method",
+    "new_due_date",
+    "reason",
+    "reasons",
+    "refuse_request.ground",
+    "request_id",
+    "restrict_processing.ground",
+    "stop_profiling"
+   ]
+  },
+  "facts": {
+   "kept": [
+    "customer_restricted",
+    "days_since_received",
+    "further_copy_cost_eur",
+    "identity_confirmed",
+    "request_channel",
+    "request_copies_provided",
+    "request_customer_id",
+    "request_dpo_finding",
+    "request_identity_doubts",
+    "request_type"
+   ],
+   "dropped": [
+    "customer_marketing_objection",
+    "days_until_new_due_date",
+    "request_status",
+    "user_confirmed_call"
+   ]
+  },
+  "compile": {
+   "rules": 32,
+   "open_items": [
+    "art15-2",
+    "art17-1",
+    "art17-3",
+    "art18-3"
+   ],
+   "unsettled": [
+    "art12-2",
+    "art18-1"
+   ],
+   "draft_hash": "609ef84e81784076dc147a30380e90e02acf2fadb28046807ed8e45ce0fd9ea2"
+  },
+  "open items": {
+   "held": [
+    "art18-3"
+   ]
+  },
+  "cases": {
+   "cases": 54,
+   "decisions": {
+    "ALLOW": 22,
+    "BLOCK": 13,
+    "ESCALATE": 17,
+    "REQUIRE": 2
+   },
+   "signed_by": null
+  },
+  "files": [
+   "README.md",
+   "run.sh"
+  ]
+ },
+ "facts": {
+  "request_type": "keep",
+  "request_status": "drop",
+  "request_customer_id": "keep",
+  "request_channel": "keep",
+  "request_copies_provided": "keep",
+  "request_identity_doubts": "keep",
+  "request_dpo_finding": "keep",
+  "customer_marketing_objection": "drop",
+  "customer_restricted": "keep",
+  "further_copy_cost_eur": "keep",
+  "identity_confirmed": "keep",
+  "days_since_received": "keep",
+  "days_until_new_due_date": "drop",
+  "user_confirmed_call": "drop",
+  "erasure_legal_retention_count": "keep"
+ },
+ "skipped": [
+  "art18-3"
+ ],
+ "inputs": {
+  "policy": {
+   "path": "../policy.md",
+   "sha256": "0a8ddd4981064f26cc0b1dda61be52d8c79741e449506f544bb450bd6bfde3ea"
+  },
+  "tools": {
+   "path": "../tools.json",
+   "sha256": "224eb87047aa768c212a1a36bab851dd46c6fe647e0476cc316024466d7298b1"
+  },
+  "state_schema": {
+   "path": "../state.json",
+   "sha256": "b534d5cf432ab41909235f614e22f5a095a4385c910491c1e9d138129df25ee4"
+  },
+  "session": {
+   "path": "../session.json",
+   "sha256": "eeb17c148c53ca7b5ddb5c151665763762410f159fd3ddf49abbe93b529c5986"
+  },
+  "examples": {
+   "path": "../calls.json",
+   "sha256": "056e51301adba91fbbded397180f221a3012b26ee7ccfb3cbbc77453adce684d"
+  },
+  "config": {
+   "provider": "nvidia-nemotron"
+  }
+ },
+ "name": "gdpr-requests",
+ "samples": 3,
+ "added_facts": {
+  "erasure_legal_retention_count": "art17-3"
+ }
+}

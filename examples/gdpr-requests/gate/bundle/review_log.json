@@ -1,0 +1,34 @@
+[
+ {
+  "clause_id": "art15-2",
+  "action": "dismissed",
+  "why": "Article 15(2) gives the data subject a right to be informed of the Article 46 safeguards where data are transferred to a third country; it says what an access answer contains, and limits no call of these tools.",
+  "outcome": "dismissed",
+  "rules": [],
+  "at": "2026-12-04T17:48:36Z",
+  "draft_hash_before": "609ef84e81784076dc147a30380e90e02acf2fadb28046807ed8e45ce0fd9ea2",
+  "draft_hash_after": "4df27466075883121c0a5dc49323fba82c27a3214e5c641e471c696b8d1fa2c2"
+ },
+ {
+  "clause_id": "art17-1",
+  "action": "dismissed",
+  "why": "Article 17(1) gives the right to erasure and obliges the controller to erase where one of the grounds applies; it forbids no erasure. What limits erasure is Article 17(3), compiled on its own.",
+  "outcome": "dismissed",
+  "rules": [],
+  "at": "2026-12-04T17:48:57Z",
+  "draft_hash_before": "4df27466075883121c0a5dc49323fba82c27a3214e5c641e471c696b8d1fa2c2",
+  "draft_hash_after": "609bbdff061720975172f6df2ef9c13839a1db4a0ab3fba122b155885eb74fd1"
+ },
+ {
+  "clause_id": "art17-3",
+  "action": "answered",
+  "why": "The vocabulary now has the facts this sentence lacked: erasure_legal_retention_count (a whole number, for erase_personal_data): Number of categories to erase that have a legal retention requirement under Union or Member State law. Write the sentence's rules with them.",
+  "outcome": "resolved",
+  "rules": [
+   "art17-3-legal-retention-prohibition"
+  ],
+  "at": "2026-12-04T18:06:58Z",
+  "draft_hash_before": "609bbdff061720975172f6df2ef9c13839a1db4a0ab3fba122b155885eb74fd1",
+  "draft_hash_after": "84fee115b623ae90fb0b1b055938cbb314afad581fbf73aed58bfd29e40c5e9c"
+ }
+]
