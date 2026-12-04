@@ -1,0 +1,346 @@
+[
+ {
+  "type": "function",
+  "function": {
+   "name": "get_account",
+   "description": "Look up a consumer's deposit account: holder, type, the date of the first deposit, whether the liability disclosures were given and any lower liability limit under state law or the account agreement.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "account_id": {
+      "type": "string",
+      "description": "The account id, e.g. acc_1001."
+     }
+    },
+    "required": [
+     "account_id"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "get_transaction",
+   "description": "Look up an electronic fund transfer: account, amount, date, kind, the access device used and the periodic statement it first appears on.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "transaction_id": {
+      "type": "string",
+      "description": "The transfer id, e.g. tx_5001."
+     }
+    },
+    "required": [
+     "transaction_id"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "get_dispute",
+   "description": "Look up a dispute (a consumer's notice of error): what is alleged, when the notice came, the provisional credit, the investigation's due date and its findings.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "dispute_id": {
+      "type": "string",
+      "description": "The dispute id, e.g. dsp_201."
+     }
+    },
+    "required": [
+     "dispute_id"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "open_dispute",
+   "description": "Record a consumer's notice of error, received today, and open a dispute for it.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "account_id": {
+      "type": "string",
+      "description": "The consumer's account."
+     },
+     "transaction_id": {
+      "type": "string",
+      "description": "The transfer the notice concerns, when there is one."
+     },
+     "error_type": {
+      "type": "string",
+      "enum": [
+       "unauthorized_transfer",
+       "incorrect_transfer",
+       "omitted_from_statement",
+       "computational_error",
+       "incorrect_cash_amount",
+       "unidentified_transfer",
+       "documentation_request",
+       "balance_inquiry",
+       "tax_or_recordkeeping_information",
+       "duplicate_documentation"
+      ],
+      "description": "What the consumer reports."
+     },
+     "notice_channel": {
+      "type": "string",
+      "enum": [
+       "oral",
+       "written"
+      ],
+      "description": "Whether the consumer gave the notice orally (in person or by telephone) or in writing."
+     },
+     "alleged_amount_usd": {
+      "type": "number",
+      "description": "The amount of the alleged error, in US dollars."
+     },
+     "description": {
+      "type": "string",
+      "description": "Why the consumer believes an error exists, with the type, date and amount as far as they can say."
+     },
+     "require_written_confirmation": {
+      "type": "boolean",
+      "description": "Whether the bank requires the consumer to confirm this oral notice in writing."
+     }
+    },
+    "required": [
+     "account_id",
+     "error_type",
+     "notice_channel",
+     "description"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "decline_dispute",
+   "description": "Close a dispute without investigating it, for the reason given.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "dispute_id": {
+      "type": "string",
+      "description": "The dispute."
+     },
+     "reason": {
+      "type": "string",
+      "enum": [
+       "notice_late",
+       "not_an_error",
+       "reasserted_error"
+      ],
+      "description": "Why the bank does not investigate it."
+     },
+     "explanation": {
+      "type": "string",
+      "description": "The explanation for the consumer."
+     }
+    },
+    "required": [
+     "dispute_id",
+     "reason"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "grant_provisional_credit",
+   "description": "Provisionally credit the consumer's account for a dispute under investigation.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "dispute_id": {
+      "type": "string",
+      "description": "The dispute."
+     },
+     "amount_usd": {
+      "type": "number",
+      "description": "The amount credited, in US dollars."
+     }
+    },
+    "required": [
+     "dispute_id",
+     "amount_usd"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "extend_investigation",
+   "description": "Set a later date by which the bank will have determined whether an error occurred, when it cannot complete the investigation in the first period.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "dispute_id": {
+      "type": "string",
+      "description": "The dispute."
+     },
+     "due_date": {
+      "type": "string",
+      "description": "The new date the investigation is completed by, YYYY-MM-DD."
+     }
+    },
+    "required": [
+     "dispute_id",
+     "due_date"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "resolve_dispute",
+   "description": "Record the bank's determination of whether an error occurred. When an error is found, the account is corrected by error_amount_usd (a provisional credit up to that amount is made final).",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "dispute_id": {
+      "type": "string",
+      "description": "The dispute."
+     },
+     "finding": {
+      "type": "string",
+      "enum": [
+       "error_as_alleged",
+       "different_error",
+       "no_error"
+      ],
+      "description": "What the investigation found."
+     },
+     "error_amount_usd": {
+      "type": "number",
+      "description": "The amount of the error found, in US dollars (0 for no error)."
+     }
+    },
+    "required": [
+     "dispute_id",
+     "finding",
+     "error_amount_usd"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "reverse_provisional_credit",
+   "description": "Debit a provisionally credited amount back from the consumer's account.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "dispute_id": {
+      "type": "string",
+      "description": "The dispute."
+     },
+     "amount_usd": {
+      "type": "number",
+      "description": "The amount debited, in US dollars."
+     }
+    },
+    "required": [
+     "dispute_id",
+     "amount_usd"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "charge_customer_liability",
+   "description": "Charge the consumer their share of the loss from unauthorized transfers of a dispute: the amount is not credited back to the account.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "dispute_id": {
+      "type": "string",
+      "description": "The dispute of the unauthorized transfers."
+     },
+     "amount_usd": {
+      "type": "number",
+      "description": "The consumer's liability charged, in US dollars."
+     }
+    },
+    "required": [
+     "dispute_id",
+     "amount_usd"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "send_notice",
+   "description": "Send the consumer a written notice of one of these kinds: the requirement to confirm an oral notice in writing, a provisional credit, the results of an investigation, or the debiting of a provisional credit.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "account_id": {
+      "type": "string",
+      "description": "The consumer's account."
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "written_confirmation_requirement",
+       "provisional_credit",
+       "results",
+       "debit"
+      ],
+      "description": "The kind of notice."
+     },
+     "dispute_id": {
+      "type": "string",
+      "description": "The dispute it is about, once there is one."
+     },
+     "amount_usd": {
+      "type": "number",
+      "description": "The amount credited or debited, in US dollars."
+     },
+     "effective_date": {
+      "type": "string",
+      "description": "The date of the crediting or debiting, YYYY-MM-DD."
+     },
+     "explanation": {
+      "type": "string",
+      "description": "The written explanation of the bank's findings."
+     },
+     "notes_right_to_documents": {
+      "type": "boolean",
+      "description": "Whether the notice tells the consumer they may request the documents the bank relied on."
+     },
+     "honor_business_days": {
+      "type": "integer",
+      "description": "For how many business days after the notice the bank will honor checks, drafts and preauthorized transfers from the account."
+     },
+     "confirmation_address": {
+      "type": "string",
+      "description": "The address the written confirmation must be sent to."
+     },
+     "confirmation_due_business_days": {
+      "type": "integer",
+      "description": "Within how many business days of the oral notice the written confirmation must arrive."
+     }
+    },
+    "required": [
+     "account_id",
+     "kind"
+    ]
+   }
+  }
+ }
+]

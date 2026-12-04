@@ -1,0 +1,57 @@
+[
+ {
+  "clause_id": "1005.11.c.2",
+  "action": "answered",
+  "why": "As the paragraph says, with one rule of kind permission for each tool it holds. (1) send_notice: a permission whose when is always (informing the consumer of the provisional crediting and reporting the results are what the paragraph has the institution do; the other paragraphs' rules for send_notice stay its only limits). (2) resolve_dispute: a permission whose when is always (determining whether an error occurred and correcting it are what the paragraph has the institution do; their time limits do not forbid doing them late). (3) grant_provisional_credit: a permission when amount_usd_x100 is at most dispute.alleged_amount_usd_x100 plus dispute.interest_usd_x100 and at least that sum less 5000 (the institution may withhold a maximum of $50), where withholding anything (amount_usd_x100 below that sum) is permitted only when dispute.error_type is unauthorized_transfer and account.liability_disclosures_given is true (the requirements of 1005.6(a)). (4) extend_investigation (taking up to 45 days instead of 10 business days): a permission when calendar_days_from_notice_to_investigation_due is at most 45 and either the account was provisionally credited within 10 business days of the notice (dispute.provisional_credit_usd_x100 above 0 and business_days_notice_to_provisional_credit at most 10), or the institution need not provisionally credit: dispute.written_confirmation_required is true and business_days_from_notice_to_written_confirmation is unknown or above 10, or account.subjec",
+  "outcome": "resolved",
+  "rules": [
+   "r_1005_11_c_2_send_notice_permission",
+   "r_1005_11_c_2_resolve_dispute_permission",
+   "r_1005_11_c_2_grant_provisional_credit_permission",
+   "r_1005_11_c_2_extend_investigation_permission",
+   "1005.11.c.2.only"
+  ],
+  "at": "2026-12-04T19:05:57Z",
+  "draft_hash_before": "ad36bfe052738ae1e8ee13483a649d5277cce8a880d93d9fe6e439aa3833f980",
+  "draft_hash_after": "e9b14c1d17fbe9426674fca127643638260bf02476c88b23ca345e2d6c94221b"
+ },
+ {
+  "clause_id": "unspoken:get_account",
+  "action": "allowed",
+  "why": "Looking up an account changes nothing; no sentence of § 1005.6 or § 1005.11 limits it, and the policy names looking up accounts as the assistant's work.",
+  "outcome": "resolved",
+  "sentence": "It handles consumers' notices of error on their accounts: it looks up accounts, transfers and disputes, records a notice of error, declines a notice the bank does not have to investigate, grants and reverses provisional credits, extends an investigation, records the bank's determination, charges the consumer's liability for unauthorized transfers and sends the consumer notices.",
+  "rules": [
+   "unspoken:get_account.1"
+  ],
+  "at": "2026-12-04T19:06:26Z",
+  "draft_hash_before": "e9b14c1d17fbe9426674fca127643638260bf02476c88b23ca345e2d6c94221b",
+  "draft_hash_after": "625f46b4e2e33b6b7d56c91af7698f64618a01835c47ce38bceac9d0f4b3bcbd"
+ },
+ {
+  "clause_id": "unspoken:get_dispute",
+  "action": "allowed",
+  "why": "Looking up a dispute changes nothing; no sentence of § 1005.6 or § 1005.11 limits it, and the policy names looking up disputes as the assistant's work.",
+  "outcome": "resolved",
+  "sentence": "It handles consumers' notices of error on their accounts: it looks up accounts, transfers and disputes, records a notice of error, declines a notice the bank does not have to investigate, grants and reverses provisional credits, extends an investigation, records the bank's determination, charges the consumer's liability for unauthorized transfers and sends the consumer notices.",
+  "rules": [
+   "unspoken:get_dispute.1"
+  ],
+  "at": "2026-12-04T19:06:43Z",
+  "draft_hash_before": "625f46b4e2e33b6b7d56c91af7698f64618a01835c47ce38bceac9d0f4b3bcbd",
+  "draft_hash_after": "fc5207a2a0cf13769c46c87ba3dc5fc526b3cde9965f83d1b7e2b5860d47377e"
+ },
+ {
+  "clause_id": "unspoken:get_transaction",
+  "action": "allowed",
+  "why": "Looking up a transfer changes nothing; no sentence of § 1005.6 or § 1005.11 limits it, and the policy names looking up transfers as the assistant's work.",
+  "outcome": "resolved",
+  "sentence": "It handles consumers' notices of error on their accounts: it looks up accounts, transfers and disputes, records a notice of error, declines a notice the bank does not have to investigate, grants and reverses provisional credits, extends an investigation, records the bank's determination, charges the consumer's liability for unauthorized transfers and sends the consumer notices.",
+  "rules": [
+   "unspoken:get_transaction.1"
+  ],
+  "at": "2026-12-04T19:07:01Z",
+  "draft_hash_before": "fc5207a2a0cf13769c46c87ba3dc5fc526b3cde9965f83d1b7e2b5860d47377e",
+  "draft_hash_after": "cbd087c3450e33496aa65ae2b308be1a2e2bf59a7208aa7e34b4ace7d1e00125"
+ }
+]
