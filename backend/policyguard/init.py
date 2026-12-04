@@ -16,7 +16,8 @@ where it stopped and does not redo a finished step:
    dismisses a clause, answers it in plain words (a model writes the rules), or skips it, and its calls then go to a
    person (`policyguard resolve` answers it later);
 5. the calls a reviewer signs off (`cases.json`, and `cases.md` to read), summed up and signed with the person's name;
-6. `README.md` and `run.sh` in the folder, and the commands that run the gate.
+6. `README.md` and `run.sh` in the folder (written again when one is missing, with the paths of where the folder is
+   now), and the commands that run the gate.
 
 `--yes` asks nothing: it keeps every fact that passes the checks, leaves the open items held and signs the cases as
 `--by`. `init.json` records the inputs, what the person decided and the steps that are done. An input a finished
@@ -41,7 +42,7 @@ from typing import Any
 
 from .facts import (COMPARISONS, OPERATORS, Binding, Bindings, argument_bindings, check_bindings, domain_from_tools,
                     load_vocabulary)
-from .paths import provider_file, shipped_providers
+from .paths import PROVIDERS, provider_file, shipped_providers
 from .transport import CONFIG_KEYS, DEFAULT_KEY_ENV, ProviderRefusal, call_limits, listening
 
 _PRINTING = threading.Lock()
@@ -56,6 +57,7 @@ def _print(line: str) -> None:
 
 FORMAT = "policyguard-init/1"
 RECORD = "init.json"
+FILES = ("README.md", "run.sh")  # written again when one is missing, with the paths of where the folder is now
 STEPS = ("vocabulary", "facts", "compile", "open items", "cases", "files")
 INPUTS = ("policy", "tools", "state_schema", "session", "examples")
 READ_BY = {"policy": ("facts", "compile"), "tools": ("vocabulary",), "state_schema": ("facts",),
@@ -183,7 +185,7 @@ def _inputs(out: Path, record: dict[str, Any], given: Mapping[str, Path | None],
             entry = {"path": str(Path(path).resolve()), "sha256": _digest(Path(path).read_bytes())}
         else:
             entry = recorded.get(key)
-            paths[key] = entry
+            paths[key] = {**entry, "path": str(_located(entry["path"], out))} if entry and "path" in entry else entry
             continue
         before = recorded.get(key)
         if before is not None and before["sha256"] != entry["sha256"]:
@@ -193,8 +195,22 @@ def _inputs(out: Path, record: dict[str, Any], given: Mapping[str, Path | None],
                 raise ValueError(f"{shown} differs from the {key.replace('_', ' ')} {out} was made with, and the "
                                  f"{finished[0]} step that read it is done: start in a new --out folder, or remove "
                                  f"{out} to start over")
-        recorded[key] = paths[key] = entry
+        paths[key] = entry
+        recorded[key] = {**entry, "path": _relative(entry["path"], out)} if "path" in entry else entry
     return paths
+
+
+def _config_path(entry: Mapping[str, Any] | None, out: Path) -> Path | None:
+    """The provider config init.json records: one that ships with PolicyGuard by its name, any other by its path."""
+    if not entry:
+        return None
+    return provider_file(entry["provider"]) if "provider" in entry else _located(entry["path"], out)
+
+
+def _located(path: str, out: Path) -> Path:
+    """An input file init.json records: relative to the gate folder, so that the folder can move with its inputs (a
+    record from before holds the absolute path, which stays as it is)."""
+    return (out / path).resolve()
 
 
 def _config(path: Path, key: bool) -> dict[str, Any]:
@@ -815,10 +831,12 @@ def usage(prefix: str, inputs: Mapping[str, Any], schemas: Sequence[Mapping[str,
 
 
 def _files(out: Path, record: Mapping[str, Any], schemas: Sequence[Mapping[str, Any]], session: Any,
-           examples: Sequence[Mapping[str, Any]]) -> None:
+           examples: Sequence[Mapping[str, Any]], write: Sequence[str] = FILES) -> None:
+    """Write those of README.md and run.sh that `write` names."""
     inputs = record["inputs"]
-    policy = _relative(inputs["policy"]["path"], out)
-    config = _relative(inputs["config"]["path"], out) if inputs.get("config") else "MODEL.json"
+    policy = _relative(str(_located(inputs["policy"]["path"], out)), out)
+    config = ((inputs["config"].get("provider") or _relative(str(_config_path(inputs["config"], out)), out))
+              if inputs.get("config") else "MODEL.json")
     held = _read_json(out / "bundle" / "open_clauses.json", "the bundle's open clauses")
     signed = record["done"]["cases"]["signed_by"]
     mcp = inputs["tools"].get("mcp")
@@ -832,8 +850,9 @@ def _files(out: Path, record: Mapping[str, Any], schemas: Sequence[Mapping[str, 
                f"--log \"$here/guard-log.sqlite3\" \"$@\" -- {mcp}") if mcp else
               ("exec policyguard gate --domain-file \"$here/vocabulary.json\" --draft \"$here/bundle\" "
                "--log \"$here/guard-log.sqlite3\" \"$@\"")]
-    (out / "run.sh").write_text("\n".join(script) + "\n", encoding="utf-8")
-    (out / "run.sh").chmod(0o755)
+    if "run.sh" in write:
+        (out / "run.sh").write_text("\n".join(script) + "\n", encoding="utf-8")
+        (out / "run.sh").chmod(0o755)
     readme = [f"# Policy gate: {record['name']}", "",
               f"Made by `policyguard init` from `{policy}`. Run the commands below from this folder.", "",
               "| File | What it holds |", "|---|---|",
@@ -866,7 +885,8 @@ def _files(out: Path, record: Mapping[str, Any], schemas: Sequence[Mapping[str, 
                "    --cases cases.json --output bundle-2", "```", "",
                "Only the sentences that changed are compiled again, and the signed cases are decided against the new "
                "bundle: the command exits non-zero when one is decided otherwise.", ""]
-    (out / "README.md").write_text("\n".join(readme), encoding="utf-8")
+    if "README.md" in write:
+        (out / "README.md").write_text("\n".join(readme), encoding="utf-8")
 
 
 # ---- the command ---------------------------------------------------------------------------------------------------
@@ -895,8 +915,10 @@ def run_init(out: str | Path, policy: str | Path | None = None, tools: str | Pat
         raise ValueError(f"{out} holds the vocabulary {record['name']!r}: give that --name, or a new --out folder")
     record["name"] = record.get("name") if "vocabulary" in done else _name(out, name)
     if config is not None:
-        record["inputs"]["config"] = {"path": str(provider_file(config).resolve())}
-    config_path = Path(record["inputs"]["config"]["path"]) if record["inputs"].get("config") else None
+        found = provider_file(config).resolve()
+        record["inputs"]["config"] = ({"provider": found.stem} if found.parent == PROVIDERS.resolve() else
+                                      {"path": _relative(str(found), out)})
+    config_path = _config_path(record["inputs"].get("config"), out)
     needs_model = "facts" not in done or "compile" not in done
     if needs_model and config_path is None:
         raise ValueError("Give --config: the provider file that names the model, or the name of one that ships with "
@@ -937,9 +959,10 @@ def run_init(out: str | Path, policy: str | Path | None = None, tools: str | Pat
         steps.cases(domain, bindings, calls, by)
     except KeyboardInterrupt:
         raise Stopped("interrupted") from None
-    if "files" not in done:
-        _files(out, record, schemas, session_data, calls)
-        steps.finish("files", ["README.md", "run.sh"])
+    missing = list(FILES) if "files" not in done else [name for name in FILES if not (out / name).exists()]
+    if missing:
+        _files(out, record, schemas, session_data, calls, missing)
+        steps.finish("files", list(FILES))
     held = _read_json(out / "bundle" / "open_clauses.json", "the bundle's open clauses")
     speak(f"\n6. Your gate is ready in {out} ({out / 'README.md'} says the same).")
     for title, _, code, note in usage(f"{out}{os.sep}", record["inputs"], schemas, session_data, calls):

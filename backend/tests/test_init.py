@@ -230,6 +230,41 @@ def test_running_it_again_goes_on_where_it_stopped_and_never_redoes_a_finished_s
     assert model.calls == {"facts": 4, "compile": 2} and "policyguard gate --domain-file" in capsys.readouterr().out
 
 
+def test_the_record_names_the_inputs_from_the_gate_folder_so_both_can_move_together(tmp_path, inputs, monkeypatch):
+    """init.json holds each input's path relative to the gate folder, and a provider that ships with PolicyGuard by
+    its name: the folder with its inputs beside it can be moved or committed, and running init again from there
+    goes on without naming the inputs."""
+    (tmp_path / "project").mkdir()
+    for path in [value for key, value in inputs.items() if key not in {"samples", "config"}]:
+        path.rename(tmp_path / "project" / path.name)
+    given = {**{key: tmp_path / "project" / Path(value).name for key, value in inputs.items()
+                if key not in {"samples", "config"}}, "config": "nvidia-nemotron", "samples": 2}
+    out = tmp_path / "project" / "gate"
+    monkeypatch.setenv("NVIDIA_API_KEY", "not-a-real-key")
+    answering(monkeypatch, "y")
+    with pytest.raises(Stopped):
+        run_init(out, **given, transport=Model())
+    record = json.loads((out / "init.json").read_text())
+    assert record["inputs"]["policy"]["path"] == os.path.join("..", "policy.md")
+    assert record["inputs"]["config"] == {"provider": "nvidia-nemotron"}
+    assert str(tmp_path) not in json.dumps(record)
+
+    moved = tmp_path / "elsewhere"
+    (tmp_path / "project").rename(moved)
+    answering(monkeypatch, "y", "y", "s", "s", "")
+    run_init(moved / "gate", transport=Model())
+    readme = (moved / "gate" / "README.md").read_text()
+    assert "from `../policy.md`" in readme and "--config nvidia-nemotron" in readme
+
+    (moved / "gate" / "README.md").write_text("written by hand")
+    (moved / "gate" / "run.sh").unlink()
+    model = Model()
+    answering(monkeypatch)
+    run_init(moved / "gate", transport=model)
+    assert (moved / "gate" / "README.md").read_text() == "written by hand", "a file that is there stays as it is"
+    assert (moved / "gate" / "run.sh").exists() and model.calls == {}, "a missing one is written again, asking nothing"
+
+
 def test_an_input_a_finished_step_read_may_not_change(tmp_path, inputs, monkeypatch):
     out = tmp_path / "gate"
     run_init(out, **inputs, yes=True, by="ci", transport=Model())

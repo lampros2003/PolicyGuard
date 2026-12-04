@@ -170,7 +170,8 @@ where it stopped and does not redo a finished step:
    it), answer in plain words (a model writes the rules), or skip it, and its calls go to a person until
    `policyguard resolve` answers it;
 5. the cases a reviewer signs off, summed up per tool, signed with your name;
-6. `gate/README.md` and `gate/run.sh`, and the commands for the HTTP gate, the MCP proxy and Python.
+6. `gate/README.md` and `gate/run.sh`, and the commands for the HTTP gate, the MCP proxy and Python. `init.json`
+   names the inputs from the gate folder: moved with them, delete the two files and run init again to rewrite them.
 
 It stops at once when the key variable of the provider file is not set. `--yes --by NAME` asks nothing, for scripts
 and CI: it keeps every fact that passes the checks, leaves the open items held and signs the cases as NAME. In your
