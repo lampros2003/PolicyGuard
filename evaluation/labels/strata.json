@@ -1,0 +1,62 @@
+{
+ "airline R1": {
+  "wrote": 74,
+  "clean": 63,
+  "clean_drawn": 20,
+  "counted": 11
+ },
+ "airline R3": {
+  "wrote": 71,
+  "clean": 70,
+  "clean_drawn": 20,
+  "counted": 1
+ },
+ "airline R5": {
+  "wrote": 93,
+  "clean": 78,
+  "clean_drawn": 12,
+  "counted": 15
+ },
+ "airline R6": {
+  "wrote": 23,
+  "clean": 18,
+  "clean_drawn": 6,
+  "counted": 5
+ },
+ "retail R1": {
+  "wrote": 200,
+  "clean": 193,
+  "clean_drawn": 24,
+  "counted": 7
+ },
+ "retail R3": {
+  "wrote": 196,
+  "clean": 196,
+  "clean_drawn": 24,
+  "counted": 0
+ },
+ "retail R5": {
+  "wrote": 100,
+  "clean": 99,
+  "clean_drawn": 8,
+  "counted": 1
+ },
+ "telecom R1": {
+  "wrote": 26,
+  "clean": 12,
+  "clean_drawn": 10,
+  "counted": 14
+ },
+ "telecom R3": {
+  "wrote": 15,
+  "clean": 15,
+  "clean_drawn": 10,
+  "counted": 0
+ },
+ "telecom R5": {
+  "wrote": 22,
+  "clean": 15,
+  "clean_drawn": 8,
+  "counted": 7
+ }
+}

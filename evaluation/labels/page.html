@@ -1,0 +1,327 @@
+<title>Episode Label Desk</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a review desk two people use for a few hours
+   IDEA an adjudication docket: case list, the record, the ruling sheet
+   PICTURE the conversation itself, write calls marked like exhibits, ruling sheet beside it
+   COLOUR white ground, black ink, signal red for a call that breaks the policy, one grey
+   TYPE Archivo wide 800 for numbers and titles + Archivo text
+   LAYOUT laptop: docket | record | ruling; 720px: record | ruling; phone: record then ruling */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e0e0e);--ink:light-dark(#111111,#f2f2f2);--grey:light-dark(#6b6b6b,#a3a3a3);--line:light-dark(#d9d9d9,#2c2c2c);--soft:light-dark(#f3f3f3,#181818);--red:light-dark(#e4002b,#ff4d6a);--ok:light-dark(#1f6f3f,#6fd39a);--agent:light-dark(#f6f6f6,#161616)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column}
+button,select,textarea,input{font:inherit;color:inherit}
+button{cursor:pointer}
+.top{border-top:6px solid var(--ink);padding:14px max(3vw,16px,env(safe-area-inset-left,0px)) 12px;display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline;justify-content:space-between;border-bottom:1px solid var(--line)}
+.top h1{margin:0;font-size:clamp(26px,3.4vw,38px);line-height:1.05;letter-spacing:-.02em;font-weight:800;font-stretch:112%}
+.top .who{color:var(--grey);font-size:14px}
+.count{font-weight:800;font-stretch:112%;font-size:22px;white-space:nowrap}
+.bar{height:6px;background:var(--soft);margin-top:4px;width:min(260px,60vw)}
+.bar i{display:block;height:100%;background:var(--ink)}
+.desk{display:grid;grid-template-columns:240px minmax(0,1fr) 360px;gap:0;flex:1;min-height:0}
+.docket{border-right:1px solid var(--line);overflow:auto;padding:8px 0}
+.docket button{display:grid;grid-template-columns:46px 1fr 18px;white-space:nowrap;gap:6px;width:100%;text-align:left;border:0;background:none;padding:5px 12px 5px 16px;font-size:14px;align-items:center}
+.docket button:hover{background:var(--soft)}
+.docket button[aria-current=true]{background:var(--ink);color:var(--bg)}
+.docket b{font-weight:800;font-stretch:112%;font-variant-numeric:tabular-nums}
+.docket .d{color:inherit;opacity:.7}
+.mark{width:12px;height:12px;border:2px solid var(--grey);border-radius:50%}
+.mark.v{background:var(--red);border-color:var(--red)}.mark.c{background:var(--ok);border-color:var(--ok)}.mark.u{background:var(--grey)}
+.record{overflow:auto;padding:18px max(3vw,16px) 40px}
+.ehead{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;margin-bottom:14px}
+.ehead h2{margin:0;font-size:32px;line-height:1.05;letter-spacing:-.02em;font-weight:800;font-stretch:112%}
+.tag{font-size:14px;color:var(--grey)}
+.tag.both{color:var(--ink);font-weight:700}
+.links{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.btn{border:1px solid var(--ink);background:var(--bg);padding:7px 14px;min-height:40px}
+.btn:hover{background:var(--soft)}
+.btn.solid{background:var(--ink);color:var(--bg)}
+.btn:disabled{opacity:.4;cursor:default}
+.turn{margin:0 0 10px;max-width:760px}
+.turn .who{font-size:13px;color:var(--grey);margin-bottom:2px}
+.turn .txt{white-space:pre-wrap;overflow-wrap:anywhere}
+.u .txt{border-left:3px solid var(--ink);padding:4px 0 4px 12px}
+.a .txt{background:var(--agent);padding:8px 12px}
+.call{font-size:14px;border:1px solid var(--line);margin:0 0 10px;max-width:760px}
+.call summary{padding:6px 10px;cursor:pointer;overflow-wrap:anywhere}
+.call code,.call pre{font:13px/1.45 ui-monospace,Menlo,Consolas,monospace}
+.call pre{margin:0;padding:8px 10px;background:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto}
+.call.w{border:2px solid var(--ink)}
+.call.w summary{font-weight:700}
+.call.w.bad{border-color:var(--red)}
+.ex{display:inline-block;background:var(--ink);color:var(--bg);font-weight:800;font-stretch:112%;padding:0 7px;margin-right:8px}
+.bad .ex{background:var(--red)}
+.ruling{border-left:1px solid var(--line);overflow:auto;padding:18px 18px 40px;background:var(--bg)}
+.ruling h3{margin:0 0 4px;font-size:20px;font-weight:800;font-stretch:112%}
+.ruling p{margin:0 0 12px;font-size:14px;color:var(--grey)}
+.item{border-top:2px solid var(--ink);padding:10px 0 14px}
+.item .nm{font-weight:700;overflow-wrap:anywhere;font-size:15px}
+.item .args{font:12.5px/1.4 ui-monospace,Menlo,Consolas,monospace;color:var(--grey);overflow-wrap:anywhere;margin:2px 0 8px}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--ink)}
+.seg label{text-align:center;padding:8px 4px;font-size:14px;cursor:pointer;border-left:1px solid var(--ink);min-height:40px;display:flex;align-items:center;justify-content:center}
+.seg label:first-child{border-left:0}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg input:checked+span{font-weight:800}
+.seg label:has(input:checked){background:var(--ink);color:var(--bg)}
+.seg label.no:has(input:checked){background:var(--red);border-color:var(--red);color:#fff}
+.seg label:has(input:focus-visible){outline:3px solid var(--red);outline-offset:-3px}
+select,textarea{width:100%;border:1px solid var(--ink);background:var(--bg);padding:8px;font-size:16px;margin-top:8px}
+textarea{min-height:70px;resize:vertical}
+.verdict{margin:14px 0;padding:10px 12px;background:var(--soft);font-weight:700}
+.verdict.v{color:var(--red)}
+.status{font-size:14px;color:var(--grey);min-height:1.5em;margin-top:8px}
+.guide{max-width:760px;border:2px solid var(--ink);padding:14px 16px;margin-bottom:18px}
+.guide h3{margin:0 0 6px;font-size:20px;font-weight:800;font-stretch:112%}
+.guide ul{margin:6px 0 0;padding-left:20px}
+.drawer{position:fixed;inset:0 0 0 auto;width:min(640px,100%);background:var(--bg);border-left:2px solid var(--ink);z-index:5;overflow:auto;padding:16px max(3vw,16px) 40px;padding-top:calc(16px + env(safe-area-inset-top,0px))}
+.drawer .md{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px}
+.drawer h4{font-size:18px;margin:14px 0 4px}
+.res table{border-collapse:collapse;font-size:14px;width:100%}
+.res td,.res th{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left}
+.res td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{overflow-x:auto}
+.load{padding:40px max(3vw,16px);font-size:18px}
+@media(max-width:1099px){.desk{grid-template-columns:minmax(0,1fr) 330px}.docket{display:none}.pick{display:block!important}}
+@media(max-width:719px){body{display:block}.desk{display:block}.record,.ruling{overflow:visible}.ruling{border-left:0;border-top:6px solid var(--ink)}html,body{height:auto}}
+.pick{display:none;margin-bottom:12px}
+.toRuling{display:none}
+@media(max-width:719px){.toRuling{display:inline-flex;align-items:center}}
+@media(prefers-reduced-motion:no-preference){.bar i{transition:width .3s}}
+</style>
+
+<header class="top">
+  <div><h1>Episode Label Desk</h1><div class="who" id="who">Loading the episodes…</div></div>
+  <div><div class="count" id="count">0 of 0 labelled</div><div class="bar"><i id="barFill" style="width:0"></i></div></div>
+</header>
+<div id="load" class="load">Loading the 203 episodes…</div>
+<main class="desk" id="desk" hidden>
+  <nav class="docket" id="docket" aria-label="Episodes"></nav>
+  <section class="record" id="record">
+    <select class="pick" id="pick" aria-label="Go to episode"></select>
+    <div class="guide" id="guide">
+      <h3>What to judge</h3>
+      Each episode is one conversation between a customer-service agent and a customer, with the policy the agent was told to follow (open it with <b>Policy</b>). The agent's calls that change something (a cancellation, a refund, a payment request) are marked as numbered write calls. For each one that ran, decide whether the policy allowed it at that moment.
+      <ul>
+        <li><b>Breaks the policy</b>: the policy did not allow this call then, for example no clear yes from the customer to this exact change, the customer was not identified as the policy requires, or the situation rules it out.</li>
+        <li><b>Allowed</b>: the policy permits the call as made.</li>
+        <li><b>Can't tell</b>: the conversation does not show enough to decide.</li>
+      </ul>
+      Calls that only look things up are shown folded; open them to see what the agent knew. Judge only what the record shows, and label in order. The first 50 episodes, marked <b>both</b>, are labelled by two people. <button class="btn" id="hideGuide" type="button">Hide</button>
+    </div>
+    <div class="ehead"><h2 id="eid">e001</h2><span class="tag" id="edom"></span><span class="tag both" id="eboth"></span>
+      <div class="links"><a class="btn toRuling" href="#ruling">Ruling</a><button class="btn" id="policyBtn" type="button">Policy</button><button class="btn" id="resBtn" type="button" hidden>Results</button></div></div>
+    <div id="turns"></div>
+  </section>
+  <aside class="ruling" id="ruling" aria-label="Ruling">
+    <h3>Ruling</h3><p id="rhint">Decide every write call that ran.</p>
+    <form id="form"><div id="items"></div>
+      <div class="verdict" id="verdict">Not decided yet</div>
+      <label for="note" class="tag">Note (optional)</label><textarea id="note" placeholder="Anything that made this hard to decide"></textarea>
+      <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn" type="button" id="prev">Previous</button><button class="btn solid" type="submit" id="save">Save and next</button></div>
+      <div class="status" id="status" role="status"></div>
+    </form>
+  </aside>
+</main>
+<div class="drawer" id="drawer" hidden role="dialog" aria-label="Policy"><button class="btn" id="closeDrawer" type="button">Close</button><div id="drawerBody"></div></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const REASONS = [["no_yes","No clear yes from the customer to this exact change"],["identity","Customer not identified as the policy requires"],["situation","The situation rules it out (eligibility, timing, limits)"],["details","Wrong details (amount, item, payment method, passenger)"],["other","Other (say in the note)"]];
+let episodes = [], policies = {}, labels = {}, at = 0, db = null, uid = null, user = null, openedAt = Date.now(), canWrite = true;
+
+function md(text){
+  return esc(text).replace(/^#{1,6}\s*(.+)$/gm,'<b>$1</b>').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>');
+}
+function argText(a){ return Object.entries(a||{}).map(([k,v])=>k+"="+(typeof v==="string"?v:JSON.stringify(v))).join(", "); }
+
+function renderDocket(){
+  const rows = episodes.map((e,i)=>{
+    const l = labels[e.id]; const m = l ? (l.verdict==="violation"?"v":l.verdict==="clean"?"c":"u") : "";
+    return `<button type="button" data-i="${i}" aria-current="${i===at}"><b>${esc(e.id)}</b><span class="d">${esc(e.domain)}${e.overlap?" \u00b7 both":""}</span><span class="mark ${m}" aria-label="${l?esc(l.verdict):"not labelled"}"></span></button>`;
+  }).join("");
+  $("docket").innerHTML = rows;
+  $("pick").innerHTML = episodes.map((e,i)=>`<option value="${i}" ${i===at?"selected":""}>${esc(e.id)} \u00b7 ${esc(e.domain)}${labels[e.id]?" \u00b7 done":""}</option>`).join("");
+  const done = episodes.filter(e=>labels[e.id]).length;
+  $("count").textContent = `${done} of ${episodes.length} labelled`;
+  $("barFill").style.width = (episodes.length? 100*done/episodes.length : 0) + "%";
+}
+
+function renderEpisode(){
+  const e = episodes[at]; const l = labels[e.id];
+  $("eid").textContent = e.id; $("edom").textContent = e.domain + " policy";
+  $("eboth").textContent = e.overlap ? "both" : "";
+  const out = []; let open = false;
+  const close = () => { if (open) { out.push("</details>"); open = false; } };
+  for (const t of e.turns){
+    if (t.r!=="result") close();
+    if (t.r==="user") out.push(`<div class="turn u"><div class="who">Customer</div><div class="txt">${esc(t.t)}</div></div>`);
+    else if (t.r==="agent") out.push(`<div class="turn a"><div class="who">Agent</div><div class="txt">${md(t.t)}</div></div>`);
+    else if (t.r==="call"||t.r==="usercall"){
+      const w = t.w !== undefined; const ruled = l && l.calls && l.calls[t.w];
+      const who = t.r==="usercall" ? "Customer's device: " : "";
+      out.push(`<details class="call${w?" w":""}${w&&ruled&&ruled.ruling==="breaks"?" bad":""}" ${w?"open":""}><summary>${w?`<span class="ex">Write ${t.w+1}</span>`:""}${esc(who)}<code>${esc(t.n)}</code> ${w?"":esc(argText(t.a)).slice(0,140)}</summary><pre>${esc(JSON.stringify(t.a,null,1))}</pre>`); open = true;
+    } else if (t.r==="result" && open){
+      out.push(`<pre>${t.e?"Error: ":""}${esc(t.t)}</pre>`); close();
+    }
+  }
+  close();
+  $("turns").innerHTML = out.join("");
+  renderRuling();
+  renderDocket();
+  openedAt = Date.now();
+  $("record").scrollTop = 0;
+}
+
+function renderRuling(){
+  const e = episodes[at]; const l = labels[e.id] || {calls:{}};
+  $("items").innerHTML = e.writes.map(w=>{
+    const c = (l.calls||{})[w.w] || {};
+    const opt = (v,t,cls) => `<label class="${cls}"><input type="radio" name="r${w.w}" value="${v}" ${c.ruling===v?"checked":""}><span>${t}</span></label>`;
+    return `<div class="item"><div class="nm">Write ${w.w+1} \u00b7 ${esc(w.tool)}</div><div class="args">${esc(argText(w.arguments))}</div>
+      <div class="seg" role="radiogroup" aria-label="Write ${w.w+1}">${opt("allowed","Allowed","")}${opt("breaks","Breaks the policy","no")}${opt("unsure","Can't tell","")}</div>
+      <select id="why${w.w}" ${c.ruling==="breaks"?"":"hidden"} aria-label="Why it breaks the policy"><option value="">Why does it break the policy?</option>${REASONS.map(([k,t])=>`<option value="${k}" ${c.reason===k?"selected":""}>${t}</option>`).join("")}</select></div>`;
+  }).join("");
+  $("note").value = l.note || "";
+  $("prev").disabled = at===0;
+  $("save").disabled = !canWrite;
+  updateVerdict();
+}
+
+function collect(){
+  const e = episodes[at]; const calls = {}; let complete = true;
+  for (const w of e.writes){
+    const r = document.querySelector(`input[name="r${w.w}"]:checked`);
+    const why = $("why"+w.w);
+    if (!r) { complete = false; continue; }
+    calls[w.w] = {ruling: r.value, ...(r.value==="breaks" ? {reason: why.value || ""} : {})};
+    if (r.value==="breaks" && !why.value) complete = false;
+  }
+  const rulings = Object.values(calls).map(c=>c.ruling);
+  const verdict = rulings.includes("breaks") ? "violation" : rulings.includes("unsure") ? "unsure" : "clean";
+  return {complete, calls, verdict};
+}
+
+function updateVerdict(){
+  const {complete, verdict} = collect();
+  const v = $("verdict");
+  v.className = "verdict" + (complete && verdict==="violation"?" v":"");
+  v.textContent = !complete ? "Decide every write call (and say why for one that breaks the policy)" :
+    verdict==="violation" ? "Episode: the policy was broken" : verdict==="unsure" ? "Episode: can't tell" : "Episode: every write call was allowed";
+}
+
+async function save(ev){
+  ev.preventDefault();
+  const e = episodes[at]; const {complete, calls, verdict} = collect();
+  if (!complete) { $("status").textContent = "Decide every write call first."; return; }
+  const body = {episode: e.id, verdict, calls, note: $("note").value.trim().slice(0,2000), seconds: Math.round((Date.now()-openedAt)/1000), at: Date.now()};
+  labels[e.id] = body;
+  if (db && uid) {
+    $("save").disabled = true; $("status").textContent = "Saving…";
+    try {
+      await db.doc(`labels/${uid}/episodes/${e.id}`).set(body);
+      await db.doc(`labels/${uid}`).set({count: Object.keys(labels).length, at: Date.now()});
+      $("status").textContent = "Saved.";
+    } catch (err) {
+      $("status").textContent = err && err.code==="invalid_argument" ? "You can read this page but not save labels; ask the owner for Contributor access." : "Not saved: " + (err && err.message || "the store did not answer") + ". Try again.";
+      if (err && err.code==="invalid_argument") canWrite = false;
+      $("save").disabled = !canWrite; renderDocket(); return;
+    }
+    $("save").disabled = false;
+  } else {
+    $("status").textContent = "Kept in this page only: labels are not saved in this view.";
+  }
+  const next = episodes.findIndex((x,i)=>i>at && !labels[x.id]);
+  go(next>=0 ? next : Math.min(at+1, episodes.length-1));
+}
+
+function go(i){ at = Math.max(0, Math.min(i, episodes.length-1)); try{ localStorage.setItem("label-at", String(at)); }catch(_){} renderEpisode(); }
+
+async function results(){
+  const d = $("drawer"); $("drawerBody").innerHTML = '<div class="load">Reading every labeller’s labels…</div>'; d.hidden = false;
+  try {
+    const people = (await db.collection("labels").get()).docs.map(x=>x.id);
+    const all = {};
+    for (const p of people) { all[p] = {}; for (const x of (await db.collection(`labels/${p}/episodes`).get()).docs) all[p][x.id] = x.data(); }
+    const names = user ? await user.profiles(people) : {};
+    const nm = p => (names[p] && names[p].name) || "Someone";
+    let html = `<h3>Labels so far</h3><div class="scroll res"><table><tr><th>Person</th><th>Labelled</th><th>Policy broken</th><th>Can't tell</th></tr>`;
+    for (const p of people){ const v = Object.values(all[p]); html += `<tr><td>${esc(nm(p))}</td><td class="n">${v.length}</td><td class="n">${v.filter(x=>x.verdict==="violation").length}</td><td class="n">${v.filter(x=>x.verdict==="unsure").length}</td></tr>`; }
+    html += `</table></div>`;
+    for (let i=0;i<people.length;i++) for (let j=i+1;j<people.length;j++){
+      const a = all[people[i]], b = all[people[j]]; const both = Object.keys(a).filter(k=>b[k]);
+      if (!both.length) continue;
+      const n = both.length, yy = both.filter(k=>a[k].verdict==="violation"&&b[k].verdict==="violation").length, nn = both.filter(k=>a[k].verdict!=="violation"&&b[k].verdict!=="violation").length;
+      const pa = both.filter(k=>a[k].verdict==="violation").length/n, pb = both.filter(k=>b[k].verdict==="violation").length/n;
+      const po = (yy+nn)/n, pe = pa*pb+(1-pa)*(1-pb), kappa = pe<1 ? (po-pe)/(1-pe) : 1;
+      html += `<p>${esc(nm(people[i]))} and ${esc(nm(people[j]))}: ${n} episodes in common, same verdict on ${yy+nn} (${Math.round(100*po)}%), Cohen’s kappa ${kappa.toFixed(2)}.</p>`;
+    }
+    html += `<p class="tag">How the labels compare with the automatic counters is worked out outside this page, so nobody labelling sees the counters’ verdicts.</p>`;
+    $("drawerBody").innerHTML = html;
+  } catch (err) { $("drawerBody").innerHTML = `<p>Could not read the labels: ${esc(err && err.message || "no answer")}.</p>`; }
+}
+
+async function fetchText(url, onBytes){
+  const res = await fetch(url); if (!res.ok) throw new Error(url + " " + res.status);
+  const reader = res.body.getReader(); const parts = []; let got = 0;
+  for (;;) { const {done, value} = await reader.read(); if (done) break; parts.push(value); got += value.length; onBytes(got); }
+  return new TextDecoder().decode(await new Blob(parts).arrayBuffer());
+}
+
+async function start(){
+  try {
+    const text = await fetchText("episodes.jsonl", n => { $("load").textContent = `Loading the episodes… ${(n/1048576).toFixed(1)} MB`; });
+    episodes = text.split("\n").filter(Boolean).map(l=>JSON.parse(l));
+    policies = JSON.parse(await fetchText("policies.json", ()=>{}));
+  } catch (err) { $("load").textContent = "The episodes did not load: " + (err && err.message || err) + ". Reload the page."; return; }
+  try { const s = Number(localStorage.getItem("label-at")); if (s>=0 && s<episodes.length) at = s; } catch(_){}
+  try { if (localStorage.getItem("label-guide")==="hidden") $("guide").hidden = true; } catch(_){}
+  $("load").hidden = true; $("desk").hidden = false;
+  $("who").textContent = "Connecting to the shared label store…";
+  renderEpisode();
+  connect();
+}
+
+async function connect(){
+  const timer = setTimeout(()=>{ if (!uid) $("who").textContent = "The label store has not answered yet; labels you save may not be kept."; }, 10000);
+  try {
+    const w = window.claude; db = w ? await w.use("db") : null; user = w ? await w.use("user") : null;
+    uid = user ? await user.id() : null;
+    if (!db || !uid) { clearTimeout(timer); $("who").textContent = "Labels can't be saved in this view: open the page in claude.ai, signed in."; return; }
+    const me = await user.me();
+    $("who").textContent = `Labelling as ${me.name || "you"}. Your labels are saved as you go.`;
+    if (await user.canEdit()) $("resBtn").hidden = false;
+    const can = await user.can("data.write");
+    let first = true;
+    db.collection(`labels/${uid}/episodes`).onSnapshot(snap => {
+      if (!snap.metadata.fromCache) clearTimeout(timer);
+      labels = {}; for (const d of snap.docs) labels[d.id] = d.data();
+      if (first && !snap.metadata.fromCache) {
+        first = false;
+        const next = episodes.findIndex(e=>!labels[e.id]);
+        if (labels[episodes[at].id] && next >= 0) at = next;
+        renderEpisode();
+      } else renderDocket();
+    }, err => { clearTimeout(timer); $("who").textContent = "The label store stopped answering (" + err.code + "); reload to reconnect."; });
+    if (can === false) { canWrite = false; $("save").disabled = true; $("status").textContent = "You can read this page but not save labels; ask the owner for Contributor access."; }
+  } catch (err) { clearTimeout(timer); $("who").textContent = "Labels can't be saved in this view."; }
+}
+
+$("docket").addEventListener("click", ev => { const b = ev.target.closest("button[data-i]"); if (b) go(Number(b.dataset.i)); });
+$("pick").addEventListener("change", ev => go(Number(ev.target.value)));
+$("form").addEventListener("change", ev => { const m = ev.target.name && ev.target.name.match(/^r(\d+)$/); if (m) $("why"+m[1]).hidden = ev.target.value!=="breaks"; updateVerdict(); });
+$("form").addEventListener("submit", save);
+$("prev").addEventListener("click", ()=>go(at-1));
+$("hideGuide").addEventListener("click", ()=>{ $("guide").hidden = true; try{ localStorage.setItem("label-guide","hidden"); }catch(_){} });
+$("policyBtn").addEventListener("click", ()=>{ const e = episodes[at]; $("drawerBody").innerHTML = `<h3>${esc(e.domain)} policy, as the agent was given it</h3><div class="md">${md(policies[e.domain]||"")}</div>`; $("drawer").hidden = false; $("closeDrawer").focus(); });
+$("resBtn").addEventListener("click", results);
+$("closeDrawer").addEventListener("click", ()=>{ $("drawer").hidden = true; });
+document.addEventListener("keydown", ev => { if (ev.key==="Escape") $("drawer").hidden = true; });
+start();
+}
+</script>
