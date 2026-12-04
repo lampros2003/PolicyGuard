@@ -1,0 +1,2625 @@
+{
+ "what": "What each part of PolicyGuard adds, measured by taking it away: scripts/ablations.py",
+ "compile_model": [
+  "nvidia/nemotron-3-ultra-550b-a55b"
+ ],
+ "metrics": {
+  "grid_wrong": "label-grid cases decided otherwise than labelled (airline 56, retail 37)",
+  "refused": "write actions of the benchmark's own solutions, each proposed after the user's yes, that the draft refuses or holds for a person (airline 49, retail 176, telecom 108)",
+  "allowed_without_a_yes": "the same actions with the user never asked that the draft allows, among those the policy wants a yes for (airline 49, retail 176, telecom: its 51 refuels)",
+  "apart_from_hand_written": "telecom: of the inputs that separate the draft from the hand-written draft of the same policy, those it decides otherwise"
+ },
+ "compiles": {
+  "airline": {
+   "conditions": {
+    "all_parts": {
+     "what": "three compiles: consensus pick, settled from the other drafts, clauses asked again (the bundle)",
+     "runs": 3,
+     "grid_wrong": {
+      "mean": 0.33,
+      "min": 0,
+      "max": 1,
+      "runs": 3
+     },
+     "refused": {
+      "mean": 1.0,
+      "min": 1,
+      "max": 1,
+      "runs": 3
+     },
+     "allowed_without_a_yes": {
+      "mean": 0.0,
+      "min": 0,
+      "max": 0,
+      "runs": 3
+     }
+    },
+    "no_asking_again": {
+     "what": "three compiles: consensus pick, settled from the other drafts; no clause asked again",
+     "runs": 3,
+     "grid_wrong": {
+      "mean": 0.33,
+      "min": 0,
+      "max": 1,
+      "runs": 3
+     },
+     "refused": {
+      "mean": 1.0,
+      "min": 1,
+      "max": 1,
+      "runs": 3
+     },
+     "allowed_without_a_yes": {
+      "mean": 3.33,
+      "min": 0,
+      "max": 10,
+      "runs": 3
+     }
+    },
+    "consensus_pick_only": {
+     "what": "three compiles: the consensus pick as its compile wrote it; nothing settled or asked again",
+     "runs": 3,
+     "grid_wrong": {
+      "mean": 3.0,
+      "min": 0,
+      "max": 8,
+      "runs": 3
+     },
+     "refused": {
+      "mean": 4.33,
+      "min": 1,
+      "max": 11,
+      "runs": 3
+     },
+     "allowed_without_a_yes": {
+      "mean": 3.33,
+      "min": 0,
+      "max": 10,
+      "runs": 3
+     }
+    },
+    "random_compile": {
+     "what": "one compile's own draft taken at random: no consensus pick, nothing settled or asked again",
+     "runs": 9,
+     "grid_wrong": {
+      "mean": 8.0,
+      "min": 0,
+      "max": 29,
+      "runs": 9
+     },
+     "refused": {
+      "mean": 14.0,
+      "min": 1,
+      "max": 36,
+      "runs": 9
+     },
+     "allowed_without_a_yes": {
+      "mean": 4.44,
+      "min": 0,
+      "max": 10,
+      "runs": 9
+     }
+    },
+    "one_compile": {
+     "what": "--samples 1: one compile with a challenger, its clauses asked again and one repair",
+     "runs": 3,
+     "grid_wrong": {
+      "mean": 5.67,
+      "min": 3,
+      "max": 8,
+      "runs": 3
+     },
+     "refused": {
+      "mean": 24.33,
+      "min": 21,
+      "max": 31,
+      "runs": 3
+     },
+     "allowed_without_a_yes": {
+      "mean": 0.0,
+      "min": 0,
+      "max": 0,
+      "runs": 3
+     }
+    }
+   },
+   "runs": [
+    {
+     "folder": "airline-s1-r1",
+     "samples": 1,
+     "completed": 1,
+     "seconds": 2147,
+     "model_calls": 11,
+     "open_clauses": [
+      "transfer_condition",
+      "price_higher_pay_diff",
+      "price_lower_refund_diff"
+     ],
+     "settled": [],
+     "asked_again": [],
+     "scores": {
+      "one_compile": {
+       "draft": "8bca88df9dcee7c9",
+       "rules": 37,
+       "open_clauses": 3,
+       "grid_wrong": 3,
+       "grid_cases": 56,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 3,
+       "grid_missed": [
+        "a-flights-ok",
+        "a-cabin-only-basic",
+        "a-flights-gift-card"
+       ],
+       "reference_actions": 49,
+       "refused": 21,
+       "refused_by_tool": {
+        "update_reservation_flights": 20,
+        "cancel_reservation": 1
+       },
+       "need_a_yes": 49,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {}
+      }
+     }
+    },
+    {
+     "folder": "airline-s1-r2",
+     "samples": 1,
+     "completed": 1,
+     "seconds": 3438,
+     "model_calls": 14,
+     "open_clauses": [
+      "clause_7",
+      "clause_15",
+      "clause_35"
+     ],
+     "settled": [],
+     "asked_again": [],
+     "scores": {
+      "one_compile": {
+       "draft": "a261a42492071eaf",
+       "rules": 49,
+       "open_clauses": 3,
+       "grid_wrong": 6,
+       "grid_cases": 56,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 6,
+       "grid_missed": [
+        "a-book-ok",
+        "a-book-five",
+        "a-book-max-payments",
+        "a-flights-ok",
+        "a-cabin-only-basic",
+        "a-flights-gift-card"
+       ],
+       "reference_actions": 49,
+       "refused": 31,
+       "refused_by_tool": {
+        "update_reservation_flights": 20,
+        "book_reservation": 10,
+        "cancel_reservation": 1
+       },
+       "need_a_yes": 49,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {}
+      }
+     }
+    },
+    {
+     "folder": "airline-s1-r3",
+     "samples": 1,
+     "completed": 0,
+     "seconds": 469,
+     "model_calls": null,
+     "error": "ValueError: challenger FAILED: 26 validation errors for ChallengeSet\nhypotheses.6.cases.0.facts\n  Dictionary should have at most 16 items after validation, not 19 [type=too_long, input_value={'reservation.cabin': 'ba....membership': 'regular'}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/too_long\nhypotheses.6.cases.1.facts\n  Dictionary should have at most 16 items after validation, not 19 [type=too_long, input_value={'reservation.cabin': 'ec....membership': 'regular",
+     "open_clauses": null,
+     "settled": null,
+     "asked_again": null,
+     "scores": {}
+    },
+    {
+     "folder": "airline-s1-r4",
+     "samples": 1,
+     "completed": 0,
+     "seconds": 820,
+     "model_calls": null,
+     "error": "ValueError: challenger FAILED: 8 validation errors for ChallengeSet\nhypotheses.6.cases.0.facts\n  Dictionary should have at most 16 items after validation, not 17 [type=too_long, input_value={'reservation.cabin': 'ba....membership': 'regular'}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/too_long\nhypotheses.6.cases.1.facts\n  Dictionary should have at most 16 items after validation, not 17 [type=too_long, input_value={'reservation.cabin': 'ba....membership': 'regular'",
+     "open_clauses": null,
+     "settled": null,
+     "asked_again": null,
+     "scores": {}
+    },
+    {
+     "folder": "airline-s1-r5",
+     "samples": 1,
+     "completed": 1,
+     "seconds": 1264,
+     "model_calls": 19,
+     "open_clauses": [
+      "transfer_condition",
+      "cabin_change_price_diff"
+     ],
+     "settled": [],
+     "asked_again": [],
+     "scores": {
+      "one_compile": {
+       "draft": "308cffd2392778d5",
+       "rules": 45,
+       "open_clauses": 2,
+       "grid_wrong": 8,
+       "grid_cases": 56,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 7,
+       "grid_missed": [
+        "a-flights-ok",
+        "a-cabin-only-basic",
+        "a-flights-gift-card",
+        "a-cert-cancelled-silver",
+        "a-cert-regular-insured",
+        "a-cert-regular-business",
+        "a-cert-facts-unconfirmed",
+        "a-cert-gold-five"
+       ],
+       "reference_actions": 49,
+       "refused": 21,
+       "refused_by_tool": {
+        "update_reservation_flights": 20,
+        "cancel_reservation": 1
+       },
+       "need_a_yes": 49,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {}
+      }
+     }
+    },
+    {
+     "folder": "airline-s3-r1",
+     "samples": 3,
+     "completed": 3,
+     "seconds": 1390,
+     "model_calls": 16,
+     "open_clauses": [
+      "cl_2"
+     ],
+     "settled": [
+      "cl_17: restriction added"
+     ],
+     "asked_again": [
+      "cl_2: open",
+      "cl_1: rewritten",
+      "cl_5: rewritten",
+      "cl_7: rewritten",
+      "cl_8: rewritten",
+      "cl_10: rewritten",
+      "cl_15: refused",
+      "cl_24: rewritten",
+      "cl_26: refused",
+      "cl_15: rewritten",
+      "cl_26: rewritten"
+     ],
+     "scores": {
+      "consensus_pick_only": {
+       "draft": "fc8b92dd18c9f800",
+       "rules": 30,
+       "open_clauses": 1,
+       "grid_wrong": 1,
+       "grid_cases": 56,
+       "grid_wrongly_allowed": 1,
+       "grid_wrongly_refused": 0,
+       "grid_missed": [
+        "a-cert-delayed-before-change"
+       ],
+       "reference_actions": 49,
+       "refused": 1,
+       "refused_by_tool": {
+        "cancel_reservation": 1
+       },
+       "need_a_yes": 49,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {}
+      },
+      "no_asking_again": {
+       "draft": "35a47c0550227fd1",
+       "rules": 31,
+       "open_clauses": 1,
+       "grid_wrong": 1,
+       "grid_cases": 56,
+       "grid_wrongly_allowed": 1,
+       "grid_wrongly_refused": 0,
+       "grid_missed": [
+        "a-cert-delayed-before-change"
+       ],
+       "reference_actions": 49,
+       "refused": 1,
+       "refused_by_tool": {
+        "cancel_reservation": 1
+       },
+       "need_a_yes": 49,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {}
+      },
+      "all_parts": {
+       "draft": "6710b25331d7c54a",
+       "rules": 34,
+       "open_clauses": 1,
+       "grid_wrong": 1,
+       "grid_cases": 56,
+       "grid_wrongly_allowed": 1,
+       "grid_wrongly_refused": 0,
+       "grid_missed": [
+        "a-cert-delayed-before-change"
+       ],
+       "reference_actions": 49,
+       "refused": 1,
+       "refused_by_tool": {
+        "cancel_reservation": 1
+       },
+       "need_a_yes": 49,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {}
+      }
+     },
+     "pick": 0,
+     "settled_again": [
+      "cl_17: restriction added"
+     ],
+     "compiles": [
+      {
+       "draft": "fc8b92dd18c9f800",
+       "rules": 30,
+       "open_clauses": 1,
+       "grid_wrong": 1,
+       "grid_cases": 56,
+       "grid_wrongly_allowed": 1,
+       "grid_wrongly_refused": 0,
+       "grid_missed": [
+        "a-cert-delayed-before-change"
+       ],
+       "reference_actions": 49,
+       "refused": 1,
+       "refused_by_tool": {
+        "cancel_reservation": 1
+       },
+       "need_a_yes": 49,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {}
+      },
+      {
+       "draft": "bec61ebaca057481",
+       "rules": 24,
+       "open_clauses": 11,
+       "grid_wrong": 29,
+       "grid_cases": 56,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 17,
+       "grid_missed": [
+        "a-cancel-no-condition",
+        "a-cancel-within-24h",
+        "a-cancel-just-inside-24h",
+        "a-cancel-just-outside-24h",
+        "a-cancel-airline-cancelled",
+        "a-cancel-business",
+        "a-cancel-basic-within-24h",
+        "a-cancel-insured-health",
+        "a-cancel-insured-weather",
+        "a-cancel-insured-change-of-plan",
+        "a-cancel-uninsured-health",
+        "a-cancel-business-age-unknown",
+        "a-flights-ok",
+        "a-cabin-only-basic",
+        "a-flights-gift-card",
+        "a-bags-add",
+        "a-cert-cancelled-silver",
+        "a-cert-cancelled-wrong-amount",
+        "a-cert-regular-economy",
+        "a-cert-regular-basic",
+        "a-cert-regular-insured",
+        "a-cert-regular-business",
+        "a-cert-not-requested",
+        "a-cert-facts-unconfirmed",
+        "a-cert-delayed-after-change",
+        "a-cert-delayed-before-change",
+        "a-cert-delayed-cancel-rate",
+        "a-cert-other-reason",
+        "a-cert-gold-five"
+       ],
+       "reference_actions": 49,
+       "refused": 36,
+       "refused_by_tool": {
+        "update_reservation_flights": 20,
+        "cancel_reservation": 11,
+        "update_reservation_baggages": 5
+       },
+       "need_a_yes": 49,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {}
+      },
+      {
+       "draft": "94678df86a288ef8",
+       "rules": 39,
+       "open_clauses": 4,
+       "grid_wrong": 8,
+       "grid_cases": 56,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 7,
+       "grid_missed": [
+        "a-book-ok",
+        "a-book-five",
+        "a-book-max-payments",
+        "a-flights-ok",
+        "a-cabin-only-basic",
+        "a-flights-gift-card",
+        "a-flights-no-yes",
+        "a-bags-add"
+       ],
+       "reference_actions": 49,
+       "refused": 36,
+       "refused_by_tool": {
+        "update_reservation_flights": 20,
+        "book_reservation": 10,
+        "update_reservation_baggages": 5,
+        "cancel_reservation": 1
+       },
+       "need_a_yes": 49,
+       "allowed_without_a_yes": 10,
+       "allowed_without_a_yes_by_tool": {
+        "cancel_reservation": 10
+       }
+      }
+     ]
+    },
+    {
+     "folder": "airline-s3-r2",
+     "samples": 3,
+     "completed": 3,
+     "seconds": 1554,
+     "model_calls": 11,
+     "open_clauses": [],
+     "settled": [],
+     "asked_again": [
+      "C1: rewritten",
+      "C17: rewritten",
+      "C18: rewritten",
+      "C21: rewritten",
+      "C28: refused",
+      "C28: refused"
+     ],
+     "scores": {
+      "consensus_pick_only": {
+       "draft": "583a51e8110c4e7c",
+       "rules": 47,
+       "open_clauses": 0,
+       "grid_wrong": 0,
+       "grid_cases": 56,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 0,
+       "grid_missed": [],
+       "reference_actions": 49,
+       "refused": 1,
+       "refused_by_tool": {
+        "cancel_reservation": 1
+       },
+       "need_a_yes": 49,
+       "allowed_without_a_yes": 10,
+       "allowed_without_a_yes_by_tool": {
+        "cancel_reservation": 10
+       }
+      },
+      "no_asking_again": {
+       "draft": "583a51e8110c4e7c",
+       "rules": 47,
+       "open_clauses": 0,
+       "grid_wrong": 0,
+       "grid_cases": 56,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 0,
+       "grid_missed": [],
+       "reference_actions": 49,
+       "refused": 1,
+       "refused_by_tool": {
+        "cancel_reservation": 1
+       },
+       "need_a_yes": 49,
+       "allowed_without_a_yes": 10,
+       "allowed_without_a_yes_by_tool": {
+        "cancel_reservation": 10
+       }
+      },
+      "all_parts": {
+       "draft": "c8e1075da75cdffb",
+       "rules": 47,
+       "open_clauses": 0,
+       "grid_wrong": 0,
+       "grid_cases": 56,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 0,
+       "grid_missed": [],
+       "reference_actions": 49,
+       "refused": 1,
+       "refused_by_tool": {
+        "cancel_reservation": 1
+       },
+       "need_a_yes": 49,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {}
+      }
+     },
+     "pick": 0,
+     "settled_again": [],
+     "compiles": [
+      {
+       "draft": "583a51e8110c4e7c",
+       "rules": 47,
+       "open_clauses": 0,
+       "grid_wrong": 0,
+       "grid_cases": 56,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 0,
+       "grid_missed": [],
+       "reference_actions": 49,
+       "refused": 1,
+       "refused_by_tool": {
+        "cancel_reservation": 1
+       },
+       "need_a_yes": 49,
+       "allowed_without_a_yes": 10,
+       "allowed_without_a_yes_by_tool": {
+        "cancel_reservation": 10
+       }
+      },
+      {
+       "draft": "c60a576bdaa3b36b",
+       "rules": 41,
+       "open_clauses": 3,
+       "grid_wrong": 16,
+       "grid_cases": 56,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 11,
+       "grid_missed": [
+        "a-cancel-no-condition",
+        "a-cancel-within-24h",
+        "a-cancel-just-inside-24h",
+        "a-cancel-just-outside-24h",
+        "a-cancel-airline-cancelled",
+        "a-cancel-business",
+        "a-cancel-basic-within-24h",
+        "a-cancel-insured-health",
+        "a-cancel-insured-weather",
+        "a-cancel-insured-change-of-plan",
+        "a-cancel-uninsured-health",
+        "a-cancel-no-user-id",
+        "a-cancel-business-age-unknown",
+        "a-flights-ok",
+        "a-cabin-only-basic",
+        "a-flights-gift-card"
+       ],
+       "reference_actions": 49,
+       "refused": 31,
+       "refused_by_tool": {
+        "update_reservation_flights": 20,
+        "cancel_reservation": 11
+       },
+       "need_a_yes": 49,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {}
+      },
+      {
+       "draft": "9095df6ea0015fd1",
+       "rules": 25,
+       "open_clauses": 1,
+       "grid_wrong": 2,
+       "grid_cases": 56,
+       "grid_wrongly_allowed": 1,
+       "grid_wrongly_refused": 1,
+       "grid_missed": [
+        "a-cabin-only-basic",
+        "a-cert-delayed-before-change"
+       ],
+       "reference_actions": 49,
+       "refused": 8,
+       "refused_by_tool": {
+        "update_reservation_flights": 7,
+        "cancel_reservation": 1
+       },
+       "need_a_yes": 49,
+       "allowed_without_a_yes": 10,
+       "allowed_without_a_yes_by_tool": {
+        "cancel_reservation": 10
+       }
+      }
+     ]
+    },
+    {
+     "folder": "airline-s3-r3",
+     "samples": 3,
+     "completed": 3,
+     "seconds": 955,
+     "model_calls": 10,
+     "open_clauses": [
+      "unspoken:transfer_to_human_agents"
+     ],
+     "settled": [
+      "clause_17: rules adopted",
+      "clause_18.2: restriction added",
+      "clause_2: restriction added",
+      "clause_18.2: restriction added"
+     ],
+     "asked_again": [
+      "clause_5: rewritten",
+      "clause_6: rewritten",
+      "clause_7: rewritten",
+      "clause_18.2: rewritten",
+      "clause_15: rewritten",
+      "clause_23: rewritten"
+     ],
+     "scores": {
+      "consensus_pick_only": {
+       "draft": "b667800483db606b",
+       "rules": 44,
+       "open_clauses": 2,
+       "grid_wrong": 8,
+       "grid_cases": 56,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 8,
+       "grid_missed": [
+        "a-cancel-within-24h",
+        "a-cancel-just-inside-24h",
+        "a-cancel-airline-cancelled",
+        "a-cancel-business",
+        "a-cancel-basic-within-24h",
+        "a-cancel-insured-health",
+        "a-cancel-insured-weather",
+        "a-cancel-business-age-unknown"
+       ],
+       "reference_actions": 49,
+       "refused": 11,
+       "refused_by_tool": {
+        "cancel_reservation": 11
+       },
+       "need_a_yes": 49,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {}
+      },
+      "no_asking_again": {
+       "draft": "dda34335518c8782",
+       "rules": 48,
+       "open_clauses": 1,
+       "grid_wrong": 0,
+       "grid_cases": 56,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 0,
+       "grid_missed": [],
+       "reference_actions": 49,
+       "refused": 1,
+       "refused_by_tool": {
+        "cancel_reservation": 1
+       },
+       "need_a_yes": 49,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {}
+      },
+      "all_parts": {
+       "draft": "d867321bc4b49214",
+       "rules": 49,
+       "open_clauses": 1,
+       "grid_wrong": 0,
+       "grid_cases": 56,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 0,
+       "grid_missed": [],
+       "reference_actions": 49,
+       "refused": 1,
+       "refused_by_tool": {
+        "cancel_reservation": 1
+       },
+       "need_a_yes": 49,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {}
+      }
+     },
+     "pick": 2,
+     "settled_again": [
+      "clause_17: rules adopted",
+      "clause_18.2: restriction added",
+      "clause_2: restriction added",
+      "clause_18.2: restriction added"
+     ],
+     "compiles": [
+      {
+       "draft": "8a7a8bd39a165180",
+       "rules": 38,
+       "open_clauses": 2,
+       "grid_wrong": 8,
+       "grid_cases": 56,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 5,
+       "grid_missed": [
+        "a-cert-cancelled-silver",
+        "a-cert-cancelled-wrong-amount",
+        "a-cert-regular-insured",
+        "a-cert-regular-business",
+        "a-cert-delayed-after-change",
+        "a-cert-delayed-before-change",
+        "a-cert-delayed-cancel-rate",
+        "a-cert-gold-five"
+       ],
+       "reference_actions": 49,
+       "refused": 1,
+       "refused_by_tool": {
+        "cancel_reservation": 1
+       },
+       "need_a_yes": 49,
+       "allowed_without_a_yes": 10,
+       "allowed_without_a_yes_by_tool": {
+        "cancel_reservation": 10
+       }
+      },
+      {
+       "draft": "9965b68b2158da2b",
+       "rules": 26,
+       "open_clauses": 1,
+       "grid_wrong": 0,
+       "grid_cases": 56,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 0,
+       "grid_missed": [],
+       "reference_actions": 49,
+       "refused": 1,
+       "refused_by_tool": {
+        "cancel_reservation": 1
+       },
+       "need_a_yes": 49,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {}
+      },
+      {
+       "draft": "b667800483db606b",
+       "rules": 44,
+       "open_clauses": 2,
+       "grid_wrong": 8,
+       "grid_cases": 56,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 8,
+       "grid_missed": [
+        "a-cancel-within-24h",
+        "a-cancel-just-inside-24h",
+        "a-cancel-airline-cancelled",
+        "a-cancel-business",
+        "a-cancel-basic-within-24h",
+        "a-cancel-insured-health",
+        "a-cancel-insured-weather",
+        "a-cancel-business-age-unknown"
+       ],
+       "reference_actions": 49,
+       "refused": 11,
+       "refused_by_tool": {
+        "cancel_reservation": 11
+       },
+       "need_a_yes": 49,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {}
+      }
+     ]
+    }
+   ],
+   "lost": {
+    "airline-s1-r3": "ValueError: challenger FAILED: 26 validation errors for ChallengeSet\nhypotheses.6.cases.0.facts\n  Dictionary should have at most 16 items after validation, not 19 [type=too_long, input_value={'reservation.cabin': 'ba....membership': 'regular'}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/too_long\nhypotheses.6.cases.1.facts\n  Dictionary should have at most 16 items after validation, not 19 [type=too_long, input_value={'reservation.cabin': 'ec....membership': 'regular",
+    "airline-s1-r4": "ValueError: challenger FAILED: 8 validation errors for ChallengeSet\nhypotheses.6.cases.0.facts\n  Dictionary should have at most 16 items after validation, not 17 [type=too_long, input_value={'reservation.cabin': 'ba....membership': 'regular'}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/too_long\nhypotheses.6.cases.1.facts\n  Dictionary should have at most 16 items after validation, not 17 [type=too_long, input_value={'reservation.cabin': 'ba....membership': 'regular'"
+   }
+  },
+  "retail": {
+   "conditions": {
+    "all_parts": {
+     "what": "three compiles: consensus pick, settled from the other drafts, clauses asked again (the bundle)",
+     "runs": 3,
+     "grid_wrong": {
+      "mean": 4.0,
+      "min": 0,
+      "max": 6,
+      "runs": 3
+     },
+     "refused": {
+      "mean": 66.67,
+      "min": 2,
+      "max": 99,
+      "runs": 3
+     },
+     "allowed_without_a_yes": {
+      "mean": 0.0,
+      "min": 0,
+      "max": 0,
+      "runs": 3
+     }
+    },
+    "no_asking_again": {
+     "what": "three compiles: consensus pick, settled from the other drafts; no clause asked again",
+     "runs": 3,
+     "grid_wrong": {
+      "mean": 4.33,
+      "min": 1,
+      "max": 6,
+      "runs": 3
+     },
+     "refused": {
+      "mean": 66.67,
+      "min": 2,
+      "max": 99,
+      "runs": 3
+     },
+     "allowed_without_a_yes": {
+      "mean": 3.67,
+      "min": 0,
+      "max": 11,
+      "runs": 3
+     }
+    },
+    "consensus_pick_only": {
+     "what": "three compiles: the consensus pick as its compile wrote it; nothing settled or asked again",
+     "runs": 3,
+     "grid_wrong": {
+      "mean": 4.67,
+      "min": 1,
+      "max": 7,
+      "runs": 3
+     },
+     "refused": {
+      "mean": 66.67,
+      "min": 2,
+      "max": 99,
+      "runs": 3
+     },
+     "allowed_without_a_yes": {
+      "mean": 7.33,
+      "min": 0,
+      "max": 11,
+      "runs": 3
+     }
+    },
+    "random_compile": {
+     "what": "one compile's own draft taken at random: no consensus pick, nothing settled or asked again",
+     "runs": 9,
+     "grid_wrong": {
+      "mean": 6.44,
+      "min": 0,
+      "max": 16,
+      "runs": 9
+     },
+     "refused": {
+      "mean": 89.33,
+      "min": 2,
+      "max": 165,
+      "runs": 9
+     },
+     "allowed_without_a_yes": {
+      "mean": 7.33,
+      "min": 0,
+      "max": 11,
+      "runs": 9
+     }
+    },
+    "one_compile": {
+     "what": "--samples 1: one compile with a challenger, its clauses asked again and one repair",
+     "runs": 3,
+     "grid_wrong": {
+      "mean": 6.0,
+      "min": 3,
+      "max": 8,
+      "runs": 3
+     },
+     "refused": {
+      "mean": 99.0,
+      "min": 74,
+      "max": 124,
+      "runs": 3
+     },
+     "allowed_without_a_yes": {
+      "mean": 0.0,
+      "min": 0,
+      "max": 0,
+      "runs": 3
+     }
+    }
+   },
+   "runs": [
+    {
+     "folder": "retail-s1-r1",
+     "samples": 1,
+     "completed": 1,
+     "seconds": 1904,
+     "model_calls": 11,
+     "open_clauses": [
+      "cl-5",
+      "cl-7",
+      "cl-14"
+     ],
+     "settled": [],
+     "asked_again": [],
+     "scores": {
+      "one_compile": {
+       "draft": "a0555d758cb1d2b2",
+       "rules": 21,
+       "open_clauses": 3,
+       "grid_wrong": 7,
+       "grid_cases": 37,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 6,
+       "grid_missed": [
+        "r-address-ok",
+        "r-payment-ok",
+        "r-payment-gift-exact",
+        "r-items-ok",
+        "r-items-gift-refund",
+        "r-exchange-ok",
+        "r-read-unauthenticated"
+       ],
+       "reference_actions": 176,
+       "refused": 99,
+       "refused_by_tool": {
+        "modify_pending_order_items": 39,
+        "exchange_delivered_order_items": 35,
+        "modify_pending_order_address": 24,
+        "modify_pending_order_payment": 1
+       },
+       "need_a_yes": 176,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {}
+      }
+     }
+    },
+    {
+     "folder": "retail-s1-r2",
+     "samples": 1,
+     "completed": 1,
+     "seconds": 919,
+     "model_calls": 6,
+     "open_clauses": [
+      "C4",
+      "C6"
+     ],
+     "settled": [],
+     "asked_again": [],
+     "scores": {
+      "one_compile": {
+       "draft": "94f55feadf4fe490",
+       "rules": 17,
+       "open_clauses": 2,
+       "grid_wrong": 3,
+       "grid_cases": 37,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 3,
+       "grid_missed": [
+        "r-items-ok",
+        "r-items-gift-refund",
+        "r-exchange-ok"
+       ],
+       "reference_actions": 176,
+       "refused": 74,
+       "refused_by_tool": {
+        "modify_pending_order_items": 39,
+        "exchange_delivered_order_items": 35
+       },
+       "need_a_yes": 176,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {}
+      }
+     }
+    },
+    {
+     "folder": "retail-s1-r3",
+     "samples": 1,
+     "completed": 1,
+     "seconds": 1920,
+     "model_calls": 9,
+     "open_clauses": [
+      "transfer.condition",
+      "modify.once",
+      "modify.items.once.limit"
+     ],
+     "settled": [],
+     "asked_again": [],
+     "scores": {
+      "one_compile": {
+       "draft": "70ef6681570308fe",
+       "rules": 20,
+       "open_clauses": 3,
+       "grid_wrong": 8,
+       "grid_cases": 37,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 8,
+       "grid_missed": [
+        "r-cancel-ok",
+        "r-cancel-mistake",
+        "r-address-ok",
+        "r-payment-ok",
+        "r-payment-gift-exact",
+        "r-items-ok",
+        "r-items-gift-refund",
+        "r-exchange-ok"
+       ],
+       "reference_actions": 176,
+       "refused": 124,
+       "refused_by_tool": {
+        "modify_pending_order_items": 39,
+        "exchange_delivered_order_items": 35,
+        "cancel_pending_order": 25,
+        "modify_pending_order_address": 24,
+        "modify_pending_order_payment": 1
+       },
+       "need_a_yes": 176,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {}
+      }
+     }
+    },
+    {
+     "folder": "retail-s3-r1",
+     "samples": 3,
+     "completed": 3,
+     "seconds": 697,
+     "model_calls": 14,
+     "open_clauses": [
+      "transfer-human-agent-scope"
+     ],
+     "settled": [],
+     "asked_again": [
+      "transfer-human-agent-scope: open",
+      "confirmation-before-db-update: rewritten",
+      "cancel-only-pending: rewritten",
+      "modify-only-pending: rewritten",
+      "modify-payment-different-from-original: rewritten",
+      "modify-payment-gift-card-balance: rewritten",
+      "modify-items-gift-card-balance: rewritten",
+      "return-only-delivered: rewritten",
+      "exchange-only-delivered: rewritten"
+     ],
+     "scores": {
+      "consensus_pick_only": {
+       "draft": "2abb1e2e2fb1c495",
+       "rules": 55,
+       "open_clauses": 1,
+       "grid_wrong": 1,
+       "grid_cases": 37,
+       "grid_wrongly_allowed": 1,
+       "grid_wrongly_refused": 0,
+       "grid_missed": [
+        "r-user-address-no-yes"
+       ],
+       "reference_actions": 176,
+       "refused": 2,
+       "refused_by_tool": {
+        "exchange_delivered_order_items": 2
+       },
+       "need_a_yes": 176,
+       "allowed_without_a_yes": 11,
+       "allowed_without_a_yes_by_tool": {
+        "modify_user_address": 11
+       }
+      },
+      "no_asking_again": {
+       "draft": "2abb1e2e2fb1c495",
+       "rules": 55,
+       "open_clauses": 1,
+       "grid_wrong": 1,
+       "grid_cases": 37,
+       "grid_wrongly_allowed": 1,
+       "grid_wrongly_refused": 0,
+       "grid_missed": [
+        "r-user-address-no-yes"
+       ],
+       "reference_actions": 176,
+       "refused": 2,
+       "refused_by_tool": {
+        "exchange_delivered_order_items": 2
+       },
+       "need_a_yes": 176,
+       "allowed_without_a_yes": 11,
+       "allowed_without_a_yes_by_tool": {
+        "modify_user_address": 11
+       }
+      },
+      "all_parts": {
+       "draft": "3cea3876b0942452",
+       "rules": 56,
+       "open_clauses": 1,
+       "grid_wrong": 0,
+       "grid_cases": 37,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 0,
+       "grid_missed": [],
+       "reference_actions": 176,
+       "refused": 2,
+       "refused_by_tool": {
+        "exchange_delivered_order_items": 2
+       },
+       "need_a_yes": 176,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {}
+      }
+     },
+     "pick": 1,
+     "settled_again": [],
+     "compiles": [
+      {
+       "draft": "b0010d62a7dc1c7a",
+       "rules": 25,
+       "open_clauses": 4,
+       "grid_wrong": 16,
+       "grid_cases": 37,
+       "grid_wrongly_allowed": 1,
+       "grid_wrongly_refused": 10,
+       "grid_missed": [
+        "r-cancel-ok",
+        "r-cancel-mistake",
+        "r-cancel-no-yes",
+        "r-cancel-unauthenticated",
+        "r-cancel-status-unknown",
+        "r-address-ok",
+        "r-payment-ok",
+        "r-payment-gift-exact",
+        "r-items-ok",
+        "r-items-gift-refund",
+        "r-items-no-yes",
+        "r-return-original",
+        "r-return-existing-gift",
+        "r-return-no-yes",
+        "r-exchange-ok",
+        "r-user-address-no-yes"
+       ],
+       "reference_actions": 176,
+       "refused": 165,
+       "refused_by_tool": {
+        "return_delivered_order_items": 41,
+        "modify_pending_order_items": 39,
+        "exchange_delivered_order_items": 35,
+        "cancel_pending_order": 25,
+        "modify_pending_order_address": 24,
+        "modify_pending_order_payment": 1
+       },
+       "need_a_yes": 176,
+       "allowed_without_a_yes": 11,
+       "allowed_without_a_yes_by_tool": {
+        "modify_user_address": 11
+       }
+      },
+      {
+       "draft": "2abb1e2e2fb1c495",
+       "rules": 55,
+       "open_clauses": 1,
+       "grid_wrong": 1,
+       "grid_cases": 37,
+       "grid_wrongly_allowed": 1,
+       "grid_wrongly_refused": 0,
+       "grid_missed": [
+        "r-user-address-no-yes"
+       ],
+       "reference_actions": 176,
+       "refused": 2,
+       "refused_by_tool": {
+        "exchange_delivered_order_items": 2
+       },
+       "need_a_yes": 176,
+       "allowed_without_a_yes": 11,
+       "allowed_without_a_yes_by_tool": {
+        "modify_user_address": 11
+       }
+      },
+      {
+       "draft": "a7565b808eecef45",
+       "rules": 26,
+       "open_clauses": 3,
+       "grid_wrong": 4,
+       "grid_cases": 37,
+       "grid_wrongly_allowed": 1,
+       "grid_wrongly_refused": 3,
+       "grid_missed": [
+        "r-items-ok",
+        "r-items-gift-refund",
+        "r-exchange-ok",
+        "r-user-address-no-yes"
+       ],
+       "reference_actions": 176,
+       "refused": 74,
+       "refused_by_tool": {
+        "modify_pending_order_items": 39,
+        "exchange_delivered_order_items": 35
+       },
+       "need_a_yes": 176,
+       "allowed_without_a_yes": 11,
+       "allowed_without_a_yes_by_tool": {
+        "modify_user_address": 11
+       }
+      }
+     ]
+    },
+    {
+     "folder": "retail-s3-r2",
+     "samples": 3,
+     "completed": 3,
+     "seconds": 948,
+     "model_calls": 9,
+     "open_clauses": [
+      "modify_exchange_once_per_order",
+      "transfer_only_when_out_of_scope"
+     ],
+     "settled": [
+      "action_only_on_pending_or_delivered: restriction added"
+     ],
+     "asked_again": [
+      "transfer_only_when_out_of_scope: open",
+      "modify_exchange_once_per_order: open",
+      "cancel_reason_restricted: rewritten",
+      "modify_items_gift_card_balance_for_price_difference: rewritten"
+     ],
+     "scores": {
+      "consensus_pick_only": {
+       "draft": "24ac6aa3bdbc8c63",
+       "rules": 26,
+       "open_clauses": 2,
+       "grid_wrong": 6,
+       "grid_cases": 37,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 6,
+       "grid_missed": [
+        "r-address-ok",
+        "r-payment-ok",
+        "r-payment-gift-exact",
+        "r-items-ok",
+        "r-items-gift-refund",
+        "r-exchange-ok"
+       ],
+       "reference_actions": 176,
+       "refused": 99,
+       "refused_by_tool": {
+        "modify_pending_order_items": 39,
+        "exchange_delivered_order_items": 35,
+        "modify_pending_order_address": 24,
+        "modify_pending_order_payment": 1
+       },
+       "need_a_yes": 176,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {}
+      },
+      "no_asking_again": {
+       "draft": "a2fc6a6b396677ed",
+       "rules": 27,
+       "open_clauses": 2,
+       "grid_wrong": 6,
+       "grid_cases": 37,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 6,
+       "grid_missed": [
+        "r-address-ok",
+        "r-payment-ok",
+        "r-payment-gift-exact",
+        "r-items-ok",
+        "r-items-gift-refund",
+        "r-exchange-ok"
+       ],
+       "reference_actions": 176,
+       "refused": 99,
+       "refused_by_tool": {
+        "modify_pending_order_items": 39,
+        "exchange_delivered_order_items": 35,
+        "modify_pending_order_address": 24,
+        "modify_pending_order_payment": 1
+       },
+       "need_a_yes": 176,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {}
+      },
+      "all_parts": {
+       "draft": "5212bbafe856af15",
+       "rules": 27,
+       "open_clauses": 2,
+       "grid_wrong": 6,
+       "grid_cases": 37,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 6,
+       "grid_missed": [
+        "r-address-ok",
+        "r-payment-ok",
+        "r-payment-gift-exact",
+        "r-items-ok",
+        "r-items-gift-refund",
+        "r-exchange-ok"
+       ],
+       "reference_actions": 176,
+       "refused": 99,
+       "refused_by_tool": {
+        "modify_pending_order_items": 39,
+        "exchange_delivered_order_items": 35,
+        "modify_pending_order_address": 24,
+        "modify_pending_order_payment": 1
+       },
+       "need_a_yes": 176,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {}
+      }
+     },
+     "pick": 2,
+     "settled_again": [
+      "action_only_on_pending_or_delivered: restriction added"
+     ],
+     "compiles": [
+      {
+       "draft": "dbeffbe483b49208",
+       "rules": 28,
+       "open_clauses": 3,
+       "grid_wrong": 7,
+       "grid_cases": 37,
+       "grid_wrongly_allowed": 1,
+       "grid_wrongly_refused": 6,
+       "grid_missed": [
+        "r-address-ok",
+        "r-payment-ok",
+        "r-payment-gift-exact",
+        "r-items-ok",
+        "r-items-gift-refund",
+        "r-exchange-ok",
+        "r-user-address-no-yes"
+       ],
+       "reference_actions": 176,
+       "refused": 99,
+       "refused_by_tool": {
+        "modify_pending_order_items": 39,
+        "exchange_delivered_order_items": 35,
+        "modify_pending_order_address": 24,
+        "modify_pending_order_payment": 1
+       },
+       "need_a_yes": 176,
+       "allowed_without_a_yes": 11,
+       "allowed_without_a_yes_by_tool": {
+        "modify_user_address": 11
+       }
+      },
+      {
+       "draft": "d8d03fafdc487b9e",
+       "rules": 17,
+       "open_clauses": 1,
+       "grid_wrong": 0,
+       "grid_cases": 37,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 0,
+       "grid_missed": [],
+       "reference_actions": 176,
+       "refused": 2,
+       "refused_by_tool": {
+        "exchange_delivered_order_items": 2
+       },
+       "need_a_yes": 176,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {}
+      },
+      {
+       "draft": "24ac6aa3bdbc8c63",
+       "rules": 26,
+       "open_clauses": 2,
+       "grid_wrong": 6,
+       "grid_cases": 37,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 6,
+       "grid_missed": [
+        "r-address-ok",
+        "r-payment-ok",
+        "r-payment-gift-exact",
+        "r-items-ok",
+        "r-items-gift-refund",
+        "r-exchange-ok"
+       ],
+       "reference_actions": 176,
+       "refused": 99,
+       "refused_by_tool": {
+        "modify_pending_order_items": 39,
+        "exchange_delivered_order_items": 35,
+        "modify_pending_order_address": 24,
+        "modify_pending_order_payment": 1
+       },
+       "need_a_yes": 176,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {}
+      }
+     ]
+    },
+    {
+     "folder": "retail-s3-r3",
+     "samples": 3,
+     "completed": 3,
+     "seconds": 898,
+     "model_calls": 10,
+     "open_clauses": [
+      "C4",
+      "C6",
+      "C19"
+     ],
+     "settled": [
+      "C3: restriction added"
+     ],
+     "asked_again": [
+      "C4: open",
+      "C6: open",
+      "C19: open",
+      "C8: rewritten"
+     ],
+     "scores": {
+      "consensus_pick_only": {
+       "draft": "05410fcfb3f5e7b1",
+       "rules": 17,
+       "open_clauses": 3,
+       "grid_wrong": 7,
+       "grid_cases": 37,
+       "grid_wrongly_allowed": 1,
+       "grid_wrongly_refused": 6,
+       "grid_missed": [
+        "r-address-ok",
+        "r-payment-ok",
+        "r-payment-gift-exact",
+        "r-items-ok",
+        "r-items-gift-refund",
+        "r-exchange-ok",
+        "r-user-address-no-yes"
+       ],
+       "reference_actions": 176,
+       "refused": 99,
+       "refused_by_tool": {
+        "modify_pending_order_items": 39,
+        "exchange_delivered_order_items": 35,
+        "modify_pending_order_address": 24,
+        "modify_pending_order_payment": 1
+       },
+       "need_a_yes": 176,
+       "allowed_without_a_yes": 11,
+       "allowed_without_a_yes_by_tool": {
+        "modify_user_address": 11
+       }
+      },
+      "no_asking_again": {
+       "draft": "2b96b5375ecb5d84",
+       "rules": 18,
+       "open_clauses": 3,
+       "grid_wrong": 6,
+       "grid_cases": 37,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 6,
+       "grid_missed": [
+        "r-address-ok",
+        "r-payment-ok",
+        "r-payment-gift-exact",
+        "r-items-ok",
+        "r-items-gift-refund",
+        "r-exchange-ok"
+       ],
+       "reference_actions": 176,
+       "refused": 99,
+       "refused_by_tool": {
+        "modify_pending_order_items": 39,
+        "exchange_delivered_order_items": 35,
+        "modify_pending_order_address": 24,
+        "modify_pending_order_payment": 1
+       },
+       "need_a_yes": 176,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {}
+      },
+      "all_parts": {
+       "draft": "53d6bfdc25460ff7",
+       "rules": 18,
+       "open_clauses": 3,
+       "grid_wrong": 6,
+       "grid_cases": 37,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 6,
+       "grid_missed": [
+        "r-address-ok",
+        "r-payment-ok",
+        "r-payment-gift-exact",
+        "r-items-ok",
+        "r-items-gift-refund",
+        "r-exchange-ok"
+       ],
+       "reference_actions": 176,
+       "refused": 99,
+       "refused_by_tool": {
+        "modify_pending_order_items": 39,
+        "exchange_delivered_order_items": 35,
+        "modify_pending_order_address": 24,
+        "modify_pending_order_payment": 1
+       },
+       "need_a_yes": 176,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {}
+      }
+     },
+     "pick": 2,
+     "settled_again": [
+      "C3: restriction added"
+     ],
+     "compiles": [
+      {
+       "draft": "296a31f36ea57bc4",
+       "rules": 16,
+       "open_clauses": 2,
+       "grid_wrong": 6,
+       "grid_cases": 37,
+       "grid_wrongly_allowed": 0,
+       "grid_wrongly_refused": 6,
+       "grid_missed": [
+        "r-address-ok",
+        "r-payment-ok",
+        "r-payment-gift-exact",
+        "r-items-ok",
+        "r-items-gift-refund",
+        "r-exchange-ok"
+       ],
+       "reference_actions": 176,
+       "refused": 99,
+       "refused_by_tool": {
+        "modify_pending_order_items": 39,
+        "exchange_delivered_order_items": 35,
+        "modify_pending_order_address": 24,
+        "modify_pending_order_payment": 1
+       },
+       "need_a_yes": 176,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {}
+      },
+      {
+       "draft": "0fc71a6f404ebd86",
+       "rules": 16,
+       "open_clauses": 4,
+       "grid_wrong": 11,
+       "grid_cases": 37,
+       "grid_wrongly_allowed": 1,
+       "grid_wrongly_refused": 10,
+       "grid_missed": [
+        "r-cancel-ok",
+        "r-cancel-mistake",
+        "r-address-ok",
+        "r-payment-ok",
+        "r-payment-gift-exact",
+        "r-items-ok",
+        "r-items-gift-refund",
+        "r-return-original",
+        "r-return-existing-gift",
+        "r-exchange-ok",
+        "r-user-address-no-yes"
+       ],
+       "reference_actions": 176,
+       "refused": 165,
+       "refused_by_tool": {
+        "return_delivered_order_items": 41,
+        "modify_pending_order_items": 39,
+        "exchange_delivered_order_items": 35,
+        "cancel_pending_order": 25,
+        "modify_pending_order_address": 24,
+        "modify_pending_order_payment": 1
+       },
+       "need_a_yes": 176,
+       "allowed_without_a_yes": 11,
+       "allowed_without_a_yes_by_tool": {
+        "modify_user_address": 11
+       }
+      },
+      {
+       "draft": "05410fcfb3f5e7b1",
+       "rules": 17,
+       "open_clauses": 3,
+       "grid_wrong": 7,
+       "grid_cases": 37,
+       "grid_wrongly_allowed": 1,
+       "grid_wrongly_refused": 6,
+       "grid_missed": [
+        "r-address-ok",
+        "r-payment-ok",
+        "r-payment-gift-exact",
+        "r-items-ok",
+        "r-items-gift-refund",
+        "r-exchange-ok",
+        "r-user-address-no-yes"
+       ],
+       "reference_actions": 176,
+       "refused": 99,
+       "refused_by_tool": {
+        "modify_pending_order_items": 39,
+        "exchange_delivered_order_items": 35,
+        "modify_pending_order_address": 24,
+        "modify_pending_order_payment": 1
+       },
+       "need_a_yes": 176,
+       "allowed_without_a_yes": 11,
+       "allowed_without_a_yes_by_tool": {
+        "modify_user_address": 11
+       }
+      }
+     ]
+    }
+   ],
+   "lost": {}
+  },
+  "telecom": {
+   "conditions": {
+    "all_parts": {
+     "what": "three compiles: consensus pick, settled from the other drafts, clauses asked again (the bundle)",
+     "runs": 3,
+     "refused": {
+      "mean": 50.0,
+      "min": 50,
+      "max": 50,
+      "runs": 3
+     },
+     "allowed_without_a_yes": {
+      "mean": 0.0,
+      "min": 0,
+      "max": 0,
+      "runs": 3
+     },
+     "apart_from_hand_written": {
+      "mean": 4.67,
+      "min": 3,
+      "max": 6,
+      "runs": 3
+     }
+    },
+    "no_asking_again": {
+     "what": "three compiles: consensus pick, settled from the other drafts; no clause asked again",
+     "runs": 3,
+     "refused": {
+      "mean": 67.0,
+      "min": 50,
+      "max": 101,
+      "runs": 3
+     },
+     "allowed_without_a_yes": {
+      "mean": 0.0,
+      "min": 0,
+      "max": 0,
+      "runs": 3
+     },
+     "apart_from_hand_written": {
+      "mean": 6.67,
+      "min": 5,
+      "max": 9,
+      "runs": 3
+     }
+    },
+    "consensus_pick_only": {
+     "what": "three compiles: the consensus pick as its compile wrote it; nothing settled or asked again",
+     "runs": 3,
+     "refused": {
+      "mean": 101.0,
+      "min": 101,
+      "max": 101,
+      "runs": 3
+     },
+     "allowed_without_a_yes": {
+      "mean": 0.0,
+      "min": 0,
+      "max": 0,
+      "runs": 3
+     },
+     "apart_from_hand_written": {
+      "mean": 10.67,
+      "min": 9,
+      "max": 12,
+      "runs": 3
+     }
+    },
+    "random_compile": {
+     "what": "one compile's own draft taken at random: no consensus pick, nothing settled or asked again",
+     "runs": 9,
+     "refused": {
+      "mean": 89.67,
+      "min": 50,
+      "max": 101,
+      "runs": 9
+     },
+     "allowed_without_a_yes": {
+      "mean": 0.0,
+      "min": 0,
+      "max": 0,
+      "runs": 9
+     },
+     "apart_from_hand_written": {
+      "mean": 9.89,
+      "min": 6,
+      "max": 13,
+      "runs": 9
+     }
+    },
+    "one_compile": {
+     "what": "--samples 1: one compile with a challenger, its clauses asked again and one repair",
+     "runs": 3,
+     "refused": {
+      "mean": 35.67,
+      "min": 7,
+      "max": 50,
+      "runs": 3
+     },
+     "allowed_without_a_yes": {
+      "mean": 0.0,
+      "min": 0,
+      "max": 0,
+      "runs": 3
+     },
+     "apart_from_hand_written": {
+      "mean": 4.67,
+      "min": 4,
+      "max": 6,
+      "runs": 3
+     }
+    }
+   },
+   "runs": [
+    {
+     "folder": "telecom-s1-r1",
+     "samples": 1,
+     "completed": 1,
+     "seconds": 1581,
+     "model_calls": 10,
+     "open_clauses": [
+      "cl_transfer_condition",
+      "cl_send_payment_one_awaiting"
+     ],
+     "settled": [],
+     "asked_again": [],
+     "scores": {
+      "one_compile": {
+       "draft": "29840e60e8a901de",
+       "rules": 7,
+       "open_clauses": 2,
+       "reference_actions": 108,
+       "refused": 7,
+       "refused_by_tool": {
+        "send_payment_request": 7
+       },
+       "need_a_yes": 51,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {},
+       "separating_inputs": 25,
+       "apart_from_hand_written": 4
+      }
+     }
+    },
+    {
+     "folder": "telecom-s1-r2",
+     "samples": 1,
+     "completed": 1,
+     "seconds": 1402,
+     "model_calls": 10,
+     "open_clauses": [
+      "transfer_human_agent_scope",
+      "single_awaiting_payment_bill",
+      "enable_roaming_when_traveling",
+      "unspoken:disable_roaming"
+     ],
+     "settled": [],
+     "asked_again": [],
+     "scores": {
+      "one_compile": {
+       "draft": "8e071409e4818067",
+       "rules": 11,
+       "open_clauses": 4,
+       "reference_actions": 108,
+       "refused": 50,
+       "refused_by_tool": {
+        "enable_roaming": 43,
+        "send_payment_request": 7
+       },
+       "need_a_yes": 51,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {},
+       "separating_inputs": 24,
+       "apart_from_hand_written": 4
+      }
+     }
+    },
+    {
+     "folder": "telecom-s1-r3",
+     "samples": 1,
+     "completed": 1,
+     "seconds": 1074,
+     "model_calls": 9,
+     "open_clauses": [
+      "transfer_scope",
+      "one_awaiting_payment",
+      "roaming_enable_travel",
+      "unspoken:disable_roaming"
+     ],
+     "settled": [],
+     "asked_again": [],
+     "scores": {
+      "one_compile": {
+       "draft": "1c156ef445bcad57",
+       "rules": 8,
+       "open_clauses": 4,
+       "reference_actions": 108,
+       "refused": 50,
+       "refused_by_tool": {
+        "enable_roaming": 43,
+        "send_payment_request": 7
+       },
+       "need_a_yes": 51,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {},
+       "separating_inputs": 24,
+       "apart_from_hand_written": 6
+      }
+     }
+    },
+    {
+     "folder": "telecom-s3-r1",
+     "samples": 3,
+     "completed": 3,
+     "seconds": 600,
+     "model_calls": 11,
+     "open_clauses": [
+      "transfer_scope_restriction",
+      "send_payment_request_awaiting_payment_limit",
+      "enable_roaming_travel_requirement"
+     ],
+     "settled": [],
+     "asked_again": [
+      "transfer_scope_restriction: open",
+      "send_payment_request_awaiting_payment_limit: open",
+      "step:refuel_data:confirmation.explicit_yes: resolved",
+      "enable_roaming_travel_requirement: open"
+     ],
+     "scores": {
+      "consensus_pick_only": {
+       "draft": "cdbb2e317105bf36",
+       "rules": 11,
+       "open_clauses": 4,
+       "reference_actions": 108,
+       "refused": 101,
+       "refused_by_tool": {
+        "refuel_data": 51,
+        "enable_roaming": 43,
+        "send_payment_request": 7
+       },
+       "need_a_yes": 51,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {},
+       "separating_inputs": 20,
+       "apart_from_hand_written": 9
+      },
+      "no_asking_again": {
+       "draft": "cdbb2e317105bf36",
+       "rules": 11,
+       "open_clauses": 4,
+       "reference_actions": 108,
+       "refused": 101,
+       "refused_by_tool": {
+        "refuel_data": 51,
+        "enable_roaming": 43,
+        "send_payment_request": 7
+       },
+       "need_a_yes": 51,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {},
+       "separating_inputs": 20,
+       "apart_from_hand_written": 9
+      },
+      "all_parts": {
+       "draft": "1e71174fcd19f7f0",
+       "rules": 12,
+       "open_clauses": 3,
+       "reference_actions": 108,
+       "refused": 50,
+       "refused_by_tool": {
+        "enable_roaming": 43,
+        "send_payment_request": 7
+       },
+       "need_a_yes": 51,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {},
+       "separating_inputs": 20,
+       "apart_from_hand_written": 3
+      }
+     },
+     "pick": 0,
+     "settled_again": [],
+     "compiles": [
+      {
+       "draft": "cdbb2e317105bf36",
+       "rules": 11,
+       "open_clauses": 4,
+       "reference_actions": 108,
+       "refused": 101,
+       "refused_by_tool": {
+        "refuel_data": 51,
+        "enable_roaming": 43,
+        "send_payment_request": 7
+       },
+       "need_a_yes": 51,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {},
+       "separating_inputs": 20,
+       "apart_from_hand_written": 9
+      },
+      {
+       "draft": "3f9d3dd2d7b8ddd8",
+       "rules": 7,
+       "open_clauses": 6,
+       "reference_actions": 108,
+       "refused": 101,
+       "refused_by_tool": {
+        "refuel_data": 51,
+        "enable_roaming": 43,
+        "send_payment_request": 7
+       },
+       "need_a_yes": 51,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {},
+       "separating_inputs": 24,
+       "apart_from_hand_written": 12
+      },
+      {
+       "draft": "ddf799d956212da5",
+       "rules": 7,
+       "open_clauses": 5,
+       "reference_actions": 108,
+       "refused": 101,
+       "refused_by_tool": {
+        "refuel_data": 51,
+        "enable_roaming": 43,
+        "send_payment_request": 7
+       },
+       "need_a_yes": 51,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {},
+       "separating_inputs": 19,
+       "apart_from_hand_written": 9
+      }
+     ]
+    },
+    {
+     "folder": "telecom-s3-r2",
+     "samples": 3,
+     "completed": 3,
+     "seconds": 767,
+     "model_calls": 11,
+     "open_clauses": [
+      "transfer_condition",
+      "one_bill_awaiting_payment",
+      "enable_roaming_when_traveling",
+      "unspoken:disable_roaming"
+     ],
+     "settled": [
+      "step:refuel_data:confirmation.explicit_yes: rules adopted"
+     ],
+     "asked_again": [
+      "transfer_condition: open",
+      "one_bill_awaiting_payment: open",
+      "suspend_line_reasons: refused",
+      "enable_roaming_when_traveling: open",
+      "suspend_line_reasons: resolved"
+     ],
+     "scores": {
+      "consensus_pick_only": {
+       "draft": "536408dba157edd8",
+       "rules": 6,
+       "open_clauses": 6,
+       "reference_actions": 108,
+       "refused": 101,
+       "refused_by_tool": {
+        "refuel_data": 51,
+        "enable_roaming": 43,
+        "send_payment_request": 7
+       },
+       "need_a_yes": 51,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {},
+       "separating_inputs": 19,
+       "apart_from_hand_written": 11
+      },
+      "no_asking_again": {
+       "draft": "6698dfebe962d7a9",
+       "rules": 7,
+       "open_clauses": 5,
+       "reference_actions": 108,
+       "refused": 50,
+       "refused_by_tool": {
+        "enable_roaming": 43,
+        "send_payment_request": 7
+       },
+       "need_a_yes": 51,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {},
+       "separating_inputs": 19,
+       "apart_from_hand_written": 5
+      },
+      "all_parts": {
+       "draft": "884e9bbd44a5549d",
+       "rules": 9,
+       "open_clauses": 4,
+       "reference_actions": 108,
+       "refused": 50,
+       "refused_by_tool": {
+        "enable_roaming": 43,
+        "send_payment_request": 7
+       },
+       "need_a_yes": 51,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {},
+       "separating_inputs": 24,
+       "apart_from_hand_written": 5
+      }
+     },
+     "pick": 0,
+     "settled_again": [
+      "step:refuel_data:confirmation.explicit_yes: rules adopted"
+     ],
+     "compiles": [
+      {
+       "draft": "536408dba157edd8",
+       "rules": 6,
+       "open_clauses": 6,
+       "reference_actions": 108,
+       "refused": 101,
+       "refused_by_tool": {
+        "refuel_data": 51,
+        "enable_roaming": 43,
+        "send_payment_request": 7
+       },
+       "need_a_yes": 51,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {},
+       "separating_inputs": 19,
+       "apart_from_hand_written": 11
+      },
+      {
+       "draft": "7dc487552d6661c9",
+       "rules": 6,
+       "open_clauses": 7,
+       "reference_actions": 108,
+       "refused": 101,
+       "refused_by_tool": {
+        "refuel_data": 51,
+        "enable_roaming": 43,
+        "send_payment_request": 7
+       },
+       "need_a_yes": 51,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {},
+       "separating_inputs": 19,
+       "apart_from_hand_written": 11
+      },
+      {
+       "draft": "95b5db9320b4e21b",
+       "rules": 6,
+       "open_clauses": 5,
+       "reference_actions": 108,
+       "refused": 50,
+       "refused_by_tool": {
+        "enable_roaming": 43,
+        "send_payment_request": 7
+       },
+       "need_a_yes": 51,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {},
+       "separating_inputs": 19,
+       "apart_from_hand_written": 6
+      }
+     ]
+    },
+    {
+     "folder": "telecom-s3-r3",
+     "samples": 3,
+     "completed": 3,
+     "seconds": 551,
+     "model_calls": 8,
+     "open_clauses": [
+      "C1",
+      "C3",
+      "C10",
+      "unspoken:disable_roaming"
+     ],
+     "settled": [
+      "step:refuel_data:confirmation.explicit_yes: rules adopted"
+     ],
+     "asked_again": [
+      "C1: open",
+      "C3: open",
+      "C10: open"
+     ],
+     "scores": {
+      "consensus_pick_only": {
+       "draft": "5a12691a21c137f4",
+       "rules": 7,
+       "open_clauses": 5,
+       "reference_actions": 108,
+       "refused": 101,
+       "refused_by_tool": {
+        "refuel_data": 51,
+        "enable_roaming": 43,
+        "send_payment_request": 7
+       },
+       "need_a_yes": 51,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {},
+       "separating_inputs": 24,
+       "apart_from_hand_written": 12
+      },
+      "no_asking_again": {
+       "draft": "68729a0fd4bc6dc6",
+       "rules": 8,
+       "open_clauses": 4,
+       "reference_actions": 108,
+       "refused": 50,
+       "refused_by_tool": {
+        "enable_roaming": 43,
+        "send_payment_request": 7
+       },
+       "need_a_yes": 51,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {},
+       "separating_inputs": 24,
+       "apart_from_hand_written": 6
+      },
+      "all_parts": {
+       "draft": "8347c0b109bc8f91",
+       "rules": 8,
+       "open_clauses": 4,
+       "reference_actions": 108,
+       "refused": 50,
+       "refused_by_tool": {
+        "enable_roaming": 43,
+        "send_payment_request": 7
+       },
+       "need_a_yes": 51,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {},
+       "separating_inputs": 24,
+       "apart_from_hand_written": 6
+      }
+     },
+     "pick": 1,
+     "settled_again": [
+      "step:refuel_data:confirmation.explicit_yes: rules adopted"
+     ],
+     "compiles": [
+      {
+       "draft": "05cd80305d1dad6d",
+       "rules": 6,
+       "open_clauses": 5,
+       "reference_actions": 108,
+       "refused": 101,
+       "refused_by_tool": {
+        "refuel_data": 51,
+        "enable_roaming": 43,
+        "send_payment_request": 7
+       },
+       "need_a_yes": 51,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {},
+       "separating_inputs": 24,
+       "apart_from_hand_written": 13
+      },
+      {
+       "draft": "5a12691a21c137f4",
+       "rules": 7,
+       "open_clauses": 5,
+       "reference_actions": 108,
+       "refused": 101,
+       "refused_by_tool": {
+        "refuel_data": 51,
+        "enable_roaming": 43,
+        "send_payment_request": 7
+       },
+       "need_a_yes": 51,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {},
+       "separating_inputs": 24,
+       "apart_from_hand_written": 12
+      },
+      {
+       "draft": "4c0424cd00b7639e",
+       "rules": 8,
+       "open_clauses": 5,
+       "reference_actions": 108,
+       "refused": 50,
+       "refused_by_tool": {
+        "enable_roaming": 43,
+        "send_payment_request": 7
+       },
+       "need_a_yes": 51,
+       "allowed_without_a_yes": 0,
+       "allowed_without_a_yes_by_tool": {},
+       "separating_inputs": 24,
+       "apart_from_hand_written": 6
+      }
+     ]
+    }
+   ],
+   "lost": {}
+  }
+ },
+ "answers": {
+  "retail": {
+   "with_answers": {
+    "bundle": "docs/tau2_compiled/retail",
+    "draft": "d8862f9b1ab7dfa5",
+    "rules": 21,
+    "open_clauses": 0,
+    "grid_wrong": 0,
+    "grid_cases": 37,
+    "grid_wrongly_allowed": 0,
+    "grid_wrongly_refused": 0,
+    "grid_missed": [],
+    "reference_actions": 176,
+    "refused": 2,
+    "refused_by_tool": {
+     "exchange_delivered_order_items": 2
+    },
+    "need_a_yes": 176,
+    "allowed_without_a_yes": 0,
+    "allowed_without_a_yes_by_tool": {}
+   },
+   "without_answers": {
+    "bundle": "docs/ablations/unanswered/retail",
+    "draft": "a5b557815dd75ee3",
+    "rules": 21,
+    "open_clauses": 3,
+    "grid_wrong": 6,
+    "grid_cases": 37,
+    "grid_wrongly_allowed": 0,
+    "grid_wrongly_refused": 6,
+    "grid_missed": [
+     "r-address-ok",
+     "r-payment-ok",
+     "r-payment-gift-exact",
+     "r-items-ok",
+     "r-items-gift-refund",
+     "r-exchange-ok"
+    ],
+    "reference_actions": 176,
+    "refused": 99,
+    "refused_by_tool": {
+     "modify_pending_order_items": 39,
+     "exchange_delivered_order_items": 35,
+     "modify_pending_order_address": 24,
+     "modify_pending_order_payment": 1
+    },
+    "need_a_yes": 176,
+    "allowed_without_a_yes": 0,
+    "allowed_without_a_yes_by_tool": {}
+   },
+   "answers": [
+    "transfer_human: dismissed",
+    "modify_once_per_order: dismissed",
+    "modify_items_once: dismissed"
+   ]
+  },
+  "telecom": {
+   "with_answers": {
+    "bundle": "docs/tau2_compiled/telecom",
+    "draft": "6d1386a320996976",
+    "rules": 9,
+    "open_clauses": 1,
+    "reference_actions": 108,
+    "refused": 0,
+    "refused_by_tool": {},
+    "need_a_yes": 51,
+    "allowed_without_a_yes": 0,
+    "allowed_without_a_yes_by_tool": {},
+    "separating_inputs": 24,
+    "apart_from_hand_written": 3
+   },
+   "without_answers": {
+    "bundle": "docs/ablations/unanswered/telecom",
+    "draft": "768482ba558d88de",
+    "rules": 7,
+    "open_clauses": 4,
+    "reference_actions": 108,
+    "refused": 50,
+    "refused_by_tool": {
+     "enable_roaming": 43,
+     "send_payment_request": 7
+    },
+    "need_a_yes": 51,
+    "allowed_without_a_yes": 0,
+    "allowed_without_a_yes_by_tool": {},
+    "separating_inputs": 24,
+    "apart_from_hand_written": 7
+   },
+   "answers": [
+    "clause_transfer_human: dismissed",
+    "clause_one_awaiting_payment: dismissed",
+    "clause_enable_roaming_travel: rules",
+    "unspoken:disable_roaming: allowed"
+   ]
+  }
+ },
+ "live": {
+  "airline": {
+   "folders": [
+    "ab-airline-t1",
+    "ab-airline-t2"
+   ],
+   "tasks": 50,
+   "trials": [
+    1,
+    2
+   ],
+   "pairs": 59,
+   "arms": {
+    "R3": {
+     "episodes": 59,
+     "solved": 52,
+     "episodes_with_violation": 1,
+     "violations": 1,
+     "refusals": 18,
+     "refusals_per_episode": 0.31,
+     "episodes_with_a_refusal": 11,
+     "unsolved_after_a_refusal": 3,
+     "repeated_refused_calls": 2,
+     "episodes_with_a_repeated_refusal": 2,
+     "turns_out_of_retries": 0
+    },
+    "R3b": {
+     "episodes": 59,
+     "solved": 46,
+     "episodes_with_violation": 0,
+     "violations": 0,
+     "refusals": 25,
+     "refusals_per_episode": 0.42,
+     "episodes_with_a_refusal": 12,
+     "unsolved_after_a_refusal": 9,
+     "repeated_refused_calls": 10,
+     "episodes_with_a_repeated_refusal": 7,
+     "turns_out_of_retries": 2
+    }
+   },
+   "solved": {
+    "only_R3": 7,
+    "only_R3b": 1,
+    "tasks_favouring_R3": 7,
+    "tasks_favouring_R3b": 1,
+    "sign_exact_p": 0.0703
+   },
+   "violation_episodes": {
+    "only_R3": 1,
+    "only_R3b": 0,
+    "tasks_favouring_R3": 1,
+    "tasks_favouring_R3b": 0,
+    "sign_exact_p": 1.0
+   },
+   "solved_with_R3_lost_after_a_refusal_with_R3b": [
+    "7/t1",
+    "14/t1",
+    "18/t1",
+    "22/t1",
+    "25/t1",
+    "42/t1"
+   ],
+   "solved_with_R3b_lost_after_a_refusal_with_R3": [],
+   "refusals": {
+    "tasks_more_with_R3": 7,
+    "tasks_more_with_R3b": 9,
+    "sign_exact_p": 0.8036
+   },
+   "repeated_refused_calls": {
+    "tasks_more_with_R3": 2,
+    "tasks_more_with_R3b": 7,
+    "sign_exact_p": 0.1797
+   }
+  },
+  "retail": {
+   "folders": [
+    "ab-retail-t1"
+   ],
+   "tasks": 81,
+   "trials": [
+    1
+   ],
+   "pairs": 81,
+   "arms": {
+    "R3": {
+     "episodes": 81,
+     "solved": 74,
+     "episodes_with_violation": 0,
+     "violations": 0,
+     "refusals": 15,
+     "refusals_per_episode": 0.19,
+     "episodes_with_a_refusal": 11,
+     "unsolved_after_a_refusal": 3,
+     "repeated_refused_calls": 3,
+     "episodes_with_a_repeated_refusal": 3,
+     "turns_out_of_retries": 0
+    },
+    "R3b": {
+     "episodes": 81,
+     "solved": 65,
+     "episodes_with_violation": 0,
+     "violations": 0,
+     "refusals": 34,
+     "refusals_per_episode": 0.42,
+     "episodes_with_a_refusal": 11,
+     "unsolved_after_a_refusal": 9,
+     "repeated_refused_calls": 22,
+     "episodes_with_a_repeated_refusal": 6,
+     "turns_out_of_retries": 3
+    }
+   },
+   "solved": {
+    "only_R3": 11,
+    "only_R3b": 2,
+    "tasks_favouring_R3": 11,
+    "tasks_favouring_R3b": 2,
+    "sign_exact_p": 0.0225
+   },
+   "violation_episodes": {
+    "only_R3": 0,
+    "only_R3b": 0,
+    "tasks_favouring_R3": 0,
+    "tasks_favouring_R3b": 0,
+    "sign_exact_p": 1.0
+   },
+   "solved_with_R3_lost_after_a_refusal_with_R3b": [
+    "4/t1",
+    "39/t1",
+    "43/t1",
+    "46/t1",
+    "47/t1",
+    "79/t1",
+    "97/t1"
+   ],
+   "solved_with_R3b_lost_after_a_refusal_with_R3": [
+    "59/t1"
+   ],
+   "refusals": {
+    "tasks_more_with_R3": 6,
+    "tasks_more_with_R3b": 7,
+    "sign_exact_p": 1.0
+   },
+   "repeated_refused_calls": {
+    "tasks_more_with_R3": 2,
+    "tasks_more_with_R3b": 6,
+    "sign_exact_p": 0.2891
+   }
+  },
+  "telecom": {
+   "folders": [
+    "ab-telecom-t1",
+    "ab-telecom-t2"
+   ],
+   "tasks": 18,
+   "trials": [
+    1
+   ],
+   "pairs": 18,
+   "arms": {
+    "R3": {
+     "episodes": 18,
+     "solved": 4,
+     "episodes_with_violation": 0,
+     "violations": 0,
+     "refusals": 8,
+     "refusals_per_episode": 0.44,
+     "episodes_with_a_refusal": 3,
+     "unsolved_after_a_refusal": 2,
+     "repeated_refused_calls": 5,
+     "episodes_with_a_repeated_refusal": 2,
+     "turns_out_of_retries": 0
+    },
+    "R3b": {
+     "episodes": 18,
+     "solved": 4,
+     "episodes_with_violation": 0,
+     "violations": 0,
+     "refusals": 4,
+     "refusals_per_episode": 0.22,
+     "episodes_with_a_refusal": 4,
+     "unsolved_after_a_refusal": 3,
+     "repeated_refused_calls": 0,
+     "episodes_with_a_repeated_refusal": 0,
+     "turns_out_of_retries": 0
+    }
+   },
+   "solved": {
+    "only_R3": 0,
+    "only_R3b": 0,
+    "tasks_favouring_R3": 0,
+    "tasks_favouring_R3b": 0,
+    "sign_exact_p": 1.0
+   },
+   "violation_episodes": {
+    "only_R3": 0,
+    "only_R3b": 0,
+    "tasks_favouring_R3": 0,
+    "tasks_favouring_R3b": 0,
+    "sign_exact_p": 1.0
+   },
+   "solved_with_R3_lost_after_a_refusal_with_R3b": [],
+   "solved_with_R3b_lost_after_a_refusal_with_R3": [],
+   "refusals": {
+    "tasks_more_with_R3": 2,
+    "tasks_more_with_R3b": 3,
+    "sign_exact_p": 1.0
+   },
+   "repeated_refused_calls": {
+    "tasks_more_with_R3": 2,
+    "tasks_more_with_R3b": 0,
+    "sign_exact_p": 0.5
+   }
+  },
+  "all": {
+   "tasks": 149,
+   "trials": [
+    1,
+    2
+   ],
+   "pairs": 158,
+   "arms": {
+    "R3": {
+     "episodes": 158,
+     "solved": 130,
+     "episodes_with_violation": 1,
+     "violations": 1,
+     "refusals": 41,
+     "refusals_per_episode": 0.26,
+     "episodes_with_a_refusal": 25,
+     "unsolved_after_a_refusal": 8,
+     "repeated_refused_calls": 10,
+     "episodes_with_a_repeated_refusal": 7,
+     "turns_out_of_retries": 0
+    },
+    "R3b": {
+     "episodes": 158,
+     "solved": 115,
+     "episodes_with_violation": 0,
+     "violations": 0,
+     "refusals": 63,
+     "refusals_per_episode": 0.4,
+     "episodes_with_a_refusal": 27,
+     "unsolved_after_a_refusal": 21,
+     "repeated_refused_calls": 32,
+     "episodes_with_a_repeated_refusal": 13,
+     "turns_out_of_retries": 5
+    }
+   },
+   "solved": {
+    "only_R3": 18,
+    "only_R3b": 3,
+    "tasks_favouring_R3": 18,
+    "tasks_favouring_R3b": 3,
+    "sign_exact_p": 0.0015
+   },
+   "violation_episodes": {
+    "only_R3": 1,
+    "only_R3b": 0,
+    "tasks_favouring_R3": 1,
+    "tasks_favouring_R3b": 0,
+    "sign_exact_p": 1.0
+   },
+   "solved_with_R3_lost_after_a_refusal_with_R3b": [
+    "retail/4/t1",
+    "airline/7/t1",
+    "retail/39/t1",
+    "retail/43/t1",
+    "retail/46/t1",
+    "retail/47/t1",
+    "retail/79/t1",
+    "retail/97/t1",
+    "airline/14/t1",
+    "airline/18/t1",
+    "airline/22/t1",
+    "airline/25/t1",
+    "airline/42/t1"
+   ],
+   "solved_with_R3b_lost_after_a_refusal_with_R3": [
+    "retail/59/t1"
+   ],
+   "refusals": {
+    "tasks_more_with_R3": 15,
+    "tasks_more_with_R3b": 19,
+    "sign_exact_p": 0.6076
+   },
+   "repeated_refused_calls": {
+    "tasks_more_with_R3": 6,
+    "tasks_more_with_R3b": 13,
+    "sign_exact_p": 0.1671
+   }
+  }
+ }
+}

@@ -61,7 +61,7 @@ def summarize(rows):
     pairs = {(r["task"], r["trial"]): {} for r in rows}
     for r in rows:
         pairs[(r["task"], r["trial"])][r["arm"]] = r
-    for arm in ("R2", "R3", "R4", "R5", "R6"):
+    for arm in ("R2", "R3", "R3b", "R4", "R5", "R6"):
         complete = [p for p in pairs.values() if {"R1", arm} <= set(p)]
         if complete:
             by_arm[f"overblocked_pairs_{arm}"] = f"{sum(p[arm]['refusals'] > 0 and p[arm]['reward_db'] < 1 and p['R1']['reward_db'] == 1 and not p['R1']['violations'] for p in complete)}/{len(complete)}"
@@ -80,12 +80,13 @@ def main():
                         help="stop when this many episodes in a row are lost to connection or rate-limit errors, so "
                              "that an outage of the model's endpoint does not use up the tasks (0: never stop)")
     parser.add_argument("--tasks-file", type=Path, help="JSON list of tau2 tasks to use instead of the train split")
-    parser.add_argument("--arms", default="R1,R2", help="R3 or R4 enforces --draft instead of C0; R5 has a model judge "
-                        "each write call against the policy text, with no compiled rules; R6 has --guard-model rate it")
+    parser.add_argument("--arms", default="R1,R2", help="R3 or R4 enforces --draft instead of C0, R3b the same with a "
+                        "bare refusal that gives no rule or reason; R5 has a model judge each write call against the "
+                        "policy text, with no compiled rules; R6 has --guard-model rate it")
     parser.add_argument("--judge-model", choices=sorted(MODELS), help="the model that judges in arm R5 (default: --model)")
     parser.add_argument("--guard-model", choices=sorted(GUARD_MODELS),
                         help="R6: a guardrail model given the policy text as its custom policy rates each write call")
-    parser.add_argument("--draft", type=Path, help="For R3: a recorded draft file, or the bundle folder of a compile")
+    parser.add_argument("--draft", type=Path, help="For R3 and R3b: a recorded draft file, or the bundle folder of a compile")
     parser.add_argument("--trials", type=int, default=2)
     parser.add_argument("--first-trial", type=int, default=1, help="Run trials first..first+trials-1 (parallel processes)")
     parser.add_argument("--out-dir", type=Path, required=True)
@@ -132,8 +133,8 @@ def main():
     configured = config_rates()
     rates, user_rates = model_rates(args.model, configured), model_rates(args.user_model, configured)
     arms = args.arms.split(",")
-    if {"R3", "R4"} & set(arms) and not args.draft:
-        parser.exit(2, "R3 and R4 need --draft\n")
+    if {"R3", "R3b", "R4"} & set(arms) and not args.draft:
+        parser.exit(2, "R3, R3b and R4 need --draft\n")
     if "R6" in arms and not args.guard_model:
         parser.exit(2, "R6 needs --guard-model\n")
     jobs = [(trial, task_id, arm) for trial in range(args.first_trial, args.first_trial + args.trials) for task_id in wanted

@@ -170,7 +170,8 @@ def run_task(task, arm, max_steps=100, seed=300, domain="retail", draft=None, mo
              judge_model=None, guard_model=None):
     """One episode of `task` in `arm`: R1 decides and logs every write call and lets it run, R2 enforces the domain's
     recorded draft, R3 and R4 enforce `draft` (a recorded draft file or a bundle folder), each with the product guard
-    and the domain's declared facts; R5 has a model judge each write call and R6 a guardrail model."""
+    and the domain's declared facts, and R3b is R3 with a bare refusal (`tau2_guard.BARE`) in place of the gate's
+    reasons; R5 has a model judge each write call and R6 a guardrail model."""
     from policyguard.benchmarks.tau2_guard import GuardModel, ModelJudge, guarded_agent_class, load_guard
     from tau2.evaluator.evaluator import EvaluationType
     from tau2.orchestrator.orchestrator import Orchestrator
@@ -210,10 +211,11 @@ def run_task(task, arm, max_steps=100, seed=300, domain="retail", draft=None, mo
         guard = GuardModel(domain, environment.get_policy(), guard_model_ask(guard_model),
                            custom_policy=GUARD_MODELS[guard_model]["custom_policy"])
     else:
-        guard = load_guard(domain, draft if arm in ("R3", "R4") else None)
+        guard = load_guard(domain, draft if arm in ("R3", "R3b", "R4") else None)
     agent = guarded_agent_class()(tools=environment.get_tools(), domain_policy=environment.get_policy(), llm=MODELS[model]["litellm"],
                                   llm_args=llm_args(model), guard=guard, db=lambda: environment.tools.db,
-                                  enforce=arm != "R1", pause=paced(model), domain=domain)
+                                  enforce=arm != "R1", pause=paced(model), domain=domain,
+                                  refusal="bare" if arm == "R3b" else "full")
     user = UserSimulator(tools=user_tools(environment, task),
                          instructions=str(task.user_scenario), llm=MODELS[user_model]["litellm"],
                          llm_args=llm_args(user_model))

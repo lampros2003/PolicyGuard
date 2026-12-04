@@ -539,6 +539,34 @@ and for FraudBench's tasks on FraudBench's database; the harness only resolves t
 banking_knowledge's solutions and on the writes FraudBench's tasks annotate, with the same three identities
 (`backend/tests/test_tau2_banking_fact_parity.py`); a banking decision takes 1.1 ms (median over the solutions' writes).
 
+## What each part adds
+
+Each part was taken away in turn and the rest measured again (`scripts/ablations.py`, every number in
+`docs/ablations.json`). The compiles are of the three τ²-bench policies with nemotron-super (`nvidia-nemotron`),
+three runs per condition, the mean shown. Each draft is scored on the label grid (airline 56 cases, retail 37), on
+the write actions of the benchmark's own solutions with the user's yes (airline 49, retail 176, telecom 108: how many
+it refuses or holds for a person), and on the same actions with no yes (how many it lets run that the policy wants a
+yes for). The last row is live: the compiled gate beside the same gate with a bare refusal, on the same tasks and
+trials, with nemotron-super as agent and user.
+
+| Part taken away | Grid cases wrong (airline, retail) | Correct actions refused (airline, retail, telecom) | Allowed without a yes (airline, retail, telecom) | Live: solved, episodes with a violation |
+|---|---|---|---|---|
+| nothing (`--samples 3`, the delivered bundle) | 0.3, 4 | 1, 67, 50 | 0, 0, 0 | 130, 1 of 158 |
+| asking open clauses again | 0.3, 4.3 | 1, 67, 67 | 3.3, 3.7, 0 | |
+| settling and asking again (the consensus pick as written) | 3, 4.7 | 4.3, 67, 101 | 3.3, 7.3, 0 | |
+| the consensus pick (one of the three compiles at random) | 8, 6.4 | 14, 89, 90 | 4.4, 7.3, 0 | |
+| three compiles (`--samples 1`) | 5.7, 6 | 24, 99, 36 | 0, 0, 0 | |
+| the person's answers to open clauses | –, 6 (0 with them) | –, 99, 50 (2, 0 with them) | –, 0, 0 | |
+| the refusal's rule and reason (a bare refusal) | | | | 115 (p = 0.0015), 0 of 158 |
+
+The consensus pick over three compiles does most of the work: one compile alone, or one of the three at random, gets
+more grid cases wrong and refuses more of the benchmark's correct actions on airline and retail, and on airline 2 of
+5 single compiles delivered no draft (the challenger broke its contract). Settling from the other drafts and asking
+the open clauses again take the pick's changes without a yes to none. Most refusals left in the retail and telecom
+bundles are calls held for a person by clauses the compile left open, and the person's answers clear them. Live,
+with a bare refusal the agent repeated refused calls more often (32 against 10) and solved fewer tasks, with no fewer
+violations.
+
 ## Third-party material
 
 - `policies/external/tau2/`: policy text from τ²-bench, MIT (licence in that folder).
