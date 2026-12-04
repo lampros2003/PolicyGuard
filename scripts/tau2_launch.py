@@ -78,7 +78,7 @@ def main(argv=None):
     parser.add_argument("--trial", type=int, default=1, help="the trial number; it also sets the simulation seed")
     parser.add_argument("--processes", type=int, default=4)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--draft", type=Path, help="R3/R4: a recorded draft or a compiled bundle folder")
+    parser.add_argument("--draft", type=Path, help="R3/R3b/R4: a recorded draft or a compiled bundle folder")
     parser.add_argument("--judge-model", choices=sorted(MODELS))
     parser.add_argument("--guard-model", choices=sorted(GUARD_MODELS))
     parser.add_argument("--model", choices=sorted(MODELS), default=MODEL)
@@ -87,8 +87,8 @@ def main(argv=None):
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
     arms = args.arms.split(",")
-    if {"R3", "R4"} & set(arms) and not args.draft:
-        parser.exit(2, "R3 and R4 need --draft\n")
+    if {"R3", "R3b", "R4"} & set(arms) and not args.draft:
+        parser.exit(2, "R3, R3b and R4 need --draft\n")
     if "R6" in arms and not args.guard_model:
         parser.exit(2, "R6 needs --guard-model\n")
     if args.processes < 1:

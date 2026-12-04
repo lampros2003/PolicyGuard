@@ -15,8 +15,8 @@ tau2 = pytest.importorskip("tau2")
 from tau2.data_model.message import AssistantMessage, ToolCall, ToolMessage, UserMessage  # noqa: E402
 from tau2.registry import registry  # noqa: E402
 
-from policyguard.benchmarks.tau2_guard import (ModelJudge, guarded_agent_class, load_guard, replay_decision,  # noqa: E402
-                                               verdict)
+from policyguard.benchmarks.tau2_guard import (BARE, ModelJudge, guarded_agent_class, load_guard,  # noqa: E402
+                                               replay_decision, verdict)
 
 
 @pytest.fixture(scope="module")
@@ -269,6 +269,23 @@ def test_repeated_refusals_end_in_a_fixed_reply_after_max_blocks(world, monkeypa
     message, state = agent.generate_next_message(UserMessage(role="user", content="Yes."), state)
     assert not message.tool_calls and "can't complete" in message.content and not replies
     assert [entry["attempt"] for entry in agent.log] == [0, 1, 2] and len(agent.hidden_usage) == 3
+
+
+def test_a_bare_refusal_gives_no_rule_or_reason_and_the_one_call_rule_keeps_its_text(world, monkeypatch):
+    db, pending, other, guard = world
+    two = AssistantMessage(role="assistant", content=None, tool_calls=[
+        cancel(pending), ToolCall(id="r1", name="get_order_details", arguments={"order_id": pending.order_id}, requestor="assistant")])
+    replies = [two, AssistantMessage(role="assistant", content=None, tool_calls=[cancel(other)]),
+               AssistantMessage(role="assistant", content="I can only help with your own orders.")]
+    agent = scripted_agent(monkeypatch, guard, db, replies, refusal="bare")
+    state = agent.get_init_state(conversation(pending.user_id, "Yes.", other.order_id)[:-1])
+    full = guard.feedback(replay_decision(guard, "retail", cancel(other), state.messages, db))
+    message, state = agent.generate_next_message(UserMessage(role="user", content="Yes."), state)
+    notes = [m.content for m in state.messages if m.role == "tool" and (m.content or "").startswith("POLICY_GUARD")]
+    assert message.content == "I can only help with your own orders." and [entry["kind"] for entry in agent.log][-1] == "BLOCK"
+    assert "ONE_CALL" in notes[0] and notes[-1] == BARE and BARE != full and len(full) > len(BARE)
+    with pytest.raises(ValueError):
+        scripted_agent(monkeypatch, guard, db, [], refusal="short")
 
 
 def test_parallel_reads_go_out_undecided(world, monkeypatch):
