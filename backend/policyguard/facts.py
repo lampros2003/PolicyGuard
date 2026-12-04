@@ -113,18 +113,26 @@ class Bindings(StrictModel):
                 raise ValueError(f"A defined name is short, lower case and starts with a letter: {name!r}")
             _check_expression(expression, bound=names)
             names |= {name}
-        reach: dict[str, set[str]] = {}
-        for name, expression in (self.define or {}).items():
-            reach[name] = operators(expression) | {found for read in _reads(expression) for found in reach.get(read, ())}
         for fact, binding in self.facts.items():
             try:
                 _check_expression(binding.source, bound=names)
             except ValueError as error:
                 raise ValueError(f"{fact}: {error}") from error
-            used = operators(binding.source) | {found for read in _reads(binding.source) for found in reach.get(read, ())}
-            if binding.prerequisite and not used & CONVERSATION:
+            if binding.prerequisite and not self.uses(fact) & CONVERSATION:
                 raise ValueError(f"{fact}: {NOT_A_PREREQUISITE}")
         return self
+
+    def uses(self, fact: str) -> set[str]:
+        """The operators a fact's expression uses, at any depth and through the defined names it reads."""
+        reach: dict[str, set[str]] = {}
+        for name, expression in (self.define or {}).items():
+            reach[name] = operators(expression) | {found for read in _reads(expression) for found in reach.get(read, ())}
+        source = self.facts[fact].source
+        return operators(source) | {found for read in _reads(source) for found in reach.get(read, ())}
+
+    def confirming(self) -> list[str]:
+        """The facts that read the user's confirmation of the call (`confirmed`), directly or through a defined name."""
+        return sorted(fact for fact in self.facts if "confirmed" in self.uses(fact))
 
     @classmethod
     def load(cls, path: str | Path) -> "Bindings":
