@@ -68,7 +68,9 @@ def command(args, split, arms, tasks, folder):
             *(["--draft", str(args.draft)] if args.draft else []),
             *(["--judge-model", args.judge_model] if args.judge_model else []),
             *(["--guard-model", args.guard_model] if args.guard_model else []),
-            *(["--stop-after-errors", str(args.stop_after_errors)] if args.stop_after_errors else [])]
+            *(["--stop-after-errors", str(args.stop_after_errors)] if args.stop_after_errors else []),
+            *(["--spend-ledger", str(args.spend_ledger)] if getattr(args, "spend_ledger", None) else []),
+            *(["--spend-cap-usd", str(args.spend_cap_usd)] if getattr(args, "spend_cap_usd", None) is not None else [])]
 
 
 def main(argv=None):
@@ -88,6 +90,10 @@ def main(argv=None):
     parser.add_argument("--stop-after-errors", type=int, default=0,
                         help="each process stops when this many episodes in a row are lost to connection or rate-limit "
                              "errors; launching again runs what is left")
+    parser.add_argument("--spend-ledger", type=Path, help="models reached through the Claude Code command line "
+                        "(agent, user or judge): the ledger their cost goes to")
+    parser.add_argument("--spend-cap-usd", type=float, help="start no chunk, and no episode, once the ledger's total "
+                        "reaches this")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
     arms = args.arms.split(",")
@@ -109,8 +115,15 @@ def main(argv=None):
             print(f"  {split} {','.join(chunk_arms)}: {','.join(tasks)}")
         return chunks
     args.out.mkdir(parents=True, exist_ok=True)
+    ledger = None
+    if args.spend_ledger and args.spend_cap_usd is not None:
+        from policyguard.benchmarks.claude_code import Ledger
+        ledger = Ledger(args.spend_ledger, args.spend_cap_usd)
     waiting, running = list(enumerate(chunks)), []
     while waiting or running:
+        if waiting and ledger and ledger.exhausted():
+            print(f"spend cap reached (${ledger.total():.2f}): {len(waiting)} chunks not started", flush=True)
+            waiting = []
         while waiting and len(running) < args.processes:
             index, (split, chunk_arms, tasks) = waiting.pop(0)
             folder = folder_for(args.out, split, args.trial, index)
