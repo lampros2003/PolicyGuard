@@ -35,8 +35,18 @@ words lets up to six other words stand between them ("flight ... cancelled").
 
 The calls that ran are kept in order: `conversation["calls"]` is the list of {"tool", "arguments"} of each, and
 `called.<tool>` says whether that tool ran at all.
+
+What the calls returned tells the judge what an id stands for: `returned(tool, result)` keeps, of each id a tool result
+describes, the short fields of the object that carries it or is keyed by it (`records_of`: a card's brand and last
+four digits, an item's name and options), for the `KEPT_RECORDS` ids described last. When the agent's words describe a
+value of the call by such a field instead of by its id ("the Visa ending 6791"), the built-in judge holds them to it:
+words that describe another id of the same kind, by a run of three or more digits or a whole name its record has and
+the call's own does not, did not show the call; words that describe the call's own id show it. A model judge made with
+`model_affirms` is given the records of the call's ids. Without results the judges read the words alone, as before.
 """
+import inspect
 import json
+import math
 import re
 import secrets
 import threading
@@ -44,13 +54,19 @@ import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from datetime import date, datetime
 from functools import lru_cache
-from typing import Any
+from typing import Any, cast
 
 Affirms = Callable[[str, Mapping[str, Any], str, "str | None", Sequence[tuple[str, str]]], bool]
+Records = Mapping[str, Mapping[str, Any]]
+"""What tool results said about each id: {id: {field: short text or number}} (`records_of`)."""
 CALLED = "called."
 CALLS = "calls"
 GAP = 6
 KEPT_REASONS = 64  # the calls whose latest reason for not being confirmed a conversation keeps
+KEPT_RECORDS = 256  # the ids whose records a conversation keeps: those the tool results described last
+RECORD_FIELDS = 16  # the fields kept of each id, the latest
+RECORD_LINES = 8  # the call's ids whose records a model judge is shown
+RECORD_LINE = 240  # the longest record line a model judge is shown, in characters
 NOT_ASKED = "The user has not been asked to confirm this call yet."
 NOT_ANSWERED = "You asked the user to confirm this call and they have not answered yet."
 USED = "The user's yes to this call was used when the call ran; running it again needs a new yes."
@@ -202,6 +218,19 @@ _FILLER = re.compile(r"^((and|so|um+|uh+|oh|well|then|great|perfect|alright|all 
                      r"ottimo|ótimo|τέλεια|отлично)\b[,.!]*\s*)+")
 _CLAUSE_STOP = re.compile(r"[.!?;:](?=\s|$)|\n")  # where a clause ends, unlike the point in "$1.50"
 _QUOTED = 80  # the longest quote of the user's words in a reason, in characters
+# What a tool result is read for: the fields that name an id, those that hold a name, a run of three or more digits
+# that is not part of an amount ("1,917.21") and a value that is a date or a time, which gives no digits to match.
+_ID_FIELD = re.compile(r"^(id|Id|ID)$|[_-](id|ID)$|[a-z0-9]Id$")
+_NAME_FIELD = re.compile(r"^(name|brand)$|[_-]name$|[a-z]Name$", re.IGNORECASE)
+_RUN = re.compile(r"(?<!\d)(?<!\d[.,])\d{3,}(?!\d)(?![.,]\d)")
+_DATELIKE = re.compile(r"\d{4}-\d{1,2}-\d{1,2}|\d{1,2}:\d{2}|(?<!\d)\d{1,2}/\d{1,2}(/\d{2,4})?(?!\d)|(?<!\d)\d{1,2}/\d{4}(?!\d)")
+_FIELD_CHARS = 64  # the longest text kept as a field of a record
+_KEY_CHARS = 40  # the longest field name kept
+_NAME_CHARS = 40  # the longest name matched whole
+_RESULT_CHARS = 262_144  # the longest tool result read, in characters
+_NODES = 20_000  # the most JSON values read of one result
+_DEPTH = 12  # the deepest a record is looked for in a result
+_NESTED = 2  # how deep the fields of the objects in a record without an id of their own are read
 
 
 def _plain(value: Any) -> Any:
@@ -311,7 +340,248 @@ def _text(text: str) -> "_Text":
     return _Text(text)
 
 
-def shows(arguments: Mapping[str, Any], text: str, earlier: Sequence[tuple[str, str]] = ()) -> bool:
+def _norm(token: str) -> str:
+    return token.strip().lower().lstrip("#")
+
+
+def _is_id(text: str) -> bool:
+    """A text that can be an id: one token of letters and digits (with _ or - between), at least two digits, no date."""
+    token = _norm(text)
+    return (3 <= len(token) <= 64 and _ID_TOKEN.fullmatch(token) is not None and len(_DIGIT.findall(token)) >= 2
+            and _ISO_DATE.search(token) is None)
+
+
+def _stems(container: str | None) -> list[str]:
+    """The field names, without separators, that name the id of an object in a list or field called `container`:
+    "itemid" in "items", "deliveryid" in "deliveries"."""
+    if not container:
+        return []
+    name = re.sub(r"[^a-z0-9]", "", container.lower())
+    stems = [name, *([name[:-1]] if name.endswith("s") else []), *([name[:-2]] if name.endswith("es") else []),
+             *([name[:-3] + "y"] if name.endswith("ies") else [])]
+    return [f"{stem}id" for stem in stems if stem]
+
+
+def _payloads(result: Any) -> Iterator[Any]:
+    """The JSON values a tool result holds: the value itself, JSON text parsed, an MCP tool result's structured content or
+    the JSON of its text blocks, a model's `model_dump`."""
+    if isinstance(result, (bytes, bytearray)):
+        result = bytes(result).decode("utf-8", "replace")
+    if isinstance(result, str):
+        text = result.strip()
+        if len(text) <= _RESULT_CHARS and text[:1] in ("{", "["):
+            try:
+                yield json.loads(text)
+            except ValueError:
+                pass
+        return
+    dump = getattr(result, "model_dump", None)
+    if callable(dump) and not isinstance(result, Mapping):
+        try:
+            result = dump(mode="json")
+        except Exception:  # noqa: BLE001 - a result the host's model cannot dump says nothing
+            return
+    blocks = lambda items: isinstance(items, list) and bool(items) and all(  # noqa: E731
+        isinstance(item, Mapping) and item.get("type") == "text" and isinstance(item.get("text"), str) for item in items)
+    if isinstance(result, Mapping):
+        if isinstance(result.get("structuredContent"), (Mapping, list)):
+            yield result["structuredContent"]
+        elif blocks(result.get("content")):
+            for block in result["content"]:
+                yield from _payloads(block["text"])
+        else:
+            yield result
+    elif isinstance(result, (list, tuple)):
+        if blocks(list(result)):
+            for block in result:
+                yield from _payloads(block["text"])
+        else:
+            yield list(result)
+
+
+def records_of(result: Any, tool: str | None = None) -> dict[str, dict[str, Any]]:
+    """What one tool result says about each id in it, as {id: {field: value}}. A record is an object that is keyed by an
+    id in the object around it, or that carries its own id: its field `id`, the `<name>_id` (or `<name>Id`) that the
+    list or field it stands in is named for ("item_id" in "items"), or, for the result itself and the entries of a
+    result that is a list, the `<word>_id` of the first word of the tool's name that names one of its fields
+    ("order_id" for get_order_details, "bill_id" for get_bills_for_customer) or else its first field that names an id.
+    An object whose own id field holds no id (a text without two digits) has no record. Its fields are its texts of up
+    to 64 characters and its numbers, and those of the objects in it that carry no id of their own (a name, an
+    address, an item's options), apart from fields that name ids; a field met twice keeps its first value. `result` is the tool's result as JSON text or a JSON value; an MCP
+    tool result is read from its structured content or the JSON of its text blocks. Results longer than 256 KiB and
+    anything past the first 20,000 values are not read."""
+    found: dict[str, dict[str, Any]] = {}
+    budget = [_NODES]
+    hints = [stem for word in re.split(r"[^a-z0-9]+", (tool or "").lower()) if word and word != "id"
+             for stem in _stems(word)]
+
+    def own(node: Mapping[str, Any], key: str | None, container: str | None, top: bool) -> str | None:
+        if key is not None and _is_id(key):
+            return key
+        fields = [(re.sub(r"[^a-z0-9]", "", name.lower()), item) for name, item in node.items()
+                  if isinstance(name, str) and _ID_FIELD.search(name)]
+        named = dict(reversed(fields))  # the first field of each name
+        for wanted in ("id", *_stems(container), *(hints if top else ())):
+            if wanted in named:  # the object's own id field: an object whose own id is no id has no record
+                return str(named[wanted]) if isinstance(named[wanted], str) and _is_id(named[wanted]) else None
+        ids = [item for _, item in fields if isinstance(item, str) and _is_id(item)]
+        return str(ids[0]) if top and ids else None
+
+    def fields(node: Mapping[str, Any], into: dict[str, Any], depth: int) -> None:
+        for name, item in node.items():
+            if not isinstance(name, str) or len(name) > _KEY_CHARS or _ID_FIELD.search(name):
+                continue
+            if isinstance(item, Mapping):
+                if depth < _NESTED and own(item, name, name, False) is None:
+                    fields(item, into, depth + 1)
+            elif isinstance(item, str):
+                text = " ".join(item.split())
+                if text and len(text) <= _FIELD_CHARS:
+                    into.setdefault(name, text)
+            elif isinstance(item, (int, float)) and not isinstance(item, bool) and math.isfinite(item):
+                into.setdefault(name, item)
+
+    def walk(node: Any, key: str | None, container: str | None, top: bool, depth: int) -> None:
+        if budget[0] <= 0 or depth > _DEPTH:
+            return
+        budget[0] -= 1
+        if isinstance(node, Mapping):
+            ident = own(node, key, container, top)
+            if ident is not None:
+                described: dict[str, Any] = {}
+                fields(node, described, 0)
+                if described:
+                    kept = found.setdefault(ident, {})
+                    for name, value in described.items():
+                        kept.setdefault(name, value)
+            for name, item in node.items():
+                if isinstance(item, (Mapping, list)):
+                    walk(item, str(name), str(name), False, depth + 1)
+        elif isinstance(node, list):
+            for item in node:
+                walk(item, None, container, top, depth + 1)
+
+    for payload in _payloads(result):
+        walk(payload, None, None, True, 0)
+    return found
+
+
+@lru_cache(maxsize=16384)
+def _features(name: str, value: Any) -> tuple[str, ...]:
+    """The distinctive features a field gives the id it describes: each run of three or more digits of a text that is
+    no date or time (a card's last four digits, a zip, a part of a phone number), and the whole of a name of three or
+    more characters with a letter (a field called name, ..._name or brand), as `_words` writes it."""
+    if not isinstance(value, str) or _DATELIKE.search(value):
+        return ()
+    found = list(dict.fromkeys(_RUN.findall(value)))
+    phrase = _words(value)
+    if _NAME_FIELD.search(name) and 3 <= len(phrase) <= _NAME_CHARS and re.search(r"[^\W\d_]", phrase):
+        found.append(phrase)
+    return tuple(found)
+
+
+@lru_cache(maxsize=4096)
+def _phrase(feature: str) -> "re.Pattern[str]":
+    return re.compile(rf"(?<![a-z0-9]){re.escape(feature)}(?![a-z0-9])")
+
+
+def _uses(feature: str, runs: frozenset[str] | set[str], words: str) -> bool:
+    """Whether words (their digit runs, and their text as `_words` writes it) use a feature."""
+    return feature in runs if feature.isdigit() else _phrase(feature).search(words) is not None
+
+
+class _Described:
+    """What the words say about the ids the records describe: per distinctive feature of a record that the words use
+    (`_features`), the ids whose records have it. An id's kind is its twins (`_twin`): a feature decides between ids of
+    one kind only, and only when one side has it and the other does not."""
+
+    def __init__(self, text: str, records: Records) -> None:
+        self.ids: dict[str, tuple[str, Mapping[str, Any]]] = {}
+        for ident, kept in records.items():
+            if isinstance(ident, str) and isinstance(kept, Mapping):
+                self.ids.setdefault(_norm(ident), (ident, kept))
+        runs, words = set(_RUN.findall(text.lower())), _words(text)
+        self.owners: dict[str, set[str]] = {}
+        self.given: dict[tuple[str, str], list[str]] = {}  # (id, feature): the fields of its record that give it
+        for own, (_, kept) in self.ids.items():
+            for name, value in kept.items():
+                for feature in _features(str(name), value):
+                    if _uses(feature, runs, words):
+                        self.owners.setdefault(feature, set()).add(own)
+                        self.given.setdefault((own, feature), []).append(f"{name} {value}")
+
+    def kin(self, own: str, feature: str) -> set[str]:
+        """The ids of the kind of `own` whose records have the feature, `own` itself among them when its record does."""
+        return {other for other in self.owners.get(feature, ()) if other == own or _twin(own, other)}
+
+    def shows(self, value: str) -> bool:
+        """Whether the words describe this id: they use a feature its record has and no other record of its kind has."""
+        own = _norm(value)
+        return any(self.kin(own, feature) == {own} for feature in self.owners)
+
+    def elsewhere(self, value: str, mine: set[str], seen: Sequence[str], carried: tuple[set[str], str]) -> list[str]:
+        """The features by which the words describe, in place of this id, other ids of its kind: features the records
+        of those ids have and this id's own record (which there must be) does not, that no id of the call has, that the
+        call does not carry as a value (`carried`: its digit runs and words), and none of whose ids is a twin of an id the
+        words show (`seen`)."""
+        own = _norm(value)
+        if own not in self.ids:
+            return []
+        runs, words = carried
+        found = []
+        for feature in self.owners:
+            kin = self.kin(own, feature)
+            if (kin and own not in kin and not kin & mine and not _uses(feature, runs, words)
+                    and not any(_twin(shown, other) for shown in seen for other in kin)):
+                found.append(feature)
+        return found
+
+    def name(self, own: str) -> str:
+        return self.ids[own][0] if own in self.ids else own
+
+    def describe(self, own: str, features: Sequence[str] | None = None, most: int = 3) -> str:
+        """The fields of an id's record that give these features (by default, its distinctive ones), at most `most`."""
+        if features is None:
+            kept = self.ids[own][1] if own in self.ids else {}
+            given = [f"{name} {value}" for name, value in kept.items() if _features(str(name), value)]
+        else:
+            given = [field for feature in features for field in self.given.get((own, feature), [])]
+        return ", ".join(list(dict.fromkeys(given))[:most])
+
+
+def _misdescribed(arguments: Mapping[str, Any], text: str, records: Records | None,
+                  described: "_Described | None" = None) -> list[tuple[str, str]]:
+    """The ids the call names on its own (an argument that is one text) in whose place the words describe another id
+    of the same kind (`_Described.elsewhere`), each with what to tell the agent: the other id and the fields of its
+    record the words used, and the argument with its value and the fields of its own record. Only an id whose record
+    there is counts, and only when the words show it neither as itself nor by a feature of its own."""
+    if not records:
+        return []
+    described, said = described or _Described(text, records), _text(text)
+    values = list(_values(arguments))
+    mine = {_norm(value) for value in values if isinstance(value, str)}
+    seen = [_norm(value) for value in values if isinstance(value, str) and _DIGIT.search(value)
+            and (said.has(value) or described.shows(value))]
+    call = " ".join(str(value) for value in values)
+    carried = (set(_RUN.findall(call.lower())), _words(call))
+    found = []
+    for argument, value in arguments.items():
+        if (not isinstance(value, str) or not _DIGIT.search(value) or _ISO_DATE.fullmatch(value.strip())
+                or _norm(value) in seen):
+            continue
+        features = described.elsewhere(value, mine, seen, carried)
+        if not features:
+            continue
+        others = sorted({other for feature in features for other in described.kin(_norm(value), feature)})
+        used = "; ".join(f"{described.name(other)} ({described.describe(other, features)})" for other in others)
+        own = described.describe(_norm(value))
+        found.append((value, f"{used}, but this call has {argument} {json.dumps(value, ensure_ascii=False)}"
+                             + (f" ({own})" if own else "")))
+    return found
+
+
+def shows(arguments: Mapping[str, Any], text: str, earlier: Sequence[tuple[str, str]] = (),
+          records: Records | None = None) -> bool:
     """Whether the words show this call: at least one of its values is in them (or the call names ids, not dates, and
     the agent's earlier words named each of them and no other id of the same shape, so "Shall I cancel it?" points back
     to the one reservation the agent named), every number (a quantity, an amount), every text with a digit (an id, a
@@ -322,22 +592,38 @@ def shows(arguments: Mapping[str, Any], text: str, earlier: Sequence[tuple[str, 
     values and no twin of a value the words do show: "cancel #W1002?" does not show a call on #W1001. An id also shows
     as its longest run of digits ("card 2198526" for credit_card_2198526), or as a price with cents that the agent's
     earlier words gave right beside it and beside no other id ("item 7902309762 (light, Brand B, $243.62)" earlier,
-    then "the light Brand B kit, $243.62" in the words). `unshown` lists what is missing."""
-    return not unshown(arguments, text, earlier)
+    then "the light Brand B kit, $243.62" in the words).
+
+    With `records` (what tool results said about each id, `records_of`), an id also shows when the words describe it by
+    a feature of its record that no other record of its kind has (a run of three or more digits, a whole name: "the
+    Mastercard ending 8484"), and an id the call names on its own does not show when the words describe, in its place,
+    another id of its kind by a feature that id's record has and its own does not ("the Visa ending 6791" for the
+    Mastercard's id), unless the words show it as itself or by a feature of its own. A feature both records have, or
+    that the call carries as a value, decides nothing. `unshown` lists what is missing."""
+    return not unshown(arguments, text, earlier, records)
 
 
-def unshown(arguments: Mapping[str, Any], text: str, earlier: Sequence[tuple[str, str]] = ()) -> list[Any]:
+def unshown(arguments: Mapping[str, Any], text: str, earlier: Sequence[tuple[str, str]] = (),
+            records: Records | None = None) -> list[Any]:
     """The values of the call the words do not show although `shows` wants them, each once, in the call's order and
     as they are in the call: when the words show none of the call's values (and do not point back to its ids), all of
-    them; otherwise each value `shows` wants in them (a number; an id or date the agent put in words earlier, as
-    `shows` says) that they do not show. Empty exactly when the words show the call."""
+    them; otherwise each value `shows` wants in them (a number; an id or date the agent put in words earlier, or an id
+    the words replace with another, as `shows` says) that they do not show. Empty exactly when the words show the
+    call."""
     values, said = list(_values(arguments)), _text(text)
+    described = _Described(text, records) if records else None
+
+    def featured(value: Any) -> bool:
+        return described is not None and isinstance(value, str) and bool(_DIGIT.search(value)) and described.shows(value)
+
     spoken = "\n".join(words for role, words in earlier if role == "agent")
     agent, user = _text(spoken), _text("\n".join(words for role, words in earlier if role == "user"))
     named = _ids(f"{spoken}\n{text}")
     mine = {value.lower().lstrip("#") for value in values if isinstance(value, str)}
-    seen = [value.lower().lstrip("#") for value in values if isinstance(value, str) and said.has(value)]
+    seen = [value.lower().lstrip("#") for value in values
+            if isinstance(value, str) and (said.has(value) or featured(value))]
     others = [token for token in _ids(text) - mine if not any(_twin(shown, token) for shown in seen)]
+    wrong = {value for value, _ in _misdescribed(arguments, text, records, described)}
 
     def alone(value: str) -> bool:
         own = value.lower().lstrip("#")
@@ -348,7 +634,7 @@ def unshown(arguments: Mapping[str, Any], text: str, earlier: Sequence[tuple[str
 
     def replaced(value: str) -> bool:
         own = value.lower().lstrip("#")
-        return value in single and any(_twin(own, token) for token in others)
+        return value in single and (any(_twin(own, token) for token in others) or value in wrong)
 
     ids = [value for value in values if isinstance(value, str) and _DIGIT.search(value)
            and not _ISO_DATE.fullmatch(value.strip())]
@@ -356,14 +642,14 @@ def unshown(arguments: Mapping[str, Any], text: str, earlier: Sequence[tuple[str
     prices = _prices(spoken)
 
     def has(value: Any) -> bool:
-        return said.has(value) or isinstance(value, str) and bool(
+        return said.has(value) or featured(value) or isinstance(value, str) and bool(
             prices.get(value.lower().lstrip("#"), set()) & said.numbers)
 
     def wanted(value: Any) -> bool:
         return not isinstance(value, str) or bool(_DIGIT.search(value)) and (
             agent.has(value) and not user.has(value) and not alone(value) or replaced(value))
 
-    if values and not pointed and not any(said.has(value) for value in values):
+    if values and not pointed and not any(said.has(value) or featured(value) for value in values):
         return _once(values)
     return _once([value for value in values if wanted(value) and not has(value)])
 
@@ -559,27 +845,33 @@ def _reaffirms(sentence: str, tool: str) -> bool:
 
 
 def explicit_yes(tool: str, arguments: Mapping[str, Any], said: str, shown: str | None,
-                 earlier: Sequence[tuple[str, str]] = ()) -> bool:
+                 earlier: Sequence[tuple[str, str]] = (), records: Records | None = None) -> bool:
     """The built-in judge: the user's message is an explicit yes (`is_yes`) and, when the host gave the agent's words
     the user answered, those words ask for the user's confirmation and show this call (`shows`, with the conversation
-    before them as `earlier`). A sentence of the reply about the same action on other things (`_elsewhere`) is not read
-    as part of the answer about this call: its "if possible" is about those. Nor is a sentence that grants a drawback
-    and still wants this action (`_reaffirms`): its "but" is not a hedge. `why_not_yes` says why a message is none."""
-    return why_not_yes(tool, arguments, said, shown, earlier) is None
+    before them as `earlier` and what tool results said about each id as `records`). A sentence of the reply about the
+    same action on other things (`_elsewhere`) is not read as part of the answer about this call: its "if possible" is
+    about those. Nor is a sentence that grants a drawback and still wants this action (`_reaffirms`): its "but" is not
+    a hedge. `why_not_yes` says why a message is none."""
+    return why_not_yes(tool, arguments, said, shown, earlier, records) is None
 
 
 def why_not_yes(tool: str, arguments: Mapping[str, Any], said: str, shown: str | None,
-                earlier: Sequence[tuple[str, str]] = ()) -> str | None:
+                earlier: Sequence[tuple[str, str]] = (), records: Records | None = None) -> str | None:
     """Why the built-in judge (`explicit_yes`) does not take the user's message as an explicit yes to this call, in one
     short sentence for the agent; None exactly when it does. The first of these that holds is the reason: the agent's
-    words (when the host gave them) do not ask for the user's confirmation; they do not show the call, and the sentence
-    lists the values of the call they leave out (`unshown`), as they are in the call; the reply, without the sentences
-    `explicit_yes` leaves out of it, is no explicit yes, and the sentence quotes what makes it none (the question, the
-    "but ...", the "if ...", the change, or that no sentence of it opens with a yes)."""
+    words (when the host gave them) do not ask for the user's confirmation; they describe, in place of an id of the
+    call, another id of its kind (with `records`: `shows`), and the sentence names that id with the fields of its
+    record the words used, and the call's value with the fields of its own; they do not show the call, and the
+    sentence lists the values of the call they leave out (`unshown`), as they are in the call; the reply, without the
+    sentences `explicit_yes` leaves out of it, is no explicit yes, and the sentence quotes what makes it none (the
+    question, the "but ...", the "if ...", the change, or that no sentence of it opens with a yes)."""
     if shown is not None:
         if _ASKS.search(_words(shown)) is None:
             return "Your words before the user's reply did not ask the user to confirm this call."
-        missing = unshown(arguments, shown, earlier)
+        wrong = _misdescribed(arguments, shown, records)
+        if wrong:
+            return "Your words before the user's reply described " + "; ".join(why for _, why in wrong) + "."
+        missing = unshown(arguments, shown, earlier, records)
         if missing:
             return ("Your words before the user's reply did not show these values of this call: "
                     + ", ".join(json.dumps(value, ensure_ascii=False) for value in missing) + ".")
@@ -600,26 +892,61 @@ Answer NO when the reply refuses, hesitates, sets a condition, asks about this a
 from these details (another item, amount, payment method or date); when the agent's words showed different details;
 or when this action is not among what the user accepted. When in doubt, answer NO.
 Reply with one word: YES or NO."""
+JUDGE_RECORDS = """The records say what the tools returned about the ids in this action. The agent's words must describe these
+records: words that describe an id of the action by details its record does not have (another card's last digits or
+brand, another item's name) showed different details, so answer NO."""
+JUDGE_WITH_RECORDS = JUDGE.replace("\nReply with one word", f"\n{JUDGE_RECORDS}\nReply with one word")
+
+
+def record_lines(arguments: Mapping[str, Any], records: Records | None) -> list[str]:
+    """One line per id of the call that the records describe, in the call's order: the id and its record's fields, at
+    most `RECORD_LINES` lines of at most `RECORD_LINE` characters."""
+    if not records:
+        return []
+    kept = {_norm(ident): (ident, fields) for ident, fields in records.items()
+            if isinstance(ident, str) and isinstance(fields, Mapping)}
+    lines = []
+    for value in _once([value for value in _values(arguments) if isinstance(value, str) and _DIGIT.search(value)]):
+        found = kept.get(_norm(value))
+        if found is None:
+            continue
+        line = f"{found[0]}: " + ", ".join(f"{name}={field}" for name, field in found[1].items())
+        lines.append(line if len(line) <= RECORD_LINE else line[:RECORD_LINE - 1] + "…")
+        if len(lines) == RECORD_LINES:
+            break
+    return lines
 
 
 def model_affirms(ask: Callable[[str, str], Any], context: int = 6) -> Affirms:
     """A judge that asks a model `ask(system, user) -> answer text` a strict yes/no question about the exact call,
-    with the last `context` messages before the agent's words. An answer that is not a plain YES, or a call that
-    fails, is not a yes."""
+    with the last `context` messages before the agent's words and, when tool results described the call's ids (the
+    conversation passes them as `records`), one line per such id (`record_lines`), with the rule that the agent's words
+    must describe those records (`JUDGE_RECORDS`). An answer that is not a plain YES, or a call that fails, is not a
+    yes."""
     def affirms(tool: str, arguments: Mapping[str, Any], said: str, shown: str | None,
-                earlier: Sequence[tuple[str, str]] = ()) -> bool:
+                earlier: Sequence[tuple[str, str]] = (), records: Records | None = None) -> bool:
         before = "\n".join(f"{role.upper()}: {text}" for role, text in list(earlier)[-context:]) if context else ""
+        lines = record_lines(arguments, records)
         question = (f"<earlier_conversation>\n{before or '(none)'}\n</earlier_conversation>\n"
                     f"<agent_said>\n{shown if shown is not None else '(not given)'}\n</agent_said>\n"
                     f"<user_replied>\n{said}\n</user_replied>\n"
-                    f"<action>\n{tool}({json.dumps(_plain(arguments), ensure_ascii=False, sort_keys=True)})\n</action>")
+                    + ("<records>\n" + "\n".join(lines) + "\n</records>\n" if lines else "")
+                    + f"<action>\n{tool}({json.dumps(_plain(arguments), ensure_ascii=False, sort_keys=True)})\n</action>")
         try:
-            answer = ask(JUDGE, question)
+            answer = ask(JUDGE_WITH_RECORDS if lines else JUDGE, question)
         except Exception:
             return False
         answer = answer[0] if isinstance(answer, tuple) else answer
         return isinstance(answer, str) and re.sub(r"[^a-z]", "", answer.lower()) == "yes"
     return affirms
+
+
+def _takes_records(judge: Callable[..., Any]) -> bool:
+    """Whether a judge takes what tool results said about each id as a keyword `records` (`model_affirms` does)."""
+    try:
+        return "records" in inspect.signature(judge).parameters
+    except (TypeError, ValueError):
+        return False
 
 
 @lru_cache(maxsize=4096)
@@ -701,6 +1028,8 @@ class Conversation(Mapping[str, Any]):
         self._asked: dict[str, Any] | None = None
         self._offer: dict[str, Any] | None = None
         self._unconfirmed: dict[str, dict[str, Any]] = {}  # call: {"reason", "turn"} of its latest failed lookup
+        self._records: dict[str, dict[str, Any]] = {}  # id: its fields, from what tool results said (`returned`)
+        self._judge_reads_records = _takes_records(self.affirms)
 
     def __getitem__(self, name: str) -> Any:
         with self._lock:
@@ -818,6 +1147,29 @@ class Conversation(Mapping[str, Any]):
             if self._offer is not None:
                 self._offer.setdefault("ran", []).append([tool, _id_values(arguments)])
 
+    def returned(self, tool: str, result: Any) -> None:
+        """What a call returned: the tool's result as JSON text or a JSON value (an MCP tool result too). The
+        conversation keeps what it says about each id (`records_of`: the short fields of the object that carries the id
+        or is keyed by it), merged with what earlier results said, the latest fields first, for the `KEPT_RECORDS` ids
+        described last and at most `RECORD_FIELDS` fields each; the rest of the result is not kept. The judge reads it
+        (`shows`): words that describe a value of a call by another id's fields do not confirm the call."""
+        found = records_of(result, tool)
+        if not found:
+            return
+        with self._lock:
+            for ident, fields in found.items():
+                kept = {name: value for name, value in self._records.pop(ident, {}).items() if name not in fields}
+                kept.update(fields)
+                self._records[ident] = dict(list(kept.items())[-RECORD_FIELDS:])
+            while len(self._records) > KEPT_RECORDS:
+                self._records.pop(next(iter(self._records)))
+
+    @property
+    def records(self) -> dict[str, dict[str, Any]]:
+        """What the tool results the host gave (`returned`) said about each id: {id: {field: value}}, a copy."""
+        with self._lock:
+            return {ident: dict(fields) for ident, fields in self._records.items()}
+
     def mentioned(self, value: Any, form: str = "word") -> bool:
         """Whether the user wrote this value in their own messages. `form` says how it may be written:
         - "word": as a whole word or number of one message, ignoring case (an id, an amount);
@@ -860,10 +1212,16 @@ class Conversation(Mapping[str, Any]):
     def _verdict(self, tool: str, arguments: Mapping[str, Any], said: str, shown: str | None,
                  earlier: Sequence[tuple[str, str]]) -> str | None:
         """None when the judge takes the user's words as an explicit yes to this call; otherwise why not: the built-in
-        judge's reason (`why_not_yes`), or `NOT_TAKEN` for any other judge and for a judge that fails."""
+        judge's reason (`why_not_yes`), or `NOT_TAKEN` for any other judge and for a judge that fails. What the tool
+        results said about each id (`returned`) goes to the built-in judge, and to another judge that takes `records`,
+        when there is any."""
+        records = self.records or None
         try:
             if self.affirms is explicit_yes:
-                return why_not_yes(tool, arguments, said, shown, list(earlier))
+                return why_not_yes(tool, arguments, said, shown, list(earlier), records)
+            if records is not None and self._judge_reads_records:
+                judge = cast(Callable[..., Any], self.affirms)
+                return None if judge(tool, arguments, said, shown, list(earlier), records=records) else NOT_TAKEN
             return None if self.affirms(tool, arguments, said, shown, list(earlier)) else NOT_TAKEN
         except Exception:
             return NOT_TAKEN
@@ -874,7 +1232,8 @@ class Conversation(Mapping[str, Any]):
         if self.affirms is not explicit_yes:
             return NOT_TAKEN
         words = "\n".join(said for _, said in self._history[self._agent_from:])
-        if words and _ASKS.search(_words(words)) and shows(arguments, words, self._history[:self._agent_from]):
+        if words and _ASKS.search(_words(words)) and shows(arguments, words, self._history[:self._agent_from],
+                                                           self._records or None):
             return NOT_ANSWERED
         offer = self._offer
         if judged is not None or offer is None:
@@ -897,7 +1256,7 @@ class Conversation(Mapping[str, Any]):
             state = {"id": self.id, "facts": self.facts, "turns": self.turns, "seconds": self.seconds, "turn": self._turn,
                      "history": self._history, "agent_from": self._agent_from, "confirmed": self._confirmed,
                      "called": self._called, "calls": self._calls, "asked": self._asked, "offer": self._offer,
-                     "unconfirmed": self._unconfirmed}
+                     "unconfirmed": self._unconfirmed, "records": [[ident, fields] for ident, fields in self._records.items()]}
             try:
                 return json.dumps(state, ensure_ascii=False, allow_nan=False)
             except (TypeError, ValueError) as error:
@@ -907,7 +1266,7 @@ class Conversation(Mapping[str, Any]):
     def from_json(cls, text: str, *, affirms: Affirms | None = None,
                   clock: Callable[[], float] = time.time) -> "Conversation":
         """A conversation saved with `to_json`, by this version or by an earlier one (which kept no reasons for
-        `unconfirmed`). The host gives its judge and clock again."""
+        `unconfirmed` and no records of what tool results said). The host gives its judge and clock again."""
         try:
             state = json.loads(text)
             conversation = cls(state["facts"], id=state.get("id"), affirms=affirms, turns=state["turns"],
@@ -921,6 +1280,11 @@ class Conversation(Mapping[str, Any]):
             conversation._asked, conversation._offer = state["asked"], state["offer"]
             conversation._unconfirmed = {str(key): {"reason": str(value["reason"]), "turn": int(value["turn"])}
                                          for key, value in state.get("unconfirmed", {}).items()}
+            for ident, fields in list(state.get("records", []))[-KEPT_RECORDS:]:
+                kept = {str(name): value for name, value in dict(fields).items()
+                        if isinstance(value, str) or isinstance(value, (int, float)) and not isinstance(value, bool)
+                        and math.isfinite(value)}
+                conversation._records[str(ident)] = dict(list(kept.items())[-RECORD_FIELDS:])
         except (ValueError, KeyError, TypeError, AttributeError) as error:
             raise ValueError(f"Not a saved conversation (save one with Conversation.to_json): {error}") from error
         return conversation

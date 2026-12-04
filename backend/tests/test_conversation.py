@@ -4,8 +4,10 @@ import threading
 import pytest
 
 from policyguard import Bindings, Guard, domain_from_tools
-from policyguard.conversation import (EXPIRED, KEPT_REASONS, NOT_ANSWERED, NOT_ASKED, NOT_TAKEN, RAN, USED, Conversation,
-                                      explicit_yes, is_yes, model_affirms, phrase_pattern, shows, unshown, why_not_yes)
+from policyguard.conversation import (EXPIRED, JUDGE, JUDGE_WITH_RECORDS, KEPT_REASONS, KEPT_RECORDS, NOT_ANSWERED,
+                                      NOT_ASKED, NOT_TAKEN, RAN, RECORD_FIELDS, RECORD_LINE, USED, Conversation,
+                                      explicit_yes, is_yes, model_affirms, phrase_pattern, record_lines, records_of,
+                                      shows, unshown, why_not_yes)
 from policyguard.guard import ADVICE, CONFIRMING
 from policyguard.models import SourceDocument
 
@@ -730,3 +732,160 @@ def test_the_guard_tells_the_agent_why_the_users_yes_did_not_count_and_what_to_d
     shop.executed(shop.decide_call("verify_identity", {"email": "a@b.c"}, session=conversation), conversation)
     allowed = decide(ORDER)
     assert allowed["kind"] == "ALLOW" and "confirmation" not in allowed and shop.feedback(allowed) == ""
+
+
+# What tool results said about each id (`Conversation.returned`): the user's yes covers the card or item the agent's
+# words describe, not another one of the same kind that the call carries.
+
+PROFILE = {"user_id": "mia_lee_8231", "name": {"first_name": "Mia", "last_name": "Lee"},
+           "payment_methods": {
+               "credit_card_4419201": {"source": "credit_card", "brand": "visa", "last_four": "6791",
+                                       "id": "credit_card_4419201"},
+               "credit_card_7730125": {"source": "credit_card", "brand": "mastercard", "last_four": "2350",
+                                       "id": "credit_card_7730125"},
+               "gift_card_5108833": {"source": "gift_card", "balance": 41.0, "id": "gift_card_5108833"}}}
+RETURN = "return_delivered_order_items"
+WORDS = ("I will return the Desk Lamp (item 1203342216) from order #W5521093 and refund $54.10 to your Visa ending "
+         "in 6791. Shall I proceed?")
+
+
+def refund(card):
+    return {"order_id": "#W5521093", "item_ids": ["1203342216"], "payment_method_id": card}
+
+
+def both(brand="mastercard", last_four="2350"):
+    """The profile with the second card's brand and last four digits as given."""
+    cards = dict(PROFILE["payment_methods"])
+    cards["credit_card_7730125"] = {**cards["credit_card_7730125"], "brand": brand, "last_four": last_four}
+    return {**PROFILE, "payment_methods": cards}
+
+
+def test_a_tool_result_says_what_each_id_is_keyed_by_it_carrying_it_or_named_by_the_tools_word():
+    records = records_of(json.dumps(PROFILE), "get_user_details")
+    assert records == {"mia_lee_8231": {"first_name": "Mia", "last_name": "Lee"},
+                       "credit_card_4419201": {"source": "credit_card", "brand": "visa", "last_four": "6791"},
+                       "credit_card_7730125": {"source": "credit_card", "brand": "mastercard", "last_four": "2350"},
+                       "gift_card_5108833": {"source": "gift_card", "balance": 41.0}}
+    order = {"order_id": "#W5521093", "user_id": "mia_lee_8231", "status": "delivered",
+             "items": [{"name": "Desk Lamp", "product_id": "6817146515", "item_id": "1203342216", "price": 54.1,
+                        "options": {"color": "black", "bulb": "LED"}, "note": "x" * 65, "gift": True}],
+             "payment_history": [{"transaction_type": "payment", "amount": 54.1,
+                                  "payment_method_id": "credit_card_7730125"}]}
+    assert records_of(order, "get_order_details") == {
+        "#W5521093": {"status": "delivered"},
+        "1203342216": {"name": "Desk Lamp", "price": 54.1, "color": "black", "bulb": "LED"}}, \
+        "the order is the order id's, not the user's; a payment names a card but says nothing about it"
+    bills = [{"bill_id": "B1001", "customer_id": "C1002", "amount_due": 54.1, "status": "overdue"}]
+    assert records_of(bills, "get_bills_for_customer") == {"B1001": {"amount_due": 54.1, "status": "overdue"}}
+    reservation = {"reservation_id": "ABCDEF", "user_id": "raj_sanchez_7340", "origin": "JFK"}
+    assert records_of(reservation, "get_reservation_details") == {}, "its own id is no id: the record is no one's"
+    mcp = {"content": [{"type": "text", "text": json.dumps(PROFILE)}], "isError": False}
+    assert records_of(mcp) == records == records_of({"structuredContent": PROFILE, "content": []})
+    assert records_of("Order #W5521093 was cancelled.") == {} == records_of("[" * 300_000)
+
+
+def test_words_that_describe_another_card_than_the_calls_are_no_yes_and_the_reason_names_both():
+    records = records_of(PROFILE, "get_user_details")
+    assert explicit_yes(RETURN, refund("credit_card_7730125"), "Yes, please.", WORDS), "the words alone cannot tell"
+    assert why_not_yes(RETURN, refund("credit_card_7730125"), "Yes, please.", WORDS, records=records) == (
+        "Your words before the user's reply described credit_card_4419201 (brand visa, last_four 6791), but this "
+        'call has payment_method_id "credit_card_7730125" (brand mastercard, last_four 2350).')
+    assert explicit_yes(RETURN, refund("credit_card_4419201"), "Yes, please.", WORDS, records=records)
+    assert unshown(refund("credit_card_7730125"), WORDS, records=records) == ["credit_card_7730125"]
+    asked = "Shall I refund the lamp from order #W5521093 to the Mastercard ending in 2350?"
+    assert explicit_yes(RETURN, refund("credit_card_7730125"), "Yes.", asked, records=records)
+    card = {"payment_method_id": "credit_card_7730125"}
+    shown = "Shall I pay with the Mastercard ending in 2350?"
+    assert shows(card, shown, records=records) and not shows(card, shown), "a feature of the id's own record shows it"
+
+
+def test_a_feature_both_cards_have_decides_nothing_and_without_records_the_judge_is_as_before():
+    shared = records_of(both(brand="visa"), "get_user_details")
+    for words in (WORDS.replace(" ending in 6791", ""), "Shall I refund order #W5521093 to your Visa card?"):
+        for card in ("credit_card_7730125", "credit_card_4419201"):
+            assert why_not_yes(RETURN, refund(card), "Yes.", words, records=shared) == why_not_yes(
+                RETURN, refund(card), "Yes.", words), (words, card)
+    same = records_of(both(last_four="6791"), "get_user_details")
+    assert not shows({"payment_method_id": "credit_card_7730125"}, "Pay with the card ending 6791?", records=same)
+    calls = [refund("credit_card_7730125"), refund("credit_card_4419201"), ORDER, {"order_id": "#W1001"}]
+    for words in (WORDS, ASK, "Shall I cancel order #W1002?", "Shall I refund it to the Visa ending 6791?"):
+        for arguments in calls:
+            for reply in ("Yes.", "Yes, but use the other card."):
+                before = why_not_yes(RETURN, arguments, reply, words)
+                assert why_not_yes(RETURN, arguments, reply, words, records=None) == before
+                assert why_not_yes(RETURN, arguments, reply, words, records={}) == before
+                assert shows(arguments, words, records={}) == shows(arguments, words)
+
+
+def test_a_conversation_keeps_what_the_results_said_and_its_yes_covers_only_the_card_the_words_described():
+    conversation = Conversation(clock=Clock())
+    conversation.returned("get_user_details", json.dumps(PROFILE))
+    conversation.agent_said(WORDS)
+    conversation.user_said("Yes, please.")
+    assert not conversation.confirmed(RETURN, refund("credit_card_7730125"))
+    assert "described credit_card_4419201 (brand visa, last_four 6791)" in conversation.unconfirmed(
+        RETURN, refund("credit_card_7730125"))
+    assert conversation.confirmed(RETURN, refund("credit_card_4419201"))
+    unheard = Conversation(clock=Clock())
+    unheard.agent_said(WORDS)
+    unheard.user_said("Yes, please.")
+    assert unheard.confirmed(RETURN, refund("credit_card_7730125")), "without results the words alone decide, as before"
+    assert json.loads(unheard.to_json())["records"] == [] and unheard.records == {}
+
+
+def test_the_records_are_saved_with_the_conversation_and_restored_from_json():
+    conversation = Conversation(clock=Clock())
+    conversation.returned("get_user_details", PROFILE)
+    conversation.agent_said(WORDS)
+    conversation.user_said("Yes, please.")
+    restored = Conversation.from_json(json.dumps(json.loads(conversation.to_json())), clock=Clock())
+    assert restored.records == conversation.records and restored.records["credit_card_4419201"]["last_four"] == "6791"
+    assert not restored.confirmed(RETURN, refund("credit_card_7730125"))
+    assert restored.confirmed(RETURN, refund("credit_card_4419201"))
+    saved = json.loads(conversation.to_json())
+    del saved["records"]  # saved by an earlier version
+    assert Conversation.from_json(json.dumps(saved)).records == {}
+    saved["records"] = [["credit_card_1", {"brand": "visa", "deep": {"no": 1}, "flag": True, "n": 2}]]
+    assert Conversation.from_json(json.dumps(saved)).records == {"credit_card_1": {"brand": "visa", "n": 2}}
+
+
+def test_a_conversation_keeps_the_latest_fields_of_the_ids_described_last_within_bounds():
+    conversation = Conversation()
+    conversation.returned("list", {f"item_{1000 + n}": {"name": f"thing {n}"} for n in range(KEPT_RECORDS + 44)})
+    records = conversation.records
+    assert len(records) == KEPT_RECORDS and "item_1000" not in records and f"item_{1000 + KEPT_RECORDS + 43}" in records
+    conversation.returned("get", {"item_1100": {f"f{n}": n for n in range(RECORD_FIELDS + 4)}})
+    conversation.returned("get", {"item_1100": {"f0": "again", "name": "renamed"}})
+    kept = conversation.records["item_1100"]
+    assert len(kept) == RECORD_FIELDS and kept["f0"] == "again" and kept["name"] == "renamed" and "f1" not in kept
+    assert list(conversation.records)[-1] == "item_1100", "the id described last is kept longest"
+    conversation.returned("get", "not JSON")
+    conversation.returned("get", None)
+    assert len(conversation.records) == KEPT_RECORDS
+
+
+def test_a_model_judge_is_shown_the_records_of_the_calls_ids_and_told_the_words_must_describe_them():
+    seen = []
+    affirms = model_affirms(lambda system, user: seen.append((system, user)) or "YES")
+    records = records_of(PROFILE, "get_user_details")
+    assert affirms(RETURN, refund("credit_card_7730125"), "Yes.", WORDS, [], records=records)
+    system, question = seen[-1]
+    assert system == JUDGE_WITH_RECORDS and "must describe these" in system
+    assert ("<records>\ncredit_card_7730125: source=credit_card, brand=mastercard, last_four=2350\n</records>\n<action>"
+            in question)
+    affirms(RETURN, refund("credit_card_7730125"), "Yes.", WORDS, [])
+    unrecorded = seen[-1]
+    affirms(RETURN, {"order_id": "#W5521093"}, "Yes.", WORDS, [], records=records)
+    assert unrecorded[0] == JUDGE == seen[-1][0] and "<records>" not in unrecorded[1] + seen[-1][1]
+    long = record_lines({"item_id": "item_1001"}, {"item_1001": {"note": "y" * 300}})
+    assert len(long) == 1 and len(long[0]) == RECORD_LINE and long[0].endswith("…")
+    conversation = Conversation(affirms=affirms, clock=Clock())
+    conversation.returned("get_user_details", PROFILE)
+    conversation.agent_said(WORDS)
+    conversation.user_said("Yes.")
+    assert conversation.confirmed(RETURN, refund("credit_card_7730125")) and "<records>" in seen[-1][1]
+    plain = Conversation(affirms=lambda tool, arguments, said, shown, earlier: True, clock=Clock())
+    plain.returned("get_user_details", PROFILE)
+    plain.agent_said(WORDS)
+    plain.user_said("Yes.")
+    assert plain.confirmed(RETURN, refund("credit_card_7730125")), "a judge that takes no records is asked as before"
