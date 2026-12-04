@@ -33,7 +33,6 @@ import contextlib
 import importlib.util
 import io
 import json
-import math
 import re
 import sys
 import tempfile
@@ -475,7 +474,6 @@ def fact_table():
     for domain in DOMAINS:
         declared = load(f"policies/external/tau2/{domain}-facts.json")
         facts = declared["facts"]
-        prerequisites = sorted(name for name, spec in facts.items() if spec.get("prerequisite"))
         confirmed = sorted(name for name, spec in facts.items() if json.dumps(spec.get("from")).find('"confirmed"') >= 0)
         conversation = sorted(name for name, spec in facts.items()
                               if re.search(r'"(session|confirmed|mentioned|stated)"', json.dumps(spec.get("from"))))
@@ -535,8 +533,8 @@ def run_examples():
             row = {"calls": len(results),
                    "labels": {"allow": sum(1 for *_, p in results if p), "refuse": sum(1 for *_, p in results if not p)},
                    "as_labelled": sum((d["kind"] == "ALLOW") == p for _, d, p in results),
-                   "wrongly_allowed": [l for l, d, p in results if d["kind"] == "ALLOW" and not p],
-                   "wrongly_refused": [l for l, d, p in results if d["kind"] != "ALLOW" and p],
+                   "wrongly_allowed": [call for call, d, p in results if d["kind"] == "ALLOW" and not p],
+                   "wrongly_refused": [call for call, d, p in results if d["kind"] != "ALLOW" and p],
                    "decisions": dict(kinds)}
         with tempfile.TemporaryDirectory() as scratch:
             guard = _guard(ROOT / "examples" / name, scratch)

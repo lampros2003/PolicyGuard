@@ -223,6 +223,11 @@ GDPR's articles on requests from data subjects (12, 15, 17, 18 and 21, word for 
 privacy-request assistant with 13 tools: its gate decides 30 of the 44 calls labelled from the Regulation as the
 Regulation says (`python examples/gdpr-requests/run.py` names each other call and why).
 
+[`examples/reg-e`](examples/reg-e) is `policyguard init` run once on Regulation E's own text (12 CFR 1005.6 and
+1005.11, verbatim from the eCFR) for a bank's dispute-handling assistant: the gate it wrote decides 30 of the 50 calls
+labelled from the regulation beforehand as the regulation says, and `run.py` names the cause of each of the other 20
+(`python examples/reg-e/run.py`).
+
 ### The conversation and earlier calls
 
 ```python
