@@ -397,3 +397,45 @@ def test_what_the_user_said_becomes_a_fact_through_the_conversation():
     assert bindings.compute("cancel", {"account": "AB-100"}, None, conversation) == {"user.gave_id": False,
                                                                                    "cancel.reason": "weather"}
     assert bindings.compute("cancel", {"account": "AB-1001"}, None, {})["cancel.reason"] == "other"
+
+
+def test_texts_are_read_from_numbers_lowered_split_and_joined():
+    def run(expression, **arguments):
+        return evaluate(expression, {"args": arguments, "state": None, "session": {}})
+
+    assert run({"text": {"arg": "id"}}, id=1042) == "1042" and run({"text": {"arg": "id"}}, id="u-7") == "u-7"
+    assert run({"text": {"arg": "id"}}, id=True) is MISSING and run({"text": {"arg": "id"}}) is MISSING
+    assert run({"lower": {"arg": "r"}}, r="Stolen") == "stolen" and run({"lower": {"arg": "r"}}, r=3) is MISSING
+    assert run({"split": {"arg": "s"}}, s="  a  b ") == ["a", "b"]
+    assert run({"split": {"arg": "s"}, "on": ","}, s="a, b") == ["a", " b"]
+    assert run({"join": {"arg": "parts"}}, parts=["a", "b"]) == "ab"
+    assert run({"join": {"arg": "parts"}, "with": "-"}, parts=["a", "b"]) == "a-b"
+    assert run({"join": {"arg": "parts"}}, parts=["a", 1]) is MISSING, "only texts are joined"
+    street = {"let": {"w": {"split": {"get": {"split": {"arg": "address"}, "on": ","}, "key": 0}}},
+              "in": {"join": {"list": [{"get": {"var": "w"}, "key": 0}, {"get": {"var": "w"}, "key": 1}]}, "with": " "}}
+    assert run(street, address="742 Maple Avenue, Apt 3, Austin") == "742 Maple"
+    assert run(street, address="Maple") is MISSING, "a street of one word has no second word"
+    for bad in ({"mentioned": {"arg": "a"}, "as": "fuzzy"}, {"split": {"arg": "a"}, "on": ""},
+                {"split": {"arg": "a"}, "on": 1}, {"join": {"arg": "a"}, "with": 1}, {"lower": {"arg": "a"}, "on": ","}):
+        with pytest.raises(ValueError):
+            Bindings.model_validate({"facts": {"f": {"type": "str", "meaning": "x", "from": bad}}})
+
+
+def test_a_value_the_user_wrote_as_text_digits_or_a_date_becomes_a_fact():
+    from policyguard.conversation import Conversation
+
+    def said(name, form):
+        return {"type": "bool", "meaning": f"The user wrote the {name}.", "from": {"mentioned": {"arg": name}, "as": form}}
+
+    bindings = Bindings.model_validate({"facts": {"user.gave_email": said("email", "text"),
+                                                  "user.gave_phone": said("phone", "digits"),
+                                                  "user.gave_birthday": said("born", "date")}})
+    conversation = Conversation()
+    conversation.user_said("I'm Ada@Example.org, call (555) 010-0123, born 1990-07-04.")
+    given = {"email": "ada@example.org", "phone": "555-010-0123", "born": "07/04/1990"}
+    assert bindings.compute("verify", given, None, conversation) == {
+        "user.gave_email": True, "user.gave_phone": True, "user.gave_birthday": True}
+    other = {"email": "ada@example.or", "phone": "555-010-0124", "born": "07/04/1991"}
+    assert bindings.compute("verify", other, None, conversation) == {
+        "user.gave_email": False, "user.gave_phone": False, "user.gave_birthday": False}
+    assert "user.gave_birthday" not in bindings.compute("verify", {"born": "not a date"}, None, conversation)

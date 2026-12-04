@@ -361,6 +361,29 @@ def test_mentioned_finds_a_value_the_user_wrote_as_a_whole_word():
     assert not conversation.mentioned(None) and not conversation.mentioned(True) and not conversation.mentioned("  ")
 
 
+def test_mentioned_as_text_digits_or_a_date_finds_a_value_however_the_user_spaced_or_spelled_it():
+    from datetime import date, datetime
+
+    conversation = Conversation()
+    conversation.agent_said("Is your email noah.k@example.com and your phone 512-555-0147?")
+    assert not conversation.mentioned("noah.k@example.com", "text"), "the agent's words do not count"
+    conversation.user_said("Sure. Email: Noah.K@example.com. I live at 742  Maple,")
+    conversation.user_said("Avenue. Call me at (512) 555.0147; I was born on March 5th, 1992.")
+    assert conversation.mentioned("noah.k@example.com", "text") and conversation.mentioned("742 Maple", "text")
+    assert conversation.mentioned("maple avenue", "text"), "the messages are read one after the other, commas as spaces"
+    assert not conversation.mentioned("noah.k@example.co", "text") and not conversation.mentioned("42 Maple", "text")
+    assert conversation.mentioned("512-555-0147", "digits") and conversation.mentioned(5125550147, "digits")
+    assert not conversation.mentioned("512-555-0148", "digits") and not conversation.mentioned("n/a", "digits")
+    assert conversation.mentioned(date(1992, 3, 5), "date") and conversation.mentioned(datetime(1992, 3, 5, 9), "date")
+    assert not conversation.mentioned(date(1992, 5, 3), "date") and not conversation.mentioned("03/05/1992", "date")
+    other = Conversation()
+    other.user_said("I was born 15 March 1992, or as forms put it 1992-04-07.")
+    assert not other.mentioned(date(1992, 3, 5), "date"), "15 March is not 5 March"
+    assert other.mentioned(date(1992, 3, 15), "date") and other.mentioned(date(1992, 4, 7), "date")
+    with pytest.raises(ValueError, match="form"):
+        conversation.mentioned("noah.k@example.com", "fuzzy")
+
+
 def test_stated_gives_the_category_of_the_users_latest_message_that_uses_its_phrases():
     reasons = {"health": ["*sick*", "not feeling well", "injur*"], "weather": ["storm*", "flight ... cancel*ed"]}
     conversation = Conversation()
