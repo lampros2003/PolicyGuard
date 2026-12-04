@@ -120,6 +120,10 @@ rules themselves. So, in a binding:
   [{"duration": [{"get": {"var": "c"}, "key": "issued_on"}, {"session": "today"}], "unit": "days"}, {"const": 30}]}}},
   and the rule compares the count with two. A filter's condition may compare such a duration with the window, and
   nothing else with a constant.
+- records picked by more than one condition are picked one condition at a time, not with all: for "the open tickets
+  of the customer the call names", filter by the relation and count by the field, {"count": {"filter": X, "as": "t",
+  "where": {"eq": [{"get": {"var": "t"}, "key": "customer_id"}, {"arg": "customer_id"}]}}, "where": "status", "is":
+  "open"}, and the rule compares the count with zero.
 - eq or ne between two readings, and `in`, relate readings and are fine: whether the requester is the account's
   owner, whether a card is one of the user's cards.
 Mark a fact "prerequisite": true when it is a yes/no the agent or the user can still make true in this
@@ -191,6 +195,10 @@ def verdict(node: Mapping[str, Any], within: str | None = None) -> str | None:
     if operator in {"lt", "le", "gt", "ge"}:
         return (f"it compares two values with {operator}: bind each side as its own int fact (the amount, the count, "
                 f"the days; for a limit per unit, the number of units) and the rule compares them. {RULES_SAY}")
+    if operator == "all" and within == "filter":
+        return ('it picks items by several conditions with all: pick them one condition at a time, filtering by the '
+                'relation and counting by the field, {"count": {"filter": X, "as": "item", "where": {"eq": [...]}}, '
+                f'"where": "status", "is": "open"}}, and the rule compares the count. {RULES_SAY}')
     if operator in {"all", "any", "not"}:
         return (f"it combines conditions with {operator}: bind what each condition reads as its own fact (a status, a "
                 f"level, a type) and the rule combines them. {RULES_SAY}")

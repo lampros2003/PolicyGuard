@@ -100,6 +100,26 @@ def test_list_walks_names_branches_and_what_the_user_wrote_are_readings_and_ever
         Bindings.model_validate({"facts": {"a.fact": {"type": "int", "meaning": name, "from": source}}})
 
 
+def test_records_picked_by_two_conditions_are_counted_one_condition_at_a_time_and_the_drafter_is_told_how():
+    """"The open tickets of the customer the call names" picks records by a relation and a status. Picked with all
+    in one filter, the status is a constant compared inside a condition; picked one condition at a time, it is the
+    `is` of a count, which says where to read. The prompt shows the second way and the check names it."""
+    tickets = {"state": "tickets"}
+    mine = {"eq": [{"get": {"var": "t"}, "key": "customer_id"}, {"arg": "customer_id"}]}
+    nested = {"count": {"filter": tickets, "as": "t", "where": mine}, "where": "status", "is": {"const": "open"}}
+    assert verdict(nested) is None
+    together = {"len": {"filter": tickets, "as": "t", "where": {"all": [
+        mine, {"eq": [{"get": {"var": "t"}, "key": "status"}, {"const": "open"}]}]}}}
+    found = verdict(together)
+    assert found and "one condition at a time" in found and '{"count": {"filter"' in found
+    assert "one condition at a time" in packet(TOOLS, {}, {}, policy="Policy.")["instructions"]
+    state = {"tickets": {"k1": {"customer_id": "c1", "status": "open"}, "k2": {"customer_id": "c1", "status": "closed"},
+                         "k3": {"customer_id": "c2", "status": "open"}}}
+    bindings = Bindings.model_validate({"facts": {"customer.open_tickets": {"type": "int", "meaning": "Open tickets.",
+                                                                           "from": nested}}})
+    assert bindings.compute("close_customer", {"customer_id": "c1"}, state) == {"customer.open_tickets": 1}
+
+
 def test_both_prompts_list_every_operator_the_bindings_read():
     from policyguard.facts import OPERATORS
 
