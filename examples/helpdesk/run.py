@@ -83,4 +83,5 @@ def main(verbose=False):
 
 
 if __name__ == "__main__":
-    main("-v" in sys.argv)
+    decided = main("-v" in sys.argv)
+    sys.exit(0 if all((decision["kind"] == "ALLOW") == permitted for _, decision, permitted in decided) else 1)

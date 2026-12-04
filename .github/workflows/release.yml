@@ -1,0 +1,37 @@
+name: Release
+
+# Publishes policyguard-ai to PyPI with a trusted publisher: PyPI trusts this workflow of this repository, and no
+# token is stored. Run it from the Actions tab (or push a tag v<version>) once pyproject.toml has the new version.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Build the sdist and the wheel
+        run: uv build --out-dir dist
+
+      - name: Check the package metadata
+        run: uvx twine check --strict dist/*
+
+      - name: Install the wheel alone and decide the helpdesk example's calls with it
+        run: |
+          uv venv --python 3.12 /tmp/release-check
+          VIRTUAL_ENV=/tmp/release-check uv pip install dist/*.whl
+          cd /tmp && /tmp/release-check/bin/python -I "$GITHUB_WORKSPACE/examples/helpdesk/run.py"
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
