@@ -213,6 +213,10 @@ the commands wrote them and 21 calls to try: `python examples/helpdesk/run.py`. 
 is `policyguard init` run once on a SaaS support and billing policy (ten tools, 936 words): the gate it wrote decides
 all 35 calls labelled from the policy beforehand as the policy says (`python examples/larkspur/run.py`), and
 `live_agent.py` puts it in front of a live model that talks with scripted customers, in process or over HTTP.
+[`examples/gdpr-requests`](examples/gdpr-requests) is `policyguard init` run on text nobody wrote for PolicyGuard, the
+GDPR's articles on requests from data subjects (12, 15, 17, 18 and 21, word for word from the Official Journal), for a
+privacy-request assistant with 13 tools: its gate decides 30 of the 44 calls labelled from the Regulation as the
+Regulation says (`python examples/gdpr-requests/run.py` names each other call and why).
 
 ### The conversation and earlier calls
 

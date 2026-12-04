@@ -11,6 +11,7 @@
 
 - `backend/policyguard/`: ο πυρήνας (γλώσσα κανόνων, compiler, πύλη, OPA, web)· `backend/tests/`: τα τεστ
 - `policies/`: πολιτικές και σχέδια κανόνων ανά πεδίο · `evaluation/`: ανεξάρτητη μέτρηση · `scripts/`: επιδείξεις και βοηθητικά τεστ
+- `examples/gdpr-requests/`: το `policyguard init` πάνω στο ίδιο το κείμενο του ΓΚΠΔ (άρθρα 12, 15, 17, 18 και 21, όπως στην Επίσημη Εφημερίδα) για βοηθό αιτημάτων προστασίας δεδομένων με 13 εργαλεία· η πύλη που έγραψε αποφασίζει 30 από τις 44 κλήσεις, επισημασμένες εκ των προτέρων με βάση τον Κανονισμό, όπως ορίζει ο Κανονισμός (`python examples/gdpr-requests/run.py`)
 - `docs/`: `ARCHITECTURE_EL.md` (αρχιτεκτονική), αρχεία αποτελεσμάτων `*.json`, `PolicyGuard_One_Pager_EL.docx`, `presentation/` (`index.html` και `PolicyGuard_Presentation.pptx`), `figures/`, `episodes/`
 
 ## Εκτέλεση (Python 3.12 και uv)
