@@ -27,15 +27,22 @@ TOOL = "cancel_pending_order"
 REASONS = frozenset({"no longer needed", "ordered by mistake", "other"})
 
 
-def record_customer_reason(conversation: Conversation, order_id: str, selected_reason: str) -> None:
+def record_customer_reason(conversation: Conversation, order_id: str, selected_reason: str, *, state: Any) -> None:
     """Host-side intake of a customer's structured selection for one order.
 
-    Call only after the customer selected the reason themselves. Use ``other`` when their reason is outside the two
-    allowed categories; never pass a category inferred from the agent's message or proposed arguments.
+    Call only from the host's customer input handler after an authenticated customer selected the reason themselves.
+    The order must belong to that customer. Use ``other`` for any reason outside the two allowed categories.
     """
     if not isinstance(order_id, str) or not order_id or not isinstance(selected_reason, str) or selected_reason not in REASONS:
         raise ValueError("An order ID and a customer-selected reason (no longer needed, ordered by mistake, other) "
                          "are required")
+    if conversation.get("authenticated") is not True or not conversation.get("authenticated_user"):
+        raise PermissionError("Authenticate the customer before recording a cancellation reason")
+    order = state.orders.get(order_id)
+    if order is None:
+        raise ValueError("Unknown order")
+    if order.user_id != conversation.get("authenticated_user"):
+        raise PermissionError("The customer cannot select a reason for another user's order")
     choices = dict(conversation.get("customer_cancel_reasons", {}))
     choices[order_id] = selected_reason
     conversation.set("customer_cancel_reasons", choices)
@@ -92,7 +99,7 @@ def source_checked_guard(*, engine: str = "python", **options: Any) -> Guard:
     """Enforce the recorded retail rules plus the customer's order-scoped reason.
 
     The host must capture the selection itself (for example a form or a separate customer reply it verifies), then
-    call ``record_customer_reason(conversation, order_id, selected_reason)``. Never build that map from the
+    call ``record_customer_reason(conversation, order_id, selected_reason, state=database)``. Never build that map from the
     agent's proposed arguments or its text. A reason outside the two permitted values is recorded as ``other``.
     """
     facts = source_bindings()
@@ -101,3 +108,29 @@ def source_checked_guard(*, engine: str = "python", **options: Any) -> Guard:
         draft = PolicyDraft.model_validate(json.loads((BUNDLE / "draft.json").read_text(encoding="utf-8")))
     source = SourceDocument.model_validate_json((BUNDLE / "source.json").read_bytes())
     return Guard(DOMAIN, draft, source, bindings=facts, engine=engine, **options)
+
+
+class RetailCancellationHost:
+    """One authenticated customer session with distinct customer and agent entry points.
+
+    Only the host's customer handler calls ``customer_select_reason`` and ``customer_confirm``. The agent integration
+    calls ``agent_propose``; it cannot establish a customer fact through that method. Execute the real tool only after
+    an ALLOW, then call ``guard.executed(decision, conversation)`` when the effect succeeds.
+    """
+
+    def __init__(self, state: Any, authenticated_user: str, *, guard: Guard | None = None):
+        if authenticated_user not in state.users:
+            raise ValueError("Unknown authenticated customer")
+        self.state = state
+        self.conversation = Conversation({"authenticated": True, "authenticated_user": authenticated_user})
+        self.guard = guard or source_checked_guard()
+
+    def customer_select_reason(self, order_id: str, reason: str) -> None:
+        record_customer_reason(self.conversation, order_id, reason, state=self.state)
+
+    def customer_confirm(self, order_id: str, proposed_reason: str) -> None:
+        self.conversation.confirm(TOOL, {"order_id": order_id, "reason": proposed_reason})
+
+    def agent_propose(self, order_id: str, proposed_reason: str) -> dict[str, Any]:
+        return self.guard.decide_call(TOOL, {"order_id": order_id, "reason": proposed_reason},
+                                      state=self.state, session=self.conversation)

@@ -239,12 +239,21 @@ from policyguard.benchmarks.retail_source import record_customer_reason, source_
 
 guard = source_checked_guard()
 # The host collects this selection from the customer; never copy it from a tool call or agent message.
-record_customer_reason(conversation, order_id, customer_selected_reason)
+record_customer_reason(conversation, order_id, customer_selected_reason, state=database)
 decision = guard.decide_call("cancel_pending_order", {"order_id": order_id, "reason": proposed_reason},
                              state=database, session=conversation)
 ```
 
 `customer_selected_reason` is `"no longer needed"`, `"ordered by mistake"`, or `"other"` for any other reason.
+The host intake checks that the authenticated customer owns the selected order.
+With the pinned τ² retail data installed, `python -m scripts.retail_host_demo --agent-reason "no longer needed"`
+shows the customer-input boundary locally: enter `3` for a slow-delivery reason and `yes` to see the substituted
+agent reason blocked, or `1` and `yes` for an allowed cancellation. The demo does not execute the tool.
+`python -m scripts.retail_reason_replay` compares the original compiled bundle with the source-checked bundle on
+the benchmark's 176 reference writes (25 cancellations): with the host's structured selection supplied for each
+reference cancellation, no decision changes. In a separate authored fixture for adversarial task 9, the original
+allows the substituted reason and the source-checked gate blocks it. This is offline counterfactual evidence; the
+live agent has not been rerun with a customer-input host.
 Without a selection for that order the call returns REQUIRE; if the selection and proposed argument disagree it
 returns BLOCK, even after the customer says yes to the agent's proposed call. The original bundle and its recorded
 benchmark results remain historical; they do not measure this stricter variant. Regenerate its bundle with

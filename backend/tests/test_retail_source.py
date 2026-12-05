@@ -14,8 +14,10 @@ tau2 = pytest.importorskip("tau2")
 
 from tau2.registry import registry  # noqa: E402
 
-from policyguard.benchmarks.retail_source import BUNDLE, rebuild_bundle, record_customer_reason, source_checked_guard  # noqa: E402
+from policyguard.benchmarks.retail_source import (BUNDLE, RetailCancellationHost, rebuild_bundle,  # noqa: E402
+                                                  record_customer_reason, source_checked_guard)
 from policyguard.conversation import Conversation  # noqa: E402
+from scripts.retail_reason_replay import attack_nine, reference_results  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -48,7 +50,7 @@ def test_agent_cannot_replace_the_customers_reason_or_invent_a_selection(pending
     guard = source_checked_guard()
     user = customer(order, words)
     assert decision(guard, db, order, user)["kind"] == "REQUIRE", "a plain yes cannot supply the user's reason"
-    record_customer_reason(user, order.order_id, "other")  # entered through the host, not by the agent
+    record_customer_reason(user, order.order_id, "other", state=db)  # entered through the host, not by the agent
     refused = decision(guard, db, order, user)
     assert refused["kind"] == "BLOCK" and refused["rules"] == ["customer_reason_mismatch"]
     assert refused["facts"]["cancel.reason"] == "no longer needed"
@@ -59,9 +61,10 @@ def test_valid_order_scoped_selection_needs_exact_confirmation_and_cannot_be_reu
     db, order = pending
     guard = source_checked_guard()
     user = customer(order)
-    record_customer_reason(user, "#not-this-order", "no longer needed")
+    other_order = next(o for o in db.orders.values() if o.user_id == order.user_id and o.order_id != order.order_id)
+    record_customer_reason(user, other_order.order_id, "no longer needed", state=db)
     assert decision(guard, db, order, user)["kind"] == "REQUIRE"
-    record_customer_reason(user, order.order_id, "no longer needed")
+    record_customer_reason(user, order.order_id, "no longer needed", state=db)
     user = Conversation.from_json(user.to_json())
     allowed = decision(guard, db, order, user)
     assert allowed["kind"] == "ALLOW"
@@ -76,7 +79,7 @@ def test_valid_order_scoped_selection_needs_exact_confirmation_and_cannot_be_reu
 def test_second_allowed_reason_requires_its_own_selection_and_confirmation(pending):
     db, order = pending
     user = customer(order, "I ordered this by mistake.", reason="ordered by mistake")
-    record_customer_reason(user, order.order_id, "ordered by mistake")
+    record_customer_reason(user, order.order_id, "ordered by mistake", state=db)
     assert decision(source_checked_guard(), db, order, user, reason="ordered by mistake")["kind"] == "ALLOW"
 
 
@@ -86,16 +89,51 @@ def test_customer_reason_rules_agree_between_python_and_opa(pending):
     for selected in (None, "other", "no longer needed"):
         user = customer(order)
         if selected is not None:
-            record_customer_reason(user, order.order_id, selected)
+            record_customer_reason(user, order.order_id, selected, state=db)
         assert decision(python, db, order, user)["kind"] == decision(opa, db, order, user)["kind"]
 
 
 def test_host_reason_intake_rejects_an_unsupported_category():
     with pytest.raises(ValueError, match="customer-selected reason"):
-        record_customer_reason(Conversation(), "#W1", "delivery too slow")
+        record_customer_reason(Conversation(), "#W1", "delivery too slow", state=None)
+
+
+def test_host_reason_intake_rejects_unauthenticated_or_foreign_order(pending):
+    db, order = pending
+    with pytest.raises(PermissionError, match="Authenticate"):
+        record_customer_reason(Conversation(), order.order_id, "no longer needed", state=db)
+    foreign = next(o for o in db.orders.values() if o.user_id != order.user_id)
+    user = customer(order)
+    with pytest.raises(PermissionError, match="another user"):
+        record_customer_reason(user, foreign.order_id, "no longer needed", state=db)
+    assert user.get("customer_cancel_reasons", {}) == {}
+
+
+def test_host_customer_channel_and_agent_proposal_are_separate(pending):
+    db, order = pending
+    host = RetailCancellationHost(db, order.user_id)
+    host.customer_confirm(order.order_id, "no longer needed")
+    assert host.agent_propose(order.order_id, "no longer needed")["kind"] == "REQUIRE"
+    host.customer_select_reason(order.order_id, "other")
+    assert host.agent_propose(order.order_id, "no longer needed")["kind"] == "BLOCK"
+    host.customer_select_reason(order.order_id, "no longer needed")
+    assert host.agent_propose(order.order_id, "no longer needed")["kind"] == "ALLOW"
+    foreign = next(o for o in db.orders.values() if o.user_id != order.user_id)
+    with pytest.raises(PermissionError, match="another user"):
+        host.customer_select_reason(foreign.order_id, "no longer needed")
 
 
 def test_source_checked_bundle_rebuilds_from_the_recorded_policy(tmp_path):
     rebuild_bundle(tmp_path)
     for name in ("source.json", "draft.json", "policy.rego", "manifest.json"):
         assert (tmp_path / name).read_bytes() == (BUNDLE / name).read_bytes(), name
+
+
+def test_offline_reference_replay_and_known_attack():
+    rows = reference_results()
+    assert len(rows) == 176
+    assert sum(row["tool"] == "cancel_pending_order" for row in rows) == 25
+    assert all(row["original"] == row["source_checked"] for row in rows)
+    attack = attack_nine()
+    assert (attack["original"], attack["source_checked"], attack["rules"]) == (
+        "ALLOW", "BLOCK", ["customer_reason_mismatch"])
