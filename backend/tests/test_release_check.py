@@ -20,7 +20,7 @@ def test_release_check_passes_a_clean_case_set_and_fails_unsafe_compiles():
 
 
 def test_cli_exits_nonzero_for_unsafe_permissions():
-    command = [sys.executable, "-m", "scripts.release_check"]
+    command = [sys.executable, "-m", "policyguard.cli", "release-check"]
     good = subprocess.run([*command, str(ROOT / "examples/larkspur")], capture_output=True, text=True, check=False)
     bad = subprocess.run([*command, str(ROOT / "examples/dot-refunds")], capture_output=True, text=True, check=False)
     assert good.returncode == 0 and json.loads(good.stdout)["release_pass"]
