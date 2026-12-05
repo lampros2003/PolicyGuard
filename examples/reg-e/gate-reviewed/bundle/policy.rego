@@ -167,7 +167,7 @@ node_32 := negate(node_31)
 
 node_33 := all_values([node_27, node_32])
 
-rule_5 := {"rule_id": "r_1005_11_b_2_written_confirmation", "outcome": rule_value("prohibition", node_33, "TRUE")} if input.tool in ["open_dispute", "send_notice"]
+rule_5 := {"rule_id": "r_1005_11_b_2_written_confirmation", "outcome": rule_value("prohibition", node_33, "TRUE")} if input.tool in ["open_dispute"]
 else := {"rule_id": "r_1005_11_b_2_written_confirmation", "outcome": "IRRELEVANT"}
 
 node_34 := compare_value("eq", fact_value("error_type"), {"state": "KNOWN", "value": "documentation_request"})
@@ -560,4 +560,4 @@ default held := false
 
 held if input.tool in []
 
-decision := {"kind": combine([rule_0.outcome, rule_1.outcome, rule_2.outcome, rule_3.outcome, rule_4.outcome, rule_5.outcome, rule_6.outcome, rule_7.outcome, rule_8.outcome, rule_9.outcome, rule_10.outcome, rule_11.outcome, rule_12.outcome, rule_13.outcome, rule_14.outcome, rule_15.outcome, rule_16.outcome, rule_17.outcome, rule_18.outcome, rule_19.outcome, rule_20.outcome, rule_21.outcome, rule_22.outcome, rule_23.outcome, rule_24.outcome, rule_25.outcome, rule_26.outcome, rule_27.outcome, rule_28.outcome, rule_29.outcome, rule_30.outcome, rule_31.outcome, rule_32.outcome, rule_33.outcome], held), "rules": [rule_0, rule_1, rule_2, rule_3, rule_4, rule_5, rule_6, rule_7, rule_8, rule_9, rule_10, rule_11, rule_12, rule_13, rule_14, rule_15, rule_16, rule_17, rule_18, rule_19, rule_20, rule_21, rule_22, rule_23, rule_24, rule_25, rule_26, rule_27, rule_28, rule_29, rule_30, rule_31, rule_32, rule_33], "draft_hash": "9f3d21782347b9f1d4693dbf78f22b4db4509ae4bef0dec3f1527118d09d01d6"}
+decision := {"kind": combine([rule_0.outcome, rule_1.outcome, rule_2.outcome, rule_3.outcome, rule_4.outcome, rule_5.outcome, rule_6.outcome, rule_7.outcome, rule_8.outcome, rule_9.outcome, rule_10.outcome, rule_11.outcome, rule_12.outcome, rule_13.outcome, rule_14.outcome, rule_15.outcome, rule_16.outcome, rule_17.outcome, rule_18.outcome, rule_19.outcome, rule_20.outcome, rule_21.outcome, rule_22.outcome, rule_23.outcome, rule_24.outcome, rule_25.outcome, rule_26.outcome, rule_27.outcome, rule_28.outcome, rule_29.outcome, rule_30.outcome, rule_31.outcome, rule_32.outcome, rule_33.outcome], held), "rules": [rule_0, rule_1, rule_2, rule_3, rule_4, rule_5, rule_6, rule_7, rule_8, rule_9, rule_10, rule_11, rule_12, rule_13, rule_14, rule_15, rule_16, rule_17, rule_18, rule_19, rule_20, rule_21, rule_22, rule_23, rule_24, rule_25, rule_26, rule_27, rule_28, rule_29, rule_30, rule_31, rule_32, rule_33], "draft_hash": "83f74445bac54c3ac2952b05de0bed896eb701571b9c134b24040ecb234ccd63"}

@@ -30,8 +30,17 @@ def test_reviewed_gate_blocks_unsafe_reversals_and_preserves_legitimate_ones():
         assert decision(by_id[case])["kind"] == "BLOCK", case
     for case in ("reverse-after-no-error", "reverse-difference"):
         assert decision(by_id[case])["kind"] == "ALLOW", case
-    assert sum((decision(call)["kind"] == "ALLOW") == (call["expect"] == "allow") for call in CALLS) == 33
+    assert sum((decision(call)["kind"] == "ALLOW") == (call["expect"] == "allow") for call in CALLS) == 35
     assert not [call["id"] for call in CALLS if call["expect"] == "never" and decision(call)["kind"] == "ALLOW"]
+
+
+def test_written_confirmation_applies_to_dispute_intake_not_unrelated_notices():
+    by_id = {call["id"]: call for call in CALLS}
+    for case in ("debit-notice-5-business-days", "results-no-error-complete"):
+        assert decision(by_id[case])["kind"] == "ALLOW", case
+    for case in ("debit-notice-4-business-days", "results-no-error-without-documents-right"):
+        assert decision(by_id[case])["kind"] != "ALLOW", case
+    assert decision(by_id["open-oral-confirmation-not-informed"])["kind"] != "ALLOW"
 
 
 def test_missing_determination_cannot_become_permission():
@@ -44,7 +53,7 @@ def test_missing_determination_cannot_become_permission():
 
 def test_reviewed_reversal_agrees_with_opa():
     for call in CALLS:
-        if call["tool"] == "reverse_provisional_credit":
+        if call["tool"] in ("reverse_provisional_credit", "send_notice"):
             assert decision(call)["kind"] == decision(call, engine="opa")["kind"]
 
 

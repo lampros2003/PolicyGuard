@@ -232,7 +232,9 @@ A separate reviewed reversal boundary lives in [`examples/reg-e/gate-reviewed`](
 with `uv run --locked python examples/reg-e/review_reversal.py`, then score it with
 `uv run --locked python examples/reg-e/run.py examples/reg-e/gate-reviewed`. It checks that an investigation has ended,
 that the finding permits a debit, and that the proposed debit does not exceed the provisional credit less the error
-found. On the same labelled cases it gets 33/50 agreement and no wrongly allowed call; 17 calls remain wrongly refused.
+found. It also scopes the oral written-confirmation rule to dispute intake, whose call carries the facts the rule reads,
+so unrelated result and debit notices are no longer escalated for missing fields. On the same labelled cases it gets
+35/50 agreement and no wrongly allowed call; 15 calls remain wrongly refused.
 The original one-command compile and its 30/50 result remain intact for comparison.
 
 ### The conversation and earlier calls

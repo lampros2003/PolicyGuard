@@ -61,6 +61,13 @@ def build(output=REVIEWED):
              "tools": [TOOL], "kind": "prohibition", "when": {"op": "le", "left": fact("amount_usd_x100"),
                                                             "right": literal(0)}, "requirement": None, "source": span},
         ]
+        scoped_rules = [r.model_dump() for r in draft.rules]
+        for rule in scoped_rules:
+            if rule["rule_id"] == "r_1005_11_b_2_written_confirmation":
+                # The send_notice vocabulary has no oral-notice or written-confirmation fields. The original
+                # cross-tool rule therefore escalates otherwise valid result and debit notices on unknown facts.
+                # Keep the rule on open_dispute, whose call carries all of its required fields.
+                rule["tools"] = ["open_dispute"]
         reviewed = PolicyDraft.model_validate({**draft.model_dump(),
             "clauses": [*(c.model_dump() for c in draft.clauses),
                         {"clause_id": full_use_clause, "source": full_use, "mechanisms": ["WORKFLOW_OBLIGATION"],
@@ -69,8 +76,9 @@ def build(output=REVIEWED):
                         {"clause_id": clause_id, "source": span, "mechanisms": ["AUTHORIZATION"],
                          "disposition": "SUPPORTED", "affected_tools": [TOOL], "scope_known": True,
                          "clarification": "Reviewed boundary for debiting provisional credit."}],
-            "rules": [*(r.model_dump() for r in draft.rules), *rules],
-            "change_rationale": "Reviewed reversal eligibility and amount against 1005.11(c) and (d)."})
+            "rules": [*scoped_rules, *rules],
+            "change_rationale": "Reviewed reversal eligibility and amount against 1005.11(c) and (d); scoped the "
+                                "written-confirmation rule to the call carrying its facts."})
         save_lowered(reviewed, source, output / "bundle", fresh=False)
 
 

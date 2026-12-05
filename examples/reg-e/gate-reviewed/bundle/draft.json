@@ -722,8 +722,7 @@
       "rule_id": "r_1005_11_b_2_written_confirmation",
       "clause_id": "1005.11.b.2",
       "tools": [
-        "open_dispute",
-        "send_notice"
+        "open_dispute"
       ],
       "kind": "prohibition",
       "when": {
@@ -2347,5 +2346,5 @@
       }
     }
   ],
-  "change_rationale": "Reviewed reversal eligibility and amount against 1005.11(c) and (d)."
+  "change_rationale": "Reviewed reversal eligibility and amount against 1005.11(c) and (d); scoped the written-confirmation rule to the call carrying its facts."
 }
