@@ -16,7 +16,7 @@ script decides each one with the gate and compares. Where the compiled gate is k
 its label, KNOWN names the call and why: the script exits 1 when any decision differs from what is recorded here, in
 either direction, so it is a regression check of the shipped gate.
 
-Run: python run.py [-v] [GATE_FOLDER]   (another folder init wrote, to score it the same way)
+Run: python run.py [-v] [GATE_FOLDER]   (another folder, such as gate-reviewed, to score it the same way)
 """
 import json
 import sys
@@ -137,7 +137,9 @@ def changed(results):
 
 if __name__ == "__main__":
     folders = [argument for argument in sys.argv[1:] if not argument.startswith("-")]
-    different = changed(main("-v" in sys.argv, *folders[:1]))
+    gate = Path(folders[0]) if folders else HERE / "gate"
+    results = main("-v" in sys.argv, gate)
+    different = changed(results) if gate.resolve() == (HERE / "gate").resolve() else []
     if different:
         print(f"Decided otherwise than recorded: {', '.join(different)}")
         sys.exit(1)
