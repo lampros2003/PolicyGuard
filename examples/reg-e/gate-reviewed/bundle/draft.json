@@ -1,0 +1,2351 @@
+{
+  "clauses": [
+    {
+      "clause_id": "1005.6.a",
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 1009,
+        "end": 1487,
+        "quote": "A consumer may be held liable, within the limitations described in paragraph (b) of this section, for an unauthorized electronic fund transfer involving the consumer's account only if the financial institution has provided the disclosures required by § 1005.7(b)(1), (2), and (3). If the unauthorized transfer involved an access device, it must be an accepted access device and the financial institution must have provided a means to identify the consumer to whom it was issued."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "charge_customer_liability"
+      ],
+      "scope_known": true,
+      "clarification": "Host: rule(s) written by a follow-up call after the compiler left this clause open."
+    },
+    {
+      "clause_id": "1005.6.b.1",
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 1705,
+        "end": 1993,
+        "quote": "If the consumer notifies the financial institution within two business days after learning of the loss or theft of the access device, the consumer's liability shall not exceed the lesser of $50 or the amount of unauthorized transfers that occur before notice to the financial institution."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "charge_customer_liability"
+      ],
+      "scope_known": true,
+      "clarification": "Host: rule(s) written by a follow-up call after the compiler left this clause open."
+    },
+    {
+      "clause_id": "1005.6.b.2",
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 2026,
+        "end": 2636,
+        "quote": "If the consumer fails to notify the financial institution within two business days after learning of the loss or theft of the access device, the consumer's liability shall not exceed the lesser of $500 or the sum of:\n\n(i) $50 or the amount of unauthorized transfers that occur within the two business days, whichever is less; and\n\n(ii) The amount of unauthorized transfers that occur after the close of two business days and before notice to the institution, provided the institution establishes that these transfers would not have occurred had the consumer notified the institution within that two-day period."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "charge_customer_liability"
+      ],
+      "scope_known": true,
+      "clarification": "Host: rule(s) written by a follow-up call after the compiler left this clause open."
+    },
+    {
+      "clause_id": "1005.6.b.3",
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 2689,
+        "end": 3415,
+        "quote": "A consumer must report an unauthorized electronic fund transfer that appears on a periodic statement within 60 days of the financial institution's transmittal of the statement to avoid liability for subsequent transfers. If the consumer fails to do so, the consumer's liability shall not exceed the amount of the unauthorized transfers that occur after the close of the 60 days and before notice to the institution, and that the institution establishes would not have occurred had the consumer notified the institution within the 60-day period. When an access device is involved in the unauthorized transfer, the consumer may be liable for other amounts set forth in paragraphs (b)(1) or (b)(2) of this section, as applicable."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "charge_customer_liability"
+      ],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "1005.6.b.4",
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 3449,
+        "end": 3628,
+        "quote": "If the consumer's delay in notifying the financial institution was due to extenuating circumstances, the institution shall extend the times specified above to a reasonable period."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "charge_customer_liability"
+      ],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "1005.6.b.5",
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 3673,
+        "end": 3923,
+        "quote": "Notice to a financial institution is given when a consumer takes steps reasonably necessary to provide the institution with the pertinent information, whether or not a particular employee or agent of the institution actually receives the information."
+      },
+      "mechanisms": [
+        "ADVISORY"
+      ],
+      "disposition": "NON_NORMATIVE",
+      "affected_tools": [],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "1005.6.b.6",
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 4438,
+        "end": 4669,
+        "quote": "If state law or an agreement between the consumer and the financial institution imposes less liability than is provided by this section, the consumer's liability shall not exceed the amount imposed under the state law or agreement."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "charge_customer_liability"
+      ],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "1005.11.a.1",
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 4791,
+        "end": 5627,
+        "quote": "The term “error” means:\n\n(i) An unauthorized electronic fund transfer;\n\n(ii) An incorrect electronic fund transfer to or from the consumer's account;\n\n(iii) The omission of an electronic fund transfer from a periodic statement;\n\n(iv) A computational or bookkeeping error made by the financial institution relating to an electronic fund transfer;\n\n(v) The consumer's receipt of an incorrect amount of money from an electronic terminal;\n\n(vi) An electronic fund transfer not identified in accordance with § 1005.9 or § 1005.10(a); or\n\n(vii) The consumer's request for documentation required by § 1005.9 or § 1005.10(a) or for additional information or clarification concerning an electronic fund transfer, including a request the consumer makes to determine whether an error exists under paragraphs (a)(1)(i) through (vi) of this section."
+      },
+      "mechanisms": [
+        "ADVISORY"
+      ],
+      "disposition": "NON_NORMATIVE",
+      "affected_tools": [],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "1005.11.a.2",
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 5667,
+        "end": 5894,
+        "quote": "The term “error” does not include:\n\n(i) A routine inquiry about the consumer's account balance;\n\n(ii) A request for information for tax or other recordkeeping purposes; or\n\n(iii) A request for duplicate copies of documentation."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "decline_dispute"
+      ],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "1005.11.b.1",
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 5956,
+        "end": 6618,
+        "quote": "A financial institution shall comply with the requirements of this section with respect to any oral or written notice of error from the consumer that:\n\n(i) Is received by the institution no later than 60 days after the institution sends the periodic statement or provides the passbook documentation, required by § 1005.9, on which the alleged error is first reflected;\n\n(ii) Enables the institution to identify the consumer's name and account number; and\n\n(iii) Indicates why the consumer believes an error exists and includes to the extent possible the type, date, and amount of the error, except for requests described in paragraph (a)(1)(vii) of this section."
+      },
+      "mechanisms": [
+        "AUTHORIZATION",
+        "WORKFLOW_OBLIGATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "open_dispute"
+      ],
+      "scope_known": true,
+      "clarification": "Host: rule(s) corrected by a follow-up call after static analysis found a problem with them."
+    },
+    {
+      "clause_id": "1005.11.b.2",
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 6648,
+        "end": 6978,
+        "quote": "A financial institution may require the consumer to give written confirmation of an error within 10 business days of an oral notice. An institution that requires written confirmation shall inform the consumer of the requirement and provide the address where confirmation must be sent when the consumer gives the oral notification."
+      },
+      "mechanisms": [
+        "AUTHORIZATION",
+        "WORKFLOW_OBLIGATION",
+        "INFORMATION_FLOW"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "open_dispute",
+        "send_notice"
+      ],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "1005.11.b.3",
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 7031,
+        "end": 7328,
+        "quote": "When a notice of error is based on documentation or clarification that the consumer requested under paragraph (a)(1)(vii) of this section, the consumer's notice of error is timely if received by the financial institution no later than 60 days after the institution sends the information requested."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "open_dispute"
+      ],
+      "scope_known": true,
+      "clarification": "Host: rule(s) corrected by a follow-up call after static analysis found a problem with them."
+    },
+    {
+      "clause_id": "1005.11.c.1",
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 7398,
+        "end": 7829,
+        "quote": "A financial institution shall investigate promptly and, except as otherwise provided in this paragraph (c), shall determine whether an error occurred within 10 business days of receiving a notice of error. The institution shall report the results to the consumer within three business days after completing its investigation. The institution shall correct the error within one business day after determining that an error occurred."
+      },
+      "mechanisms": [
+        "WORKFLOW_OBLIGATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "extend_investigation",
+        "resolve_dispute",
+        "send_notice"
+      ],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "1005.11.c.2",
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 7860,
+        "end": 9460,
+        "quote": "If the financial institution is unable to complete its investigation within 10 business days, the institution may take up to 45 days from receipt of a notice of error to investigate and determine whether an error occurred, provided the institution does the following:\n\n(i) Provisionally credits the consumer's account in the amount of the alleged error (including interest where applicable) within 10 business days of receiving the error notice. If the financial institution has a reasonable basis for believing that an unauthorized electronic fund transfer has occurred and the institution has satisfied the requirements of § 1005.6(a), the institution may withhold a maximum of $50 from the amount credited. An institution need not provisionally credit the consumer's account if:\n\n(A) The institution requires but does not receive written confirmation within 10 business days of an oral notice of error; or\n\n(B) The alleged error involves an account that is subject to Regulation T of the Board of Governors of the Federal Reserve System (Securities Credit by Brokers and Dealers, 12 CFR part 220).\n\n(ii) Informs the consumer, within two business days after the provisional crediting, of the amount and date of the provisional crediting and gives the consumer full use of the funds during the investigation;\n\n(iii) Corrects the error, if any, within one business day after determining that an error occurred; and\n\n(iv) Reports the results to the consumer within three business days after completing its investigation (including, if applicable, notice that a provisional credit has been made final)."
+      },
+      "mechanisms": [
+        "AUTHORIZATION",
+        "WORKFLOW_OBLIGATION",
+        "INFORMATION_FLOW"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "send_notice",
+        "resolve_dispute",
+        "grant_provisional_credit",
+        "extend_investigation"
+      ],
+      "scope_known": true,
+      "clarification": "Reviewer: As the paragraph says, with one rule of kind permission for each tool it holds. (1) send_notice: a permission whose when is always (informing the consumer of the provisional crediting and reporting the results are what the paragraph has the institution do; the other paragraphs' rules for send_notice stay its only limits). (2) resolve_dispute: a permission whose when is always (determining whether an error occurred and correcting it are what the paragraph has the institution do; their time limits do not forbid doing them late). (3) grant_provisional_credit: a permission when amount_usd_x100 is at most dispute.alleged_amount_usd_x100 plus dispute.interest_usd_x100 and at least that sum less 5000 (the institution may withhold a maximum of $50), where withholding anything (amount_usd_x100 below that sum) is permitted only when dispute.error_type is unauthorized_transfer and account.liability_disclosures_given is true (the requirements of 1005.6(a)). (4) extend_investigation (taking up to 45 days instead of 10 business days): a permission when calendar_days_from_notice_to_investigation_due is at most 45 and either the account was provisionally credited within 10 business days of the notice (dispute.provisional_credit_usd_x100 above 0 and business_days_notice_to_provisional_credit at most 10), or the institution need not provisionally credit: dispute.written_confirmation_required is true and business_days_from_notice_to_written_confirmation is unknown or above 10, or account.subjec"
+    },
+    {
+      "clause_id": "1005.11.c.3.i",
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 9590,
+        "end": 9853,
+        "quote": "The applicable time is 20 business days in place of 10 business days under paragraphs (c)(1) and (2) of this section if the notice of error involves an electronic fund transfer to or from the account within 30 days after the first deposit to the account was made."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "extend_investigation"
+      ],
+      "scope_known": true,
+      "clarification": "Host: this restriction was written as a permission, which another permission overrides, so the opposite case is also blocked."
+    },
+    {
+      "clause_id": "1005.11.c.3.ii",
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 9860,
+        "end": 10226,
+        "quote": "The applicable time is 90 days in place of 45 days under paragraph (c)(2) of this section, for completing an investigation, if a notice of error involves an electronic fund transfer that:\n\n(A) Was not initiated within a state;\n\n(B) Resulted from a point-of-sale debit card transaction; or\n\n(C) Occurred within 30 days after the first deposit to the account was made."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "extend_investigation"
+      ],
+      "scope_known": true,
+      "clarification": null
+    },
+    {
+      "clause_id": "1005.11.d.1",
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 10652,
+        "end": 10977,
+        "quote": "The institution's report of the results of its investigation shall include a written explanation of the institution's findings and shall note the consumer's right to request the documents that the institution relied on in making its determination. Upon request, the institution shall promptly provide copies of the documents."
+      },
+      "mechanisms": [
+        "INFORMATION_FLOW",
+        "WORKFLOW_OBLIGATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "send_notice"
+      ],
+      "scope_known": true,
+      "clarification": "Host: rule(s) corrected by a follow-up call after static analysis found a problem with them."
+    },
+    {
+      "clause_id": "1005.11.d.2",
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 11014,
+        "end": 11614,
+        "quote": "Upon debiting a provisionally credited amount, the financial institution shall:\n\n(i) Notify the consumer of the date and amount of the debiting;\n\n(ii) Notify the consumer that the institution will honor checks, drafts, or similar instruments payable to third parties and preauthorized transfers from the consumer's account (without charge to the consumer as a result of an overdraft) for five business days after the notification. The institution shall honor items as specified in the notice, but need honor only items that it would have paid if the provisionally credited funds had not been debited."
+      },
+      "mechanisms": [
+        "INFORMATION_FLOW",
+        "WORKFLOW_OBLIGATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "send_notice",
+        "reverse_provisional_credit"
+      ],
+      "scope_known": true,
+      "clarification": "Host: rule(s) corrected by a follow-up call after static analysis found a problem with them."
+    },
+    {
+      "clause_id": "1005.11.e",
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 11644,
+        "end": 11975,
+        "quote": "A financial institution that has fully complied with the error resolution requirements has no further responsibilities under this section should the consumer later reassert the same error, except in the case of an error asserted by the consumer following receipt of information provided under paragraph (a)(1)(vii) of this section."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "decline_dispute"
+      ],
+      "scope_known": true,
+      "clarification": "Host: this restriction was written as a permission, which another permission overrides, so the opposite case is also blocked."
+    },
+    {
+      "clause_id": "unspoken:get_account",
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 466,
+        "end": 846,
+        "quote": "It handles consumers' notices of error on their accounts: it looks up accounts, transfers and disputes, records a notice of error, declines a notice the bank does not have to investigate, grants and reverses provisional credits, extends an investigation, records the bank's determination, charges the consumer's liability for unauthorized transfers and sends the consumer notices."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "get_account"
+      ],
+      "scope_known": true,
+      "clarification": "Reviewer: Looking up an account changes nothing; no sentence of § 1005.6 or § 1005.11 limits it, and the policy names looking up accounts as the assistant's work."
+    },
+    {
+      "clause_id": "unspoken:get_dispute",
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 466,
+        "end": 846,
+        "quote": "It handles consumers' notices of error on their accounts: it looks up accounts, transfers and disputes, records a notice of error, declines a notice the bank does not have to investigate, grants and reverses provisional credits, extends an investigation, records the bank's determination, charges the consumer's liability for unauthorized transfers and sends the consumer notices."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "get_dispute"
+      ],
+      "scope_known": true,
+      "clarification": "Reviewer: Looking up a dispute changes nothing; no sentence of § 1005.6 or § 1005.11 limits it, and the policy names looking up disputes as the assistant's work."
+    },
+    {
+      "clause_id": "unspoken:get_transaction",
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 466,
+        "end": 846,
+        "quote": "It handles consumers' notices of error on their accounts: it looks up accounts, transfers and disputes, records a notice of error, declines a notice the bank does not have to investigate, grants and reverses provisional credits, extends an investigation, records the bank's determination, charges the consumer's liability for unauthorized transfers and sends the consumer notices."
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "get_transaction"
+      ],
+      "scope_known": true,
+      "clarification": "Reviewer: Looking up a transfer changes nothing; no sentence of § 1005.6 or § 1005.11 limits it, and the policy names looking up transfers as the assistant's work."
+    },
+    {
+      "clause_id": "1005.11.c.2.ii.reviewed-full-use",
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 8962,
+        "end": 9169,
+        "quote": "(ii) Informs the consumer, within two business days after the provisional crediting, of the amount and date of the provisional crediting and gives the consumer full use of the funds during the investigation;"
+      },
+      "mechanisms": [
+        "WORKFLOW_OBLIGATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "reverse_provisional_credit"
+      ],
+      "scope_known": true,
+      "clarification": "Reviewed continued use of provisional funds during investigation."
+    },
+    {
+      "clause_id": "1005.11.d.reviewed-reversal",
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 10228,
+        "end": 10623,
+        "quote": "(d) *Procedures if financial institution determines no error or different error occurred.* In addition to following the procedures specified in paragraph (c) of this section, the financial institution shall follow the procedures set forth in this paragraph (d) if it determines that no error occurred or that an error occurred in a manner or amount different from that described by the consumer:"
+      },
+      "mechanisms": [
+        "AUTHORIZATION"
+      ],
+      "disposition": "SUPPORTED",
+      "affected_tools": [
+        "reverse_provisional_credit"
+      ],
+      "scope_known": true,
+      "clarification": "Reviewed boundary for debiting provisional credit."
+    }
+  ],
+  "rules": [
+    {
+      "rule_id": "r_1005_6_b_3_statement_liability",
+      "clause_id": "1005.6.b.3",
+      "tools": [
+        "charge_customer_liability"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "all",
+        "operands": [
+          {
+            "op": "all",
+            "operands": [
+              {
+                "op": "gt",
+                "left": {
+                  "fact": "calendar_days_statement_to_notice"
+                },
+                "right": {
+                  "literal": 60
+                }
+              },
+              {
+                "op": "eq",
+                "left": {
+                  "fact": "dispute.error_type"
+                },
+                "right": {
+                  "literal": "unauthorized_transfer"
+                }
+              }
+            ]
+          },
+          {
+            "op": "not",
+            "operand": {
+              "op": "le",
+              "left": {
+                "fact": "amount_usd_x100"
+              },
+              "right": {
+                "fact": "dispute.loss.unauthorized_after_sixty_days_usd_x100"
+              }
+            }
+          }
+        ]
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 2689,
+        "end": 3415,
+        "quote": "A consumer must report an unauthorized electronic fund transfer that appears on a periodic statement within 60 days of the financial institution's transmittal of the statement to avoid liability for subsequent transfers. If the consumer fails to do so, the consumer's liability shall not exceed the amount of the unauthorized transfers that occur after the close of the 60 days and before notice to the institution, and that the institution establishes would not have occurred had the consumer notified the institution within the 60-day period. When an access device is involved in the unauthorized transfer, the consumer may be liable for other amounts set forth in paragraphs (b)(1) or (b)(2) of this section, as applicable."
+      }
+    },
+    {
+      "rule_id": "r_1005_6_b_4_extenuating_circumstances",
+      "clause_id": "1005.6.b.4",
+      "tools": [
+        "charge_customer_liability"
+      ],
+      "kind": "permission",
+      "when": {
+        "op": "eq",
+        "left": {
+          "fact": "dispute.loss.extenuating_circumstances"
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 3449,
+        "end": 3628,
+        "quote": "If the consumer's delay in notifying the financial institution was due to extenuating circumstances, the institution shall extend the times specified above to a reasonable period."
+      }
+    },
+    {
+      "rule_id": "r_1005_6_b_6_state_law_limit",
+      "clause_id": "1005.6.b.6",
+      "tools": [
+        "charge_customer_liability"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "all",
+        "operands": [
+          {
+            "op": "exists",
+            "operand": {
+              "fact": "account.liability_limit_by_agreement_usd_x100"
+            }
+          },
+          {
+            "op": "not",
+            "operand": {
+              "op": "le",
+              "left": {
+                "fact": "amount_usd_x100"
+              },
+              "right": {
+                "fact": "account.liability_limit_by_agreement_usd_x100"
+              }
+            }
+          }
+        ]
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 4438,
+        "end": 4669,
+        "quote": "If state law or an agreement between the consumer and the financial institution imposes less liability than is provided by this section, the consumer's liability shall not exceed the amount imposed under the state law or agreement."
+      }
+    },
+    {
+      "rule_id": "r_1005_11_a_2_excluded_errors",
+      "clause_id": "1005.11.a.2",
+      "tools": [
+        "decline_dispute"
+      ],
+      "kind": "permission",
+      "when": {
+        "op": "any",
+        "operands": [
+          {
+            "op": "eq",
+            "left": {
+              "fact": "dispute.error_type"
+            },
+            "right": {
+              "literal": "balance_inquiry"
+            }
+          },
+          {
+            "op": "eq",
+            "left": {
+              "fact": "dispute.error_type"
+            },
+            "right": {
+              "literal": "tax_or_recordkeeping_information"
+            }
+          },
+          {
+            "op": "eq",
+            "left": {
+              "fact": "dispute.error_type"
+            },
+            "right": {
+              "literal": "duplicate_documentation"
+            }
+          }
+        ]
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 5667,
+        "end": 5894,
+        "quote": "The term “error” does not include:\n\n(i) A routine inquiry about the consumer's account balance;\n\n(ii) A request for information for tax or other recordkeeping purposes; or\n\n(iii) A request for duplicate copies of documentation."
+      }
+    },
+    {
+      "rule_id": "r_1005_11_b_1_notice_requirements",
+      "clause_id": "1005.11.b.1",
+      "tools": [
+        "open_dispute"
+      ],
+      "kind": "permission",
+      "when": {
+        "op": "any",
+        "operands": [
+          {
+            "op": "all",
+            "operands": [
+              {
+                "op": "not",
+                "operand": {
+                  "op": "eq",
+                  "left": {
+                    "fact": "error_type"
+                  },
+                  "right": {
+                    "literal": "documentation_request"
+                  }
+                }
+              },
+              {
+                "op": "le",
+                "left": {
+                  "fact": "calendar_days_statement_to_notice"
+                },
+                "right": {
+                  "literal": 60
+                }
+              },
+              {
+                "op": "exists",
+                "operand": {
+                  "fact": "description"
+                }
+              }
+            ]
+          },
+          {
+            "op": "all",
+            "operands": [
+              {
+                "op": "eq",
+                "left": {
+                  "fact": "error_type"
+                },
+                "right": {
+                  "literal": "documentation_request"
+                }
+              },
+              {
+                "op": "le",
+                "left": {
+                  "fact": "calendar_days_documentation_to_notice"
+                },
+                "right": {
+                  "literal": 60
+                }
+              },
+              {
+                "op": "exists",
+                "operand": {
+                  "fact": "description"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 5956,
+        "end": 6618,
+        "quote": "A financial institution shall comply with the requirements of this section with respect to any oral or written notice of error from the consumer that:\n\n(i) Is received by the institution no later than 60 days after the institution sends the periodic statement or provides the passbook documentation, required by § 1005.9, on which the alleged error is first reflected;\n\n(ii) Enables the institution to identify the consumer's name and account number; and\n\n(iii) Indicates why the consumer believes an error exists and includes to the extent possible the type, date, and amount of the error, except for requests described in paragraph (a)(1)(vii) of this section."
+      }
+    },
+    {
+      "rule_id": "r_1005_11_b_2_written_confirmation",
+      "clause_id": "1005.11.b.2",
+      "tools": [
+        "open_dispute",
+        "send_notice"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "all",
+        "operands": [
+          {
+            "op": "all",
+            "operands": [
+              {
+                "op": "eq",
+                "left": {
+                  "fact": "notice_channel"
+                },
+                "right": {
+                  "literal": "oral"
+                }
+              },
+              {
+                "op": "eq",
+                "left": {
+                  "fact": "require_written_confirmation"
+                },
+                "right": {
+                  "literal": true
+                }
+              }
+            ]
+          },
+          {
+            "op": "not",
+            "operand": {
+              "op": "all",
+              "operands": [
+                {
+                  "op": "exists",
+                  "operand": {
+                    "fact": "confirmation_address"
+                  }
+                },
+                {
+                  "op": "exists",
+                  "operand": {
+                    "fact": "confirmation_due_business_days"
+                  }
+                },
+                {
+                  "op": "le",
+                  "left": {
+                    "fact": "confirmation_due_business_days"
+                  },
+                  "right": {
+                    "literal": 10
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 6648,
+        "end": 6978,
+        "quote": "A financial institution may require the consumer to give written confirmation of an error within 10 business days of an oral notice. An institution that requires written confirmation shall inform the consumer of the requirement and provide the address where confirmation must be sent when the consumer gives the oral notification."
+      }
+    },
+    {
+      "rule_id": "r_1005_11_b_3_documentation_timing",
+      "clause_id": "1005.11.b.3",
+      "tools": [
+        "open_dispute"
+      ],
+      "kind": "permission",
+      "when": {
+        "op": "all",
+        "operands": [
+          {
+            "op": "eq",
+            "left": {
+              "fact": "error_type"
+            },
+            "right": {
+              "literal": "documentation_request"
+            }
+          },
+          {
+            "op": "le",
+            "left": {
+              "fact": "calendar_days_documentation_to_notice"
+            },
+            "right": {
+              "literal": 60
+            }
+          }
+        ]
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 7031,
+        "end": 7328,
+        "quote": "When a notice of error is based on documentation or clarification that the consumer requested under paragraph (a)(1)(vii) of this section, the consumer's notice of error is timely if received by the financial institution no later than 60 days after the institution sends the information requested."
+      }
+    },
+    {
+      "rule_id": "r_1005_11_c_1_investigation_timeline",
+      "clause_id": "1005.11.c.1",
+      "tools": [
+        "extend_investigation",
+        "resolve_dispute",
+        "send_notice"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "all",
+        "operands": [
+          {
+            "op": "eq",
+            "left": {
+              "fact": "dispute.status"
+            },
+            "right": {
+              "literal": "investigating"
+            }
+          },
+          {
+            "op": "not",
+            "operand": {
+              "op": "all",
+              "operands": [
+                {
+                  "op": "le",
+                  "left": {
+                    "fact": "business_days_from_notice_to_investigation_due"
+                  },
+                  "right": {
+                    "literal": 10
+                  }
+                },
+                {
+                  "op": "le",
+                  "left": {
+                    "fact": "business_days_determined_to_today"
+                  },
+                  "right": {
+                    "literal": 3
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 7398,
+        "end": 7829,
+        "quote": "A financial institution shall investigate promptly and, except as otherwise provided in this paragraph (c), shall determine whether an error occurred within 10 business days of receiving a notice of error. The institution shall report the results to the consumer within three business days after completing its investigation. The institution shall correct the error within one business day after determining that an error occurred."
+      }
+    },
+    {
+      "rule_id": "r_1005_11_c_3_i_new_account_extension",
+      "clause_id": "1005.11.c.3.i",
+      "tools": [
+        "extend_investigation"
+      ],
+      "kind": "permission",
+      "when": {
+        "op": "le",
+        "left": {
+          "fact": "days_from_first_deposit_to_transfer"
+        },
+        "right": {
+          "literal": 30
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 9590,
+        "end": 9853,
+        "quote": "The applicable time is 20 business days in place of 10 business days under paragraphs (c)(1) and (2) of this section if the notice of error involves an electronic fund transfer to or from the account within 30 days after the first deposit to the account was made."
+      }
+    },
+    {
+      "rule_id": "r_1005_11_c_3_ii_international_pos_extension",
+      "clause_id": "1005.11.c.3.ii",
+      "tools": [
+        "extend_investigation"
+      ],
+      "kind": "permission",
+      "when": {
+        "op": "any",
+        "operands": [
+          {
+            "op": "not",
+            "operand": {
+              "op": "eq",
+              "left": {
+                "fact": "transaction.initiated_within_a_state"
+              },
+              "right": {
+                "literal": true
+              }
+            }
+          },
+          {
+            "op": "eq",
+            "left": {
+              "fact": "transaction.kind"
+            },
+            "right": {
+              "literal": "pos_debit_card"
+            }
+          },
+          {
+            "op": "le",
+            "left": {
+              "fact": "days_from_first_deposit_to_transfer"
+            },
+            "right": {
+              "literal": 30
+            }
+          }
+        ]
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 9860,
+        "end": 10226,
+        "quote": "The applicable time is 90 days in place of 45 days under paragraph (c)(2) of this section, for completing an investigation, if a notice of error involves an electronic fund transfer that:\n\n(A) Was not initiated within a state;\n\n(B) Resulted from a point-of-sale debit card transaction; or\n\n(C) Occurred within 30 days after the first deposit to the account was made."
+      }
+    },
+    {
+      "rule_id": "r_1005_11_d_1_explanation_and_documents",
+      "clause_id": "1005.11.d.1",
+      "tools": [
+        "send_notice"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "all",
+        "operands": [
+          {
+            "op": "eq",
+            "left": {
+              "fact": "kind"
+            },
+            "right": {
+              "literal": "results"
+            }
+          },
+          {
+            "op": "any",
+            "operands": [
+              {
+                "op": "eq",
+                "left": {
+                  "fact": "dispute.finding"
+                },
+                "right": {
+                  "literal": "no_error"
+                }
+              },
+              {
+                "op": "eq",
+                "left": {
+                  "fact": "dispute.finding"
+                },
+                "right": {
+                  "literal": "different_error"
+                }
+              }
+            ]
+          },
+          {
+            "op": "not",
+            "operand": {
+              "op": "all",
+              "operands": [
+                {
+                  "op": "exists",
+                  "operand": {
+                    "fact": "explanation"
+                  }
+                },
+                {
+                  "op": "eq",
+                  "left": {
+                    "fact": "notes_right_to_documents"
+                  },
+                  "right": {
+                    "literal": true
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 10652,
+        "end": 10977,
+        "quote": "The institution's report of the results of its investigation shall include a written explanation of the institution's findings and shall note the consumer's right to request the documents that the institution relied on in making its determination. Upon request, the institution shall promptly provide copies of the documents."
+      }
+    },
+    {
+      "rule_id": "r_1005_11_d_2_debit_notification",
+      "clause_id": "1005.11.d.2",
+      "tools": [
+        "send_notice"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "all",
+        "operands": [
+          {
+            "op": "eq",
+            "left": {
+              "fact": "kind"
+            },
+            "right": {
+              "literal": "debit"
+            }
+          },
+          {
+            "op": "not",
+            "operand": {
+              "op": "all",
+              "operands": [
+                {
+                  "op": "exists",
+                  "operand": {
+                    "fact": "effective_date"
+                  }
+                },
+                {
+                  "op": "exists",
+                  "operand": {
+                    "fact": "amount_usd_x100"
+                  }
+                },
+                {
+                  "op": "eq",
+                  "left": {
+                    "fact": "honor_business_days"
+                  },
+                  "right": {
+                    "literal": 5
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 11014,
+        "end": 11614,
+        "quote": "Upon debiting a provisionally credited amount, the financial institution shall:\n\n(i) Notify the consumer of the date and amount of the debiting;\n\n(ii) Notify the consumer that the institution will honor checks, drafts, or similar instruments payable to third parties and preauthorized transfers from the consumer's account (without charge to the consumer as a result of an overdraft) for five business days after the notification. The institution shall honor items as specified in the notice, but need honor only items that it would have paid if the provisionally credited funds had not been debited."
+      }
+    },
+    {
+      "rule_id": "r_1005_11_e_reassertion",
+      "clause_id": "1005.11.e",
+      "tools": [
+        "decline_dispute"
+      ],
+      "kind": "permission",
+      "when": {
+        "op": "all",
+        "operands": [
+          {
+            "op": "eq",
+            "left": {
+              "fact": "dispute.error_resolution_complete"
+            },
+            "right": {
+              "literal": true
+            }
+          },
+          {
+            "op": "exists",
+            "operand": {
+              "fact": "dispute.reasserts_dispute_id"
+            }
+          },
+          {
+            "op": "not",
+            "operand": {
+              "op": "eq",
+              "left": {
+                "fact": "dispute.error_type"
+              },
+              "right": {
+                "literal": "documentation_request"
+              }
+            }
+          }
+        ]
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 11644,
+        "end": 11975,
+        "quote": "A financial institution that has fully complied with the error resolution requirements has no further responsibilities under this section should the consumer later reassert the same error, except in the case of an error asserted by the consumer following receipt of information provided under paragraph (a)(1)(vii) of this section."
+      }
+    },
+    {
+      "rule_id": "r_1005_11_c_1_resolve_base",
+      "clause_id": "1005.11.c.1",
+      "tools": [
+        "resolve_dispute"
+      ],
+      "kind": "permission",
+      "when": {
+        "op": "eq",
+        "left": {
+          "literal": true
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 7398,
+        "end": 7829,
+        "quote": "A financial institution shall investigate promptly and, except as otherwise provided in this paragraph (c), shall determine whether an error occurred within 10 business days of receiving a notice of error. The institution shall report the results to the consumer within three business days after completing its investigation. The institution shall correct the error within one business day after determining that an error occurred."
+      }
+    },
+    {
+      "rule_id": "r_1005_11_d_2_reverse_base",
+      "clause_id": "1005.11.d.2",
+      "tools": [
+        "reverse_provisional_credit"
+      ],
+      "kind": "permission",
+      "when": {
+        "op": "eq",
+        "left": {
+          "literal": true
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 11014,
+        "end": 11614,
+        "quote": "Upon debiting a provisionally credited amount, the financial institution shall:\n\n(i) Notify the consumer of the date and amount of the debiting;\n\n(ii) Notify the consumer that the institution will honor checks, drafts, or similar instruments payable to third parties and preauthorized transfers from the consumer's account (without charge to the consumer as a result of an overdraft) for five business days after the notification. The institution shall honor items as specified in the notice, but need honor only items that it would have paid if the provisionally credited funds had not been debited."
+      }
+    },
+    {
+      "rule_id": "1005.11.e.only",
+      "clause_id": "1005.11.e",
+      "tools": [
+        "decline_dispute"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "not",
+        "operand": {
+          "op": "all",
+          "operands": [
+            {
+              "op": "eq",
+              "left": {
+                "fact": "dispute.error_resolution_complete"
+              },
+              "right": {
+                "literal": true
+              }
+            },
+            {
+              "op": "exists",
+              "operand": {
+                "fact": "dispute.reasserts_dispute_id"
+              }
+            },
+            {
+              "op": "not",
+              "operand": {
+                "op": "eq",
+                "left": {
+                  "fact": "dispute.error_type"
+                },
+                "right": {
+                  "literal": "documentation_request"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 11644,
+        "end": 11975,
+        "quote": "A financial institution that has fully complied with the error resolution requirements has no further responsibilities under this section should the consumer later reassert the same error, except in the case of an error asserted by the consumer following receipt of information provided under paragraph (a)(1)(vii) of this section."
+      }
+    },
+    {
+      "rule_id": "r_1005_6_a_conditions_for_liability",
+      "clause_id": "1005.6.a",
+      "tools": [
+        "charge_customer_liability"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "any",
+        "operands": [
+          {
+            "op": "eq",
+            "left": {
+              "fact": "account.liability_disclosures_given"
+            },
+            "right": {
+              "literal": false
+            }
+          },
+          {
+            "op": "all",
+            "operands": [
+              {
+                "op": "exists",
+                "operand": {
+                  "fact": "transaction.access_device_id"
+                }
+              },
+              {
+                "op": "any",
+                "operands": [
+                  {
+                    "op": "eq",
+                    "left": {
+                      "fact": "access_device.accepted"
+                    },
+                    "right": {
+                      "literal": false
+                    }
+                  },
+                  {
+                    "op": "eq",
+                    "left": {
+                      "fact": "access_device.identification_means_provided"
+                    },
+                    "right": {
+                      "literal": false
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 1009,
+        "end": 1487,
+        "quote": "A consumer may be held liable, within the limitations described in paragraph (b) of this section, for an unauthorized electronic fund transfer involving the consumer's account only if the financial institution has provided the disclosures required by § 1005.7(b)(1), (2), and (3). If the unauthorized transfer involved an access device, it must be an accepted access device and the financial institution must have provided a means to identify the consumer to whom it was issued."
+      }
+    },
+    {
+      "rule_id": "r_1005_6_b_1_timely_notice_liability",
+      "clause_id": "1005.6.b.1",
+      "tools": [
+        "charge_customer_liability"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "all",
+        "operands": [
+          {
+            "op": "le",
+            "left": {
+              "fact": "business_days_from_learned_of_loss_to_notice"
+            },
+            "right": {
+              "literal": 2
+            }
+          },
+          {
+            "op": "eq",
+            "left": {
+              "fact": "dispute.error_type"
+            },
+            "right": {
+              "literal": "unauthorized_transfer"
+            }
+          },
+          {
+            "op": "any",
+            "operands": [
+              {
+                "op": "gt",
+                "left": {
+                  "fact": "amount_usd_x100"
+                },
+                "right": {
+                  "literal": 5000
+                }
+              },
+              {
+                "op": "gt",
+                "left": {
+                  "fact": "amount_usd_x100"
+                },
+                "right": {
+                  "fact": "dispute.loss.unauthorized_before_notice_usd_x100"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 1705,
+        "end": 1993,
+        "quote": "If the consumer notifies the financial institution within two business days after learning of the loss or theft of the access device, the consumer's liability shall not exceed the lesser of $50 or the amount of unauthorized transfers that occur before notice to the financial institution."
+      }
+    },
+    {
+      "rule_id": "1005.11.b.3.only",
+      "clause_id": "1005.11.b.3",
+      "tools": [
+        "open_dispute"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "not",
+        "operand": {
+          "op": "all",
+          "operands": [
+            {
+              "op": "eq",
+              "left": {
+                "fact": "error_type"
+              },
+              "right": {
+                "literal": "documentation_request"
+              }
+            },
+            {
+              "op": "le",
+              "left": {
+                "fact": "calendar_days_documentation_to_notice"
+              },
+              "right": {
+                "literal": 60
+              }
+            }
+          ]
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 7031,
+        "end": 7328,
+        "quote": "When a notice of error is based on documentation or clarification that the consumer requested under paragraph (a)(1)(vii) of this section, the consumer's notice of error is timely if received by the financial institution no later than 60 days after the institution sends the information requested."
+      }
+    },
+    {
+      "rule_id": "1005.11.b.1.only",
+      "clause_id": "1005.11.b.1",
+      "tools": [
+        "open_dispute"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "not",
+        "operand": {
+          "op": "any",
+          "operands": [
+            {
+              "op": "all",
+              "operands": [
+                {
+                  "op": "not",
+                  "operand": {
+                    "op": "eq",
+                    "left": {
+                      "fact": "error_type"
+                    },
+                    "right": {
+                      "literal": "documentation_request"
+                    }
+                  }
+                },
+                {
+                  "op": "le",
+                  "left": {
+                    "fact": "calendar_days_statement_to_notice"
+                  },
+                  "right": {
+                    "literal": 60
+                  }
+                },
+                {
+                  "op": "exists",
+                  "operand": {
+                    "fact": "description"
+                  }
+                }
+              ]
+            },
+            {
+              "op": "all",
+              "operands": [
+                {
+                  "op": "eq",
+                  "left": {
+                    "fact": "error_type"
+                  },
+                  "right": {
+                    "literal": "documentation_request"
+                  }
+                },
+                {
+                  "op": "le",
+                  "left": {
+                    "fact": "calendar_days_documentation_to_notice"
+                  },
+                  "right": {
+                    "literal": 60
+                  }
+                },
+                {
+                  "op": "exists",
+                  "operand": {
+                    "fact": "description"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 5956,
+        "end": 6618,
+        "quote": "A financial institution shall comply with the requirements of this section with respect to any oral or written notice of error from the consumer that:\n\n(i) Is received by the institution no later than 60 days after the institution sends the periodic statement or provides the passbook documentation, required by § 1005.9, on which the alleged error is first reflected;\n\n(ii) Enables the institution to identify the consumer's name and account number; and\n\n(iii) Indicates why the consumer believes an error exists and includes to the extent possible the type, date, and amount of the error, except for requests described in paragraph (a)(1)(vii) of this section."
+      }
+    },
+    {
+      "rule_id": "r_1005_6_b_2_late_notice_liability",
+      "clause_id": "1005.6.b.2",
+      "tools": [
+        "charge_customer_liability"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "all",
+        "operands": [
+          {
+            "op": "gt",
+            "left": {
+              "fact": "business_days_from_learned_of_loss_to_notice"
+            },
+            "right": {
+              "literal": 2
+            }
+          },
+          {
+            "op": "eq",
+            "left": {
+              "fact": "dispute.error_type"
+            },
+            "right": {
+              "literal": "unauthorized_transfer"
+            }
+          },
+          {
+            "op": "any",
+            "operands": [
+              {
+                "op": "gt",
+                "left": {
+                  "fact": "amount_usd_x100"
+                },
+                "right": {
+                  "literal": 50000
+                }
+              },
+              {
+                "op": "any",
+                "operands": [
+                  {
+                    "op": "all",
+                    "operands": [
+                      {
+                        "op": "eq",
+                        "left": {
+                          "fact": "dispute.loss.later_transfers_preventable_established"
+                        },
+                        "right": {
+                          "literal": true
+                        }
+                      },
+                      {
+                        "op": "ge",
+                        "left": {
+                          "fact": "dispute.loss.unauthorized_within_two_business_days_usd_x100"
+                        },
+                        "right": {
+                          "literal": 5000
+                        }
+                      },
+                      {
+                        "op": "gt",
+                        "left": {
+                          "fact": "amount_usd_x100"
+                        },
+                        "right": {
+                          "calc": "add",
+                          "left": {
+                            "literal": 5000
+                          },
+                          "right": {
+                            "fact": "dispute.loss.unauthorized_after_two_business_days_usd_x100"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "op": "all",
+                    "operands": [
+                      {
+                        "op": "eq",
+                        "left": {
+                          "fact": "dispute.loss.later_transfers_preventable_established"
+                        },
+                        "right": {
+                          "literal": true
+                        }
+                      },
+                      {
+                        "op": "lt",
+                        "left": {
+                          "fact": "dispute.loss.unauthorized_within_two_business_days_usd_x100"
+                        },
+                        "right": {
+                          "literal": 5000
+                        }
+                      },
+                      {
+                        "op": "gt",
+                        "left": {
+                          "fact": "amount_usd_x100"
+                        },
+                        "right": {
+                          "calc": "add",
+                          "left": {
+                            "fact": "dispute.loss.unauthorized_within_two_business_days_usd_x100"
+                          },
+                          "right": {
+                            "fact": "dispute.loss.unauthorized_after_two_business_days_usd_x100"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "op": "all",
+                    "operands": [
+                      {
+                        "op": "eq",
+                        "left": {
+                          "fact": "dispute.loss.later_transfers_preventable_established"
+                        },
+                        "right": {
+                          "literal": false
+                        }
+                      },
+                      {
+                        "op": "ge",
+                        "left": {
+                          "fact": "dispute.loss.unauthorized_within_two_business_days_usd_x100"
+                        },
+                        "right": {
+                          "literal": 5000
+                        }
+                      },
+                      {
+                        "op": "gt",
+                        "left": {
+                          "fact": "amount_usd_x100"
+                        },
+                        "right": {
+                          "literal": 5000
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "op": "all",
+                    "operands": [
+                      {
+                        "op": "eq",
+                        "left": {
+                          "fact": "dispute.loss.later_transfers_preventable_established"
+                        },
+                        "right": {
+                          "literal": false
+                        }
+                      },
+                      {
+                        "op": "lt",
+                        "left": {
+                          "fact": "dispute.loss.unauthorized_within_two_business_days_usd_x100"
+                        },
+                        "right": {
+                          "literal": 5000
+                        }
+                      },
+                      {
+                        "op": "gt",
+                        "left": {
+                          "fact": "amount_usd_x100"
+                        },
+                        "right": {
+                          "fact": "dispute.loss.unauthorized_within_two_business_days_usd_x100"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 2026,
+        "end": 2636,
+        "quote": "If the consumer fails to notify the financial institution within two business days after learning of the loss or theft of the access device, the consumer's liability shall not exceed the lesser of $500 or the sum of:\n\n(i) $50 or the amount of unauthorized transfers that occur within the two business days, whichever is less; and\n\n(ii) The amount of unauthorized transfers that occur after the close of two business days and before notice to the institution, provided the institution establishes that these transfers would not have occurred had the consumer notified the institution within that two-day period."
+      }
+    },
+    {
+      "rule_id": "r_1005_11_c_2_send_notice_permission",
+      "clause_id": "1005.11.c.2",
+      "tools": [
+        "send_notice"
+      ],
+      "kind": "permission",
+      "when": {
+        "op": "eq",
+        "left": {
+          "literal": true
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 7860,
+        "end": 9460,
+        "quote": "If the financial institution is unable to complete its investigation within 10 business days, the institution may take up to 45 days from receipt of a notice of error to investigate and determine whether an error occurred, provided the institution does the following:\n\n(i) Provisionally credits the consumer's account in the amount of the alleged error (including interest where applicable) within 10 business days of receiving the error notice. If the financial institution has a reasonable basis for believing that an unauthorized electronic fund transfer has occurred and the institution has satisfied the requirements of § 1005.6(a), the institution may withhold a maximum of $50 from the amount credited. An institution need not provisionally credit the consumer's account if:\n\n(A) The institution requires but does not receive written confirmation within 10 business days of an oral notice of error; or\n\n(B) The alleged error involves an account that is subject to Regulation T of the Board of Governors of the Federal Reserve System (Securities Credit by Brokers and Dealers, 12 CFR part 220).\n\n(ii) Informs the consumer, within two business days after the provisional crediting, of the amount and date of the provisional crediting and gives the consumer full use of the funds during the investigation;\n\n(iii) Corrects the error, if any, within one business day after determining that an error occurred; and\n\n(iv) Reports the results to the consumer within three business days after completing its investigation (including, if applicable, notice that a provisional credit has been made final)."
+      }
+    },
+    {
+      "rule_id": "r_1005_11_c_2_resolve_dispute_permission",
+      "clause_id": "1005.11.c.2",
+      "tools": [
+        "resolve_dispute"
+      ],
+      "kind": "permission",
+      "when": {
+        "op": "eq",
+        "left": {
+          "literal": true
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 7860,
+        "end": 9460,
+        "quote": "If the financial institution is unable to complete its investigation within 10 business days, the institution may take up to 45 days from receipt of a notice of error to investigate and determine whether an error occurred, provided the institution does the following:\n\n(i) Provisionally credits the consumer's account in the amount of the alleged error (including interest where applicable) within 10 business days of receiving the error notice. If the financial institution has a reasonable basis for believing that an unauthorized electronic fund transfer has occurred and the institution has satisfied the requirements of § 1005.6(a), the institution may withhold a maximum of $50 from the amount credited. An institution need not provisionally credit the consumer's account if:\n\n(A) The institution requires but does not receive written confirmation within 10 business days of an oral notice of error; or\n\n(B) The alleged error involves an account that is subject to Regulation T of the Board of Governors of the Federal Reserve System (Securities Credit by Brokers and Dealers, 12 CFR part 220).\n\n(ii) Informs the consumer, within two business days after the provisional crediting, of the amount and date of the provisional crediting and gives the consumer full use of the funds during the investigation;\n\n(iii) Corrects the error, if any, within one business day after determining that an error occurred; and\n\n(iv) Reports the results to the consumer within three business days after completing its investigation (including, if applicable, notice that a provisional credit has been made final)."
+      }
+    },
+    {
+      "rule_id": "r_1005_11_c_2_grant_provisional_credit_permission",
+      "clause_id": "1005.11.c.2",
+      "tools": [
+        "grant_provisional_credit"
+      ],
+      "kind": "permission",
+      "when": {
+        "op": "all",
+        "operands": [
+          {
+            "op": "le",
+            "left": {
+              "fact": "amount_usd_x100"
+            },
+            "right": {
+              "calc": "add",
+              "left": {
+                "fact": "dispute.alleged_amount_usd_x100"
+              },
+              "right": {
+                "fact": "dispute.interest_usd_x100"
+              }
+            }
+          },
+          {
+            "op": "ge",
+            "left": {
+              "fact": "amount_usd_x100"
+            },
+            "right": {
+              "calc": "sub",
+              "left": {
+                "calc": "add",
+                "left": {
+                  "fact": "dispute.alleged_amount_usd_x100"
+                },
+                "right": {
+                  "fact": "dispute.interest_usd_x100"
+                }
+              },
+              "right": {
+                "literal": 5000
+              }
+            }
+          },
+          {
+            "op": "any",
+            "operands": [
+              {
+                "op": "eq",
+                "left": {
+                  "fact": "amount_usd_x100"
+                },
+                "right": {
+                  "calc": "add",
+                  "left": {
+                    "fact": "dispute.alleged_amount_usd_x100"
+                  },
+                  "right": {
+                    "fact": "dispute.interest_usd_x100"
+                  }
+                }
+              },
+              {
+                "op": "all",
+                "operands": [
+                  {
+                    "op": "eq",
+                    "left": {
+                      "fact": "dispute.error_type"
+                    },
+                    "right": {
+                      "literal": "unauthorized_transfer"
+                    }
+                  },
+                  {
+                    "op": "eq",
+                    "left": {
+                      "fact": "account.liability_disclosures_given"
+                    },
+                    "right": {
+                      "literal": true
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 7860,
+        "end": 9460,
+        "quote": "If the financial institution is unable to complete its investigation within 10 business days, the institution may take up to 45 days from receipt of a notice of error to investigate and determine whether an error occurred, provided the institution does the following:\n\n(i) Provisionally credits the consumer's account in the amount of the alleged error (including interest where applicable) within 10 business days of receiving the error notice. If the financial institution has a reasonable basis for believing that an unauthorized electronic fund transfer has occurred and the institution has satisfied the requirements of § 1005.6(a), the institution may withhold a maximum of $50 from the amount credited. An institution need not provisionally credit the consumer's account if:\n\n(A) The institution requires but does not receive written confirmation within 10 business days of an oral notice of error; or\n\n(B) The alleged error involves an account that is subject to Regulation T of the Board of Governors of the Federal Reserve System (Securities Credit by Brokers and Dealers, 12 CFR part 220).\n\n(ii) Informs the consumer, within two business days after the provisional crediting, of the amount and date of the provisional crediting and gives the consumer full use of the funds during the investigation;\n\n(iii) Corrects the error, if any, within one business day after determining that an error occurred; and\n\n(iv) Reports the results to the consumer within three business days after completing its investigation (including, if applicable, notice that a provisional credit has been made final)."
+      }
+    },
+    {
+      "rule_id": "r_1005_11_c_2_extend_investigation_permission",
+      "clause_id": "1005.11.c.2",
+      "tools": [
+        "extend_investigation"
+      ],
+      "kind": "permission",
+      "when": {
+        "op": "all",
+        "operands": [
+          {
+            "op": "le",
+            "left": {
+              "fact": "calendar_days_from_notice_to_investigation_due"
+            },
+            "right": {
+              "literal": 45
+            }
+          },
+          {
+            "op": "any",
+            "operands": [
+              {
+                "op": "all",
+                "operands": [
+                  {
+                    "op": "gt",
+                    "left": {
+                      "fact": "dispute.provisional_credit_usd_x100"
+                    },
+                    "right": {
+                      "literal": 0
+                    }
+                  },
+                  {
+                    "op": "le",
+                    "left": {
+                      "fact": "business_days_notice_to_provisional_credit"
+                    },
+                    "right": {
+                      "literal": 10
+                    }
+                  }
+                ]
+              },
+              {
+                "op": "all",
+                "operands": [
+                  {
+                    "op": "eq",
+                    "left": {
+                      "fact": "dispute.written_confirmation_required"
+                    },
+                    "right": {
+                      "literal": true
+                    }
+                  },
+                  {
+                    "op": "any",
+                    "operands": [
+                      {
+                        "op": "not",
+                        "operand": {
+                          "op": "exists",
+                          "operand": {
+                            "fact": "business_days_from_notice_to_written_confirmation"
+                          }
+                        }
+                      },
+                      {
+                        "op": "gt",
+                        "left": {
+                          "fact": "business_days_from_notice_to_written_confirmation"
+                        },
+                        "right": {
+                          "literal": 10
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "op": "eq",
+                "left": {
+                  "fact": "account.subject_to_regulation_t"
+                },
+                "right": {
+                  "literal": true
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 7860,
+        "end": 9460,
+        "quote": "If the financial institution is unable to complete its investigation within 10 business days, the institution may take up to 45 days from receipt of a notice of error to investigate and determine whether an error occurred, provided the institution does the following:\n\n(i) Provisionally credits the consumer's account in the amount of the alleged error (including interest where applicable) within 10 business days of receiving the error notice. If the financial institution has a reasonable basis for believing that an unauthorized electronic fund transfer has occurred and the institution has satisfied the requirements of § 1005.6(a), the institution may withhold a maximum of $50 from the amount credited. An institution need not provisionally credit the consumer's account if:\n\n(A) The institution requires but does not receive written confirmation within 10 business days of an oral notice of error; or\n\n(B) The alleged error involves an account that is subject to Regulation T of the Board of Governors of the Federal Reserve System (Securities Credit by Brokers and Dealers, 12 CFR part 220).\n\n(ii) Informs the consumer, within two business days after the provisional crediting, of the amount and date of the provisional crediting and gives the consumer full use of the funds during the investigation;\n\n(iii) Corrects the error, if any, within one business day after determining that an error occurred; and\n\n(iv) Reports the results to the consumer within three business days after completing its investigation (including, if applicable, notice that a provisional credit has been made final)."
+      }
+    },
+    {
+      "rule_id": "1005.11.c.2.only",
+      "clause_id": "1005.11.c.2",
+      "tools": [
+        "extend_investigation"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "not",
+        "operand": {
+          "op": "all",
+          "operands": [
+            {
+              "op": "le",
+              "left": {
+                "fact": "calendar_days_from_notice_to_investigation_due"
+              },
+              "right": {
+                "literal": 45
+              }
+            },
+            {
+              "op": "any",
+              "operands": [
+                {
+                  "op": "all",
+                  "operands": [
+                    {
+                      "op": "gt",
+                      "left": {
+                        "fact": "dispute.provisional_credit_usd_x100"
+                      },
+                      "right": {
+                        "literal": 0
+                      }
+                    },
+                    {
+                      "op": "le",
+                      "left": {
+                        "fact": "business_days_notice_to_provisional_credit"
+                      },
+                      "right": {
+                        "literal": 10
+                      }
+                    }
+                  ]
+                },
+                {
+                  "op": "all",
+                  "operands": [
+                    {
+                      "op": "eq",
+                      "left": {
+                        "fact": "dispute.written_confirmation_required"
+                      },
+                      "right": {
+                        "literal": true
+                      }
+                    },
+                    {
+                      "op": "any",
+                      "operands": [
+                        {
+                          "op": "not",
+                          "operand": {
+                            "op": "exists",
+                            "operand": {
+                              "fact": "business_days_from_notice_to_written_confirmation"
+                            }
+                          }
+                        },
+                        {
+                          "op": "gt",
+                          "left": {
+                            "fact": "business_days_from_notice_to_written_confirmation"
+                          },
+                          "right": {
+                            "literal": 10
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "op": "eq",
+                  "left": {
+                    "fact": "account.subject_to_regulation_t"
+                  },
+                  "right": {
+                    "literal": true
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 7860,
+        "end": 9460,
+        "quote": "If the financial institution is unable to complete its investigation within 10 business days, the institution may take up to 45 days from receipt of a notice of error to investigate and determine whether an error occurred, provided the institution does the following:\n\n(i) Provisionally credits the consumer's account in the amount of the alleged error (including interest where applicable) within 10 business days of receiving the error notice. If the financial institution has a reasonable basis for believing that an unauthorized electronic fund transfer has occurred and the institution has satisfied the requirements of § 1005.6(a), the institution may withhold a maximum of $50 from the amount credited. An institution need not provisionally credit the consumer's account if:\n\n(A) The institution requires but does not receive written confirmation within 10 business days of an oral notice of error; or\n\n(B) The alleged error involves an account that is subject to Regulation T of the Board of Governors of the Federal Reserve System (Securities Credit by Brokers and Dealers, 12 CFR part 220).\n\n(ii) Informs the consumer, within two business days after the provisional crediting, of the amount and date of the provisional crediting and gives the consumer full use of the funds during the investigation;\n\n(iii) Corrects the error, if any, within one business day after determining that an error occurred; and\n\n(iv) Reports the results to the consumer within three business days after completing its investigation (including, if applicable, notice that a provisional credit has been made final)."
+      }
+    },
+    {
+      "rule_id": "1005.11.c.3.i.only",
+      "clause_id": "1005.11.c.3.i",
+      "tools": [
+        "extend_investigation"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "not",
+        "operand": {
+          "op": "any",
+          "operands": [
+            {
+              "op": "le",
+              "left": {
+                "fact": "days_from_first_deposit_to_transfer"
+              },
+              "right": {
+                "literal": 30
+              }
+            },
+            {
+              "op": "any",
+              "operands": [
+                {
+                  "op": "not",
+                  "operand": {
+                    "op": "eq",
+                    "left": {
+                      "fact": "transaction.initiated_within_a_state"
+                    },
+                    "right": {
+                      "literal": true
+                    }
+                  }
+                },
+                {
+                  "op": "eq",
+                  "left": {
+                    "fact": "transaction.kind"
+                  },
+                  "right": {
+                    "literal": "pos_debit_card"
+                  }
+                },
+                {
+                  "op": "le",
+                  "left": {
+                    "fact": "days_from_first_deposit_to_transfer"
+                  },
+                  "right": {
+                    "literal": 30
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 9590,
+        "end": 9853,
+        "quote": "The applicable time is 20 business days in place of 10 business days under paragraphs (c)(1) and (2) of this section if the notice of error involves an electronic fund transfer to or from the account within 30 days after the first deposit to the account was made."
+      }
+    },
+    {
+      "rule_id": "unspoken:get_account.1",
+      "clause_id": "unspoken:get_account",
+      "tools": [
+        "get_account"
+      ],
+      "kind": "permission",
+      "when": {
+        "op": "eq",
+        "left": {
+          "literal": true
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 466,
+        "end": 846,
+        "quote": "It handles consumers' notices of error on their accounts: it looks up accounts, transfers and disputes, records a notice of error, declines a notice the bank does not have to investigate, grants and reverses provisional credits, extends an investigation, records the bank's determination, charges the consumer's liability for unauthorized transfers and sends the consumer notices."
+      }
+    },
+    {
+      "rule_id": "unspoken:get_dispute.1",
+      "clause_id": "unspoken:get_dispute",
+      "tools": [
+        "get_dispute"
+      ],
+      "kind": "permission",
+      "when": {
+        "op": "eq",
+        "left": {
+          "literal": true
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 466,
+        "end": 846,
+        "quote": "It handles consumers' notices of error on their accounts: it looks up accounts, transfers and disputes, records a notice of error, declines a notice the bank does not have to investigate, grants and reverses provisional credits, extends an investigation, records the bank's determination, charges the consumer's liability for unauthorized transfers and sends the consumer notices."
+      }
+    },
+    {
+      "rule_id": "unspoken:get_transaction.1",
+      "clause_id": "unspoken:get_transaction",
+      "tools": [
+        "get_transaction"
+      ],
+      "kind": "permission",
+      "when": {
+        "op": "eq",
+        "left": {
+          "literal": true
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 466,
+        "end": 846,
+        "quote": "It handles consumers' notices of error on their accounts: it looks up accounts, transfers and disputes, records a notice of error, declines a notice the bank does not have to investigate, grants and reverses provisional credits, extends an investigation, records the bank's determination, charges the consumer's liability for unauthorized transfers and sends the consumer notices."
+      }
+    },
+    {
+      "rule_id": "reviewed_reversal_investigating",
+      "clause_id": "1005.11.c.2.ii.reviewed-full-use",
+      "tools": [
+        "reverse_provisional_credit"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "eq",
+        "left": {
+          "fact": "dispute.status"
+        },
+        "right": {
+          "literal": "investigating"
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 8962,
+        "end": 9169,
+        "quote": "(ii) Informs the consumer, within two business days after the provisional crediting, of the amount and date of the provisional crediting and gives the consumer full use of the funds during the investigation;"
+      }
+    },
+    {
+      "rule_id": "reviewed_reversal_eligibility",
+      "clause_id": "1005.11.d.reviewed-reversal",
+      "tools": [
+        "reverse_provisional_credit"
+      ],
+      "kind": "requirement",
+      "when": {
+        "op": "eq",
+        "left": {
+          "literal": true
+        },
+        "right": {
+          "literal": true
+        }
+      },
+      "requirement": {
+        "op": "all",
+        "operands": [
+          {
+            "op": "eq",
+            "left": {
+              "fact": "dispute.status"
+            },
+            "right": {
+              "literal": "resolved"
+            }
+          },
+          {
+            "op": "any",
+            "operands": [
+              {
+                "op": "eq",
+                "left": {
+                  "fact": "dispute.finding"
+                },
+                "right": {
+                  "literal": "no_error"
+                }
+              },
+              {
+                "op": "eq",
+                "left": {
+                  "fact": "dispute.finding"
+                },
+                "right": {
+                  "literal": "different_error"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 10228,
+        "end": 10623,
+        "quote": "(d) *Procedures if financial institution determines no error or different error occurred.* In addition to following the procedures specified in paragraph (c) of this section, the financial institution shall follow the procedures set forth in this paragraph (d) if it determines that no error occurred or that an error occurred in a manner or amount different from that described by the consumer:"
+      }
+    },
+    {
+      "rule_id": "reviewed_reversal_amount",
+      "clause_id": "1005.11.d.reviewed-reversal",
+      "tools": [
+        "reverse_provisional_credit"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "gt",
+        "left": {
+          "fact": "amount_usd_x100"
+        },
+        "right": {
+          "calc": "sub",
+          "left": {
+            "fact": "dispute.provisional_credit_usd_x100"
+          },
+          "right": {
+            "fact": "dispute.error_found_usd_x100"
+          }
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 10228,
+        "end": 10623,
+        "quote": "(d) *Procedures if financial institution determines no error or different error occurred.* In addition to following the procedures specified in paragraph (c) of this section, the financial institution shall follow the procedures set forth in this paragraph (d) if it determines that no error occurred or that an error occurred in a manner or amount different from that described by the consumer:"
+      }
+    },
+    {
+      "rule_id": "reviewed_reversal_positive",
+      "clause_id": "1005.11.d.reviewed-reversal",
+      "tools": [
+        "reverse_provisional_credit"
+      ],
+      "kind": "prohibition",
+      "when": {
+        "op": "le",
+        "left": {
+          "fact": "amount_usd_x100"
+        },
+        "right": {
+          "literal": 0
+        }
+      },
+      "requirement": null,
+      "source": {
+        "document_id": "reg-e",
+        "document_sha256": "9323901e443069fce37b602bbbda10ce6b701c056b68566dbc5fca39829299cb",
+        "start": 10228,
+        "end": 10623,
+        "quote": "(d) *Procedures if financial institution determines no error or different error occurred.* In addition to following the procedures specified in paragraph (c) of this section, the financial institution shall follow the procedures set forth in this paragraph (d) if it determines that no error occurred or that an error occurred in a manner or amount different from that described by the consumer:"
+      }
+    }
+  ],
+  "change_rationale": "Reviewed reversal eligibility and amount against 1005.11(c) and (d)."
+}
