@@ -228,6 +228,18 @@ Regulation says (`python examples/gdpr-requests/run.py` names each other call an
 labelled from the regulation beforehand as the regulation says, and `run.py` names the cause of each of the other 20
 (`python examples/reg-e/run.py`).
 
+**Release check for labelled cases.** `policyguard release-check examples/larkspur` passes; the same command
+with `examples/dot-refunds`, `examples/gdpr-requests` or `examples/reg-e` exits nonzero and lists the calls a gate
+wrongly allows or refuses. It checks the gate folder, database and independently supplied `labelled.json` together;
+`--gate OTHER_FOLDER` tests a candidate against the same cases. A release must have no known unsafe permission and
+no refused case labelled allow. The `wrong_refusal_kind` list is advisory: REQUIRE versus BLOCK may affect recovery
+even though neither executes the call. A passing set covers only its labelled cases and requires review of those
+labels; it is no claim of general policy or legal correctness.
+Use `--strict-kinds` to fail on these distinctions too: the Larkspur gate then fails because a cross-workspace refund
+labelled `never` escalates rather than being blocked. Review what an escalation can authorize before releasing it.
+This command checks an offline candidate before release; it does not activate or replace the separate refund-overlay
+administrator review flow.
+
 ### The conversation and earlier calls
 
 ```python

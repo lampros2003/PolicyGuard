@@ -27,12 +27,13 @@ BINDINGS: dict = {}
 # Modules that bring their own commands: `add_commands(commands, with_vocabulary)` adds the subparsers (calling
 # `with_vocabulary(parser)` on one that takes --domain / --domain-file) and returns {command name: handler}. A handler
 # gets (args, domain) and returns what the command prints as JSON, or None when it printed for itself.
-COMMAND_MODULES = ("journal", "queue", "cases", "adapters.commands")
+COMMAND_MODULES = ("journal", "queue", "cases", "release", "adapters.commands")
 CONFIG_HELP = ("The provider config naming the model: a JSON file, or the name of one that ships with PolicyGuard "
                f"({', '.join(shipped_providers())})")
 # The order of the commands in `policyguard --help`; a command not named here comes after them. `policyguard lab`
 # (the research and demonstration commands) is not listed.
-SHOWN = ("init", "compile", "draft-facts", "lint", "resolve", "cases", "cases-sign", "check", "diff", "decide", "gate",
+SHOWN = ("init", "compile", "draft-facts", "lint", "resolve", "cases", "cases-sign", "check", "release-check",
+         "diff", "decide", "gate",
          "mcp-proxy", "mcp-tools", "queue", "report", "install-opa")
 
 

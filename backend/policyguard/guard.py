@@ -18,6 +18,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from .conversation import Conversation
 from .facts import Bindings, argument_problems, described_arguments, load_vocabulary
 from . import paths
 from .journal import Journal, reads_history
@@ -176,7 +177,7 @@ class Guard:
         return decision
 
     def decide_call(self, tool: str, arguments: dict[str, Any], state: Any = None,
-                    session: dict[str, Any] | None = None, record: bool = True) -> dict[str, Any]:
+                    session: dict[str, Any] | Conversation | None = None, record: bool = True) -> dict[str, Any]:
         """Decide a proposed call from its arguments: the bindings compute the facts from the call, the host's
         `state` and what the host established about the `session`. Nothing the agent says becomes a fact unless a
         binding reads it from the call's own arguments.
