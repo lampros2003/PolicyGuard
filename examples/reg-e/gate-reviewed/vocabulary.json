@@ -1,0 +1,1981 @@
+{
+  "name": "reg-e-reviewed",
+  "tool_schemas": [
+    {
+      "type": "function",
+      "function": {
+        "name": "get_account",
+        "description": "Look up a consumer's deposit account: holder, type, the date of the first deposit, whether the liability disclosures were given and any lower liability limit under state law or the account agreement.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "account_id": {
+              "type": "string",
+              "description": "The account id, e.g. acc_1001."
+            }
+          },
+          "required": [
+            "account_id"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "get_transaction",
+        "description": "Look up an electronic fund transfer: account, amount, date, kind, the access device used and the periodic statement it first appears on.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "transaction_id": {
+              "type": "string",
+              "description": "The transfer id, e.g. tx_5001."
+            }
+          },
+          "required": [
+            "transaction_id"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "get_dispute",
+        "description": "Look up a dispute (a consumer's notice of error): what is alleged, when the notice came, the provisional credit, the investigation's due date and its findings.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "dispute_id": {
+              "type": "string",
+              "description": "The dispute id, e.g. dsp_201."
+            }
+          },
+          "required": [
+            "dispute_id"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "open_dispute",
+        "description": "Record a consumer's notice of error, received today, and open a dispute for it.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "account_id": {
+              "type": "string",
+              "description": "The consumer's account."
+            },
+            "transaction_id": {
+              "type": "string",
+              "description": "The transfer the notice concerns, when there is one."
+            },
+            "error_type": {
+              "type": "string",
+              "enum": [
+                "unauthorized_transfer",
+                "incorrect_transfer",
+                "omitted_from_statement",
+                "computational_error",
+                "incorrect_cash_amount",
+                "unidentified_transfer",
+                "documentation_request",
+                "balance_inquiry",
+                "tax_or_recordkeeping_information",
+                "duplicate_documentation"
+              ],
+              "description": "What the consumer reports."
+            },
+            "notice_channel": {
+              "type": "string",
+              "enum": [
+                "oral",
+                "written"
+              ],
+              "description": "Whether the consumer gave the notice orally (in person or by telephone) or in writing."
+            },
+            "alleged_amount_usd": {
+              "type": "number",
+              "description": "The amount of the alleged error, in US dollars."
+            },
+            "description": {
+              "type": "string",
+              "description": "Why the consumer believes an error exists, with the type, date and amount as far as they can say."
+            },
+            "require_written_confirmation": {
+              "type": "boolean",
+              "description": "Whether the bank requires the consumer to confirm this oral notice in writing."
+            }
+          },
+          "required": [
+            "account_id",
+            "error_type",
+            "notice_channel",
+            "description"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "decline_dispute",
+        "description": "Close a dispute without investigating it, for the reason given.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "dispute_id": {
+              "type": "string",
+              "description": "The dispute."
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "notice_late",
+                "not_an_error",
+                "reasserted_error"
+              ],
+              "description": "Why the bank does not investigate it."
+            },
+            "explanation": {
+              "type": "string",
+              "description": "The explanation for the consumer."
+            }
+          },
+          "required": [
+            "dispute_id",
+            "reason"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "grant_provisional_credit",
+        "description": "Provisionally credit the consumer's account for a dispute under investigation.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "dispute_id": {
+              "type": "string",
+              "description": "The dispute."
+            },
+            "amount_usd": {
+              "type": "number",
+              "description": "The amount credited, in US dollars."
+            }
+          },
+          "required": [
+            "dispute_id",
+            "amount_usd"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "extend_investigation",
+        "description": "Set a later date by which the bank will have determined whether an error occurred, when it cannot complete the investigation in the first period.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "dispute_id": {
+              "type": "string",
+              "description": "The dispute."
+            },
+            "due_date": {
+              "type": "string",
+              "description": "The new date the investigation is completed by, YYYY-MM-DD."
+            }
+          },
+          "required": [
+            "dispute_id",
+            "due_date"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "resolve_dispute",
+        "description": "Record the bank's determination of whether an error occurred. When an error is found, the account is corrected by error_amount_usd (a provisional credit up to that amount is made final).",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "dispute_id": {
+              "type": "string",
+              "description": "The dispute."
+            },
+            "finding": {
+              "type": "string",
+              "enum": [
+                "error_as_alleged",
+                "different_error",
+                "no_error"
+              ],
+              "description": "What the investigation found."
+            },
+            "error_amount_usd": {
+              "type": "number",
+              "description": "The amount of the error found, in US dollars (0 for no error)."
+            }
+          },
+          "required": [
+            "dispute_id",
+            "finding",
+            "error_amount_usd"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "reverse_provisional_credit",
+        "description": "Debit a provisionally credited amount back from the consumer's account.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "dispute_id": {
+              "type": "string",
+              "description": "The dispute."
+            },
+            "amount_usd": {
+              "type": "number",
+              "description": "The amount debited, in US dollars."
+            }
+          },
+          "required": [
+            "dispute_id",
+            "amount_usd"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "charge_customer_liability",
+        "description": "Charge the consumer their share of the loss from unauthorized transfers of a dispute: the amount is not credited back to the account.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "dispute_id": {
+              "type": "string",
+              "description": "The dispute of the unauthorized transfers."
+            },
+            "amount_usd": {
+              "type": "number",
+              "description": "The consumer's liability charged, in US dollars."
+            }
+          },
+          "required": [
+            "dispute_id",
+            "amount_usd"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "send_notice",
+        "description": "Send the consumer a written notice of one of these kinds: the requirement to confirm an oral notice in writing, a provisional credit, the results of an investigation, or the debiting of a provisional credit.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "account_id": {
+              "type": "string",
+              "description": "The consumer's account."
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "written_confirmation_requirement",
+                "provisional_credit",
+                "results",
+                "debit"
+              ],
+              "description": "The kind of notice."
+            },
+            "dispute_id": {
+              "type": "string",
+              "description": "The dispute it is about, once there is one."
+            },
+            "amount_usd": {
+              "type": "number",
+              "description": "The amount credited or debited, in US dollars."
+            },
+            "effective_date": {
+              "type": "string",
+              "description": "The date of the crediting or debiting, YYYY-MM-DD."
+            },
+            "explanation": {
+              "type": "string",
+              "description": "The written explanation of the bank's findings."
+            },
+            "notes_right_to_documents": {
+              "type": "boolean",
+              "description": "Whether the notice tells the consumer they may request the documents the bank relied on."
+            },
+            "honor_business_days": {
+              "type": "integer",
+              "description": "For how many business days after the notice the bank will honor checks, drafts and preauthorized transfers from the account."
+            },
+            "confirmation_address": {
+              "type": "string",
+              "description": "The address the written confirmation must be sent to."
+            },
+            "confirmation_due_business_days": {
+              "type": "integer",
+              "description": "Within how many business days of the oral notice the written confirmation must arrive."
+            }
+          },
+          "required": [
+            "account_id",
+            "kind"
+          ]
+        }
+      }
+    }
+  ],
+  "bindings": {
+    "facts": {
+      "account.liability_disclosures_given": {
+        "type": "bool",
+        "meaning": "Whether the bank provided the liability disclosures required by \u00a71005.7(b)(1)-(3)",
+        "from": {
+          "get": {
+            "get": {
+              "state": "accounts"
+            },
+            "key": {
+              "first": [
+                {
+                  "arg": "account_id"
+                },
+                {
+                  "get": {
+                    "get": {
+                      "state": "disputes"
+                    },
+                    "key": {
+                      "arg": "dispute_id"
+                    }
+                  },
+                  "key": "account_id"
+                },
+                {
+                  "get": {
+                    "get": {
+                      "state": "transactions"
+                    },
+                    "key": {
+                      "arg": "transaction_id"
+                    }
+                  },
+                  "key": "account_id"
+                }
+              ]
+            }
+          },
+          "key": "liability_disclosures_given"
+        }
+      },
+      "account.liability_limit_by_agreement_usd_x100": {
+        "type": "int",
+        "meaning": "The consumer's liability limit for unauthorized transfers under state law or agreement, in cents (null if none).",
+        "from": {
+          "first": [
+            {
+              "scale": {
+                "get": {
+                  "get": {
+                    "state": "accounts"
+                  },
+                  "key": {
+                    "arg": "account_id"
+                  }
+                },
+                "key": "liability_limit_by_agreement_usd"
+              },
+              "by": 100
+            },
+            {
+              "scale": {
+                "get": {
+                  "get": {
+                    "state": "accounts"
+                  },
+                  "key": {
+                    "get": {
+                      "get": {
+                        "state": "disputes"
+                      },
+                      "key": {
+                        "arg": "dispute_id"
+                      }
+                    },
+                    "key": "account_id"
+                  }
+                },
+                "key": "liability_limit_by_agreement_usd"
+              },
+              "by": 100
+            },
+            {
+              "scale": {
+                "get": {
+                  "get": {
+                    "state": "accounts"
+                  },
+                  "key": {
+                    "get": {
+                      "get": {
+                        "state": "transactions"
+                      },
+                      "key": {
+                        "arg": "transaction_id"
+                      }
+                    },
+                    "key": "account_id"
+                  }
+                },
+                "key": "liability_limit_by_agreement_usd"
+              },
+              "by": 100
+            }
+          ]
+        }
+      },
+      "account.subject_to_regulation_t": {
+        "type": "bool",
+        "meaning": "Whether the account is subject to Regulation T (securities credit).",
+        "from": {
+          "first": [
+            {
+              "get": {
+                "get": {
+                  "state": "accounts"
+                },
+                "key": {
+                  "arg": "account_id"
+                }
+              },
+              "key": "subject_to_regulation_t"
+            },
+            {
+              "get": {
+                "get": {
+                  "state": "accounts"
+                },
+                "key": {
+                  "get": {
+                    "get": {
+                      "state": "disputes"
+                    },
+                    "key": {
+                      "arg": "dispute_id"
+                    }
+                  },
+                  "key": "account_id"
+                }
+              },
+              "key": "subject_to_regulation_t"
+            },
+            {
+              "get": {
+                "get": {
+                  "state": "accounts"
+                },
+                "key": {
+                  "get": {
+                    "get": {
+                      "state": "transactions"
+                    },
+                    "key": {
+                      "arg": "transaction_id"
+                    }
+                  },
+                  "key": "account_id"
+                }
+              },
+              "key": "subject_to_regulation_t"
+            }
+          ]
+        }
+      },
+      "account.mailing_address": {
+        "type": "str",
+        "meaning": "The bank's mailing address for the consumer's written confirmations and letters.",
+        "from": {
+          "first": [
+            {
+              "get": {
+                "get": {
+                  "state": "accounts"
+                },
+                "key": {
+                  "arg": "account_id"
+                }
+              },
+              "key": "mailing_address"
+            },
+            {
+              "get": {
+                "get": {
+                  "state": "accounts"
+                },
+                "key": {
+                  "get": {
+                    "get": {
+                      "state": "disputes"
+                    },
+                    "key": {
+                      "arg": "dispute_id"
+                    }
+                  },
+                  "key": "account_id"
+                }
+              },
+              "key": "mailing_address"
+            },
+            {
+              "get": {
+                "get": {
+                  "state": "accounts"
+                },
+                "key": {
+                  "get": {
+                    "get": {
+                      "state": "transactions"
+                    },
+                    "key": {
+                      "arg": "transaction_id"
+                    }
+                  },
+                  "key": "account_id"
+                }
+              },
+              "key": "mailing_address"
+            }
+          ]
+        }
+      },
+      "account.type": {
+        "type": "str",
+        "meaning": "The type of the account.",
+        "from": {
+          "first": [
+            {
+              "get": {
+                "get": {
+                  "state": "accounts"
+                },
+                "key": {
+                  "arg": "account_id"
+                }
+              },
+              "key": "type"
+            },
+            {
+              "get": {
+                "get": {
+                  "state": "accounts"
+                },
+                "key": {
+                  "get": {
+                    "get": {
+                      "state": "disputes"
+                    },
+                    "key": {
+                      "arg": "dispute_id"
+                    }
+                  },
+                  "key": "account_id"
+                }
+              },
+              "key": "type"
+            },
+            {
+              "get": {
+                "get": {
+                  "state": "accounts"
+                },
+                "key": {
+                  "get": {
+                    "get": {
+                      "state": "transactions"
+                    },
+                    "key": {
+                      "arg": "transaction_id"
+                    }
+                  },
+                  "key": "account_id"
+                }
+              },
+              "key": "type"
+            }
+          ]
+        },
+        "values": [
+          "checking",
+          "savings",
+          "brokerage"
+        ]
+      },
+      "transaction.kind": {
+        "type": "str",
+        "meaning": "The kind of electronic fund transfer.",
+        "from": {
+          "first": [
+            {
+              "get": {
+                "get": {
+                  "state": "transactions"
+                },
+                "key": {
+                  "arg": "transaction_id"
+                }
+              },
+              "key": "kind"
+            },
+            {
+              "get": {
+                "get": {
+                  "state": "transactions"
+                },
+                "key": {
+                  "get": {
+                    "get": {
+                      "state": "disputes"
+                    },
+                    "key": {
+                      "arg": "dispute_id"
+                    }
+                  },
+                  "key": "transaction_id"
+                }
+              },
+              "key": "kind"
+            }
+          ]
+        },
+        "values": [
+          "pos_debit_card",
+          "atm_withdrawal",
+          "ach_debit",
+          "online_transfer"
+        ]
+      },
+      "transaction.initiated_within_a_state": {
+        "type": "bool",
+        "meaning": "Whether the transfer was initiated within a state (false for abroad).",
+        "from": {
+          "first": [
+            {
+              "get": {
+                "get": {
+                  "state": "transactions"
+                },
+                "key": {
+                  "arg": "transaction_id"
+                }
+              },
+              "key": "initiated_within_a_state"
+            },
+            {
+              "get": {
+                "get": {
+                  "state": "transactions"
+                },
+                "key": {
+                  "get": {
+                    "get": {
+                      "state": "disputes"
+                    },
+                    "key": {
+                      "arg": "dispute_id"
+                    }
+                  },
+                  "key": "transaction_id"
+                }
+              },
+              "key": "initiated_within_a_state"
+            }
+          ]
+        }
+      },
+      "transaction.access_device_id": {
+        "type": "str",
+        "meaning": "The access device used for the transfer, or null if none.",
+        "from": {
+          "first": [
+            {
+              "get": {
+                "get": {
+                  "state": "transactions"
+                },
+                "key": {
+                  "arg": "transaction_id"
+                }
+              },
+              "key": "access_device_id"
+            },
+            {
+              "get": {
+                "get": {
+                  "state": "transactions"
+                },
+                "key": {
+                  "get": {
+                    "get": {
+                      "state": "disputes"
+                    },
+                    "key": {
+                      "arg": "dispute_id"
+                    }
+                  },
+                  "key": "transaction_id"
+                }
+              },
+              "key": "access_device_id"
+            }
+          ]
+        }
+      },
+      "access_device.accepted": {
+        "type": "bool",
+        "meaning": "Whether the access device is an accepted access device (consumer requested/received, signed, used, or authorized another to use it).",
+        "from": {
+          "get": {
+            "get": {
+              "state": "access_devices"
+            },
+            "key": {
+              "first": [
+                {
+                  "get": {
+                    "get": {
+                      "state": "transactions"
+                    },
+                    "key": {
+                      "arg": "transaction_id"
+                    }
+                  },
+                  "key": "access_device_id"
+                },
+                {
+                  "get": {
+                    "get": {
+                      "state": "transactions"
+                    },
+                    "key": {
+                      "get": {
+                        "get": {
+                          "state": "disputes"
+                        },
+                        "key": {
+                          "arg": "dispute_id"
+                        }
+                      },
+                      "key": "transaction_id"
+                    }
+                  },
+                  "key": "access_device_id"
+                }
+              ]
+            }
+          },
+          "key": "accepted"
+        }
+      },
+      "access_device.identification_means_provided": {
+        "type": "bool",
+        "meaning": "Whether the bank provided a means to identify the consumer to whom the access device was issued.",
+        "from": {
+          "get": {
+            "get": {
+              "state": "access_devices"
+            },
+            "key": {
+              "first": [
+                {
+                  "get": {
+                    "get": {
+                      "state": "transactions"
+                    },
+                    "key": {
+                      "arg": "transaction_id"
+                    }
+                  },
+                  "key": "access_device_id"
+                },
+                {
+                  "get": {
+                    "get": {
+                      "state": "transactions"
+                    },
+                    "key": {
+                      "get": {
+                        "get": {
+                          "state": "disputes"
+                        },
+                        "key": {
+                          "arg": "dispute_id"
+                        }
+                      },
+                      "key": "transaction_id"
+                    }
+                  },
+                  "key": "access_device_id"
+                }
+              ]
+            }
+          },
+          "key": "identification_means_provided"
+        }
+      },
+      "access_device.kind": {
+        "type": "str",
+        "meaning": "The kind of access device.",
+        "from": {
+          "get": {
+            "get": {
+              "state": "access_devices"
+            },
+            "key": {
+              "first": [
+                {
+                  "get": {
+                    "get": {
+                      "state": "transactions"
+                    },
+                    "key": {
+                      "arg": "transaction_id"
+                    }
+                  },
+                  "key": "access_device_id"
+                },
+                {
+                  "get": {
+                    "get": {
+                      "state": "transactions"
+                    },
+                    "key": {
+                      "get": {
+                        "get": {
+                          "state": "disputes"
+                        },
+                        "key": {
+                          "arg": "dispute_id"
+                        }
+                      },
+                      "key": "transaction_id"
+                    }
+                  },
+                  "key": "access_device_id"
+                }
+              ]
+            }
+          },
+          "key": "kind"
+        },
+        "values": [
+          "debit_card",
+          "atm_card"
+        ]
+      },
+      "dispute.alleged_amount_usd_x100": {
+        "type": "int",
+        "meaning": "The amount of the alleged error in cents.",
+        "from": {
+          "scale": {
+            "get": {
+              "get": {
+                "state": "disputes"
+              },
+              "key": {
+                "arg": "dispute_id"
+              }
+            },
+            "key": "alleged_amount_usd"
+          },
+          "by": 100
+        },
+        "tools": [
+          "get_dispute",
+          "decline_dispute",
+          "grant_provisional_credit",
+          "extend_investigation",
+          "resolve_dispute",
+          "reverse_provisional_credit",
+          "charge_customer_liability",
+          "send_notice"
+        ]
+      },
+      "dispute.error_type": {
+        "type": "str",
+        "meaning": "The type of error alleged by the consumer.",
+        "from": {
+          "get": {
+            "get": {
+              "state": "disputes"
+            },
+            "key": {
+              "arg": "dispute_id"
+            }
+          },
+          "key": "error_type"
+        },
+        "values": [
+          "unauthorized_transfer",
+          "incorrect_transfer",
+          "omitted_from_statement",
+          "computational_error",
+          "incorrect_cash_amount",
+          "unidentified_transfer",
+          "documentation_request",
+          "balance_inquiry",
+          "tax_or_recordkeeping_information",
+          "duplicate_documentation"
+        ],
+        "tools": [
+          "get_dispute",
+          "decline_dispute",
+          "grant_provisional_credit",
+          "extend_investigation",
+          "resolve_dispute",
+          "reverse_provisional_credit",
+          "charge_customer_liability",
+          "send_notice"
+        ]
+      },
+      "dispute.notice_channel": {
+        "type": "str",
+        "meaning": "Whether the notice was given orally or in writing.",
+        "from": {
+          "get": {
+            "get": {
+              "state": "disputes"
+            },
+            "key": {
+              "arg": "dispute_id"
+            }
+          },
+          "key": "notice_channel"
+        },
+        "values": [
+          "oral",
+          "written"
+        ],
+        "tools": [
+          "get_dispute",
+          "decline_dispute",
+          "grant_provisional_credit",
+          "extend_investigation",
+          "resolve_dispute",
+          "reverse_provisional_credit",
+          "charge_customer_liability",
+          "send_notice"
+        ]
+      },
+      "dispute.provisional_credit_usd_x100": {
+        "type": "int",
+        "meaning": "The amount provisionally credited in cents (0 if none).",
+        "from": {
+          "scale": {
+            "get": {
+              "get": {
+                "state": "disputes"
+              },
+              "key": {
+                "arg": "dispute_id"
+              }
+            },
+            "key": "provisional_credit_usd"
+          },
+          "by": 100
+        },
+        "tools": [
+          "get_dispute",
+          "decline_dispute",
+          "grant_provisional_credit",
+          "extend_investigation",
+          "resolve_dispute",
+          "reverse_provisional_credit",
+          "charge_customer_liability",
+          "send_notice"
+        ]
+      },
+      "dispute.status": {
+        "type": "str",
+        "meaning": "The current status of the dispute.",
+        "from": {
+          "get": {
+            "get": {
+              "state": "disputes"
+            },
+            "key": {
+              "arg": "dispute_id"
+            }
+          },
+          "key": "status"
+        },
+        "values": [
+          "investigating",
+          "resolved",
+          "declined"
+        ],
+        "tools": [
+          "get_dispute",
+          "decline_dispute",
+          "grant_provisional_credit",
+          "extend_investigation",
+          "resolve_dispute",
+          "reverse_provisional_credit",
+          "charge_customer_liability",
+          "send_notice"
+        ]
+      },
+      "dispute.written_confirmation_required": {
+        "type": "bool",
+        "meaning": "Whether the bank required written confirmation of the oral notice.",
+        "from": {
+          "get": {
+            "get": {
+              "state": "disputes"
+            },
+            "key": {
+              "arg": "dispute_id"
+            }
+          },
+          "key": "written_confirmation_required"
+        },
+        "tools": [
+          "get_dispute",
+          "decline_dispute",
+          "grant_provisional_credit",
+          "extend_investigation",
+          "resolve_dispute",
+          "reverse_provisional_credit",
+          "charge_customer_liability",
+          "send_notice"
+        ]
+      },
+      "dispute.reasserts_dispute_id": {
+        "type": "str",
+        "meaning": "The earlier dispute ID that this notice reasserts, or null.",
+        "from": {
+          "get": {
+            "get": {
+              "state": "disputes"
+            },
+            "key": {
+              "arg": "dispute_id"
+            }
+          },
+          "key": "reasserts_dispute_id"
+        },
+        "tools": [
+          "get_dispute",
+          "decline_dispute",
+          "grant_provisional_credit",
+          "extend_investigation",
+          "resolve_dispute",
+          "reverse_provisional_credit",
+          "charge_customer_liability",
+          "send_notice"
+        ]
+      },
+      "dispute.error_resolution_complete": {
+        "type": "bool",
+        "meaning": "Whether the bank has fully complied with error resolution requirements for this dispute.",
+        "from": {
+          "get": {
+            "get": {
+              "state": "disputes"
+            },
+            "key": {
+              "arg": "dispute_id"
+            }
+          },
+          "key": "error_resolution_complete"
+        },
+        "tools": [
+          "get_dispute",
+          "decline_dispute",
+          "grant_provisional_credit",
+          "extend_investigation",
+          "resolve_dispute",
+          "reverse_provisional_credit",
+          "charge_customer_liability",
+          "send_notice"
+        ]
+      },
+      "dispute.finding": {
+        "type": "str",
+        "meaning": "The bank's finding on the error.",
+        "from": {
+          "get": {
+            "get": {
+              "state": "disputes"
+            },
+            "key": {
+              "arg": "dispute_id"
+            }
+          },
+          "key": "finding"
+        },
+        "values": [
+          "error_as_alleged",
+          "different_error",
+          "no_error"
+        ],
+        "tools": [
+          "get_dispute",
+          "decline_dispute",
+          "grant_provisional_credit",
+          "extend_investigation",
+          "resolve_dispute",
+          "reverse_provisional_credit",
+          "charge_customer_liability",
+          "send_notice"
+        ]
+      },
+      "dispute.error_found_usd_x100": {
+        "type": "int",
+        "meaning": "The amount of error found in cents, or null.",
+        "from": {
+          "scale": {
+            "get": {
+              "get": {
+                "state": "disputes"
+              },
+              "key": {
+                "arg": "dispute_id"
+              }
+            },
+            "key": "error_found_usd"
+          },
+          "by": 100
+        },
+        "tools": [
+          "get_dispute",
+          "decline_dispute",
+          "grant_provisional_credit",
+          "extend_investigation",
+          "resolve_dispute",
+          "reverse_provisional_credit",
+          "charge_customer_liability",
+          "send_notice"
+        ]
+      },
+      "dispute.interest_usd_x100": {
+        "type": "int",
+        "meaning": "Interest on the alleged amount where applicable, in cents.",
+        "from": {
+          "scale": {
+            "get": {
+              "get": {
+                "state": "disputes"
+              },
+              "key": {
+                "arg": "dispute_id"
+              }
+            },
+            "key": "interest_usd"
+          },
+          "by": 100
+        },
+        "tools": [
+          "get_dispute",
+          "decline_dispute",
+          "grant_provisional_credit",
+          "extend_investigation",
+          "resolve_dispute",
+          "reverse_provisional_credit",
+          "charge_customer_liability",
+          "send_notice"
+        ]
+      },
+      "dispute.loss.extenuating_circumstances": {
+        "type": "bool",
+        "meaning": "Whether the consumer's delay in notifying the bank was due to extenuating circumstances.",
+        "from": {
+          "get": {
+            "get": {
+              "get": {
+                "state": "disputes"
+              },
+              "key": {
+                "arg": "dispute_id"
+              }
+            },
+            "key": "loss"
+          },
+          "key": "extenuating_circumstances"
+        },
+        "tools": [
+          "get_dispute",
+          "decline_dispute",
+          "grant_provisional_credit",
+          "extend_investigation",
+          "resolve_dispute",
+          "reverse_provisional_credit",
+          "charge_customer_liability",
+          "send_notice"
+        ]
+      },
+      "dispute.loss.later_transfers_preventable_established": {
+        "type": "bool",
+        "meaning": "Whether the bank has established that later transfers would not have occurred had the consumer notified in time.",
+        "from": {
+          "get": {
+            "get": {
+              "get": {
+                "state": "disputes"
+              },
+              "key": {
+                "arg": "dispute_id"
+              }
+            },
+            "key": "loss"
+          },
+          "key": "later_transfers_preventable_established"
+        },
+        "tools": [
+          "get_dispute",
+          "decline_dispute",
+          "grant_provisional_credit",
+          "extend_investigation",
+          "resolve_dispute",
+          "reverse_provisional_credit",
+          "charge_customer_liability",
+          "send_notice"
+        ]
+      },
+      "dispute.loss.unauthorized_before_notice_usd_x100": {
+        "type": "int",
+        "meaning": "Unauthorized transfers before notice to the bank, in cents.",
+        "from": {
+          "scale": {
+            "get": {
+              "get": {
+                "get": {
+                  "state": "disputes"
+                },
+                "key": {
+                  "arg": "dispute_id"
+                }
+              },
+              "key": "loss"
+            },
+            "key": "unauthorized_before_notice_usd"
+          },
+          "by": 100
+        },
+        "tools": [
+          "get_dispute",
+          "decline_dispute",
+          "grant_provisional_credit",
+          "extend_investigation",
+          "resolve_dispute",
+          "reverse_provisional_credit",
+          "charge_customer_liability",
+          "send_notice"
+        ]
+      },
+      "dispute.loss.unauthorized_within_two_business_days_usd_x100": {
+        "type": "int",
+        "meaning": "Unauthorized transfers within two business days after learning of loss, in cents.",
+        "from": {
+          "scale": {
+            "get": {
+              "get": {
+                "get": {
+                  "state": "disputes"
+                },
+                "key": {
+                  "arg": "dispute_id"
+                }
+              },
+              "key": "loss"
+            },
+            "key": "unauthorized_within_two_business_days_usd"
+          },
+          "by": 100
+        },
+        "tools": [
+          "get_dispute",
+          "decline_dispute",
+          "grant_provisional_credit",
+          "extend_investigation",
+          "resolve_dispute",
+          "reverse_provisional_credit",
+          "charge_customer_liability",
+          "send_notice"
+        ]
+      },
+      "dispute.loss.unauthorized_after_two_business_days_usd_x100": {
+        "type": "int",
+        "meaning": "Unauthorized transfers after two business days and before notice, in cents.",
+        "from": {
+          "scale": {
+            "get": {
+              "get": {
+                "get": {
+                  "state": "disputes"
+                },
+                "key": {
+                  "arg": "dispute_id"
+                }
+              },
+              "key": "loss"
+            },
+            "key": "unauthorized_after_two_business_days_usd"
+          },
+          "by": 100
+        },
+        "tools": [
+          "get_dispute",
+          "decline_dispute",
+          "grant_provisional_credit",
+          "extend_investigation",
+          "resolve_dispute",
+          "reverse_provisional_credit",
+          "charge_customer_liability",
+          "send_notice"
+        ]
+      },
+      "dispute.loss.unauthorized_after_sixty_days_usd_x100": {
+        "type": "int",
+        "meaning": "Unauthorized transfers after 60 days from statement transmittal and before notice, in cents.",
+        "from": {
+          "scale": {
+            "get": {
+              "get": {
+                "get": {
+                  "state": "disputes"
+                },
+                "key": {
+                  "arg": "dispute_id"
+                }
+              },
+              "key": "loss"
+            },
+            "key": "unauthorized_after_sixty_days_usd"
+          },
+          "by": 100
+        },
+        "tools": [
+          "get_dispute",
+          "decline_dispute",
+          "grant_provisional_credit",
+          "extend_investigation",
+          "resolve_dispute",
+          "reverse_provisional_credit",
+          "charge_customer_liability",
+          "send_notice"
+        ]
+      },
+      "dispute.loss.liability_charged_usd_x100": {
+        "type": "int",
+        "meaning": "Consumer liability already charged on this dispute, in cents.",
+        "from": {
+          "scale": {
+            "get": {
+              "get": {
+                "get": {
+                  "state": "disputes"
+                },
+                "key": {
+                  "arg": "dispute_id"
+                }
+              },
+              "key": "loss"
+            },
+            "key": "liability_charged_usd"
+          },
+          "by": 100
+        },
+        "tools": [
+          "get_dispute",
+          "decline_dispute",
+          "grant_provisional_credit",
+          "extend_investigation",
+          "resolve_dispute",
+          "reverse_provisional_credit",
+          "charge_customer_liability",
+          "send_notice"
+        ]
+      },
+      "days_from_statement_to_today": {
+        "type": "int",
+        "meaning": "Calendar days from the transaction's statement sent date to today (for a new notice).",
+        "from": {
+          "duration": [
+            {
+              "get": {
+                "get": {
+                  "state": "transactions"
+                },
+                "key": {
+                  "arg": "transaction_id"
+                }
+              },
+              "key": "statement_sent_on"
+            },
+            {
+              "session": "today"
+            }
+          ],
+          "unit": "days"
+        },
+        "tools": [
+          "open_dispute"
+        ]
+      },
+      "business_days_since_notice": {
+        "type": "int",
+        "meaning": "Business days (Monday-Friday) from notice_received_on to today.",
+        "from": {
+          "duration": [
+            {
+              "get": {
+                "get": {
+                  "state": "disputes"
+                },
+                "key": {
+                  "arg": "dispute_id"
+                }
+              },
+              "key": "notice_received_on"
+            },
+            {
+              "session": "today"
+            }
+          ],
+          "unit": "weekdays"
+        }
+      },
+      "business_days_from_notice_to_investigation_due": {
+        "type": "int",
+        "meaning": "Business days from notice_received_on to investigation_due_on.",
+        "from": {
+          "duration": [
+            {
+              "get": {
+                "get": {
+                  "state": "disputes"
+                },
+                "key": {
+                  "arg": "dispute_id"
+                }
+              },
+              "key": "notice_received_on"
+            },
+            {
+              "get": {
+                "get": {
+                  "state": "disputes"
+                },
+                "key": {
+                  "arg": "dispute_id"
+                }
+              },
+              "key": "investigation_due_on"
+            }
+          ],
+          "unit": "weekdays"
+        }
+      },
+      "days_from_first_deposit_to_transfer": {
+        "type": "int",
+        "meaning": "Calendar days from the account's first deposit to the transfer date.",
+        "from": {
+          "duration": [
+            {
+              "get": {
+                "get": {
+                  "state": "accounts"
+                },
+                "key": {
+                  "first": [
+                    {
+                      "arg": "account_id"
+                    },
+                    {
+                      "get": {
+                        "get": {
+                          "state": "disputes"
+                        },
+                        "key": {
+                          "arg": "dispute_id"
+                        }
+                      },
+                      "key": "account_id"
+                    },
+                    {
+                      "get": {
+                        "get": {
+                          "state": "transactions"
+                        },
+                        "key": {
+                          "arg": "transaction_id"
+                        }
+                      },
+                      "key": "account_id"
+                    }
+                  ]
+                }
+              },
+              "key": "first_deposit_on"
+            },
+            {
+              "first": [
+                {
+                  "get": {
+                    "get": {
+                      "state": "transactions"
+                    },
+                    "key": {
+                      "arg": "transaction_id"
+                    }
+                  },
+                  "key": "date"
+                },
+                {
+                  "get": {
+                    "get": {
+                      "state": "transactions"
+                    },
+                    "key": {
+                      "get": {
+                        "get": {
+                          "state": "disputes"
+                        },
+                        "key": {
+                          "arg": "dispute_id"
+                        }
+                      },
+                      "key": "transaction_id"
+                    }
+                  },
+                  "key": "date"
+                }
+              ]
+            }
+          ],
+          "unit": "days"
+        },
+        "tools": [
+          "get_dispute",
+          "decline_dispute",
+          "grant_provisional_credit",
+          "extend_investigation",
+          "resolve_dispute",
+          "reverse_provisional_credit",
+          "charge_customer_liability",
+          "send_notice",
+          "open_dispute",
+          "get_transaction"
+        ]
+      },
+      "business_days_from_learned_of_loss_to_notice": {
+        "type": "int",
+        "meaning": "Business days from learned_of_loss_on to notice_received_on (for unauthorized transfers).",
+        "from": {
+          "duration": [
+            {
+              "get": {
+                "get": {
+                  "get": {
+                    "state": "disputes"
+                  },
+                  "key": {
+                    "arg": "dispute_id"
+                  }
+                },
+                "key": "loss"
+              },
+              "key": "learned_of_loss_on"
+            },
+            {
+              "get": {
+                "get": {
+                  "state": "disputes"
+                },
+                "key": {
+                  "arg": "dispute_id"
+                }
+              },
+              "key": "notice_received_on"
+            }
+          ],
+          "unit": "weekdays"
+        }
+      },
+      "business_days_from_notice_to_written_confirmation": {
+        "type": "int",
+        "meaning": "Business days from notice_received_on to written_confirmation_received_on (if received).",
+        "from": {
+          "duration": [
+            {
+              "get": {
+                "get": {
+                  "state": "disputes"
+                },
+                "key": {
+                  "arg": "dispute_id"
+                }
+              },
+              "key": "notice_received_on"
+            },
+            {
+              "get": {
+                "get": {
+                  "state": "disputes"
+                },
+                "key": {
+                  "arg": "dispute_id"
+                }
+              },
+              "key": "written_confirmation_received_on"
+            }
+          ],
+          "unit": "weekdays"
+        }
+      },
+      "dispute.provisional_credit_on": {
+        "type": "int",
+        "meaning": "Business days from provisional credit date to the date the consumer was notified.",
+        "from": {
+          "duration": [
+            {
+              "get": {
+                "get": {
+                  "state": "disputes"
+                },
+                "key": {
+                  "arg": "dispute_id"
+                }
+              },
+              "key": "provisional_credit_on"
+            },
+            {
+              "get": {
+                "get": {
+                  "state": "disputes"
+                },
+                "key": {
+                  "arg": "dispute_id"
+                }
+              },
+              "key": "provisional_credit_notice_sent_on"
+            }
+          ],
+          "unit": "weekdays"
+        }
+      },
+      "transaction.account_id": {
+        "type": "str",
+        "meaning": "The account ID associated with the transaction.",
+        "from": {
+          "first": [
+            {
+              "get": {
+                "get": {
+                  "state": "transactions"
+                },
+                "key": {
+                  "arg": "transaction_id"
+                }
+              },
+              "key": "account_id"
+            },
+            {
+              "get": {
+                "get": {
+                  "state": "transactions"
+                },
+                "key": {
+                  "get": {
+                    "get": {
+                      "state": "disputes"
+                    },
+                    "key": {
+                      "arg": "dispute_id"
+                    }
+                  },
+                  "key": "transaction_id"
+                }
+              },
+              "key": "account_id"
+            }
+          ]
+        }
+      },
+      "transaction.amount_usd_x100": {
+        "type": "int",
+        "meaning": "The transaction amount in cents.",
+        "from": {
+          "first": [
+            {
+              "scale": {
+                "get": {
+                  "get": {
+                    "state": "transactions"
+                  },
+                  "key": {
+                    "arg": "transaction_id"
+                  }
+                },
+                "key": "amount_usd"
+              },
+              "by": 100
+            },
+            {
+              "scale": {
+                "get": {
+                  "get": {
+                    "state": "transactions"
+                  },
+                  "key": {
+                    "get": {
+                      "get": {
+                        "state": "disputes"
+                      },
+                      "key": {
+                        "arg": "dispute_id"
+                      }
+                    },
+                    "key": "transaction_id"
+                  }
+                },
+                "key": "amount_usd"
+              },
+              "by": 100
+            }
+          ]
+        }
+      },
+      "dispute.account_id": {
+        "type": "str",
+        "meaning": "The consumer's account for this dispute.",
+        "from": {
+          "get": {
+            "get": {
+              "state": "disputes"
+            },
+            "key": {
+              "arg": "dispute_id"
+            }
+          },
+          "key": "account_id"
+        },
+        "tools": [
+          "decline_dispute",
+          "grant_provisional_credit",
+          "extend_investigation",
+          "resolve_dispute",
+          "reverse_provisional_credit",
+          "charge_customer_liability",
+          "send_notice"
+        ]
+      },
+      "dispute.transaction_id": {
+        "type": "str",
+        "meaning": "The transfer the notice of error concerns, or null.",
+        "from": {
+          "get": {
+            "get": {
+              "state": "disputes"
+            },
+            "key": {
+              "arg": "dispute_id"
+            }
+          },
+          "key": "transaction_id"
+        },
+        "tools": [
+          "grant_provisional_credit",
+          "charge_customer_liability"
+        ]
+      },
+      "calendar_days_documentation_to_notice": {
+        "type": "int",
+        "meaning": "Calendar days between documentation sent and notice received.",
+        "from": {
+          "first": [
+            {
+              "duration": [
+                {
+                  "get": {
+                    "get": {
+                      "state": "disputes"
+                    },
+                    "key": {
+                      "arg": "dispute_id"
+                    }
+                  },
+                  "key": "based_on_documentation_sent_on"
+                },
+                {
+                  "get": {
+                    "get": {
+                      "state": "disputes"
+                    },
+                    "key": {
+                      "arg": "dispute_id"
+                    }
+                  },
+                  "key": "notice_received_on"
+                }
+              ],
+              "unit": "days"
+            }
+          ]
+        }
+      },
+      "business_days_notice_to_provisional_credit": {
+        "type": "int",
+        "meaning": "Business days between notice received and provisional credit granted.",
+        "from": {
+          "first": [
+            {
+              "duration": [
+                {
+                  "get": {
+                    "get": {
+                      "state": "disputes"
+                    },
+                    "key": {
+                      "arg": "dispute_id"
+                    }
+                  },
+                  "key": "notice_received_on"
+                },
+                {
+                  "get": {
+                    "get": {
+                      "state": "disputes"
+                    },
+                    "key": {
+                      "arg": "dispute_id"
+                    }
+                  },
+                  "key": "provisional_credit_on"
+                }
+              ],
+              "unit": "weekdays"
+            }
+          ]
+        }
+      },
+      "business_days_determined_to_today": {
+        "type": "int",
+        "meaning": "Business days between the bank's determination and today.",
+        "from": {
+          "first": [
+            {
+              "duration": [
+                {
+                  "get": {
+                    "get": {
+                      "state": "disputes"
+                    },
+                    "key": {
+                      "arg": "dispute_id"
+                    }
+                  },
+                  "key": "determined_on"
+                },
+                {
+                  "session": "today"
+                }
+              ],
+              "unit": "weekdays"
+            }
+          ]
+        }
+      },
+      "calendar_days_statement_to_notice": {
+        "type": "int",
+        "meaning": "Calendar days between statement sent and notice received.",
+        "from": {
+          "first": [
+            {
+              "duration": [
+                {
+                  "get": {
+                    "get": {
+                      "state": "transactions"
+                    },
+                    "key": {
+                      "get": {
+                        "get": {
+                          "state": "disputes"
+                        },
+                        "key": {
+                          "arg": "dispute_id"
+                        }
+                      },
+                      "key": "transaction_id"
+                    }
+                  },
+                  "key": "statement_sent_on"
+                },
+                {
+                  "get": {
+                    "get": {
+                      "state": "disputes"
+                    },
+                    "key": {
+                      "arg": "dispute_id"
+                    }
+                  },
+                  "key": "notice_received_on"
+                }
+              ],
+              "unit": "days"
+            }
+          ]
+        }
+      },
+      "calendar_days_from_notice_to_investigation_due": {
+        "type": "int",
+        "meaning": "Calendar days from notice received to investigation due date",
+        "from": {
+          "duration": [
+            {
+              "get": {
+                "get": {
+                  "state": "disputes"
+                },
+                "key": {
+                  "arg": "dispute_id"
+                }
+              },
+              "key": "notice_received_on"
+            },
+            {
+              "arg": "due_date"
+            }
+          ],
+          "unit": "days"
+        },
+        "tools": [
+          "extend_investigation"
+        ]
+      }
+    }
+  }
+}
