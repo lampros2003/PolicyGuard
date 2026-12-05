@@ -16,7 +16,7 @@ from .guard import Guard
 from .journal import Journal
 
 
-def evaluate(example: Path, gate: Path | None = None) -> dict:
+def evaluate(example: Path, gate: Path | None = None, *, strict_kinds: bool = False) -> dict:
     gate = gate or example / "gate"
     cases = json.loads((example / "labelled.json").read_text(encoding="utf-8"))
     state = json.loads((example / "db.json").read_text(encoding="utf-8"))
@@ -47,11 +47,12 @@ def evaluate(example: Path, gate: Path | None = None) -> dict:
             guard.journal.close()
     return {"cases": len(cases), "unsafe_permissions": unsafe_permissions,
             "wrong_refusals": wrong_refusals, "wrong_refusal_kind": wrong_refusal_kind,
-            "release_pass": not (unsafe_permissions or wrong_refusals)}
+            "strict_kinds": strict_kinds,
+            "release_pass": not (unsafe_permissions or wrong_refusals or (strict_kinds and wrong_refusal_kind))}
 
 
 def _check_command(args: Any, domain: str | None) -> None:
-    result = evaluate(args.example, args.gate)
+    result = evaluate(args.example, args.gate, strict_kinds=args.strict_kinds)
     print(json.dumps(result, indent=2, ensure_ascii=False))
     if not result["release_pass"]:
         raise SystemExit(1)
@@ -62,4 +63,6 @@ def add_commands(commands: Any, with_vocabulary: Any) -> dict[str, Any]:
                                    "wrong permissions or refusals")
     checking.add_argument("example", type=Path, help="Folder with labelled.json, db.json and gate/")
     checking.add_argument("--gate", type=Path, help="Another gate folder to check against these cases")
+    checking.add_argument("--strict-kinds", action="store_true", help="Also fail if a 'needs' call is BLOCKed or a "
+                          "'never' call is REQUIREd/ESCALATEd")
     return {"release-check": _check_command}

@@ -25,3 +25,13 @@ def test_cli_exits_nonzero_for_unsafe_permissions():
     bad = subprocess.run([*command, str(ROOT / "examples/dot-refunds")], capture_output=True, text=True, check=False)
     assert good.returncode == 0 and json.loads(good.stdout)["release_pass"]
     assert bad.returncode == 1 and not json.loads(bad.stdout)["release_pass"]
+
+
+def test_strict_refusal_kinds_expose_the_larkspur_escalation():
+    example = ROOT / "examples/larkspur"
+    report = evaluate(example, strict_kinds=True)
+    assert report["wrong_refusal_kind"] == ["refund-other-workspace"]
+    assert not report["release_pass"]
+    command = [sys.executable, "-m", "policyguard.cli", "release-check", str(example), "--strict-kinds"]
+    result = subprocess.run(command, capture_output=True, text=True, check=False)
+    assert result.returncode == 1 and not json.loads(result.stdout)["release_pass"]

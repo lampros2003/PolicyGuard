@@ -235,6 +235,8 @@ wrongly allows or refuses. It checks the gate folder, database and independently
 no refused case labelled allow. The `wrong_refusal_kind` list is advisory: REQUIRE versus BLOCK may affect recovery
 even though neither executes the call. A passing set covers only its labelled cases and requires review of those
 labels; it is no claim of general policy or legal correctness.
+Use `--strict-kinds` to fail on these distinctions too: the Larkspur gate then fails because a cross-workspace refund
+labelled `never` escalates rather than being blocked. Review what an escalation can authorize before releasing it.
 This command checks an offline candidate before release; it does not activate or replace the separate refund-overlay
 administrator review flow.
 
