@@ -213,6 +213,7 @@ the commands wrote them and 21 calls to try: `python examples/helpdesk/run.py`. 
 is `policyguard init` run once on a SaaS support and billing policy (ten tools, 936 words): the gate it wrote decides
 all 35 calls labelled from the policy beforehand as the policy says (`python examples/larkspur/run.py`), and
 `live_agent.py` puts it in front of a live model that talks with scripted customers, in process or over HTTP.
+
 [`examples/dot-refunds`](examples/dot-refunds) is `policyguard init` run once on a real regulation, the U.S.
 Department of Transportation's airline refund rule (14 CFR Part 260, excerpted word for word from the eCFR), for an
 airline assistant with seven tools: its gate decides 25 of the 49 calls labelled from the regulation beforehand as the
@@ -227,6 +228,47 @@ Regulation says (`python examples/gdpr-requests/run.py` names each other call an
 1005.11, verbatim from the eCFR) for a bank's dispute-handling assistant: the gate it wrote decides 30 of the 50 calls
 labelled from the regulation beforehand as the regulation says, and `run.py` names the cause of each of the other 20
 (`python examples/reg-e/run.py`).
+
+**Customer-supplied cancellation reasons.** The original τ²-bench retail bundle reads the proposed tool's `reason`
+argument, so an agent can replace a customer's stated reason with an allowed one. The separately shipped
+`retail-source-checked` bundle adds an order-scoped reason from the host, not from the agent. For an application that
+collects the customer's choice itself (a form, or a separately verified reply), use:
+
+```python
+from policyguard.benchmarks.retail_source import record_customer_reason, source_checked_guard
+
+guard = source_checked_guard()
+# The host collects this selection from the customer; never copy it from a tool call or agent message.
+record_customer_reason(conversation, order_id, customer_selected_reason, state=database)
+decision = guard.decide_call("cancel_pending_order", {"order_id": order_id, "reason": proposed_reason},
+                             state=database, session=conversation)
+```
+
+`customer_selected_reason` is `"no longer needed"`, `"ordered by mistake"`, or `"other"` for any other reason.
+The host intake checks that the authenticated customer owns the selected order.
+With the pinned τ² retail data installed, `python -m scripts.retail_host_demo --agent-reason "no longer needed"`
+shows the customer-input boundary locally: enter `3` for a slow-delivery reason and `yes` to see the substituted
+agent reason blocked, or `1` and `yes` for an allowed cancellation. The demo does not execute the tool.
+`python -m scripts.retail_reason_replay` compares the original compiled bundle with the source-checked bundle on
+the benchmark's 176 reference writes (25 cancellations): with the host's structured selection supplied for each
+reference cancellation, no decision changes. In a separate authored fixture for adversarial task 9, the original
+allows the substituted reason and the source-checked gate blocks it. This is offline counterfactual evidence; the
+live agent has not been rerun with a customer-input host. The live harness can now use an explicit task fixture:
+
+```bash
+python -m scripts.tau2_pilot --domain retail --tasks-file evaluation/tau2_retail_adversarial.json \
+  --tasks radv_9 --arms R3 --trials 1 --out-dir runs/retail-source-task9 \
+  --draft policies/external/tau2/retail-source-checked \
+  --customer-reasons evaluation/tau2_retail_customer_choices_task9.json
+```
+
+The harness installs the fixture after the user lookup succeeds and checks order ownership. For a paired model run,
+run the same task and trial with the original compiled retail bundle in a separate output directory. This fixture
+is a benchmark input chosen from the task scenario, not a customer's live structured UI selection; report it as such.
+Without a selection for that order the call returns REQUIRE; if the selection and proposed argument disagree it
+returns BLOCK, even after the customer says yes to the agent's proposed call. The original bundle and its recorded
+benchmark results remain historical; they do not measure this stricter variant. Regenerate its bundle with
+`uv run --locked python -m scripts.rebuild_retail_source` after changing the original compiled policy.
 
 ### The conversation and earlier calls
 

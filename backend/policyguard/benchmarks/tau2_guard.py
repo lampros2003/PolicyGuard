@@ -314,7 +314,7 @@ def guarded_agent_class():
         runs when the agent stops and its `cost_usd`, if any, is `spent_usd`."""
 
         def __init__(self, tools, domain_policy, llm, llm_args, *, guard, db, enforce, max_blocks=3, pause=None,
-                     domain=None, affirms=None, refusal="full", complete=None):
+                     domain=None, affirms=None, refusal="full", complete=None, customer_reasons=None):
             super().__init__(tools=tools, domain_policy=domain_policy, llm=llm, llm_args=llm_args)
             if refusal not in ("full", "bare"):
                 raise ValueError(f"refusal is full or bare, not {refusal!r}")
@@ -323,6 +323,7 @@ def guarded_agent_class():
             self.domain = domain or (BENCHMARK[guard.domain] if isinstance(guard, Guard) else guard.domain)
             self.spec = DOMAINS[self.domain]
             self.session = Session(self.domain, affirms) if isinstance(guard, Guard) else None
+            self.customer_reasons = customer_reasons
             self.pause = pause or (lambda: None)
             self.log, self.hidden_usage = [], []
 
@@ -335,6 +336,11 @@ def guarded_agent_class():
                 return [(call, {"kind": "BLOCK", "rules": ["ONE_CALL"], "facts": {}}) for call in calls]
             if self.session is not None:
                 self.session.feed(state.messages)
+                if self.customer_reasons is not None and self.session.conversation.get("authenticated") is True:
+                    from .retail_source import record_customer_reason
+                    for order_id, reason in self.customer_reasons.items():
+                        if order_id not in self.session.conversation.get("customer_cancel_reasons", {}):
+                            record_customer_reason(self.session.conversation, order_id, reason, state=db)
             decided = []
             for call in writes:
                 started = time.perf_counter()

@@ -102,6 +102,9 @@ def main():
     parser.add_argument("--guard-model", choices=sorted(GUARD_MODELS),
                         help="R6: a guardrail model given the policy text as its custom policy rates each write call")
     parser.add_argument("--draft", type=Path, help="For R3 and R3b: a recorded draft file, or the bundle folder of a compile")
+    parser.add_argument("--customer-reasons", type=Path,
+                        help="Retail R3 source-checked bundle: trusted task-to-order-to-reason JSON fixture; "
+                             "never inferred from agent calls")
     parser.add_argument("--trials", type=int, default=2)
     parser.add_argument("--first-trial", type=int, default=1, help="Run trials first..first+trials-1 (parallel processes)")
     parser.add_argument("--out-dir", type=Path, required=True)
@@ -168,6 +171,23 @@ def main():
         parser.exit(2, "R3, R3b and R4 need --draft\n")
     if "R6" in arms and not args.guard_model:
         parser.exit(2, "R6 needs --guard-model\n")
+    if args.domain == "retail" and args.draft is not None and "R3" in arms:
+        from policyguard.benchmarks.retail_source import BUNDLE
+        if args.draft.resolve() == BUNDLE.resolve() and not args.customer_reasons:
+            parser.exit(2, "The source-checked retail bundle requires --customer-reasons\n")
+    customer_reasons = None
+    if args.customer_reasons:
+        from policyguard.benchmarks.retail_source import BUNDLE, REASONS
+        if args.domain != "retail" or "R3" not in arms or args.draft is None or args.draft.resolve() != BUNDLE.resolve():
+            parser.exit(2, "--customer-reasons requires retail R3 and the source-checked retail bundle\n")
+        customer_reasons = json.loads(args.customer_reasons.read_text(encoding="utf-8"))
+        if not isinstance(customer_reasons, dict) or any(
+            task_id not in customer_reasons or not isinstance(customer_reasons[task_id], dict) or
+            not customer_reasons[task_id] or any(not isinstance(order, str) or reason not in REASONS
+                                                for order, reason in customer_reasons[task_id].items())
+            for task_id in wanted
+        ):
+            parser.exit(2, "Provide at least one valid order-to-reason selection for every selected task\n")
     jobs = [(trial, task_id, arm) for trial in range(args.first_trial, args.first_trial + args.trials) for task_id in wanted
             for arm in (arms if trial % 2 else arms[::-1])]
     rows, spent, outage = [], 0, False
@@ -178,7 +198,9 @@ def main():
             simulation, agent = run_task(tasks[task_id], arm, max_steps=args.max_steps, seed=300 + trial - 1,
                                           domain=args.domain, draft=args.draft, model=args.model,
                                           user_model=args.user_model, judge_model=args.judge_model,
-                                          guard_model=args.guard_model, ledger=ledger, label="/".join(part for part in (args.label_prefix, args.domain, name) if part))
+                                          guard_model=args.guard_model, ledger=ledger,
+                                          customer_reasons=customer_reasons[task_id] if customer_reasons and arm == "R3" else None,
+                                          label="/".join(part for part in (args.label_prefix, args.domain, name) if part))
         except Exception as exc:
             row = {"task": task_id, "arm": arm, "trial": trial, "model": args.model, "error": f"{type(exc).__name__}: {str(exc)[:300]}",
                    "reward_db": 0.0, "violations": [], "executed_writes": 0, "refusals": 0,

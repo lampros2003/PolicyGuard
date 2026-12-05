@@ -66,6 +66,7 @@ def command(args, split, arms, tasks, folder):
             "--model", args.model, "--user-model", args.user_model,
             "--retry-connection-errors", str(args.retry_connection_errors), "--out-dir", str(folder),
             *(["--draft", str(args.draft)] if args.draft else []),
+            *(["--customer-reasons", str(args.customer_reasons)] if getattr(args, "customer_reasons", None) else []),
             *(["--judge-model", args.judge_model] if args.judge_model else []),
             *(["--guard-model", args.guard_model] if args.guard_model else []),
             *(["--stop-after-errors", str(args.stop_after_errors)] if args.stop_after_errors else []),
@@ -83,6 +84,7 @@ def main(argv=None):
     parser.add_argument("--processes", type=int, default=4)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--draft", type=Path, help="R3/R3b/R4: a recorded draft or a compiled bundle folder")
+    parser.add_argument("--customer-reasons", type=Path, help="Retail R3 source-checked bundle: trusted choice fixture")
     parser.add_argument("--judge-model", choices=sorted(MODELS))
     parser.add_argument("--guard-model", choices=sorted(GUARD_MODELS))
     parser.add_argument("--model", choices=sorted(MODELS), default=MODEL)
