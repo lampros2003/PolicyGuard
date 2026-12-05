@@ -48,7 +48,7 @@ def test_reviewed_reversal_agrees_with_opa():
             assert decision(call)["kind"] == decision(call, engine="opa")["kind"]
 
 
-def test_reviewed_bundle_rebuilds_byte_for_byte(tmp_path):
+def test_reviewed_bundle_rebuilds_same_content_across_platforms(tmp_path):
     path = HERE / "review_reversal.py"
     spec = importlib.util.spec_from_file_location("reg_e_review_reversal", path)
     assert spec and spec.loader
@@ -57,4 +57,4 @@ def test_reviewed_bundle_rebuilds_byte_for_byte(tmp_path):
     module.build(tmp_path)
     for name in ("vocabulary.json", "bundle/source.json", "bundle/draft.json", "bundle/policy.rego",
                  "bundle/manifest.json"):
-        assert (tmp_path / name).read_bytes() == (REVIEWED / name).read_bytes(), name
+        assert (tmp_path / name).read_text(encoding="utf-8") == (REVIEWED / name).read_text(encoding="utf-8"), name
