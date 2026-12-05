@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "draft_hash": "3b8c33cc93dda32a9cba7049afc5b0deea303ca1d0a25421c5031f4cea5ddcef",
+  "files": {
+    "source.json": "352235e4d5fc7d37036838916a64517475c197774e292ac07328baa4aeda93f4",
+    "draft.json": "696fb42d58375e190aeecef7015093a2b6eca99560047ea0581d680875ec5b3d",
+    "policy.rego": "24b8e4f199a841e1378ed98915362112cb2e266d3a0f8fcd1d7b2949d832232c"
+  },
+  "status": "LOWERED_UNREVIEWED",
+  "activated": false
+}
