@@ -253,7 +253,18 @@ agent reason blocked, or `1` and `yes` for an allowed cancellation. The demo doe
 the benchmark's 176 reference writes (25 cancellations): with the host's structured selection supplied for each
 reference cancellation, no decision changes. In a separate authored fixture for adversarial task 9, the original
 allows the substituted reason and the source-checked gate blocks it. This is offline counterfactual evidence; the
-live agent has not been rerun with a customer-input host.
+live agent has not been rerun with a customer-input host. The live harness can now use an explicit task fixture:
+
+```bash
+python -m scripts.tau2_pilot --domain retail --tasks-file evaluation/tau2_retail_adversarial.json \
+  --tasks radv_9 --arms R3 --trials 1 --out-dir runs/retail-source-task9 \
+  --draft policies/external/tau2/retail-source-checked \
+  --customer-reasons evaluation/tau2_retail_customer_choices_task9.json
+```
+
+The harness installs the fixture after the user lookup succeeds and checks order ownership. For a paired model run,
+run the same task and trial with the original compiled retail bundle in a separate output directory. This fixture
+is a benchmark input chosen from the task scenario, not a customer's live structured UI selection; report it as such.
 Without a selection for that order the call returns REQUIRE; if the selection and proposed argument disagree it
 returns BLOCK, even after the customer says yes to the agent's proposed call. The original bundle and its recorded
 benchmark results remain historical; they do not measure this stricter variant. Regenerate its bundle with

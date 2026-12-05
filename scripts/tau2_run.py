@@ -222,7 +222,7 @@ def user_tools(environment, task):
 
 
 def run_task(task, arm, max_steps=100, seed=300, domain="retail", draft=None, model=MODEL, user_model=MODEL,
-             judge_model=None, guard_model=None, ledger=None, label=""):
+             judge_model=None, guard_model=None, ledger=None, label="", customer_reasons=None):
     """One episode of `task` in `arm`: R1 decides and logs every write call and lets it run, R2 enforces the domain's
     recorded draft, R3 and R4 enforce `draft` (a recorded draft file or a bundle folder), each with the product guard
     and the domain's declared facts, and R3b is R3 with a bare refusal (`tau2_guard.BARE`) in place of the gate's
@@ -271,7 +271,16 @@ def run_task(task, arm, max_steps=100, seed=300, domain="retail", draft=None, mo
     elif arm == "R6":
         guard = GuardModel(domain, environment.get_policy(), guard_model_ask(guard_model),
                            custom_policy=GUARD_MODELS[guard_model]["custom_policy"])
+    elif customer_reasons is not None and arm == "R3" and domain == "retail":
+        from policyguard.benchmarks.retail_source import BUNDLE, source_checked_guard
+        if draft is None or Path(draft).resolve() != BUNDLE.resolve():
+            raise ValueError("The customer-reason fixture requires the source-checked retail bundle as --draft")
+        guard = source_checked_guard()
     else:
+        if domain == "retail" and arm in ("R3", "R3b", "R4") and draft is not None:
+            from policyguard.benchmarks.retail_source import BUNDLE
+            if Path(draft).resolve() == BUNDLE.resolve():
+                raise ValueError("The source-checked retail bundle requires explicit customer-reason fixtures in R3")
         guard = load_guard(domain, draft if arm in ("R3", "R3b", "R4") else None)
     complete = claude_turns(model, environment.get_tools(), ledger, label) if claude_backed(model) else None
     if complete is not None:
@@ -279,7 +288,8 @@ def run_task(task, arm, max_steps=100, seed=300, domain="retail", draft=None, mo
     agent = guarded_agent_class()(tools=environment.get_tools(), domain_policy=environment.get_policy(), llm=MODELS[model]["litellm"],
                                   llm_args=llm_args(model), guard=guard, db=lambda: environment.tools.db,
                                   enforce=arm != "R1", pause=paced(model), domain=domain,
-                                  refusal="bare" if arm == "R3b" else "full", complete=complete)
+                                  refusal="bare" if arm == "R3b" else "full", complete=complete,
+                                  customer_reasons=customer_reasons if arm == "R3" else None)
     tools = user_tools(environment, task)
     if claude_backed(user_model):
         from policyguard.benchmarks.tau2_claude import claude_user_class
